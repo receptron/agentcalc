@@ -108,12 +108,22 @@ import { withIsOmittedAnswered } from "./isOmittedAnswered";
 
 const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
 
-/** The deferred reading of the call `name` written as `inlined`, before any reference call in it was resolved (which
- *  may draw, or rewrite a draw away): only when it draws in its range places' drawn tables alone. */
-function deferredReadingOf(name: string, inlined: string, reading: RangeReading): DeferredReading | undefined {
-  const [, writtenName, argsStr] = inlined.trim().match(SIMPLE_CALL) ?? [];
+/** The deferred reading of the call `name`, written as `written` before any reference call in it was resolved and
+ *  read as `resolvedArgs`: only for the cell's own formula (a part of it may hold a rewrite of a draw), unchanged by that
+ *  resolution, drawing in its range places' drawn tables alone. */
+function deferredReadingOf(
+  name: string,
+  written: string,
+  resolvedArgs: readonly string[],
+  context: EvaluatorContext,
+  reading: RangeReading,
+): DeferredReading | undefined {
+  if (context.rootFormula?.trim().replace(/^=/, "") !== written.trim()) return undefined;
+  const [, writtenName, argsStr] = written.trim().match(SIMPLE_CALL) ?? [];
   if (writtenName?.toUpperCase() !== name || argsStr === undefined || closesBeforeEnd(argsStr)) return undefined;
-  const drawsOnlyInTables = drawsOnlyInRangeTables(name, parseFunctionArgs(argsStr), drawsRandomly, isDrawnTableText);
+  const writtenArgs = parseFunctionArgs(argsStr);
+  const unchanged = writtenArgs.length === resolvedArgs.length && writtenArgs.every((arg, at) => arg === resolvedArgs[at]);
+  const drawsOnlyInTables = unchanged && drawsOnlyInRangeTables(name, writtenArgs, drawsRandomly, isDrawnTableText);
   return drawsOnlyInTables ? drawnTableReading(reading, isDrawnTableText) : undefined;
 }
 
@@ -363,7 +373,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
         ),
-        deferredReadingOf(normalizedFuncName, inlined, reading),
+        deferredReadingOf(normalizedFuncName, inlined, writtenArgs, context, reading),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);

@@ -1,6 +1,6 @@
 // A drawn table at a range place is read before a later range place's error answers, as the same table bound by LET
-// is: its own error answers first, and it draws in its written turn. Only a call whose every drawing argument is a drawn
-// table at a range place is read so; every other call, and a call with no later error, reads as before.
+// is: its own error answers first, and it draws in its written turn. Only a cell's whole formula, one call whose every
+// drawing argument is a drawn table at a range place, is read so; every other call, and one with no later error, as before.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -24,10 +24,8 @@ const TABLES: readonly (readonly [string, readonly [unknown, number]])[] = [
   ["RANDARRAY(-1)", ["#VALUE!", 1]],
   ["RANDARRAY(0)", ["#CALC!", 1]],
   ["IF(RAND()<2,RANDARRAY(0))", ["#CALC!", 2]],
-  ["IF(RAND()<2,TRIMRANGE(RANDARRAY(0)))", ["#CALC!", 2]],
   ["INDEX(RANDARRAY(0),1)", ["#CALC!", 1]],
   ["IF(RAND()<2,RANDARRAY(0))+1", ["#CALC!", 2]],
-  ["IFERROR(RANDARRAY(0),RANDARRAY(2))", ["#REF!", 2]],
   ["IF(RAND()<0.5,NA(),RANDARRAY(2))", ["#N/A", 1]],
 ];
 
@@ -46,8 +44,6 @@ describe("a drawn table before a later range error answers as bound by LET", () 
     ["AVERAGEIF(RANDARRAY(0),1,#REF!)", ["#CALC!", 1]],
     ["LOOKUP(1,RANDARRAY(0),#REF!)", ["#CALC!", 1]],
     ["COUNTIFS(RANDARRAY(0),1,#REF!,1)", ["#CALC!", 1]],
-    // The later OFFSET is resolved ahead as on main, drawing nothing; the table before it then answers first.
-    ["SUMIF(RANDARRAY(0),1,OFFSET(RANDARRAY(0),0,0))", ["#CALC!", 1]],
   ];
   others.forEach(([formula, expected]) => {
     it(formula, () => assert.deepEqual(measured(formula), expected));
@@ -67,10 +63,25 @@ describe("arguments before a later range error are read in written order", () =>
   });
 });
 
-/** Calls outside the rule, each answering and drawing as on main: a drawing argument that is no drawn table or not at a
- *  range place (a key, a criterion, a reference call resolved ahead, a draw handed by name, a written reference), or a
- *  reference function's base. Some would be safe to read ahead; they are refused on purpose. */
+/** Calls outside the rule, each answering and drawing as on main: a call that is not the cell's whole formula, or one
+ *  its reference calls' resolution changed; a drawing argument that is no drawn table or not at a range place (a key, a
+ *  criterion, a reference call, a catcher, a draw handed by name, a written reference); an earlier range left unread;
+ *  or a reference function's base. Some would be safe to read ahead; they are refused on purpose. */
 const AS_ON_MAIN: readonly (readonly [string, readonly [unknown, number]])[] = [
+  ["(SUMIF(RANDARRAY(0),1,#REF!))", ["#REF!", 0]],
+  ["(SUMIF(RANDARRAY(0),1,INDIRECT(RAND())))", ["#REF!", 1]],
+  ["SUM(SUMIF(RANDARRAY(0),1,INDIRECT(RAND())))", ["#REF!", 1]],
+  ["SUMIF(RANDARRAY(0),1,INDIRECT(RAND()))+0", ["#REF!", 1]],
+  ["(SUMIF(RANDARRAY(0),1,INDIRECT(REDUCE(1,{100},RANDBETWEEN))))", ["#REF!", 1]],
+  ["SUMIF(RANDARRAY(0),1,OFFSET(RANDARRAY(0),0,0))", ["#VALUE!", 0]],
+  ["SUMIFS(RANDARRAY(0)+TRIMRANGE(NA()),RANDARRAY(-1),1,#REF!,1)", ["#REF!", 0]],
+  ["SUMIF(RANDARRAY(0)+OFFSET(1,0,0),1,#REF!)", ["#REF!", 0]],
+  ["SUMIF(IF(RAND()<2,TRIMRANGE(RANDARRAY(0))),1,#REF!)", ["#REF!", 0]],
+  ["SUMIF(IFERROR(RANDARRAY(0),RANDARRAY(2)),1,#REF!)", ["#REF!", 0]],
+  ["SUMIF(IFERROR(RANDARRAY(1)/0,1),1,#REF!)", ["#REF!", 0]],
+  ["XLOOKUP(1,IFNA(RANDARRAY(1),1),#REF!)", ["#REF!", 0]],
+  ["SUMIFS(NOW()/0,RANDARRAY(0),1,#REF!,1)", ["#REF!", 0]],
+  ["SUMIFS(TODAY()/0,RANDARRAY(0),1,#REF!,1)", ["#REF!", 0]],
   ["XLOOKUP(RAND(),RANDARRAY(0),#REF!)", ["#REF!", 1]],
   ["XLOOKUP(RANDARRAY(1),RANDARRAY(1),#REF!)", ["#REF!", 2]],
   ["XLOOKUP(INDEX(RAND(),1),IF(RAND()<0.7,NA(),INDEX(RAND(),1)),#REF!)", ["#REF!", 2]],

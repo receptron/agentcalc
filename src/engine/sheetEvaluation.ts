@@ -182,11 +182,8 @@ export function sheetEvaluation(sources: EvaluationSources) {
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
       return found.refusal !== null;
     };
-    const value = evaluateFormulaFn(withUnreadFallbacksAsBase(formula, cellReading, "standing alone"), {
-      ...evaluationContext(),
-      refusesTable,
-      rootEvaluation: evaluateAtRoot,
-    });
+    const standing = withUnreadFallbacksAsBase(formula, cellReading, "standing alone");
+    const value = evaluateFormulaFn(standing, { ...evaluationContext(), refusesTable, rootEvaluation: evaluateAtRoot, rootFormula: standing });
     return { value, refusal: found.refusal };
   };
   // A formula standing for a cell's whole formula (one element of it over arrays), evaluated as the cell's formula is.

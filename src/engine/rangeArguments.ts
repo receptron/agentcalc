@@ -157,9 +157,11 @@ const knownSheetOf =
 export interface DeferredReading {
   readonly deferred: (arg: string) => boolean;
   readonly errorOf: (arg: string) => SpreadsheetErrorCode | undefined;
+  /** Whether `arg` is left to the call and not deferred: before it, nothing is read ahead. */
+  readonly leftUnread: (arg: string) => boolean;
 }
 
-const NOTHING_DEFERRED: DeferredReading = { deferred: () => false, errorOf: () => undefined };
+const NOTHING_DEFERRED: DeferredReading = { deferred: () => false, errorOf: () => undefined, leftUnread: () => false };
 
 /** Whether `arg`, at a range place, is a calculation `computedRangeError` leaves to the call: not decided ahead and
  *  naming only known sheets. */
@@ -175,6 +177,7 @@ const innerOf = (arg: string): string => stripOuterParens(arg.trim()).trim();
  *  tells is a drawn table, read for the error its whole value is (a table holding errors is none). */
 export const drawnTableReading = (reading: RangeReading, isDrawnTable: (inner: string) => boolean): DeferredReading => ({
   deferred: (arg) => leftToCall(arg, reading) && isDrawnTable(innerOf(arg)),
+  leftUnread: (arg) => leftToCall(arg, reading) && !isDrawnTable(innerOf(arg)),
   errorOf: (arg) => {
     const value = reading.evaluate(innerOf(arg));
     return isSpreadsheetErrorValue(value) ? value.code : undefined;
@@ -224,7 +227,8 @@ export function errorAtRangeArgument(
   const places = rangeArgumentPlaces(name, args.length);
   const found = firstRangeError(places, (place) => rangeErrorOf(args[place] ?? "", place));
   if (found === undefined) return undefined;
-  const readFirst = places.filter((place) => place < found.place && deferred.deferred(args[place] ?? ""));
+  const before = places.filter((place) => place < found.place);
+  const readFirst = before.some((place) => deferred.leftUnread(args[place] ?? "")) ? [] : before.filter((place) => deferred.deferred(args[place] ?? ""));
   if (readFirst.length > 0) return errorInWrittenOrder(name, args.slice(0, found.place), { places, readFirst, errorOf, deferred }) ?? found.code;
   const earlier = earlierValueArguments(name, args, places, found.place);
   return earlier.map(errorOf).find((code) => code !== undefined) ?? found.code;
