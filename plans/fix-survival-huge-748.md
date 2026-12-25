@@ -9,11 +9,11 @@ column through `cellGrid(...).flat()` and the covariates through `cellGrid`, so 
 ## Fix
 
 - `columnArg` (survival.ts) keeps a reference too large to lay out as its stored cells (`oversizedCells`), its first
-  place dropped under a header (`cellsPast`, sparseCells.ts). Anything else is read as before.
+  place (and its empty text) dropped under a header (`cellsPast`, sparseCells.ts). Anything else is read as before.
 - `filledRows` and `firstError` (survival-subjects.ts) take a column laid out or stored (`SubjectColumn`). A row is
   filled only where every column holds a cell, and a stored column holds none off its kept places, so the rows are
-  read only at a stored column's places. Lengths still compare first (#N/A), then the first error cell in argument
-  order.
+  read only at the places of the stored column keeping fewest, which bounds the rows read by the cells stored. Each
+  set of columns checked together keeps its checks and their order: lengths, then error cells.
 - `coxSubjects` takes the covariates as a `CellBlock`: a stored block is split into stored columns, and a subject
   that fills its full width is #NUM!, the layout cap, as `blockCompleteRows` answers for kept rows of such a block.
   `COXPH`'s names and its header's y name are read without laying the reference out.
@@ -33,6 +33,8 @@ gave identical answers.
 ## Tests
 
 `tests/engine/test_survivalOversized.ts`: #N/A beside a column of another length; blank stored columns; generated
-stored columns against the same cells laid out, with and without a header; the first error cell past a header's;
-`COXPH`'s stored covariates with and without a full row. `cellsPast` against the cells laid out in
-`test_sparseCells.ts`.
+stored columns, each sheet with its own rows and row lengths, against the same cells laid out, with and without a
+header, each formula required to answer more than an error at least once; grouped `CUMINC` with a blank place before
+an overlapping subject; the first error cell past a header's; `COXPH`'s stored covariates without a full row, with one
+(#NUM!), with one beside a blank duration or stratum, and with an error cell on another row; a covariate column filled
+down a tall reference. `cellsPast` and its empty text against the cells laid out in `test_sparseCells.ts`.

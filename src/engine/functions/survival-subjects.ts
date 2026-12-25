@@ -38,17 +38,24 @@ export const lengthOf = (column: SubjectColumn): number => (isStored(column) ? c
 const cellsOf = (column: SubjectColumn): readonly CellValue[] => (isStored(column) ? column.values : column);
 export const readerOf = (column: SubjectColumn): ((place: number) => CellValue) => (isStored(column) ? cellAt(column) : (place) => column[place] ?? "");
 
-/** The places a filled row can be at: a stored column is blank off its kept places. */
-const candidatePlaces = (columns: readonly SubjectColumn[], length: number): readonly number[] =>
-  columns.find(isStored)?.places ?? Array.from({ length }, (_, place) => place);
+/** The places a filled row can be at: a stored column is blank off its kept places, so the one keeping fewest
+ *  bounds them by the cells stored. */
+function candidatePlaces(columns: readonly SubjectColumn[], length: number): readonly number[] {
+  const stored = columns.filter(isStored).map((column) => column.places);
+  const fewest = stored.reduce<readonly number[] | undefined>(
+    (least, places) => (least === undefined || places.length < least.length ? places : least),
+    undefined,
+  );
+  return fewest ?? Array.from({ length }, (_, place) => place);
+}
 
 /** The rows (one cell per column) whose cells are all filled, or #N/A when the columns differ in length. */
 export function filledRows(columns: readonly SubjectColumn[]): Read<CellValue[][]> {
   const length = lengthOf(columns[0] ?? []);
   if (columns.some((column) => lengthOf(column) !== length)) return NA_ERROR;
   const readers = columns.map(readerOf);
-  const rows = candidatePlaces(columns, length).map((place) => readers.map((at) => at(place)));
-  return rows.filter((row) => row.every((cell) => cell !== ""));
+  const filled = candidatePlaces(columns, length).filter((place) => readers.every((at) => at(place) !== ""));
+  return filled.map((place) => readers.map((at) => at(place)));
 }
 
 /** The first error cell, column by column in argument order. */

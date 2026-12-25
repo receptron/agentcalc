@@ -87,16 +87,24 @@ describe("cellAt", () => {
 });
 
 describe("cellsPast", () => {
-  it(`reads every place as the cells laid out without their first ones (seeds 0–${CELL_AT_SEEDS - 1})`, () =>
+  it(`reads every place, and its empty text, as the cells laid out without their first ones (seeds 0–${CELL_AT_SEEDS - 1})`, () =>
     Array.from({ length: CELL_AT_SEEDS }, (_, seed) => seed).forEach((seed) => {
       const random = seededRandom(seed);
       const size = Math.floor(random() * CELL_AT_MAX_SIZE);
       const places = Array.from({ length: size }, (_, place) => place).filter(() => random() < CELL_AT_KEPT_SHARE);
-      const cells: SparseCells = { size, places, values: places.map(() => pick(random, CELL_AT_VALUES)) };
+      const values = places.map(() => pick(random, CELL_AT_VALUES));
+      const emptyText = new Set(places.filter((_, index) => values[index] === "" && random() < CELL_AT_KEPT_SHARE));
+      const cells: SparseCells = { size, places, values, emptyText };
       const count = Math.floor(random() * (size + 2));
       const laidOut = Array.from({ length: size }, (_, place) => cellAt(cells)(place)).slice(count);
       const past = cellsPast(cells, count);
       assert.equal(past.size, laidOut.length, `seed ${seed}`);
+      const shifted = [...emptyText].filter((place) => place >= count).map((place) => place - count);
+      assert.deepEqual(
+        [...(past.emptyText ?? [])].toSorted((a, b) => a - b),
+        shifted.toSorted((a, b) => a - b),
+        `seed ${seed}`,
+      );
       assert.deepEqual(
         laidOut.map((_, place) => cellAt(past)(place)),
         laidOut,

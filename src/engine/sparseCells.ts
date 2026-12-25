@@ -49,11 +49,12 @@ export interface SparseCondition {
 /** Every cell of a range read whole, each kept at its own place. */
 export const denseCells = (values: readonly CellValue[]): SparseCells => ({ size: values.length, places: values.map((_value, place) => place), values });
 
-/** The cells without their first `count` places, the places after renumbered from 0. */
+/** The cells without their first `count` places, the places after (and their empty text) renumbered from 0. */
 export function cellsPast(cells: SparseCells, count: number): SparseCells {
   const kept = cells.places.flatMap((place, index) => (place < count ? [] : [index]));
   const [places, values] = [kept.map((index) => (cells.places[index] ?? 0) - count), kept.map((index) => cells.values[index] ?? "")];
-  return { size: Math.max(0, cells.size - count), places, values };
+  const emptyText = cells.emptyText && new Set([...cells.emptyText].flatMap((place) => (place < count ? [] : [place - count])));
+  return { size: Math.max(0, cells.size - count), places, values, emptyText };
 }
 
 /** The cell at each place: a kept one, or blank. Found by searching the ascending places rather than through a Map,
