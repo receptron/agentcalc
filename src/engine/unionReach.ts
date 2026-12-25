@@ -2,75 +2,98 @@
  * Whether a value may answer a union as written, read from its text alone, so a union is looked for only where
  * `unionAnsweredBy` could find one and nothing is calculated for it elsewhere. Pure; it writes no name in, so its
  * work grows with the text, not with what substituting names would build.
+ *
+ * It answers false only for the forms listed in `reaches`, each of which answers a value; anything else may answer a
+ * union and is looked at as before.
  */
 
 import { isValidName } from "./boundNames";
-import { writtenNames } from "./calledText";
 import { parseFunctionArgs } from "./expressionText";
 import { switchCases } from "./functions/choose-math";
 import { stripOuterParens } from "./outerParens";
 import { blankedLiterals } from "./percentOperator";
 import { isUnion } from "./referenceAreas";
-import { callParts } from "./unionCalls";
+import { closingBracket } from "./referenceCalls";
 
 /** What each name a LET binds around the text may answer: whether its value may answer a union, asked once. */
 type Scope = ReadonlyMap<string, () => boolean>;
-
-/** Whether `text` may answer a union: one written, a bracketed list of several pieces (`(u,C1)`), a result argument of an
- *  IF, IFS, CHOOSE or SWITCH that may, a LET's calculation that may, a name bound to a value that may or bound nowhere
- *  here, or a call of a name a LET binds or no built-in function has. False for anything else: a built-in call,
- *  an operator's answer, IFERROR and IFNA, which `unionAnsweredBy` reads no union through. */
-export function mayAnswerUnion(text: string, isBuiltIn: (name: string) => boolean): boolean {
-  return reaches(text, new Map(), isBuiltIn);
+type IsBuiltIn = (name: string) => boolean;
+interface Call {
+  name: string;
+  args: string[];
 }
 
-function reaches(text: string, scope: Scope, isBuiltIn: (name: string) => boolean): boolean {
-  if (isUnion(text) || isBracketedList(text)) return true;
-  const call = callParts(text);
-  if (call !== null) return chosenReaches(call, scope, isBuiltIn);
+const CALL_START = /^([A-Za-z_][\w.]*)\s*\(/;
+const CHOOSERS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
+const VALUE_OPERATOR = /[-+*/^&=<>%]/;
+const LITERAL = /^(?:"(?:[^"]|"")*"|[\d.]+(?:E[+-]?\d+)?|TRUE|FALSE|#[A-Z0-9/!?]+|\{.*\})$/is;
+
+/** Whether `text` may answer a union (see the file's note). */
+export const mayAnswerUnion = (text: string, isBuiltIn: IsBuiltIn): boolean => reaches(text, new Map(), isBuiltIn);
+
+/** False only for: a call of a built-in function no LET name shadows, other than IF, IFS, CHOOSE, SWITCH and LET (whose
+ *  answer is a value; IFERROR and IFNA included, which `unionAnsweredBy` reads no union through); such a chooser or a
+ *  LET whose every result is one of these; a LET name whose value is; a literal; an operator's answer. */
+function reaches(text: string, scope: Scope, isBuiltIn: IsBuiltIn): boolean {
   const bare = stripOuterParens(text);
-  if (isValidName(bare)) return scope.get(bare.toUpperCase())?.() ?? true;
-  return callsUnknown(bare, (name) => isBuiltIn(name) && !scope.has(name));
+  if (isUnion(text) || parseFunctionArgs(bare).length > 1) return true;
+  const bound = scope.get(bare.trim().toUpperCase());
+  if (bound !== undefined) return bound();
+  const call = wholeCall(bare);
+  if (call !== null) return callReaches(call, scope, isBuiltIn);
+  return isValidName(bare) || !answersValue(bare);
 }
 
-/** Whether `text` is a bracketed list of two pieces or more, which reads as a union when its pieces are references. */
-function isBracketedList(text: string): boolean {
-  const inner = stripOuterParens(text);
-  return inner !== text.trim() && parseFunctionArgs(inner).length > 1;
+/** The call `bare` is as a whole, its name in capitals, or null. */
+function wholeCall(bare: string): Call | null {
+  const name = CALL_START.exec(bare)?.[1];
+  const open = bare.indexOf("(");
+  if (name === undefined || closingBracket(blankedLiterals(bare), open) !== bare.length - 1) return null;
+  return { name: name.toUpperCase(), args: parseFunctionArgs(bare.slice(open + 1, -1)) };
 }
 
-/** Whether a choosing call or a LET may answer a union through what it answers. */
-function chosenReaches(call: { name: string; args: string[] }, scope: Scope, isBuiltIn: (name: string) => boolean): boolean {
+function callReaches(call: Call, scope: Scope, isBuiltIn: IsBuiltIn): boolean {
+  if (scope.has(call.name)) return true;
   if (call.name === "LET") return letReaches(call.args, scope, isBuiltIn);
-  return resultPlaces(call.name, call.args.length).some((at) => reaches(call.args[at] ?? "", scope, isBuiltIn));
+  if (CHOOSERS.has(call.name)) return resultPlaces(call.name, call.args.length).some((at) => reaches(call.args[at] ?? "", scope, isBuiltIn));
+  return !isBuiltIn(call.name);
 }
 
-/** The places of the arguments a choosing call answers with: none for IFERROR and IFNA, which no union is read through. */
+/** The places of the arguments IF, IFS, CHOOSE or SWITCH answers with. */
 function resultPlaces(name: string, count: number): number[] {
   const places = Array.from({ length: count }, (_, at) => at);
-  if (name === "IF") return places.filter((at) => at > 0);
   if (name === "IFS") return places.filter((at) => at % 2 === 1);
-  if (name === "CHOOSE") return places.filter((at) => at > 0);
-  if (name !== "SWITCH") return [];
+  if (name !== "SWITCH") return places.filter((at) => at > 0);
   const { pairs, defaultAt } = switchCases(count);
   return [...pairs.map(({ resultAt }) => resultAt), ...(defaultAt === undefined ? [] : [defaultAt])];
 }
 
-/** Whether a LET's calculation may answer a union, each name standing for whether its value may, asked once. */
-function letReaches(args: string[], outer: Scope, isBuiltIn: (name: string) => boolean): boolean {
-  const scope = new Map(outer);
-  args.slice(0, -1).forEach((name, at) => {
-    if (at % 2 === 1) return;
-    const before = new Map(scope);
+/** Whether a LET's calculation may answer a union, each name standing for whether its value may, asked once. A malformed
+ *  LET may: it is left to the probe as before. */
+function letReaches(args: string[], outer: Scope, isBuiltIn: IsBuiltIn): boolean {
+  const names = args.slice(0, -1).filter((_, at) => at % 2 === 0);
+  if (args.length < 3 || args.length % 2 === 0 || !names.every((name) => isValidName(name))) return true;
+  const scope = names.reduce((bound, name, at) => {
+    const before = new Map(bound);
     const asked: { answer?: boolean } = {};
-    scope.set(name.trim().toUpperCase(), () => (asked.answer ??= reaches(args[at + 1] ?? "", before, isBuiltIn)));
-  });
+    return bound.set(name.trim().toUpperCase(), () => (asked.answer ??= reaches(args[2 * at + 1] ?? "", before, isBuiltIn)));
+  }, new Map(outer));
   return reaches(args.at(-1) ?? "", scope, isBuiltIn);
 }
 
-/** Whether `text` calls a name `isBuiltIn` refuses (none, or one a LET binds), or calls what a call answers (`LAMBDA(…)(1)`). */
-function callsUnknown(text: string, isBuiltIn: (name: string) => boolean): boolean {
-  const blanked = blankedLiterals(text);
-  const unknown = writtenNames(blanked).some(({ name, callOpen, isReference }) => callOpen !== -1 && !isReference && !isBuiltIn(name.toUpperCase()));
-  return unknown || /\)\s*\(/.test(blanked);
+/** Whether `bare` is a literal, or an expression an operator answers at its top level (a value, never a reference). */
+function answersValue(bare: string): boolean {
+  if (LITERAL.test(bare.trim())) return true;
+  const blanked = blankedLiterals(bare);
+  const topLevel = [...blanked].reduce<{ depth: number; chars: string[] }>(
+    (state, char) => {
+      if (char === ")" || char === "}") state.depth -= 1;
+      if (state.depth === 0) state.chars.push(char);
+      if (char === "(" || char === "{") state.depth += 1;
+      return state;
+    },
+    { depth: 0, chars: [] },
+  );
+  const written = topLevel.chars.join("");
+  return VALUE_OPERATOR.test(written) && !/[\s:!]/.test(written.trim());
 }

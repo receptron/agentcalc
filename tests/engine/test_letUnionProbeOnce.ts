@@ -26,9 +26,16 @@ describe("a LET binding writing a union it does not answer", () => {
       ["LET(x,LET(u,IF(TRUE,(A1,B1),A2),(u,C1)),AREAS(x))", 3, 0],
       ["LET(x,LET(u,IF(TRUE,(A1,B1),A2),(u,C1)),SUM(x))", 6, 0],
       ["LET(t,LET(v,RAND(),IF(IF(TRUE,TRUE,(A1,B1)),v,0)),t)", 0.3, 1],
-      // A LET given whole to a function reading unions is calculated once too.
-      ["SUM(LET(v,RAND()<0.5,SUM((A1,B1))*v))", 3, 1],
+      // A LET given whole to a function reading unions still answers the union it binds.
       ["AREAS(LET(u,IF(RAND()<0.5,(A1,B1),A2),u))", 2, 1],
+      // A LAMBDA called inside a function's arguments or an operator answers no union of the whole.
+      ["LET(x,LET(f,LAMBDA(q,q),v,RAND(),SUM((A1,B1),f(v))),SUM(x))", 3.3, 1],
+      ["LET(x,LET(f,LAMBDA(q,q),v,RAND(),SUM((A1,B1))*f(v)),SUM(x))", 0.8999999999999999, 1],
+      // A LET name shadowing a chooser is called as the LAMBDA it binds.
+      ...["IF", "IFS", "CHOOSE", "SWITCH", "LET", "IFERROR", "IFNA"].flatMap((name): (readonly [string, unknown, number])[] => [
+        [`SUM(LET(${name},LAMBDA(q,r,s,(A1,B1)),${name}(1,2,3)))`, 3, 0],
+        [`LET(x,LET(${name},LAMBDA(q,r,s,(A1,B1)),${name}(1,2,3)),AREAS(x))`, 2, 0],
+      ]),
     ];
     cases.forEach(([formula, expected, draws]) =>
       assert.deepEqual(
@@ -64,6 +71,7 @@ const WRAPPERS = [
   "LET(f,LAMBDA(q,IF(TRUE,(A1,B1),A2)),%)",
   "LET(ABS,LAMBDA(q,(A1,B1)),ABS(%))",
   "IF(IF(TRUE,TRUE,%),1,2)",
+  ...["IF", "IFS", "CHOOSE", "SWITCH", "LET", "IFERROR", "IFNA"].map((name) => `LET(${name},LAMBDA(q,r,s,%),${name}(1,2,3))`),
 ];
 
 /** Every leaf inside up to `depth` wrappers. */
@@ -99,9 +107,11 @@ describe("mayAnswerUnion", () => {
       "LET(v,RAND(),SUM((A1,B1))*v)",
       "IF(RAND()<0.5,SUM((A1,B1)),0)",
       "IF(IF(TRUE,TRUE,(A1,B1)),1,0)",
+      "LET(f,LAMBDA(q,q),v,RAND(),SUM((A1,B1),f(v)))",
+      "LET(f,LAMBDA(q,q),v,RAND(),SUM((A1,B1))*f(v))",
       "LET(v,RAND(),IF(IF(TRUE,TRUE,(A1,B1)),v,0))",
-      "A1",
-      "",
+      '"(A1,B1)"',
+      "1",
     ].forEach((text) => assert.equal(mayAnswerUnion(text), false, text));
     assert.ok(generated.some((text) => !mayAnswerUnion(text) && text.includes("(A1,B1)")));
   });
@@ -116,6 +126,9 @@ describe("mayAnswerUnion", () => {
       "LET(u,IF(TRUE,(A1,B1),A2),(u,C1))",
       "LET(ABS,LAMBDA(q,(A1,B1)),ABS(1))",
       "SWITCH(1,1,A2,(A1,B1))",
+      "LET(IF,LAMBDA(q,r,s,(A1,B1)),IF(1,2,3))",
+      "LET(fal\u017fe,(A1,B1),FALSE)",
+      "LET(f,LAMBDA(q,(A1,B1)),(f(1),C1))",
       "x",
     ].forEach((text) => assert.equal(mayAnswerUnion(text), true, text));
   });
