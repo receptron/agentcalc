@@ -9,7 +9,7 @@
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedStep, exact, withinLimit, type Bounded } from "./rangeKeptRecurrence";
 import { plainValue, type ScaledNumber } from "./scaledNumber";
-import type { Series } from "./taylor-series-math";
+import { constantSeries, multiplySeries, type Series } from "./taylor-series-math";
 
 export type BoundedSeries = readonly Bounded[];
 
@@ -47,8 +47,10 @@ const negated = ({ value, uncertainty }: Bounded): Bounded => ({ value: { mantis
 const isBelowNormal = (value: number): boolean => value !== 0 && Math.abs(value) < SMALLEST_NORMAL;
 // A product of two nonzero doubles below the normal doubles kept 0 or few digits in the plain recurrence.
 const termUnderflows = (u: number, v: number): boolean => u !== 0 && v !== 0 && Math.abs(u * v) < SMALLEST_NORMAL;
+const termsUnderflow = (u: Series, v: Series, k: number): boolean => indices(k + 1).some((j) => termUnderflows(plainAt(u, j), plainAt(v, k - j)));
 const earlierTermUnderflows = (factor: Series, own: Series, k: number): boolean =>
   indices(k).some((i) => termUnderflows(plainAt(factor, i + 1), plainAt(own, k - i - 1)));
+const lostUpTo = (lost: readonly boolean[], k: number): boolean => lost.slice(0, k + 1).includes(true);
 
 /** The series of plain coefficients taken as exact, as the plain recurrences take them. */
 export const exactSeries = (series: Series): BoundedSeries => series.map(exact);
@@ -101,8 +103,19 @@ function isWithinBound(plain: number, bounded: Bounded): boolean {
   return beyond.mantissa <= 0;
 }
 
-/** Whether a plain 0 or subnormal lies outside its bound: the step that formed it underflowed whole. */
-const underflowedWhole = (plain: number, bounded: Bounded): boolean => (plain === 0 || isBelowNormal(plain)) && !isWithinBound(plain, bounded);
+/** Whether a bound lies wholly below the normal doubles. */
+function liesBelowNormal({ value, uncertainty }: Bounded): boolean {
+  const largest = scaledSum([
+    [Math.abs(value.mantissa), value.exponent],
+    [uncertainty.mantissa, uncertainty.exponent],
+  ]);
+  return Number.isFinite(largest.mantissa) && (largest.mantissa === 0 || log2Of(largest) < Math.log2(SMALLEST_NORMAL));
+}
+
+/** Whether a plain 0 or subnormal lies outside a bound below the normal doubles: the step that formed it underflowed
+ *  whole. A bound reaching the normal doubles makes it an ordinary cancellation, which keeps its plain rounding. */
+const underflowedWhole = (plain: number, bounded: Bounded): boolean =>
+  (plain === 0 || isBelowNormal(plain)) && !isWithinBound(plain, bounded) && liesBelowNormal(bounded);
 
 /** Whether a coefficient answered from the bounded route may be taken as the plain route takes it: a normal double, or
  *  the bounded value itself, known exactly. A 0 or subnormal rounded from a bound is not: a factor can lift its loss. */
@@ -120,13 +133,18 @@ function vouched(coefficient: Bounded): number | null {
   return Number.isFinite(largest.mantissa) && log2Of(largest) < HALF_SMALLEST_POWER ? 0 : null;
 }
 
+/** a_k − Σ_{j≥1} b_j q_{k−j}, summed in divideSeries's order. */
+const plainNumerator = (a: Series, b: Series, q: Series, k: number): number =>
+  plainAt(a, k) - indices(k).reduce((total, i) => total + plainAt(b, i + 1) * plainAt(q, k - i - 1), 0);
+
 /** Per coefficient, whether the plain recurrence formed a term below the normal doubles for it, or (a quotient) answered
- *  or read one of its own coefficients there. */
+ *  one there, divided a nonzero numerator to 0 or read one of its own coefficients there. */
 function plainLossAt(operator: RationalOperator, [a, b]: readonly Series[], answer: Series): boolean[] {
   const [left, right] = [a ?? [], b ?? []];
   if (operator === "+" || operator === "-") return answer.map(() => false);
-  if (operator === "*") return answer.map((_, k) => indices(k + 1).some((j) => termUnderflows(plainAt(left, j), plainAt(right, k - j))));
-  return answer.map((qk, k) => isBelowNormal(qk) || earlierTermUnderflows(right, answer, k));
+  if (operator === "*") return answer.map((_, k) => termsUnderflow(left, right, k));
+  const lostWhole = (qk: number, k: number): boolean => isBelowNormal(qk) || (qk === 0 && plainNumerator(left, right, answer, k) !== 0);
+  return answer.map((qk, k) => lostWhole(qk, k) || earlierTermUnderflows(right, answer, k));
 }
 
 /** Per coefficient, whether the plain recurrence read an operand coefficient not trusted or lost a term for it: a sum
@@ -175,34 +193,53 @@ function boundedOperation(operator: RationalOperator, plain: Series, operands: r
   return keptFrom(plain, quotient.tainted, quotient.series);
 }
 
-/** +, −, · or / kept from underflow: the plain answer where no coefficient read a value lost to underflow (and, for a
- *  quotient, none is 0, which a step that underflowed whole also leaves), otherwise each such coefficient bounded. */
+/** +, −, · or / kept from underflow: the plain answer where no coefficient read a value lost to underflow, otherwise
+ *  each such coefficient bounded. */
 export function rangeKeptOperation(operator: RationalOperator, plain: Series, operands: readonly SeriesView[]): RangeKept {
   const intact = plain.map((_, k) => operands.every(({ trusted }) => trusted[k] !== false));
   const plainOperands = operands.map((operand) => operand.plain);
   const tainted = taintedAt(operator === "*" || operator === "/", intact, plainLossAt(operator, plainOperands, plain));
-  const settled = !tainted.includes(true) && (operator !== "/" || !plain.includes(0));
-  return settled ? { answer: plain, view: plainView(plain) } : boundedOperation(operator, plain, operands, tainted);
+  return tainted.includes(true) ? boundedOperation(operator, plain, operands, tainted) : { answer: plain, view: plainView(plain) };
 }
 
-/** Whether p_k of base^n is 0 by its form: below n times the base's lowest nonzero index or past n times its highest
- *  (the power of a polynomial), or, past p₀ of a base starting off 0, every term base_j·p_{k−j} of its step 0. */
+interface PlainPower {
+  series: Series;
+  lost: readonly boolean[];
+}
+
+/** u·v as multiplySeries forms it, with per coefficient whether a factor up to it or a product it formed was lost. */
+function productLosses(u: PlainPower, v: PlainPower): PlainPower {
+  const series = multiplySeries(u.series, v.series);
+  return { series, lost: series.map((_, k) => lostUpTo(u.lost, k) || lostUpTo(v.lost, k) || termsUnderflow(u.series, v.series, k)) };
+}
+
+/** base^n as powerSeries forms it from a start of 0, by repeated squaring, with the losses of every product on the way. */
+function squaringLosses(base: Series, n: number): PlainPower {
+  if (n === 0) return { series: constantSeries(1, base.length), lost: base.map(() => false) };
+  const half = squaringLosses(base, Math.floor(n / 2));
+  const squared = productLosses(half, half);
+  return n % 2 === 0 ? squared : productLosses(squared, { series: base, lost: base.map(() => false) });
+}
+
+/** Whether p_k of base^n, for a base starting off 0, is 0 by its form: past n times the base's highest nonzero index
+ *  (the power of a polynomial), or, past p₀, every term base_j·p_{k−j} of its step 0. */
 function isStructuralZero(base: Series, power: Series, n: number, k: number): boolean {
-  const nonzero = base.flatMap((value, j) => (value === 0 ? [] : [j]));
-  const [lowest, highest] = [nonzero[0] ?? 0, nonzero[nonzero.length - 1] ?? 0];
-  if (nonzero.length === 0 || k < n * lowest || k > n * highest) return true;
-  return k > 0 && plainAt(base, 0) !== 0 && indices(k).every((i) => plainAt(base, i + 1) === 0 || plainAt(power, k - i - 1) === 0);
+  const highest = base.reduce((last, value, j) => (value === 0 ? last : j), 0);
+  return k > n * highest || (k > 0 && indices(k).every((i) => plainAt(base, i + 1) === 0 || plainAt(power, k - i - 1) === 0));
 }
 
 /** base^n for a whole n kept from underflow, read as a recurrence over every base coefficient up to its own and its own
- *  earlier coefficients: the plain answer where every base coefficient is trusted, no term base_j·p_{k−j} underflows and
- *  no coefficient is below the normal doubles or 0 but by its form; otherwise each coefficient is checked on the bounded
- *  power. */
+ *  earlier coefficients. From a start of 0 a coefficient is lost where a product of the repeated squaring was; from any
+ *  other start powerSeries takes the exact route past a lost product, so only a subnormal, or a 0 but by its form whose
+ *  bound shows an underflow, was. The plain answer where nothing is lost and every base coefficient is trusted;
+ *  otherwise each coefficient is checked on the bounded power. */
 export function rangeKeptPower(plain: Series, base: SeriesView, n: number): RangeKept {
   const intact = plain.map((_, k) => base.trusted[k] !== false);
-  const lost = plain.map((value, k) => isBelowNormal(value) || earlierTermUnderflows(base.plain, plain, k));
+  const fromZero = plainAt(base.plain, 0) === 0;
+  const squaring = fromZero ? squaringLosses(base.plain, n).lost : [];
+  const lost = plain.map((value, k) => isBelowNormal(value) || squaring[k] === true);
   const tainted = taintedAt(true, intact, lost);
-  const zerosByForm = plain.every((value, k) => value !== 0 || isStructuralZero(base.plain, plain, n, k));
+  const zerosByForm = fromZero || plain.every((value, k) => value !== 0 || isStructuralZero(base.plain, plain, n, k));
   if (!tainted.includes(true) && zerosByForm) return { answer: plain, view: plainView(plain) };
   const bounded = boundedWholePower(base.bounds(), n);
   return keptFrom(plain, carriedRecurrence(plain, tainted, (_, k) => at(bounded, k)).tainted, bounded);

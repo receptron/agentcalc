@@ -52,6 +52,8 @@ const RECOVERED: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,x^2*1E300),1E-160,1)", [1e-20, 2e140]],
   ["=TAYLOR(LAMBDA(x,POWER(x,2)*1E300),1E-160,1)", [1e-20, 2e140]],
   ["=TAYLOR(LAMBDA(x,(1E-160+x^3)^2*1E300),0,1)", [1e-20, 0]],
+  ["=TAYLOR(LAMBDA(x,(1E100*x+1E-200*x^2)^3),0,5)", [0, 0, 0, 1e300, 3, 3e-300]],
+  ["=TAYLOR(LAMBDA(x,POWER(1E100*x+1E-200*x^2,3)),0,5)", [0, 0, 0, 1e300, 3, 3e-300]],
   ["=TAYLOR(LAMBDA(x,(1E100+1E-150*x+(1E-200*x^2)*1E-200)^2*1E100),0,2)", [1e300, 2e50, 3e-200]],
   ["=TAYLOR(LAMBDA(x,POWER(1E100+1E-150*x+(1E-200*x^2)*1E-200,2)*1E100),0,2)", [1e300, 2e50, 3e-200]],
   ["=TAYLOR(LAMBDA(x,x^IF(TRUE,2,x)/x),1E-200,1)", [1e-200, 1]],
@@ -76,6 +78,11 @@ const UNCHANGED: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(3E-308+3E-308*x)/(1+x)),0,1)", [3e-308, 0]],
   ["=TAYLOR(LAMBDA(x,(x*x-x*x)+(1E-180*1E-180)*x),1E-200,1)", [0, 0]],
   ["=TAYLOR(LAMBDA(x,SINH(4)+(SQRT(4+(x+1.5)^2))^2),0.97,3)", [37.39081719712775, 4.94, 1.0000000000000002, 0]],
+  ["=TAYLOR(LAMBDA(x,(1E-110*x+1E-110*x^2-5E-111*x^3)^2),0,4)", [0, 0, 1.0000000000000002e-220, 2.0000000000000004e-220, 0]],
+  ["=TAYLOR(LAMBDA(x,(1E-150+2E-8*x-2E134*x^2)^2),0,2)", [1e-300, 4e-158, 6.02479966275721e-32]],
+  ["=TAYLOR(LAMBDA(x,(1E-150+1E-100*x-5E-51*x^2)^2),0,2)", [1e-300, 2e-250, 2.607221766725046e-217]],
+  ["=TAYLOR(LAMBDA(x,(1+2*x+2*x^2+2*x^3+2*x^4+2*x^5+x^6)/(1+x+1E-16*(x^2+x^3+x^4+x^5+x^6))),0,6)", [1, 1, 1, 1, 1, 1, 0]],
+  ["=TAYLOR(LAMBDA(x,(1+x+1E-18*x^2)^2),0,4)", [1, 2, 1, 2e-18, 0]],
 ];
 
 // The bounds are independent, so a cancellation between correlated tiny terms cannot be vouched for.

@@ -14,10 +14,13 @@ taken as the plain route takes them ("trusted"), and a bounded series (rangeKept
 bound, which neither underflows nor overflows), worked only when asked for.
 
 At each +, −, ·, / (`rangeKeptOperation`) and whole power up to 64 (`rangeKeptPower`), coefficient k is tainted where
-the plain recurrence read an untrusted operand coefficient (a sum its own index, the others every index up to k), formed
-a product term below the normal doubles (judged on the plain doubles it multiplied), or, for a quotient or power, has an
-own coefficient below the normal doubles, or is after a tainted one, or is a plain 0 or subnormal its bound excludes.
-With nothing tainted (and, for a quotient or power, no 0 but by its form) the plain answer stands and nothing is
+the plain recurrence read an untrusted operand coefficient (a sum its own index, the others every index up to k), or
+formed a product below the normal doubles (judged on the plain doubles it multiplied), or comes after a tainted
+coefficient of a quotient or power. A quotient also loses a coefficient below the normal doubles, or a 0 from a nonzero
+numerator. A power from a start of 0 is formed by repeated squaring, so every product of those steps is checked; from
+any other start powerSeries already takes the exact route past a lost product, so only a subnormal coefficient, or a 0
+not by its form whose bound lies below the normal doubles, was lost. A 0 whose bound reaches the normal doubles is an
+ordinary cancellation and keeps its plain rounding. With nothing tainted the plain answer stands and nothing is
 bounded. Otherwise an untainted coefficient is the plain one, carried as exact; a tainted one is the bounded coefficient
 rounded once where it is within 2^−40 of itself, or within half the smallest subnormal of 0, else the answer is #NUM!.
 A tainted coefficient is trusted only where it is normal or exactly its bound, so a 0 rounded from a bound is read
@@ -37,7 +40,7 @@ node is trusted and taken as exact.
 
 ## Tests
 
-tests/engine/test_taylorRationalUnderflow.ts: recovered, unchanged and refused fixtures, one per rule (each rule's
-mutation turns the suite red), and a property over drawn formulas against mpmath references
-(tests/tools/generate_taylor_rational_underflow_reference.py): every answer is #NUM! or within 2^−39 of its
-coefficient's scale, and most are answered.
+tests/engine/test_taylorRationalUnderflow.ts: recovered, unchanged and refused fixtures, one per rule (mutating a rule
+turns the suite red, except skipping the zero check for a power from a start of 0, which only saves work), and a
+property over drawn formulas against mpmath references (tests/tools/generate_taylor_rational_underflow_reference.py):
+every answer is #NUM! or within 2^−39 of its coefficient's scale, and most are answered.
