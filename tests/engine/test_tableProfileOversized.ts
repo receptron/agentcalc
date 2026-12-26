@@ -141,11 +141,20 @@ describe("IMPUTE on a reference too large to lay out (part of #748)", () => {
     const errors: SheetData = { name: "S", data: [["x", { v: "=NA()" }, { v: "=1/0" }]] };
     assert.deepEqual(answerOn([errors], '=IMPUTE(S!A1:XFD262144,"bad")'), VALUE_ERROR.code);
     assert.deepEqual(answerOn([errors], "=IMPUTE(S!A1:XFD262144)"), DIV_ZERO_ERROR.code);
-    const twoErrors: SheetData = { name: "S", data: [[{ v: "=NA()" }, { v: "=1/0" }, { v: '="a"+1' }]] };
+    // Row by row, B1's error comes before A2's, which a column-by-column scan would answer.
+    const twoErrors: SheetData = { name: "S", data: [[{ v: "=NA()" }, { v: "=1/0" }], [{ v: '="a"+1' }]] };
     assert.deepEqual(answerOn([twoErrors], "=IMPUTE(S!A1:XFD262144)"), DIV_ZERO_ERROR.code);
     ["=IMPUTE(@)", '=IMPUTE(@,"knn")', '=IMPUTE(@,"iterative")', '=IMPUTE(@,"median")'].forEach((formula) =>
       assert.deepEqual(onTextOnTop(formula), VALUE_ERROR.code, formula),
     );
     assert.deepEqual(onTextOnTop('=IMPUTE(@,"most_frequent")'), VALUE_ERROR.code);
+    const textBesideNumbers: SheetData = {
+      name: "S",
+      data: [
+        ["x", 1],
+        ["y", 2],
+      ],
+    };
+    assert.deepEqual(answerOn([textBesideNumbers], '=IMPUTE(S!A1:XFD262144,"most_frequent")'), NUM_ERROR.code);
   });
 });
