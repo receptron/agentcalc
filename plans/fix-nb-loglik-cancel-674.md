@@ -13,18 +13,23 @@ the ln Γ terms are each near 3e15 and nearly cancel, so the sum is their roundi
 
 ## Fix
 
-`negativeBinomialLogTerm` (binomialTerm.ts): the mass is s/(f + s) times the binomial term of s successes in f + s
-trials, s = 1/α, f = y, p = 1/(1 + αμ), as R's `dnbinom` forms it, and its log is taken from the saddle-point form
-`binomialLogTerm` already uses, whose exponents do not cancel. Where f + s does not hold both exactly, the term is
-formed from its two sides, as `negativeBinomialPmf` does (`binomialLogTermOfSides`, sharing `sidesExponent` with
-`binomialTermOfSides`). The family's `logLikelihood` calls it. The pseudo r², built on the log-likelihood, follows.
+`negativeBinomialLogTerm(y, μ, α)` (binomialTerm.ts), for y = 0 and whole y ≥ 1. R's `dnbinom_mu` writes the mass as
+s/(y + s) times the binomial term b(s; y + s, s/(s + μ)), s = 1/α. In Loader's saddle-point form that term's two
+deviances sum to the negative binomial's half deviance, so the log mass is
+δ(y + s) − δ(s) − δ(y) − D(y; μ, α) − ½ ln(2π) − ½ ln(sy/(y + s)) − ln((y + s)/s), with δ the Stirling remainder and
+D the half deviance `negativeBinomialHalfDeviance` already computes from y, μ and α. No count is rebuilt from a
+rounded share, nothing cancels, and the logarithms are taken apart where y/s or αμ leaves the doubles. A zero count's
+term is −ln(1 + αμ)/α, which is −μ where αμ underflows. The family's `logLikelihood` calls it; the pseudo r² follows.
+
+A fractional count strictly between 0 and 1 keeps the formula above, unchanged: it loses digits there too, for other
+reasons (ln Γ near 1, and ln Γ(y + s) − ln Γ(s) for s large), filed as #778.
 
 ## Verification
 
-- `test_nbLogTerm.ts`: the family's term against mpmath at 400 digits (generate_nb_log_term_reference.py): counts
-  near 1e14 and up to 1e300, small counts, α from 1e−8 to 1e8, means near and far from their counts. Red on the old
-  formula.
+- `test_nbLogTerm.ts`: the family's term against mpmath at 400 digits (generate_nb_log_term_reference.py), relative,
+  with no absolute floor: counts near 1e14 and up to 1e300, counts at their mean with α tiny, α from below the largest
+  double's reciprocal to near the largest, zero counts with means far below 1. Red on the old formula, and red with the
+  zero count's underflow branch removed. GLM on four counts of 1 at α = 1E-309 gives the Poisson's −4.
 - `test_nbDeviance.ts`: GLM's log-likelihood at #623's counts, at three units of x, against the fit solved at high
-  precision (generate_nb_deviance_reference.py now also records the fit's log-likelihood; its deviance fixtures are
-  byte-identical). Red on the old formula.
-- `binomialTermOfSides` after the split: old and new identical over generated inputs (run, not committed).
+  precision (generate_nb_deviance_reference.py now also records it; its deviance fixtures are byte-identical). Red on
+  the old formula.

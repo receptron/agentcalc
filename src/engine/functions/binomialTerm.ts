@@ -8,6 +8,7 @@
  */
 
 import { log1pmx } from "./log1pmx";
+import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import { logGamma, stirlingCorrection } from "./special-functions";
 
 const HALF = 0.5;
@@ -118,36 +119,37 @@ const devianceOfSides = (count: number, x: number, rest: number, share: number):
  *  double or does not hold both counts exactly: never form x + rest. */
 export function binomialTermOfSides(x: number, rest: number, p: number, q: number): number {
   if (p === 0 || q === 0) return 0;
-  const [small, big] = x < rest ? [x, rest] : [rest, x];
-  return (Math.exp(sidesExponent(x, rest, p, q)) * Math.sqrt(1 + small / big)) / (Math.sqrt(small) * SQRT_2PI);
-}
-
-/** ln of binomialTermOfSides' term, −Infinity where p or q is 0. */
-function binomialLogTermOfSides(x: number, rest: number, p: number, q: number): number {
-  if (p === 0 || q === 0) return Number.NEGATIVE_INFINITY;
-  return sidesExponent(x, rest, p, q) + logRootOfSides(x, rest) - HALF * LN_2PI;
-}
-
-/** The saddle-point exponent for x successes and `rest` failures, never forming x + rest exactly. */
-function sidesExponent(x: number, rest: number, p: number, q: number): number {
   const deviances = devianceOfSides(x, x, rest, p) + devianceOfSides(rest, x, rest, q);
   // δ(n) is about 1/(12n), so n rounded (or past the largest double, where δ is 0) loses nothing.
-  return saddleExponent(x, rest, x + rest, deviances);
+  const exponent = saddleExponent(x, rest, x + rest, deviances);
+  const [small, big] = x < rest ? [x, rest] : [rest, x];
+  return (Math.exp(exponent) * Math.sqrt(1 + small / big)) / (Math.sqrt(small) * SQRT_2PI);
 }
 
-/** ln(successes / (successes + failures)), without forming a ratio that leaves the doubles. */
-function logSuccessShare(failures: number, successes: number): number {
-  const ratio = failures / successes;
-  return Number.isFinite(ratio) ? -Math.log1p(ratio) : Math.log(successes) - Math.log(failures);
+/** ln((y + s)/s), from the logs apart where y/s leaves the doubles. */
+function logTotalOverSize(y: number, size: number): number {
+  const ratio = y / size;
+  return Number.isFinite(ratio) ? Math.log1p(ratio) : Math.log(y) - Math.log(size) + Math.log1p(size / y);
 }
 
-/** ln(C(f + s − 1, f) pˢ qᶠ) for whole failures f ≥ 0, successes s > 0 (any positive size) and q = 1 − p, as
- *  s / (f + s) times the binomial term of s in f + s trials, so its ln Γ terms never cancel at large counts. */
-export function negativeBinomialLogTerm(failures: number, successes: number, p: number, q: number): number {
-  const trials = successes + failures;
-  const term =
-    Number.isFinite(trials) && trials - successes === failures ? binomialLogTerm(successes, trials, p, q) : binomialLogTermOfSides(successes, failures, p, q);
-  return term + logSuccessShare(failures, successes);
+/** ln(1 + αμ)/α, a zero count's −log mass: μ where αμ is below the normal doubles (the ratio ln(1 + v)/v rounds to 1
+ *  there), and from the logs apart where αμ is past the largest. */
+function zeroCountLoss(mean: number, alpha: number): number {
+  const product = alpha * mean;
+  if (product < SMALLEST_NORMAL) return mean;
+  return Number.isFinite(product) ? Math.log1p(product) / alpha : (Math.log(alpha) + Math.log(mean)) / alpha;
+}
+
+/** ln of the negative binomial's mass at y = 0 or y ≥ 1 with mean μ and α > 0, as R's dnbinom_mu forms it: s/(y + s)
+ *  times b(s; y + s, s/(s + μ)), s = 1/α, whose two deviances sum to the negative binomial's half deviance. That
+ *  deviance is taken from y, μ and α themselves, so no count is rebuilt from a rounded share and nothing cancels. */
+export function negativeBinomialLogTerm(y: number, mean: number, alpha: number): number {
+  if (y === 0) return -zeroCountLoss(mean, alpha);
+  const halfDeviance = negativeBinomialHalfDeviance(y, mean, alpha);
+  const size = 1 / alpha;
+  // δ(y + s) − δ(s) is about −y/(12s²), so y + s rounded, or past the largest double, loses nothing.
+  const exponent = stirlingRemainder(y + size) - stirlingRemainder(size) - stirlingRemainder(y) - halfDeviance;
+  return exponent + logRootOfSides(y, size) - HALF * LN_2PI - logTotalOverSize(y, size);
 }
 
 /** ln(e^(−mean)·meanˣ / x!) for whole x ≥ 0 and mean > 0, without cancellation when x and mean are large. */

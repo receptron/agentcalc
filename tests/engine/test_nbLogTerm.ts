@@ -1,16 +1,17 @@
 // The negative binomial family's log-likelihood, one observation at a time, against mpmath
 // (tests/tools/generate_nb_log_term_reference.py): counts near 1e14 and past, where its ln Γ terms cancel in doubles,
-// small counts, α from 1e−8 to 1e8, and means near and far from their counts.
+// counts at their mean with α tiny, α from below the largest double's reciprocal to near the largest, small counts,
+// and zero counts whose mean is far below 1.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { referenceCases } from "./referenceFixture.ts";
 import { isClose } from "./summaryTable.ts";
 import { familyOf } from "../../src/engine/functions/glm-families.ts";
-import { negativeBinomialLogTerm } from "../../src/engine/functions/binomialTerm.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
 
-// The shares 1/(1 + αμ) and αμ/(1 + αμ), and the total y + 1/α, are rounded before the saddle point reads them.
-const LOG_TERM_TOLERANCE = 1e-11;
+// The Stirling remainders and the logarithms beside the half deviance each round once; nothing in their sum cancels.
+const LOG_TERM_TOLERANCE = 1e-13;
 
 interface LogTermCase {
   alpha: number;
@@ -24,20 +25,14 @@ const field = (value: unknown, key: string): unknown => (typeof value === "objec
 const isLogTermCase = (value: unknown): value is LogTermCase => ["alpha", "y", "mean", "logLikelihood"].every((key) => isNumber(field(value, key)));
 
 describe("the negative binomial's log-likelihood term", () => {
-  it("matches mpmath where its ln Γ terms cancel and where they do not", () => {
+  it("matches mpmath to a relative share, however small the term", () => {
     referenceCases("nb-log-term-reference.json", isLogTermCase).forEach(({ alpha, y, mean, logLikelihood }) =>
-      assert.ok(
-        isClose(familyOf("negativebinomial", alpha).logLikelihood(y, mean, 1, 1), logLikelihood, LOG_TERM_TOLERANCE, LOG_TERM_TOLERANCE),
-        `${alpha} ${y} ${mean}`,
-      ),
+      assert.ok(isClose(familyOf("negativebinomial", alpha).logLikelihood(y, mean, 1, 1), logLikelihood, LOG_TERM_TOLERANCE, 0), `${alpha} ${y} ${mean}`),
     );
   });
 
-  it("is the share s/(f + s) of a binomial term, counted from its sides past the largest double", () => {
-    assert.equal(negativeBinomialLogTerm(0, 2, 0.25, 0.75), 2 * Math.log(0.25));
-    // C(2N, N)/4ᴺ is 1/√(πN) to a share of 1/(8N), and s/(f + s) is ½.
-    const huge = 1e308;
-    assert.ok(isClose(negativeBinomialLogTerm(huge, huge, 0.5, 0.5), -Math.log(2) - 0.5 * (Math.log(Math.PI) + Math.log(huge)), Number.EPSILON * 4, 0));
-    assert.equal(negativeBinomialLogTerm(3, 1, 0, 1), Number.NEGATIVE_INFINITY);
+  it("gives GLM four counts of 1 the Poisson's log-likelihood where 1/α passes the largest double", () => {
+    const table = spilledBeside('=GLM(A1:A4,,"negativebinomial",,,,,1E-309)', [[1], [1], [1], [1]]);
+    assert.ok(isClose(table.find((row) => row[0] === "Log-Likelihood")?.[1], -4, LOG_TERM_TOLERANCE, 0));
   });
 });
