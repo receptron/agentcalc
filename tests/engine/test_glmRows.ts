@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { mergedRows } from "../../src/engine/functions/glm-rows-math.ts";
+import { nearestOf, ratio, unitsOf } from "../../src/engine/functions/exactRational.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // Outcomes and weights no merge may round: a single row keeps its own outcome, not y·w/w.
@@ -645,6 +646,34 @@ describe("GLM's errors restored after their root", () => {
       const [low = 0, high = 0] = ys;
       const expected = (high - low) / 2 / scale;
       assert.ok(isNear(error, expected) && isNear(z, (low + high) / 2 / scale / expected), `${scale}: ${coefficient}, ${error}, ${z}`);
+    });
+  });
+});
+
+// #637's rows (x, y): a column spanning far past the doubles' precision, whose least-squares slope Σxy/Σx² is tiny.
+const spanningRows = (first: number): number[][] => [
+  [first, 0],
+  [1e-280, 1e150],
+  [0, -1e150],
+];
+
+/** Σxy/Σx² over the rows, exactly, rounded once. */
+function leastSquaresSlope(rows: readonly number[][]): number {
+  const units = rows.map(([x = 0, y = 0]) => [unitsOf(x), unitsOf(y)]);
+  const crossed = units.reduce((total, [x = 0n, y = 0n]) => total + x * y, 0n);
+  const squared = units.reduce((total, [x = 0n]) => total + x * x, 0n);
+  return nearestOf(ratio(crossed, squared), 0);
+}
+
+describe("GLM's Gaussian identity fit over a column spanning past the doubles' precision", () => {
+  it("keeps the column's smallest entry, so the slope is the least-squares one", () => {
+    [1e60, 1e40].forEach((first) => {
+      const rows = spanningRows(first);
+      const table = spilledBeside(
+        '=GLM(A1:A3,B1:B3,"gaussian","identity",FALSE)',
+        rows.map(([x, y]) => [y ?? 0, x ?? 0]),
+      );
+      assert.equal(table[1]?.[1], leastSquaresSlope(rows));
     });
   });
 });

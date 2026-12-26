@@ -113,7 +113,8 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trials)) return trials;
   const observed = outcomes(model.family, read.data.ys, trials);
   if (isSpreadsheetErrorValue(observed)) return observed;
-  const exponentOf = model.countRange === true ? losslessNearOneExponent : nearOneExponent;
+  // A Gaussian identity column divided near 1 can round an entry the least-squares fit needs; counts' columns likewise.
+  const exponentOf = model.countRange === true || (name === "gaussian" && model.link === LINKS.identity) ? losslessNearOneExponent : nearOneExponent;
   const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
   const glmData = { ...observed, design: data.design };
   const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
