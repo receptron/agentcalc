@@ -11,8 +11,10 @@ one does not, and the test failed on the engine being right.
 ## Approach
 
 - The engine is unchanged.
-- A drawn LN case may answer a finite plain coefficient with a value that meets the reference instead (within the
-  tolerance, plus a grid step below the normal numbers). Products, quotients and EXP still stand bit for bit.
+- A drawn LN case keeps every coefficient before its first lossy plain step bit for bit (`firstLnLoss`, shared with
+  test_taylorLnUnderflow.ts in lnStepLoss.ts). From that step on it may answer a finite plain coefficient with 0 or a
+  normal number that meets a finite reference (within the tolerance, plus a grid step below the normal numbers), the
+  only values the recurrence vouches for. Products, quotients and EXP still stand bit for bit.
 - The seed's case is pinned: its l₆ meets the reference, and its plain l₆ does not.
 
 ## Tests

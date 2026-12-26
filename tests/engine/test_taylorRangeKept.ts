@@ -15,6 +15,7 @@ import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { dividedBy, minus, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { at, sumOver } from "./truncatedSeries.ts";
+import { firstLnLoss } from "./lnStepLoss.ts";
 
 const SEED = Number(process.env["TAYLOR_RANGE_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 3_000;
@@ -121,11 +122,18 @@ const nonzeroStart = (series: number[], start: number): number[] => [start, ...s
 
 interface Case {
   readonly label: string;
-  /** Whether a finite plain coefficient may be wrong, so the answer may take the reference in its place. */
-  readonly plainMayLoseDigits?: boolean;
+  /** The first coefficient a plain step lost digits for: from there a finite plain coefficient may be wrong, so the
+   *  answer may take the reference in its place. None when left out. */
+  readonly firstLoss?: number;
   readonly answer: Series | null;
   readonly plain: number[];
   readonly reference: number[];
+}
+
+/** Where LN's plain steps first lose digits, or past every coefficient when none does. */
+function lnFirstLoss(a: number[]): number {
+  const lost = firstLnLoss(a, plain.ln(a));
+  return lost < 0 ? Number.POSITIVE_INFINITY : lost;
 }
 
 /** One drawn case of one operation. */
@@ -159,25 +167,30 @@ function drawCase(random: Random): Case {
   const positive = nonzeroStart(a, Math.abs(at(a, 0)) || 1);
   return {
     label: `ln ${JSON.stringify(positive)}`,
-    plainMayLoseDigits: true,
+    firstLoss: lnFirstLoss(positive),
     answer: lnSeries(positive),
     plain: plain.ln(positive),
     reference: references.ln(positive),
   };
 }
 
-/** Whether a value meets the reference: within the tolerance of it, plus, below the normal numbers, a step of their grid. */
+/** Whether a value meets a finite reference: within the tolerance of it, plus, below the normal numbers, a step of their grid. */
 const meetsReference = (value: number, expected: number): boolean =>
-  Number.isFinite(value) && Math.abs(value - expected) <= RELATIVE_TOLERANCE * Math.abs(expected) + (isNormal(expected) ? 0 : Number.MIN_VALUE);
+  Number.isFinite(value) &&
+  Number.isFinite(expected) &&
+  Math.abs(value - expected) <= RELATIVE_TOLERANCE * Math.abs(expected) + (isNormal(expected) ? 0 : Number.MIN_VALUE);
+
+/** Whether a value may stand in for a lost plain coefficient: the recurrence vouches only a 0 or a normal number. */
+const replacesLost = (value: number, expected: number): boolean => (value === 0 || isNormal(value)) && meetsReference(value, expected);
 
 /** Checks one case and says whether it recovered a coefficient the plain recurrence lost and the reference checks. */
-function checkCase({ label, answer, plain: before, reference, plainMayLoseDigits = false }: Case): boolean {
+function checkCase({ label, answer, plain: before, reference, firstLoss = Number.POSITIVE_INFINITY }: Case): boolean {
   assert.ok(answer !== null, `seed ${SEED}: ${label}`);
   return answer.reduce<boolean>((recovered, value, k) => {
     const old = at(before, k);
     const message = `seed ${SEED}: ${label} at k = ${k}: ${value}, plain ${old}, reference ${at(reference, k)}`;
     if (Number.isFinite(old)) {
-      assert.ok(Object.is(value, old) || (plainMayLoseDigits && meetsReference(value, at(reference, k))), message);
+      assert.ok(Object.is(value, old) || (k >= firstLoss && replacesLost(value, at(reference, k))), message);
       return recovered;
     }
     const expected = at(reference, k);
@@ -211,7 +224,7 @@ describe("a series operation whose plain steps leave the number range", () => {
   it("takes the reference for the LN coefficient seed 476401 drew past a plain step that lost digits", () => {
     const a = [1.3546585154253989e100, -1.1160401541274041e-100, 0, 1.325350953033194e-100, -7.682232544757426e306, 9.003605849575252e-101, 0];
     const [label, answer, reference] = [`ln ${JSON.stringify(a)}`, lnSeries(a), references.ln(a)];
-    checkCase({ label, plainMayLoseDigits: true, answer, plain: plain.ln(a), reference });
+    checkCase({ label, firstLoss: lnFirstLoss(a), answer, plain: plain.ln(a), reference });
     const [sixth, expected, plainSixth] = [at(answer ?? [], 6), at(reference, 6), at(plain.ln(a), 6)];
     assert.ok(
       meetsReference(sixth, expected) && !meetsReference(plainSixth, expected),
