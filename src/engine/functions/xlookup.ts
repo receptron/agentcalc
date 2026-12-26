@@ -16,6 +16,8 @@ import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
 import type { RangeBounds } from "../formulaRefs";
 import { alikeReferenceOf, referenceNamedBy } from "./chosenArgument";
 import { blankCellAnsweredBy } from "../blankCellAnswer";
+import { calledNames } from "../answersAlike";
+import { blankedLiterals } from "../percentOperator";
 import { readingOnce } from "./readingOnce";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
@@ -153,12 +155,22 @@ const searchedWith = (args: string[], lookupArray: string): string[] => args.map
 
 /** The lookup array as XLOOKUP alone reads it: the reference brackets, IF or CHOOSE decided by a literal, name,
  *  read from the text so nothing is calculated ahead, and an empty cell a call answers handed on as that cell
- *  (`IFNA(A4,0)` with A4 empty), as the evaluator hands it. Any other, and one writing a missing sheet, another
+ *  (`IFNA(A4,0)` with A4 empty), as the evaluator hands it, where reaching it reads cells and resolves references only. Any other, and one writing a missing sheet, another
  *  workbook or an error value anywhere (a 3-D span over a missing sheet is read as `#REF!`), is searched as written. */
 function searchedLookupArray(arg: string, context: FunctionContext): string {
   if (writesMissingSheet(arg, context.sheetNames) || writesBracket(arg) || firstWrittenError(arg) !== undefined) return arg;
-  return literallyChosenReference(arg, takesArguments) ?? blankCellAnsweredBy(arg, context, alikeReferenceOf({ ...context, functionName: "LET" })) ?? arg;
+  return (
+    literallyChosenReference(arg, takesArguments) ??
+    (resolvesOnly(arg) ? blankCellAnsweredBy(arg, context, alikeReferenceOf({ ...context, functionName: "LET" })) : null) ??
+    arg
+  );
 }
+
+// Calls whose evaluation only chooses or resolves a reference: reading through them calculates nothing ahead.
+const RESOLVING_CALLS: ReadonlySet<string> = new Set(["IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH", "LET", "INDEX", "OFFSET", "INDIRECT"]);
+
+/** Whether `text` calls nothing but functions choosing or resolving a reference. */
+const resolvesOnly = (text: string): boolean => calledNames(blankedLiterals(text)).every((name) => RESOLVING_CALLS.has(name.toUpperCase()));
 
 const takesArguments = (name: string, count: number): boolean => {
   const definition = functionRegistry.get(name);

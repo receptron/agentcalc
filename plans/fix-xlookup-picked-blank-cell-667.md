@@ -14,10 +14,16 @@ The same split holds for every call that answers an empty cell: `IFERROR(A4,…)
   `answeredReferences.ts` with its injected context narrowed to what it reads (`isCellEmpty`, `evaluateFormula`).
 - `answeredReferences.ts` `blankChosenBy` calls it, unchanged otherwise.
 - `functions/xlookup.ts` `searchedLookupArray`: after the literal choice, a lookup array answering an empty cell is
-  searched as that cell, the same reading the evaluator uses, its references followed as LET's are. A lookup array
-  writing a missing sheet, a bracket or an error is still searched as written, before anything is evaluated.
+  searched as that cell, the same reading the evaluator uses, its references followed as LET's are. Only where the
+  lookup array calls nothing but choosing and reference calls (IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, INDEX,
+  OFFSET, INDIRECT): reaching the cell then reads cells and resolves references, so the picker still calculates
+  nothing ahead. A lookup array writing a missing sheet, a bracket or an error is still searched as written.
 
 ## Out of scope
+
+A lookup array whose choice is decided by a calculation (`IF(SUM(A1)=1,A4)`) is still searched as written under an
+aggregate: probing it would calculate the decision ahead of the call.
+
 
 A lookup array that answers one value and no reference (`XLOOKUP(1,1,B4,99)`, `MATCH(1,1,0)`, `IFNA(A3,0)` with A3
 filled) is read as no cell, alone and under an aggregate alike: #776.
