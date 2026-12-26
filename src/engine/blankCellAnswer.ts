@@ -20,7 +20,13 @@ export function blankCellAnsweredBy(text: string, reader: BlankCellReader, refer
   const isCellEmpty = reader.isCellEmpty;
   if (!isCellEmpty) return null;
   const outcome = (part: string): FormulaValue => readOutcome(part, reader.evaluateFormula);
-  const cell = blankChosen(text, { evaluate: outcome, isCellEmpty, isBuiltIn: (name) => functionRegistry.isBuiltIn(name), mayAnswerTable: answersTable, referenceOf });
+  const cell = blankChosen(text, {
+    evaluate: outcome,
+    isCellEmpty,
+    isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
+    mayAnswerTable: answersTable,
+    referenceOf,
+  });
   // Evaluating the call reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
   return cell !== null && !isSpreadsheetErrorValue(outcome(text)) ? cell : null;
 }
