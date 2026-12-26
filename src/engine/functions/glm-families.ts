@@ -5,7 +5,7 @@
  * family has a weight of 1. Gaussian and Gamma estimate their scale; the rest have a scale of 1.
  */
 
-import { binomialLogTerm, deviance as bd0, poissonLogTerm } from "./binomialTerm";
+import { binomialLogTerm, deviance as bd0, negativeBinomialLogTerm, poissonLogTerm } from "./binomialTerm";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
@@ -99,8 +99,7 @@ function negativeBinomial(alpha: number): Family {
     validMean: positive,
     start: halfwayToAverage,
     deviance: (y, mean) => 2 * negativeBinomialHalfDeviance(y, mean, alpha),
-    logLikelihood: (y, mean) =>
-      y * Math.log((alpha * mean) / (1 + alpha * mean)) - Math.log1p(alpha * mean) / alpha + logGamma(y + size) - logGamma(y + 1) - logGamma(size),
+    logLikelihood: (y, mean) => negativeBinomialLogTerm(y, size, 1 / (1 + alpha * mean), (alpha * mean) / (1 + alpha * mean)),
   };
 }
 

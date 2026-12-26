@@ -118,11 +118,36 @@ const devianceOfSides = (count: number, x: number, rest: number, share: number):
  *  double or does not hold both counts exactly: never form x + rest. */
 export function binomialTermOfSides(x: number, rest: number, p: number, q: number): number {
   if (p === 0 || q === 0) return 0;
+  const [small, big] = x < rest ? [x, rest] : [rest, x];
+  return (Math.exp(sidesExponent(x, rest, p, q)) * Math.sqrt(1 + small / big)) / (Math.sqrt(small) * SQRT_2PI);
+}
+
+/** ln of binomialTermOfSides' term, −Infinity where p or q is 0. */
+function binomialLogTermOfSides(x: number, rest: number, p: number, q: number): number {
+  if (p === 0 || q === 0) return Number.NEGATIVE_INFINITY;
+  return sidesExponent(x, rest, p, q) + logRootOfSides(x, rest) - HALF * LN_2PI;
+}
+
+/** The saddle-point exponent for x successes and `rest` failures, never forming x + rest exactly. */
+function sidesExponent(x: number, rest: number, p: number, q: number): number {
   const deviances = devianceOfSides(x, x, rest, p) + devianceOfSides(rest, x, rest, q);
   // δ(n) is about 1/(12n), so n rounded (or past the largest double, where δ is 0) loses nothing.
-  const exponent = saddleExponent(x, rest, x + rest, deviances);
-  const [small, big] = x < rest ? [x, rest] : [rest, x];
-  return (Math.exp(exponent) * Math.sqrt(1 + small / big)) / (Math.sqrt(small) * SQRT_2PI);
+  return saddleExponent(x, rest, x + rest, deviances);
+}
+
+/** ln(successes / (successes + failures)), without forming a ratio that leaves the doubles. */
+function logSuccessShare(failures: number, successes: number): number {
+  const ratio = failures / successes;
+  return Number.isFinite(ratio) ? -Math.log1p(ratio) : Math.log(successes) - Math.log(failures);
+}
+
+/** ln(C(f + s − 1, f) pˢ qᶠ) for whole failures f ≥ 0, successes s > 0 (any positive size) and q = 1 − p, as
+ *  s / (f + s) times the binomial term of s in f + s trials, so its ln Γ terms never cancel at large counts. */
+export function negativeBinomialLogTerm(failures: number, successes: number, p: number, q: number): number {
+  const trials = successes + failures;
+  const term =
+    Number.isFinite(trials) && trials - successes === failures ? binomialLogTerm(successes, trials, p, q) : binomialLogTermOfSides(successes, failures, p, q);
+  return term + logSuccessShare(failures, successes);
 }
 
 /** ln(e^(−mean)·meanˣ / x!) for whole x ≥ 0 and mean > 0, without cancellation when x and mean are large. */
