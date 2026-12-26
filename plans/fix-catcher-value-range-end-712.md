@@ -1,0 +1,40 @@
+# fix: a catcher beside `:` whose first argument answers a value passes its fallback reference (#712)
+
+## Finding
+
+`passedReference.ts` followed an IFERROR or IFNA beside `:` only for a plain cell first argument, or one that draws.
+A calculated first argument answering alike (`1/0`, `NA()`, a LET name's `d/0`) was left to the call's own reading,
+which answers a value, so `=SUM(IFERROR(1/0,A1):A3)` answered #VALUE! and `=SUM(A1:IFERROR(1/0,A3))` read `A1:0` as
+a time.
+
+## Rule
+
+The drawn first argument's reading (#689) now also takes a first argument that answers a value, never a reference, by
+its grammar (`valueGrammar.ts`). Only these forms are permitted, outer brackets aside:
+
+- a value-answering operator outside every bracket (arithmetic, comparison, joining, percent, a leading minus, a plus
+  between operands);
+- one whole call, its bracket touching its name, to a public built-in function that is not one of Excel's
+  reference-answering functions (IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, INDEX, OFFSET, INDIRECT, XLOOKUP, TRIMRANGE,
+  ANCHORARRAY, SINGLE) nor LET or LAMBDA.
+
+Anything else (a bracketed reference, a choosing or lookup call, a name, a spill, an intersection) is read as on main,
+since reading it as a value would lose the reference it passes. The first argument is calculated once; where the call
+catches its value the fallback cell is passed, else the range end's error, so it is never calculated again and a nest
+of catchers costs what it does on main.
+
+A lift over a LET name's held value (`LET.VALUE(n)`) that is one value keeps one value, so it no longer counts as a
+lift over a table; this lets `LET(d,1,SUM(IFERROR(d/0,A1):A3))` through, and the same for a name bound to a draw.
+
+## Answers that change
+
+- The issue's table, `IFNA(NA(),…)` and `IFERROR(SQRT(-1),…)` pass the fallback reference.
+- A nest `SUM(A1:IFERROR(SUM(A1:IFERROR(…,B2)),B2))`: a level whose inner SUM is #VALUE! now passes B2, as Excel does.
+
+## Tests
+
+- `tests/engine/test_catcherValueRangeEnd.ts`: the issue's cases, LET-bound names, the range end's error, and forms
+  read as on main.
+- `tests/engine/test_valueGrammar.ts`: the permitted forms and the refused ones.
+- `tests/engine/test_passedReference.ts`, `tests/engine/test_passedReferenceReading.ts`: the reader's new form, and
+  the nest counts unchanged at every depth.

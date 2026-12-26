@@ -27,6 +27,9 @@ import { slicesWrittenRange } from "./ownCellReach";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { answersAlikeReadAhead } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
+import { isHeldValueCall } from "./functions/let-lambda";
+import { isCellArray } from "./cellArray";
+import { answersValueByGrammar } from "./valueGrammar";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
@@ -91,15 +94,22 @@ function takesLetArguments(count: number): boolean {
   return definition !== undefined && takesArgumentCount(definition, count);
 }
 
+/** Whether `name` is a built-in function a formula may write, the engine's own internal ones left out. */
+const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
+
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
 const passingReader = (context: EvaluatorContext, readsAnewAhead: boolean): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
+  answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
   readsAnewAhead,
-  liftsOverTable: (text) => liftedOperands(callParts(text)?.name ?? "", text).length > 0,
+  liftsOverTable: (text) => liftedOperands(callParts(text)?.name ?? "", text).some((operand) => !holdsOneValue(operand, context)),
 });
+
+/** Whether `operand` is a LET name's held value that is one value, which a lift over it keeps one value. */
+const holdsOneValue = ({ text }: ArrayOperand, context: EvaluatorContext): boolean => isHeldValueCall(text) && !isCellArray(shapeKeptOutcomeOf(text, context));
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
 // piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.

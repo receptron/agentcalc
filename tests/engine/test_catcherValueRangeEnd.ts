@@ -1,0 +1,60 @@
+// An IFERROR or IFNA beside `:` whose first argument answers a value by its grammar (valueGrammar.ts) passes its
+// fallback reference where it catches that value, calculated once (#712); one whose first may answer a reference is
+// read as on main.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+
+// A1 = 1, A2:A3 blank: the issue's sheet. The formula is written in A4.
+const ROWS: StoredCellValue[][] = [[1], [""], [""]];
+
+/** The answer's error code, or the answer itself. */
+const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
+
+const expectAnswers = (cases: readonly (readonly [string, CellValue])[]): void =>
+  cases.forEach(([formula, expected]) => assert.deepEqual(shown(valueBelow(ROWS, formula)), expected, formula));
+
+describe("a catcher beside `:` whose first argument answers a value", () => {
+  it("passes its fallback reference where it catches that value, on either side of `:`", () => {
+    expectAnswers([
+      ["=SUM(IFERROR(1/0,A1):A3)", 1],
+      ["=SUM(A1:IFERROR(1/0,A3))", 1],
+      ["=SUM(A1:IFERROR(1/0,A2))", 1],
+      ["=SUM(IFERROR(1/0,A2):A3)", 0],
+      ["=COUNTBLANK(IFERROR(1/0,A2):A3)", 2],
+      ["=SUM(A1:IFERROR((1/0),A3))", 1],
+      ["=SUM(A1:IFNA(NA(),A3))", 1],
+      ["=SUM(A1:IFERROR(SQRT(-1),A3))", 1],
+    ]);
+  });
+
+  it("passes it where the first argument reads a name LET binds to one value", () => {
+    expectAnswers([
+      ["=LET(d,1,SUM(IFERROR(d/0,A1):A3))", 1],
+      ["=LET(d,1,SUM(A1:IFERROR(d/0,A3)))", 1],
+      ["=LET(d,RANDBETWEEN(1,1),SUM(IFERROR(d/0,A1):A3))", 1],
+    ]);
+  });
+
+  it("answers the range end's error where it does not catch the value", () => {
+    expectAnswers([
+      ["=SUM(A1:IFERROR(1+1,A3))", "#VALUE!"],
+      ["=SUM(A1:IFNA(1/0,A3))", "#DIV/0!"],
+      ['=SUM(IFERROR("x"&1,A3):A3)', "#VALUE!"],
+    ]);
+  });
+
+  // Each answer is origin/main's for the same formula, the time read from `1:0` included; this change leaves them.
+  it("answers as main does where the first may answer a reference or a table", () => {
+    expectAnswers([
+      ["=SUM(A1:IFERROR(IF(TRUE,A2),A3))", 1 / 24],
+      ["=SUM(A1:IFERROR(INDEX(A1:A3,2),A3))", 1 / 24],
+      ["=SUM(A1:IFERROR(+A2,A3))", "#VALUE!"],
+      ["=SUM(A1:IFERROR(A1:A2/0,A3))", "#VALUE!"],
+      ["=LET(d,{1;2},SUM(A1:IFERROR(d/0,A3)))", "#VALUE!"],
+    ]);
+  });
+});

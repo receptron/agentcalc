@@ -16,10 +16,11 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
 import { answersAgree } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
-import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
 import { A1_B2, A1_C3, B2_A11, GRID, ROWS, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
 
 const LET_MOST_ARGUMENTS = functionRegistry.get("LET")?.maxArgs ?? 0;
 // Each pair is a name and its value; the last argument is the calculation.
@@ -37,6 +38,9 @@ const STUB_CELLS: Readonly<Record<string, FormulaValue>> = {
   F8: DIV_ZERO_ERROR,
   "B2:C3": [[12, 13]],
   "1/0": DIV_ZERO_ERROR,
+  "B2/0": DIV_ZERO_ERROR,
+  "SQRT(-1)": NUM_ERROR,
+  "B2*2": 24,
   "NA()": NA_ERROR,
   "RAND()/0": DIV_ZERO_ERROR,
   "RAND()": 0.5,
@@ -51,6 +55,7 @@ const STUB_READER: PassingReader = {
   takesLetArguments: takes,
   namesMissingSheet: (text) => text.startsWith("Missing!"),
   answersAlike: (text) => !text.includes("RAND"),
+  answersValue: (text) => answersValueByGrammar(text, (name) => functionRegistry.isBuiltIn(name)),
   readsAnewAhead: true,
   liftsOverTable: () => false,
 };
@@ -117,10 +122,32 @@ describe("directlyPassed with a calculated first argument", () => {
     assert.equal(directlyPassed("IFERROR(RAND()/0, B2 )", reader), "B2");
   });
 
-  it("passes nothing for a first argument answering alike, or a fallback that is no plain cell", () => {
-    ["IFERROR(1/0,B2)", "IFNA(NA(),B2)", "IFERROR(RAND()/0,1)", "IFERROR(RAND()/0,Missing!A1)", "IFERROR(RAND()/0,B2,C3)", "IFERROR(RAND()/0,B2:C3)"].forEach(
-      (text) => assert.equal(directlyPassed(text, reader), null, text),
-    );
+  it("passes the second argument when a first argument answering a value by its grammar is caught", () => {
+    assert.equal(directlyPassed("IFERROR(1/0,B2)", reader), "B2");
+    assert.equal(directlyPassed("IFERROR(B2/0,A11)", reader), "A11");
+    assert.equal(directlyPassed("IFNA(NA(),B2)", reader), "B2");
+    assert.equal(directlyPassed("IFERROR(SQRT(-1),B2)", reader), "B2");
+  });
+
+  it("passes the error a range end answers for a first argument answering a value it does not pass on", () => {
+    assert.equal(directlyPassed("IFERROR(B2*2,C3)", reader), "#VALUE!");
+    assert.equal(directlyPassed("IFNA(1/0,B2)", reader), "#DIV/0!");
+    assert.equal(directlyPassed("IFERROR(1/0,F8)", reader), "#DIV/0!");
+  });
+
+  it("passes nothing for a first argument answering alike that may answer a reference, or a fallback that is no plain cell", () => {
+    [
+      "IFERROR(IF(TRUE,F8),B2)",
+      "IFERROR(INDEX(F8,1),B2)",
+      "IFERROR(+F8,B2)",
+      "IFERROR(Name,B2)",
+      "IFERROR(1/0,1)",
+      "IFERROR(RAND()/0,1)",
+      "IFERROR(RAND()/0,Missing!A1)",
+      "IFERROR(RAND()/0,B2,C3)",
+      "IFERROR(RAND()/0,B2:C3)",
+      "IFERROR(1/0,B2:C3)",
+    ].forEach((text) => assert.equal(directlyPassed(text, reader), null, text));
   });
 
   it("passes the error a range end answers for a drawn first argument it does not pass on", () => {
@@ -134,7 +161,9 @@ describe("directlyPassed with a calculated first argument", () => {
   it("passes nothing where the call stands in an argument read only when needed, or is lifted over a table", () => {
     const heldBack = { ...reader, readsAnewAhead: false };
     const lifted = { ...reader, liftsOverTable: (text: string) => text.includes("RANDARRAY") };
-    ["IFERROR(RAND()/0,B2)", "IFNA(RAND()/0,B2)", "IFERROR(RAND(),B2)"].forEach((text) => assert.equal(directlyPassed(text, heldBack), null, text));
+    ["IFERROR(RAND()/0,B2)", "IFNA(RAND()/0,B2)", "IFERROR(RAND(),B2)", "IFERROR(1/0,B2)"].forEach((text) =>
+      assert.equal(directlyPassed(text, heldBack), null, text),
+    );
     ["IFERROR(RANDARRAY(2)/0,B2)", "IFNA(RANDARRAY(1)/0,B2)"].forEach((text) => assert.equal(directlyPassed(text, lifted), null, text));
     assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", lifted), "B2");
   });
@@ -324,8 +353,6 @@ describe("forms outside the permitted ones", () => {
   // Each answer is origin/main's for the same formula.
   it("answer as on main", () => {
     expectAnswers([
-      ["=SUM(A1:IFERROR(1/0,B2))", "#VALUE!"],
-      ["=SUM(A1:IFNA(NA(),B2))", "#VALUE!"],
       ["=SUM(A1:IFERROR(B2:B2,1))", "#VALUE!"],
       ["=SUM(A1:IFERROR((B2),1))", "#VALUE!"],
       ["=SUM(A1:IFERROR(B2,1,2))", "#ERROR!"],
