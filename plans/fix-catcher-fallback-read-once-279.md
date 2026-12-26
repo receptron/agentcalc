@@ -16,7 +16,8 @@ the scope's queued keys, not its single values, nor the catcher's `CAUGHT` key.
 What is PERMITTED, all else as before:
 
 - `keepCaughtArgument` keeps a first argument whose value is no error (nor text spelling one) before any fallback: the
-  catcher answers that value and never reaches its fallback. An error is still kept only before a plain fallback.
+  catcher answers that value and never selects its fallback, though a lift may still evaluate the fallback for its
+  shape. An error, or text spelling one, is still kept only before a plain fallback.
 - `carryReadAheadThroughRewrite` renames the scope's single values as it renames its queued ones, and `rekeyedCall`
   renames the catcher's own `CAUGHT` key at its first place as it renames the call's own keys.
 
