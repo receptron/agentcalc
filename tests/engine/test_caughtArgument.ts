@@ -66,19 +66,27 @@ describe("keepCaughtArgument and takeCaughtArgument", () => {
 });
 
 describe("keepCaughtArgument's fallback", () => {
-  it("keeps the first argument only before a number or logical literal, or a fallback left out", () => {
-    ["1", "-1.5", "2.", ".5", "1E3", "TRUE", ""].forEach((fallback) =>
-      within(CELL, CATCHER, () => {
-        keep("IFERROR", [FIRST, fallback], CATCHER, { value: 1 });
-        assert.deepEqual(takeCaughtArgument(CELL, "IFERROR", [FIRST, fallback]), { value: 1 }, fallback);
-      }),
-    );
-    ["{1;2}", "A3", '"t"', "INDEX(A1:A4,1)", "SEQUENCE(2)", "Missing!A1", "1.2.3", `${"9".repeat(5000)}x`].forEach((fallback) =>
-      within(CELL, CATCHER, () => {
-        keep("IFERROR", [FIRST, fallback], CATCHER, { value: 1 });
-        assert.equal(takeCaughtArgument(CELL, "IFERROR", [FIRST, fallback]), undefined, fallback);
-      }),
-    );
+  const FALLBACKS_PLAIN = ["1", "-1.5", "2.", ".5", "1E3", "TRUE", ""];
+  const FALLBACKS_OTHER = ["{1;2}", "A3", '"t"', "INDEX(A1:A4,1)", "SEQUENCE(2)", "Missing!A1", "1.2.3", `${"9".repeat(5000)}x`];
+  const kept = (fallback: string, value: Parameters<typeof keepCaughtArgument>[2]) =>
+    within(CELL, CATCHER, () => {
+      keep("IFERROR", [FIRST, fallback], CATCHER, value);
+      return takeCaughtArgument(CELL, "IFERROR", [FIRST, fallback]);
+    });
+
+  it("keeps a first argument the catcher answers itself, a value no error, before any fallback", () => {
+    [...FALLBACKS_PLAIN, ...FALLBACKS_OTHER].forEach((fallback) => {
+      assert.deepEqual(kept(fallback, { value: 1 }), { value: 1 }, fallback);
+      assert.deepEqual(kept(fallback, { value: "t" }), { value: "t" }, fallback);
+    });
+  });
+
+  it("keeps an error, or text spelling one, only before a number or logical literal, or a fallback left out", () => {
+    FALLBACKS_PLAIN.forEach((fallback) => assert.deepEqual(kept(fallback, { value: REF }), { value: REF }, fallback));
+    FALLBACKS_OTHER.forEach((fallback) => {
+      assert.equal(kept(fallback, { value: REF }), undefined, fallback);
+      assert.equal(kept(fallback, { value: "#N/A" }), undefined, fallback);
+    });
   });
 });
 
