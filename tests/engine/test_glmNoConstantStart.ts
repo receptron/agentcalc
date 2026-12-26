@@ -3,9 +3,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { positiveStart } from "../../src/engine/functions/glm-positive-start-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 const COEFFICIENT_COLUMN = 1;
+const SE_COLUMN = 2;
 const EDGE_SCALES = [1e-12, 1e-3, 1, 1e3, 1e12, 3, 7, -2];
 // Each scaled fit is a few roundings and IRLS's settling from the unit one.
 const RELATIVE_TOLERANCE = 1e-9;
@@ -54,8 +56,24 @@ const NEAR_MARGIN_OTHER = [0, 1, 1, 1.9999997615814593];
 const PROPORTIONAL_SCALES = [1, 3];
 // The projected start's slope is 0 in real arithmetic, so the first row's mean is on the range's edge.
 const ON_EDGE_OTHER = [0, 1, 1, 2];
-// Units where main's own start answers #NUM! too; at some others it fits, unit-dependently (#681).
-const ON_EDGE_SCALES = [1, 2, 3, 4, 7, 21, 0.5, -1, -2];
+// Units where the projected start lies on the edge, and others where it does not (#681).
+const ON_EDGE_SCALES = [1, 2, 3, 4, 7, 21, 0.5, -1, -2, 1e-6, 1e300, 1e6, 1e-300];
+// The on-edge fit's maximum, as (s·slope, z coefficient): (√2/12, (2 − √2)/4).
+const ON_EDGE_EXPECTED = [Math.SQRT2 / 12, (2 - Math.SQRT2) / 4];
+const ON_EDGE_ROWS = (scale: number): number[][] => NO_CONSTANT_OUTCOMES.map((y, row) => [y, scale * (NO_CONSTANT_X[row] ?? 0), ON_EDGE_OTHER[row] ?? 0]);
+// Rows whose maximum is on the range's edge (no success where x is), and rows no coefficients make all positive.
+const EDGE_MAXIMUM_ROWS = [
+  [0, 1, 0],
+  [0, 0, 1],
+  [1, 0, 1],
+  [0, 3, 2],
+];
+// The Poisson identity fit on the same rows: each score is 1/coefficient − 4, so both are a quarter.
+const POISSON_ON_EDGE = 1 / 4;
+const OPPOSITE_ROWS = [
+  [1, 1],
+  [0, -1],
+];
 // Codex's fits where IRLS from a projected start settles on a local optimum below the best.
 const NOT_CONCAVE_FITS = [
   {
@@ -148,19 +166,79 @@ describe("GLM's projected start judged in each column's own units", () => {
 });
 
 describe("GLM's start without a constant column, where it is not taken", () => {
-  it("gives one verdict in every unit where the projected start lies on the range's edge", () => {
-    const formula = '=GLM(A1:A4,B1:C4,"binomial","identity",FALSE)';
-    const verdicts = ON_EDGE_SCALES.map((scale) => {
-      const rows = NO_CONSTANT_OUTCOMES.map((y, row) => [y, scale * (NO_CONSTANT_X[row] ?? 0), ON_EDGE_OTHER[row] ?? 0]);
-      return spilledBeside(formula, rows)[0]?.[0];
-    });
-    assert.deepEqual(
-      verdicts,
-      verdicts.map(() => "#NUM!"),
-    );
+  it("keeps refusing a fit whose maximum is on the edge, or with no coefficients making every mean positive", () => {
+    assert.equal(spilledBeside('=GLM(A1:A4,B1:C4,"binomial","identity",FALSE)', EDGE_MAXIMUM_ROWS)[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=GLM(A1:A2,B1:B2,"binomial","identity",FALSE)', OPPOSITE_ROWS)[0]?.[0], "#NUM!");
   });
 
   it("keeps refusing a fit without a constant whose log-likelihood is not concave", () => {
     NOT_CONCAVE_FITS.forEach(({ formula, rows }) => assert.equal(spilledBeside(formula, rows)[0]?.[0], "#NUM!", formula));
+  });
+});
+
+const assertNear = (value: number, reference: number, tolerance: number, label: string): void =>
+  assert.ok(isNear(value, reference, tolerance), `${label}: ${value} vs ${reference}`);
+
+describe("GLM's start without a constant column where the projected start lies on the range's edge", () => {
+  const formula = '=GLM(A1:A4,B1:C4,"binomial","identity",FALSE)';
+  const fitAt = (scale: number): CellValue[][] => spilledBeside(formula, ON_EDGE_ROWS(scale));
+  const unitFit = fitAt(1);
+
+  it("fits the maximum in every unit, from a start with every mean positive", () => {
+    ON_EDGE_SCALES.forEach((scale) => {
+      const table = fitAt(scale);
+      const answers = [table[1]?.[COEFFICIENT_COLUMN], table[2]?.[COEFFICIENT_COLUMN]].map(Number);
+      const inUnits = [(answers[0] ?? Number.NaN) * scale, answers[1] ?? Number.NaN];
+      inUnits.forEach((value, at) => assertNear(value, ON_EDGE_EXPECTED[at] ?? Number.NaN, PROJECTED_START_TOLERANCE, `scale ${scale}`));
+    });
+  });
+
+  it("gives the unit fit's standard errors in every unit", () => {
+    const unitErrors = [unitFit[1]?.[SE_COLUMN], unitFit[2]?.[SE_COLUMN]].map(Number);
+    ON_EDGE_SCALES.forEach((scale) => {
+      const table = fitAt(scale);
+      const errors = [Number(table[1]?.[SE_COLUMN]) * Math.abs(scale), Number(table[2]?.[SE_COLUMN])];
+      errors.forEach((value, at) => assertNear(value, unitErrors[at] ?? Number.NaN, PROJECTED_START_TOLERANCE, `scale ${scale}`));
+    });
+  });
+
+  it("fits a Poisson identity fit whose projected start is on the edge", () => {
+    const rows = ON_EDGE_ROWS(1).map(([y = 0, x = 0, z = 0]) => [y, x, z]);
+    const table = spilledBeside('=GLM(A1:A4,B1:C4,"poisson","identity",FALSE)', rows);
+    [table[1]?.[COEFFICIENT_COLUMN], table[2]?.[COEFFICIENT_COLUMN]].forEach((value) =>
+      assertNear(Number(value), POISSON_ON_EDGE, PROJECTED_START_TOLERANCE, "poisson"),
+    );
+  });
+});
+
+describe("positiveStart", () => {
+  const meansOf = (design: number[][], beta: readonly number[]): number[] =>
+    (design[0] ?? []).map((_, row) => design.reduce((total, column, j) => total + (column[row] ?? 0) * (beta[j] ?? 0), 0));
+
+  it("makes every mean positive with the largest a half, in any column units", () => {
+    [1, 1e-300, 1e300, -3].forEach((scale) => {
+      const design = [NO_CONSTANT_X.map((x) => x * scale), ON_EDGE_OTHER];
+      const start = positiveStart(design);
+      assert.ok(start !== null);
+      const means = meansOf(design, start);
+      assert.ok(means.every((mean) => mean > 0) && isNear(Math.max(...means), 1 / 2, PROJECTED_START_TOLERANCE), `scale ${scale}: ${means}`);
+    });
+  });
+
+  it("is null where no coefficients make every mean positive", () => {
+    [
+      [[1, -1]],
+      [[1, 0]],
+      [[0, 0]],
+      [
+        [1, 2, 0],
+        [0, 0, 0],
+      ],
+    ].forEach((design) => assert.equal(positiveStart(design), null, JSON.stringify(design)));
+  });
+
+  it("is null without rows or columns", () => {
+    assert.equal(positiveStart([]), null);
+    assert.equal(positiveStart([[]]), null);
   });
 });
