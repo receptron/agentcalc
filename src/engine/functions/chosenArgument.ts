@@ -350,11 +350,23 @@ function decidedChoice(text: string, context: FunctionContext): ChosenReading | 
   }
 }
 
-/** The argument a choosing call or LET `text` answers with, as written, or the error code deciding it failed with. */
+const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
+
+/** The argument a choosing call or LET `text` answers with, as written, or the error code deciding it failed with. A
+ *  catcher answering a value answered its first argument, so the reference that argument names is the one it answers,
+ *  where following it again draws nothing. */
 function chosenText(text: string, context: FunctionContext): string | null {
   const chosen = decidedChoice(text, context);
   if (chosen === null || typeof chosen === "string") return chosen;
-  return chosen.kind === "argument" ? chosen.text : null;
+  if (chosen.kind === "argument") return chosen.text;
+  const first = caughtNothingIn(text);
+  return first !== null && decidedAlikeAhead(first) ? first : null;
+}
+
+/** The first argument of the catcher `text`, which it answers where it catches nothing; null for any other text. */
+function caughtNothingIn(text: string): string | null {
+  const call = callParts(text);
+  return call !== null && CATCHERS.has(call.name) ? (call.args[0] ?? null) : null;
 }
 
 /** The reference, union or error code an argument names: through an OFFSET, INDIRECT or INDEX call
