@@ -10,6 +10,8 @@ import type { CellValue } from "../types";
 import { KDE_BANDWIDTHS, fitKde, kdeDensity, type KdeBandwidth } from "./kde-math";
 import { collectNumbersOrError } from "./statistical";
 import { cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
+import { isLaidOut, oversizedCells, sizeOf, storedOf, valuesOf, type PairSide } from "./pairSides";
+import { keptPairs } from "../sparseProducts";
 
 const X_AT = 1;
 const BANDWIDTH_AT = 2;
@@ -31,12 +33,18 @@ interface Sample {
 
 const firstError = (cells: readonly CellValue[]): SpreadsheetError | undefined => cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
 
+/** A KDE side: a range laid out, or the stored cells of a reference too large to lay out. */
+const sideAt = (args: string[], context: FunctionContext, index: number): PairSide =>
+  oversizedCells(requiredArg(context, args, index), context) ?? cellGrid(args, context, index).flat();
+
 /** Values paired with weights by position: a pair whose value is not a number is left out; its weight must then be a number. */
 function weightedSample(args: string[], context: FunctionContext): Read<Sample> {
-  const [cells, weightCells] = [cellGrid(args, context, 0).flat(), cellGrid(args, context, WEIGHTS_AT).flat()];
-  const failed = firstError(cells) ?? firstError(weightCells);
+  const [values, weightSide] = [sideAt(args, context, 0), sideAt(args, context, WEIGHTS_AT)];
+  const failed = firstError(valuesOf(values)) ?? firstError(valuesOf(weightSide));
   if (failed) return failed;
-  if (cells.length !== weightCells.length) return VALUE_ERROR;
+  if (sizeOf(values) !== sizeOf(weightSide)) return VALUE_ERROR;
+  // Only a place holding a number in the values keeps a pair, so a stored side is read at the values' kept places.
+  const [cells, weightCells] = isLaidOut(values) && isLaidOut(weightSide) ? [values, weightSide] : keptPairs(storedOf(values), storedOf(weightSide));
   const kept = cells.flatMap((cell, index): [number, CellValue][] => (typeof cell === "number" ? [[cell, weightCells[index] ?? ""]] : []));
   const weights = kept.map(([, weight]) => weight).filter((weight): weight is number => typeof weight === "number");
   return weights.length === kept.length ? { values: kept.map(([value]) => value), weights } : VALUE_ERROR;
