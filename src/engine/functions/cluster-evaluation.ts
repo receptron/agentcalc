@@ -8,7 +8,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { finiteOrNum, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { AGREEMENT_METRICS, agreementScore, AVERAGE_METHODS } from "./cluster-agreement-math";
 import { CLUSTER_SCORES, clusterScore, labelledCompleteRows } from "./cluster-score-table-math";
-import { blockCompleteRows } from "./cellBlock";
+import { blockKeptCompleteRows } from "./cellBlock";
 import { oversizedCells } from "./pairSides";
 import { denseCells, type SparseCells } from "../sparseCells";
 import { labelClasses } from "./label-classes-math";
@@ -33,7 +33,7 @@ const scoreHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(score)) return score;
   const metric = metricArg(args, context, OPTION_AT);
   if (isSpreadsheetErrorValue(metric)) return metric;
-  const paired = labelledCompleteRows(blockCompleteRows(cellGridUnlessOversized(args, context, 0)), labelCells(args, context));
+  const paired = labelledCompleteRows(blockKeptCompleteRows(cellGridUnlessOversized(args, context, 0)), labelCells(args, context));
   return isSpreadsheetErrorValue(paired) ? paired : clusterScore(paired, score, metric);
 };
 

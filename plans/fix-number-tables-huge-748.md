@@ -11,7 +11,8 @@ so a huge, mostly blank one such as `S!A1:XFD262144` answered #ERROR!.
 - A table of numbers refuses a blank, so a stored one answers its first error cell in reading order, else #VALUE! for
   its blank places, else #NUM!, the cap's answer (`storedNumberTableRefusal`, cellBlock.ts). `VECTOR.AUTOREG` leaves
   its header row out of the body first (`blockWithout`), as it slices it off a laid-out table.
-- `CLUSTER.SCORE` reads its data through `blockCompleteRows` and its labels as stored cells
+- `CLUSTER.SCORE` reads its data through `blockKeptCompleteRows` (cellBlock.ts), which keeps a stored table's complete
+  rows without the layout cap, since its work and answer grow with those rows only; its labels are read as stored cells
   (`labelledCompleteRows`): the data's first error, then the labels', then #N/A for labels of another length; labels are
   read at the kept rows only. `labelledRows` keeps its signature for laid-out tables.
 
@@ -19,4 +20,5 @@ so a huge, mostly blank one such as `S!A1:XFD262144` answered #ERROR!.
 
 `tests/engine/test_numberTablesOversized.ts`: #VALUE! for an empty huge reference; the first error cell before the
 blanks and the text; VECTOR.AUTOREG's header row left out; the settings read in the laid-out order; CLUSTER.SCORE's
-data error, labels' error and #N/A; no complete row (#CALC!) and kept rows too wide to lay out (#NUM!).
+data error, labels' error and #N/A; no complete row (#CALC!); complete rows of a huge table scored as the same rows
+laid out, with the labels' #N/A, #CALC! and first error.
