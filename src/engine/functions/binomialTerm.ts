@@ -126,10 +126,11 @@ export function binomialTermOfSides(x: number, rest: number, p: number, q: numbe
   return (Math.exp(exponent) * Math.sqrt(1 + small / big)) / (Math.sqrt(small) * SQRT_2PI);
 }
 
-/** ln((y + s)/s), from the logs apart where y/s leaves the doubles. */
-function logTotalOverSize(y: number, size: number): number {
-  const ratio = y / size;
-  return Number.isFinite(ratio) ? Math.log1p(ratio) : Math.log(y) - Math.log(size) + Math.log1p(size / y);
+/** ln((y + s)/s) = ln(1 + αy), formed from α so it is kept where s = 1/α passes the largest double; from the logs
+ *  apart where αy does. */
+function logTotalOverSize(y: number, alpha: number): number {
+  const product = alpha * y;
+  return Number.isFinite(product) ? Math.log1p(product) : Math.log(alpha) + Math.log(y);
 }
 
 /** ln(1 + αμ)/α, a zero count's −log mass: μ where αμ is below the normal doubles (the ratio ln(1 + v)/v rounds to 1
@@ -149,7 +150,8 @@ export function negativeBinomialLogTerm(y: number, mean: number, alpha: number):
   const size = 1 / alpha;
   // δ(y + s) − δ(s) is about −y/(12s²), so y + s rounded, or past the largest double, loses nothing.
   const exponent = stirlingRemainder(y + size) - stirlingRemainder(size) - stirlingRemainder(y) - halfDeviance;
-  return exponent + logRootOfSides(y, size) - HALF * LN_2PI - logTotalOverSize(y, size);
+  // −½ ln(sy/(y + s)) − ln((y + s)/s) = −½ ln y − ½ ln((y + s)/s).
+  return exponent - HALF * (LN_2PI + Math.log(y) + logTotalOverSize(y, alpha));
 }
 
 /** ln(e^(−mean)·meanˣ / x!) for whole x ≥ 0 and mean > 0, without cancellation when x and mean are large. */

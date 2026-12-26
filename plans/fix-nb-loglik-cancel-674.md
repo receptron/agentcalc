@@ -18,7 +18,8 @@ s/(y + s) times the binomial term b(s; y + s, s/(s + μ)), s = 1/α. In Loader's
 deviances sum to the negative binomial's half deviance, so the log mass is
 δ(y + s) − δ(s) − δ(y) − D(y; μ, α) − ½ ln(2π) − ½ ln(sy/(y + s)) − ln((y + s)/s), with δ the Stirling remainder and
 D the half deviance `negativeBinomialHalfDeviance` already computes from y, μ and α. No count is rebuilt from a
-rounded share, nothing cancels, and the logarithms are taken apart where y/s or αμ leaves the doubles. A zero count's
+rounded share and nothing cancels. ln((y + s)/s) is ln(1 + αy), formed from α, so it is kept where s passes the
+largest double; the logarithms are taken apart where αy or αμ does. A zero count's
 term is −ln(1 + αμ)/α, which is −μ where αμ underflows. The family's `logLikelihood` calls it; the pseudo r² follows.
 
 A fractional count strictly between 0 and 1 keeps the formula above, unchanged: it loses digits there too, for other
@@ -28,7 +29,8 @@ reasons (ln Γ near 1, and ln Γ(y + s) − ln Γ(s) for s large), filed as #778
 
 - `test_nbLogTerm.ts`: the family's term against mpmath at 400 digits (generate_nb_log_term_reference.py), relative,
   with no absolute floor: counts near 1e14 and up to 1e300, counts at their mean with α tiny, α from below the largest
-  double's reciprocal to near the largest, zero counts with means far below 1. Red on the old formula, and red with the
+  double's reciprocal to near the largest (with 1/α past the largest and αy near 1), zero counts with means far
+  below 1. Red on the old formula, and red with the
   zero count's underflow branch removed. GLM on four counts of 1 at α = 1E-309 gives the Poisson's −4.
 - `test_nbDeviance.ts`: GLM's log-likelihood at #623's counts, at three units of x, against the fit solved at high
   precision (generate_nb_deviance_reference.py now also records it; its deviance fixtures are byte-identical). Red on
