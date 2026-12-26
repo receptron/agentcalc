@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // A1 = 1, A2:A3 blank: the issue's sheet. The formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [""], [""]];
@@ -63,6 +64,18 @@ describe("a catcher beside `:` whose first argument answers a value", () => {
     const counted: StoredCellValue[][] = [[1], [2], [3]];
     ["=ROWS(A1:IFERROR(++A2,A3))", "=ROWS(IFERROR(++A2,A3):A3)", "=ROWS(A1:IFNA(++A2,A3))", "=ROWS(A1:IFERROR(+ +A2,A3))"].forEach((formula) =>
       assert.equal(valueBelow(counted, formula), 2, formula),
+    );
+  });
+
+  // A draw beside a LET name's held value is held back as on main, so a skipped one leaves the stream to the fallback.
+  it("holds back a drawing first beside a LET name's value, as main does", () => {
+    const counted: StoredCellValue[][] = [[1], [2], [3]];
+    ["=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/d,A3))),RAND())", "=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/d,A3),0)),RAND())"].forEach((formula) =>
+      assert.deepEqual(
+        withScriptedDraws([0.3, 0.8], () => valueBelow(counted, formula)),
+        { answer: 0.3, draws: 1 },
+        formula,
+      ),
     );
   });
 

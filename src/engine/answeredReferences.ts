@@ -106,7 +106,8 @@ const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value:
   answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
   readsAnewAhead: ahead.anew,
   readsValueAhead: ahead.value,
-  liftsOverTable: (text) => liftedOperands(callParts(text)?.name ?? "", text).some((operand) => !holdsOneValue(operand, context)),
+  liftsOverTable: (text, heldValuesAside) =>
+    liftedOperands(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
 });
 
 /** Whether `operand` is a LET name's held value that is one value, which a lift over it keeps one value. */

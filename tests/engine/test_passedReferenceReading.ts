@@ -118,6 +118,13 @@ describe("a nest of IFERRORs or IFNAs beside the range operator, calculated by t
       }));
   });
 
+  // Main decides a choice beside `:` ahead wherever it stands, reached or not; a value first is read once there alike.
+  it("reads a value first in a position never reached once, as main reads a choice beside `:` there", () => {
+    ["=NA()+SUM(A1:IFERROR(TEST.COUNTED(1)/0,A3))", "=NA()+SUM(A1:IF(TEST.COUNTED(1)=1,A3,A2))", "=OFFSET(1,SUM(A1:IFERROR(TEST.COUNTED(1)/0,A3)),0)"].forEach(
+      (formula) => assert.equal(countedAnswer(formula).calls, 1, formula),
+    );
+  });
+
   it("evaluates nothing inside a call refused for its argument count, as main does", () => {
     ["=ADDRESS(A1:IFERROR(SUM(A1:IFERROR(TEST.COUNTED(1)/0,A3)),A3))", "=OFFSET(A1:IFERROR(TEST.COUNTED(1)/0,A3))"].forEach((formula) =>
       assert.deepEqual(countedAnswer(formula), { calls: 0, answer: "#ERROR!" }, formula),

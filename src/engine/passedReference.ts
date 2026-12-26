@@ -15,7 +15,8 @@
  *   when the LET answers what that reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
- * evaluated, each once, so a nest of catchers costs what it does on main.
+ * evaluated, each once, so a nest the formula reaches costs what it does on main; one it never reaches is decided once,
+ * ahead, as an IF, CHOOSE, INDEX or OFFSET beside `:` is.
  * Pure: evaluation, LET's argument count, whether a text answers alike or a value and the sheet check are injected.
  */
 
@@ -45,8 +46,9 @@ export interface PassingReader {
   /** `readsAnewAhead`, and the call stands in no call refused for its argument count, whose arguments are never read. */
   readsValueAhead: boolean;
   /** Whether the call `text` is lifted over an operand that may answer a table (registry.ts `liftedOperands`): its
-   *  answer is then a table, whose shape one value read ahead does not tell. */
-  liftsOverTable: (text: string) => boolean;
+   *  answer is then a table, whose shape one value read ahead does not tell. With `heldValuesAside`, a LET name's held
+   *  value that is one value is no such operand. */
+  liftsOverTable: (text: string, heldValuesAside: boolean) => boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -94,8 +96,10 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
  *  where it may not be read ahead, where the call is lifted over a table, and for a first answering alike that may
  *  answer a reference (`(B2)`, `IF(…)`, `INDEX(…)`): read as a value, the reference it passes would be lost. */
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  const ahead = reader.answersAlike(first) ? reader.readsValueAhead && reader.answersValue(first) : reader.readsAnewAhead;
-  if (!ahead || reader.liftsOverTable(`${name}(${first},${second})`)) return null;
+  const alike = reader.answersAlike(first);
+  const ahead = alike ? reader.readsValueAhead && reader.answersValue(first) : reader.readsAnewAhead;
+  // Only a first answering alike reads a held value as one value: a draw beside one is held back as on main.
+  if (!ahead || reader.liftsOverTable(`${name}(${first},${second})`, alike)) return null;
   const value = reader.evaluateKeepingTables(first);
   if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
   const fallback = reader.evaluateKeepingTables(second);
