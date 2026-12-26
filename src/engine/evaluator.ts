@@ -76,6 +76,7 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
+import { mayAnswerUnion } from "./unionReach";
 import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
@@ -110,6 +111,7 @@ import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange }
 import { withIsOmittedAnswered } from "./isOmittedAnswered";
 
 const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
+const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
 /** The deferred reading of the call `name`, written as `written` and `resolved` once its reference calls were: only for
  *  the cell's own formula (a part of it may hold a rewrite of a draw), unchanged by that resolution, drawing in its range
@@ -178,7 +180,7 @@ const rangeValueFailure = (expr: string, rangeAt: number, context: EvaluatorCont
 /** The reference a call standing as a range operand answers (`OFFSET(B2,0,0)`, `INDEX(A1:C3,2,2)`, `IF(1,B2)`), or
  *  null when it answers none: there the call is that reference, as in Excel, not its cell's value. */
 function calledReference(call: string, context: EvaluatorContext): string | null {
-  const chosen = chosenAnswer(call, (text) => formulaCaught(text, context));
+  const chosen = chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
   if (chosen !== null && chosen.trim() !== call.trim()) return isSoleReference(chosen) ? chosen.trim() : calledReference(chosen, context);
   const resolved = resolveReferenceCalls(call, context);
   if (resolved !== call && isSoleReference(resolved)) return resolved;
@@ -299,7 +301,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const resolved = withRangeChainsBoundedInEvaluatorForm(
     resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
   );
-  const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
+  const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
