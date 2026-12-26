@@ -87,8 +87,12 @@ def maximum(model):
     """IRLS refitted from its own fit; where IRLS swings without settling, IRLS from Newton's maximum.
     None when neither converges, or the maximum puts a mean at the edge of the family's range."""
     fit = model.fit(tol=TIGHT)
-    for _ in range(REFITS):
-        fit = model.fit(start_params=fit.params, tol=TIGHT)
+    try:
+        for _ in range(REFITS):
+            fit = model.fit(start_params=fit.params, tol=TIGHT)
+    except ValueError:
+        # statsmodels refuses a start with a mean on or past the range's edge (its deviance is NaN): no interior maximum.
+        return None
     if not fit.converged:
         try:
             newton = model.fit(method="newton", maxiter=500, tol=TIGHT)
