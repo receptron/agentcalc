@@ -10,19 +10,30 @@ argument names was lost.
 
 ## Fix
 
-`chosenText`, the choice step of `referenceNamedBy`, follows a catcher that answered a value to its first argument:
-that value is the first argument's, since a caught error answers the fallback as an argument. It does so only where
-the first argument may be decided ahead (`decidedAlikeAhead`: it draws nothing), since following it evaluates it again;
-a first argument that draws reads as before. The reference reading then goes on through that argument as through any
-chosen one: a reference, a reference call or a choice is followed, anything else names no reference.
+`chosenText`, the choice step of `referenceNamedBy`, follows a catcher that answered a value to its first argument
+(`caughtNothingIn`) where:
+
+- the value is the first argument's. A fallback written is chosen as an argument, never as a value; one written empty
+  is chosen as the value 0, so there the first argument's own outcome, read as the catcher reads it, decides;
+- following the first argument again draws nothing (`decidedAlikeAhead` and `readAheadAlike`: a draw handed to a
+  helper beside a cell reference is one);
+- the first argument writes no union, whose areas XLOOKUP and the range readers check by the text written.
+
+The reading then goes on through that argument as through any chosen one. Anything else reads as before.
 
 ## Left out
 
 A catcher written beside ':' with a calculated first argument is read by the range operator's own rule (#712).
 
-## Unchanged elsewhere
+## Tests
 
-An old-against-new run over generated catchers (IFERROR, IFNA; first arguments naming references, blanks, errors,
-values, arrays, unions, draws; fallbacks; reference, value and bound readers) differs only where the new answer is
-the formula with the catcher's first argument written in its place. That property is the generated suite in
-`tests/engine/test_letBindsReference.ts`.
+`tests/engine/test_letBindsReference.ts` pins the issue's forms, a caught error and an empty fallback answering 0, a
+handed draw and a union read as before, and generates catchers answering their first argument over reference and bound
+readers, each against the first argument written in its place.
+
+## Compared with main
+
+A throwaway old-against-new run over generated catchers (first arguments naming references, blanks, errors, values,
+arrays, unions, reference calls, choices, draws, a handed draw; fallbacks written and empty; reference, value, bound,
+lookup and aggregate readers) differed only where the new answer and draws equal the formula with the catcher's first
+argument written in its place.

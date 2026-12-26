@@ -19,6 +19,8 @@ import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
+import { writesUnion } from "../unionArguments";
+import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
@@ -353,20 +355,34 @@ function decidedChoice(text: string, context: FunctionContext): ChosenReading | 
 const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
 
 /** The argument a choosing call or LET `text` answers with, as written, or the error code deciding it failed with. A
- *  catcher answering a value answered its first argument, so the reference that argument names is the one it answers,
- *  where following it again draws nothing. */
+ *  catcher answering a value may have answered its first argument (`caughtNothingIn`). */
 function chosenText(text: string, context: FunctionContext): string | null {
   const chosen = decidedChoice(text, context);
   if (chosen === null || typeof chosen === "string") return chosen;
-  if (chosen.kind === "argument") return chosen.text;
-  const first = caughtNothingIn(text);
-  return first !== null && decidedAlikeAhead(first) ? first : null;
+  return chosen.kind === "argument" ? chosen.text : caughtNothingIn(text, context);
 }
 
-/** The first argument of the catcher `text`, which it answers where it catches nothing; null for any other text. */
-function caughtNothingIn(text: string): string | null {
+/** The first argument of the catcher `text` where the catcher answered it, so the reference it names is the one the
+ *  catcher answers; null for any other text, and for a first argument that draws when followed again or writes a union
+ *  (whose areas the readers check by the text written). */
+function caughtNothingIn(text: string, context: FunctionContext): string | null {
   const call = callParts(text);
-  return call !== null && CATCHERS.has(call.name) ? (call.args[0] ?? null) : null;
+  const [first, fallback = ""] = call?.args ?? [];
+  if (call === null || !CATCHERS.has(call.name) || first === undefined) return null;
+  if (!decidedAlikeAhead(first) || !readAheadAlike(first) || writesUnion(first)) return null;
+  // A fallback written empty is chosen as the value 0, so only the first argument's own outcome says which answered.
+  return fallback.trim() !== "" || firstAnswered(call.name, call.args, context) ? first : null;
+}
+
+/** Whether the catcher `name` over `args` answers its first argument, read as the catcher reads it. */
+function firstAnswered(name: string, args: string[], context: FunctionContext): boolean {
+  const evaluate = context.evaluateValue ?? context.evaluateFormula;
+  try {
+    const outcome = CHOICE_OUTCOMES[name]?.(args, (at) => scalarOf(evaluate(args[at] ?? "")));
+    return outcome !== undefined && !("at" in outcome);
+  } catch {
+    return false;
+  }
 }
 
 /** The reference, union or error code an argument names: through an OFFSET, INDIRECT or INDEX call

@@ -72,6 +72,22 @@ describe("what stays a value", () => {
     assert.equal(below("=LET(x,IFNA(NA(),5),ISREF(x))"), false);
   });
 
+  it("a catcher whose fallback, written empty, answered 0 (#771)", () => {
+    assert.equal(below("=LET(x,IFERROR(B3,),x)"), 0);
+    assert.equal(below("=LET(x,IFERROR(B3,),ISREF(x))"), false);
+    assert.equal(below("=LET(x,IFNA(NA(),),x)"), 0);
+    assert.equal(below("=SINGLE(IFERROR(INDEX(A1:A5,9),))"), 0);
+    assert.equal(below("=LET(x,IFERROR(A2,),ROW(x))"), 2);
+  });
+
+  it("a catcher whose first argument draws when followed again, or writes a union, read as before (#771)", () => {
+    const handed = "IF(REDUCE(1,{100},RANDBETWEEN)>50,A1,A2)";
+    assert.equal(below(`=LET(x,IFERROR(${handed},5),x)+0`), below(`=LET(x,${handed},x)+0`));
+    assert.equal(below(`=LET(x,IFNA(${handed},5),x)+0`), below(`=LET(x,${handed},x)+0`));
+    assert.equal(below("=XLOOKUP(9,A1,IFNA((A1,A2),5),42)"), below("=XLOOKUP(9,A1,(A1,A2),42)"));
+    assert.equal(below("=XLOOKUP(1,IFNA((A1,A2),5),A1,42)"), below("=XLOOKUP(1,(A1,A2),A1,42)"));
+  });
+
   it("a call whose branch holds a draw", () => {
     assert.equal(below("=LET(x,IF(TRUE,A3,RAND()),ISREF(x))"), false);
   });
@@ -128,7 +144,7 @@ describe(`a bound call answers as its reference written (seed ${baseSeed})`, () 
 
 const CAUGHT_NOTHING = ["A2", "B1", "B2", "B4", "B5", "C1", "INDEX(A1:A5,4)", "OFFSET(A1,1,0)", "IF(TRUE,C1,A1)", "CHOOSE(2,A1,B4)"];
 const CATCHERS = ["IFERROR", "IFNA"];
-const FALLBACKS = ["5", "A1", "C2", '""', "NA()"];
+const FALLBACKS = ["5", "A1", "C2", '""', "NA()", ""];
 // A catcher written beside ':' is read by the range operator's own rule (#712), so only the bound form is drawn here.
 const REFERENCE_READERS = ["ROW(#)", "COLUMN(#)", "ISREF(#)", "ISBLANK(#)", 'CELL("address",#)', "OFFSET(#,0,0)", "AREAS(#)"];
 const BOUND_READERS = ["LET(x,#,ROW(x))", "LET(x,#,ISBLANK(x))", "LET(x,#,ISREF(x))", 'LET(x,#,x&"!")', "LET(x,#,SUM(x:A5))"];
