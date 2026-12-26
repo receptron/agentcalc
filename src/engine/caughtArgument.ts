@@ -5,6 +5,7 @@
  */
 import type { CellCoordinates } from "./cellCoordinates";
 import { isCellArray } from "./cellArray";
+import { isSpreadsheetError, isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { keepSingleReadAhead, peekSingleReadAhead, readAheadKey, takeSingleReadAhead } from "./readAheadValues";
 import type { Attempted } from "./decidingOperands";
 import type { ArrayOperand } from "./arrayExpression";
@@ -21,21 +22,29 @@ const NUMBER_OR_LOGICAL = /^(?:[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[-+]?\d+)?|TRUE|F
  *  catcher be taken over a fallback that answers a table where the failure thrown would have stopped it. */
 const hasPlainFallback = (args: readonly string[]): boolean => args.length === 2 && NUMBER_OR_LOGICAL.test((args[1] ?? "").trim());
 
-const keyOf = (name: string, args: readonly string[]): string => readAheadKey(`CAUGHT ${name}`, args, 0);
+/** Whether the catcher may answer its fallback for the first argument's value `value`: an error, or text spelling one. */
+const mayFallBack = (value: FormulaValue): boolean => isSpreadsheetErrorValue(value) || isSpreadsheetError(value);
+
+/** The name a catcher's kept first argument is keyed under, apart from the keys of the call's own operands. */
+export const caughtKeyName = (name: string): string => `CAUGHT ${name}`;
+
+const keyOf = (name: string, args: readonly string[]): string => readAheadKey(caughtKeyName(name), args, 0);
 
 /** Whether `text` is one INDEX, OFFSET or INDIRECT call and nothing else. */
 const isReferenceCall = (text: string): boolean => REFERENCE_CALL.test(text.trim()) && argumentStarts(text.trim()) !== null;
 
 /** Keeps the evaluation `attempted` of the catcher `call`'s first argument, where that argument is one reference call, its
- *  fallback plain, and the evaluation answered one value: a table is taken element by element, and a throw ends the decision before it. */
+ *  evaluation answered one value, and that value no error or its fallback plain: a table is taken element by element, and a
+ *  throw ends the decision before it. */
 export function keepCaughtArgument(
   cell: CellCoordinates | undefined,
   call: { name: string; args: readonly string[]; text: string },
   attempted: Attempted,
 ): void {
   const [first = ""] = call.args;
-  if (!CATCHERS.has(call.name.toUpperCase()) || !isReferenceCall(first) || !hasPlainFallback(call.args)) return;
+  if (!CATCHERS.has(call.name.toUpperCase()) || !isReferenceCall(first)) return;
   if (!("value" in attempted) || isCellArray(attempted.value)) return;
+  if (mayFallBack(attempted.value) && !hasPlainFallback(call.args)) return;
   keepSingleReadAhead(cell, keyOf(call.name, call.args), attempted.value, call.text);
 }
 
