@@ -2,14 +2,15 @@
 
 ## Problem
 
-`FREQUENCY` (data and bins), `KDE`'s sample and weights, and `INTERP2`'s and `SMOOTHSPLINE`'s points laid every
+`FREQUENCY` (data and bins), weighted `KDE`'s sample and weights (unweighted KDE already skipped the blanks), and `INTERP2`'s and `SMOOTHSPLINE`'s points laid every
 reference out, so a huge, mostly blank one such as `S!A1:XFD262144` answered #ERROR!.
 
 ## Scope
 
 `INTERP`, `SPLINE` and `KDE`'s x take one value each and answer an array element by element; their time-outs belong
 to the one-value slots of #736 and are left out. `INTERP2`'s grid and `SMOOTHSPLINE`'s known points already answer such
-a reference (#VALUE!: it is not a line, and a matrix holding a blank is not a matrix).
+a reference: the axes and known points answer #VALUE! (not a line), the grid matrix its first error, else #VALUE!
+(a matrix holding a blank is not a matrix).
 
 ## Approach
 
