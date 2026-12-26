@@ -9,9 +9,19 @@ in place of `1e-250`.
 
 ## Change
 
-Gaussian identity fits take their columns' powers from `losslessNearOneExponent`, as count fits already do: it backs
-off toward a power that divides every entry exactly, never below the headroom that keeps the largest entry's products
-in range.
+Gaussian identity fits take each column's power from `gaussianIdentityExponent`
+(`glm-gaussian-exponent-math.ts`): `exactNearOneExponent`, the near-1 power backed off to one dividing every entry
+exactly, where the scaled column's squares and its products with the outcomes stay below the largest double by
+pairScale's headroom; `nearOneExponent`, as before, anywhere else. Unlike count fits' `losslessNearOneExponent`,
+there is no headroom floor: the check is on the actual products, so an entry the floor would round is kept where the
+products allow it.
+
+`exactNearOneExponent` is split out of `losslessNearOneExponent`, which is now `max(exact, headroom)`; old and new
+`losslessNearOneExponent` were run side by side over generated columns (signed, zero, subnormal, non-finite) with no
+difference.
+
+Where the exact shift's products would overflow, the column is divided near 1 as before, so such an input answers
+what main answers, whatever its entries lose.
 
 ## Scope
 
@@ -22,5 +32,9 @@ Part of #637. The issue's other reproducers stay open, as Codex's consult on the
 
 ## Tests
 
-`test_glmRows.ts`: the issue's rows, with the first x at `1e60` and `1e40`, against Σxy/Σx² computed exactly and
-rounded once. Red on main (0 for the first), green here. `test_glm`, `test_glmUnits` and `test_glmRows` pass.
+`test_glmRows.ts`, each slope against Σxy/Σx² computed exactly and rounded once:
+
+- the issue's rows, with the first x at `1e60` and `1e40` (red on main);
+- Codex's rows where only an unfloored exact shift keeps the small entry, at two units;
+- Codex's rows where the exact shift would overflow the products with the outcomes, at four units, with the
+  standard error mapping back exactly.

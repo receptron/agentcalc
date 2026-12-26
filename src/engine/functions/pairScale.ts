@@ -68,16 +68,21 @@ function lowestBitPower(value: number): number {
   return power + bitLength(magnitude & -magnitude) - 1;
 }
 
-/** nearOneExponent's, backed off toward the largest even exponent that divides every value exactly, but never below
- *  headroomExponent's, which keeps the largest value's products in range: a division that rounds an entry near the
- *  smallest double erases or moves it, and with it a count fit's information, while an entry the headroom shift still
- *  rounds lies below the largest by more than the doubles span, and its square past them. */
-export function losslessNearOneExponent(values: readonly number[]): number {
+/** nearOneExponent's, backed off toward the largest even exponent that divides every value exactly. */
+export function exactNearOneExponent(values: readonly number[]): number {
   const exponent = nearOneExponent(values);
   if (exponent <= 0) return exponent;
   const lowest = values.reduce((least, value) => (value === 0 || !Number.isFinite(value) ? least : Math.min(least, lowestBitPower(value))), Infinity);
-  const lossless = Number.isFinite(lowest) ? Math.min(exponent, evenBelow(lowest - SMALLEST_BIT_POWER)) : exponent;
-  return Math.max(lossless, headroomExponent(values));
+  return Number.isFinite(lowest) ? Math.min(exponent, evenBelow(lowest - SMALLEST_BIT_POWER)) : exponent;
+}
+
+/** exactNearOneExponent's, but never below headroomExponent's, which keeps the largest value's products in range: a
+ *  division that rounds an entry near the smallest double erases or moves it, and with it a count fit's information,
+ *  while an entry the headroom shift still rounds lies below the largest by more than the doubles span, and its square
+ *  past them. */
+export function losslessNearOneExponent(values: readonly number[]): number {
+  const exponent = nearOneExponent(values);
+  return exponent <= 0 ? exponent : Math.max(exactNearOneExponent(values), headroomExponent(values));
 }
 
 /** A value fitted over a column divided by 2^exponent, back in the column's own units: an exact step. */

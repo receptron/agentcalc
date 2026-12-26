@@ -11,6 +11,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
+import { gaussianIdentityExponent } from "./glm-gaussian-exponent-math";
 import { type ConstantColumn, constantOnlyCoefficient, failureSide, successCoefficients } from "./glm-complement-math";
 import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
@@ -97,6 +98,13 @@ function orientedFit(
   return { fit: reflected === null ? fit : { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, successes, glmData.weights) }, rows };
 }
 
+/** How a design column is divided before fitting: count fits' and Gaussian identity fits' keep entries a fit needs. */
+function columnExponentOf(name: string, model: GlmModel, ys: readonly number[]): (values: readonly number[]) => number {
+  if (model.countRange === true) return losslessNearOneExponent;
+  if (name === "gaussian" && model.link === LINKS.identity) return (values) => gaussianIdentityExponent(values, ys);
+  return nearOneExponent;
+}
+
 // GLM(known_y, [known_x], [family], [link], [const], [has_header], [summary], [trials_or_alpha])
 const glmHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, 5, 4);
@@ -113,8 +121,7 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trials)) return trials;
   const observed = outcomes(model.family, read.data.ys, trials);
   if (isSpreadsheetErrorValue(observed)) return observed;
-  // A Gaussian identity column divided near 1 can round an entry the least-squares fit needs; counts' columns likewise.
-  const exponentOf = model.countRange === true || (name === "gaussian" && model.link === LINKS.identity) ? losslessNearOneExponent : nearOneExponent;
+  const exponentOf = columnExponentOf(name, model, observed.ys);
   const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
   const glmData = { ...observed, design: data.design };
   const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
