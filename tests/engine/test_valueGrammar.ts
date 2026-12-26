@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
 
-const BUILT_IN = new Set(["SUM", "SQRT", "NA", "IF", "INDEX", "OFFSET", "XLOOKUP", "LET", "LAMBDA", "CHOOSE", "IFERROR", "SINGLE"]);
+const BUILT_IN = new Set(["SUM", "SQRT", "NA", "IF", "INDEX", "OFFSET", "XLOOKUP", "LET", "LAMBDA", "CHOOSE", "IFERROR", "SINGLE", "TAKE", "DROP"]);
 const isBuiltIn = (name: string): boolean => BUILT_IN.has(name.toUpperCase());
 const answersValue = (text: string): boolean => answersValueByGrammar(text, isBuiltIn);
 
@@ -14,6 +14,10 @@ const REFUSED = [
   "A2",
   "(A2)",
   "+A2",
+  "++A2",
+  "+ +A2",
+  "@+A2",
+  "(+A2)",
   "A1:A3",
   "A2#",
   "A1:A2 A2",
@@ -29,6 +33,8 @@ const REFUSED = [
   "LET(x,A2,x)",
   "LAMBDA(x,x)(A2)",
   "SINGLE(A2)",
+  "TAKE(A1:A3,2)",
+  "DROP(A1:A3,1)",
   "UNKNOWNFN(1)",
   "LET.VALUE(1)",
   "SUM (A1)",
@@ -57,6 +63,10 @@ describe("answersValueByGrammar", () => {
       "A1>=1",
       "A2%",
       "A1+1",
+      "A1 + +1",
+      "(A1)+1",
+      "A2%+1",
+      "-+A2",
       "(A2)+0",
       " (1/0) ",
       "((1/0))",

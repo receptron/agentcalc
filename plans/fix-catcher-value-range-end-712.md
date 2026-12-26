@@ -15,8 +15,8 @@ its grammar (`valueGrammar.ts`). Only these forms are permitted, outer brackets 
 - a value-answering operator outside every bracket (arithmetic, comparison, joining, percent, a leading minus, a plus
   between operands);
 - one whole call, its bracket touching its name, to a public built-in function that is not one of Excel's
-  reference-answering functions (IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, INDEX, OFFSET, INDIRECT, XLOOKUP, TRIMRANGE,
-  ANCHORARRAY, SINGLE) nor LET or LAMBDA.
+  functions `valueCallRangeEnd.ts` lists as possibly answering a reference beside `:` (the choosing calls, INDEX,
+  OFFSET, INDIRECT, XLOOKUP, TAKE, DROP, TRIMRANGE, ANCHORARRAY, LET, LAMBDA) nor SINGLE.
 
 Anything else (a bracketed reference, a choosing or lookup call, a name, a spill, an intersection) is read as on main,
 since reading it as a value would lose the reference it passes. The first argument is calculated once; where the call

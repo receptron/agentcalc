@@ -57,4 +57,12 @@ describe("a catcher beside `:` whose first argument answers a value", () => {
       ["=LET(d,{1;2},SUM(A1:IFERROR(d/0,A3)))", "#VALUE!"],
     ]);
   });
+
+  // A sign before a sign answers its operand as written, a reference here, so these read as on main too.
+  it("passes a first argument written with repeated signs as the reference it is", () => {
+    const counted: StoredCellValue[][] = [[1], [2], [3]];
+    ["=ROWS(A1:IFERROR(++A2,A3))", "=ROWS(IFERROR(++A2,A3):A3)", "=ROWS(A1:IFNA(++A2,A3))", "=ROWS(A1:IFERROR(+ +A2,A3))"].forEach((formula) =>
+      assert.equal(valueBelow(counted, formula), 2, formula),
+    );
+  });
 });
