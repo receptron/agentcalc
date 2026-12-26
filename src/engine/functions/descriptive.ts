@@ -104,13 +104,15 @@ function emptyTextZeros(arg: string, collected: ArgumentValue[], context: Functi
 }
 
 /** A reference too large to lay out, counted from its stored cells: its blanks are skipped, so only those count, and
- *  each formula among them that answered "" is a 0 as `emptyTextZeros` counts it. Null for any other argument. */
+ *  each filled cell reading as "" (a formula's or a spill's) is a 0, counted from the sheet as `emptyTextZeros` does.
+ *  Null for any other argument. */
 function storedCountingText(arg: string, context: FunctionContext): (number | SpreadsheetError)[] | null {
   const stored = oversizedCells(arg, context);
   if (!stored) return null;
   const read = aFamilyNumbers("skipped", context);
-  const counted = stored.values.flatMap((value) => read({ value, source: "reference" }));
-  return [...counted, ...Array.from({ length: stored.emptyText?.size ?? 0 }, () => 0)];
+  const nonEmpty = stored.values.filter((value) => value !== "");
+  const filled = context.countFilledCells ? context.countFilledCells(arg.trim()) : nonEmpty.length + (stored.emptyText?.size ?? 0);
+  return [...nonEmpty.flatMap((value) => read({ value, source: "reference" })), ...Array.from({ length: Math.max(0, filled - nonEmpty.length) }, () => 0)];
 }
 
 /** One argument's values as the A functions count them (see aFamilyReading.ts). */

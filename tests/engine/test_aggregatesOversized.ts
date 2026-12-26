@@ -13,6 +13,8 @@ import { generatedSheet, huge, storedAgreesWithLaidOut, type Cell } from "./over
 const VALUES: Cell[] = [1, 2, 2.5, -3, 4, true, false, "x", { v: '=""' }, { v: "=2*3" }, null];
 const WEIGHTS: Cell[] = [1, 2, 0.5, 3, 4, null, "w"];
 const LABELS: Cell[] = ["east", "west", "East", 1, null];
+// As many cells as S!A1:XFD262144 in another shape, so only its rows and columns tell the two apart.
+const SAME_COUNT_OTHER_SHAPE = "S!A1:LCB524288";
 const BASE_SEED = 748;
 const SEEDS = 30;
 
@@ -58,6 +60,10 @@ describe("the weighted statistics, the A functions and the unique counts on an e
       "=META.ANALYSIS(@,{1;2})",
       "=META.ANALYSIS({1;2},@)",
       '=META.ANALYSIS(@,@,"dl",{"a"})',
+      `=AVERAGE.WEIGHTED(@,${SAME_COUNT_OTHER_SHAPE})`,
+      `=COUNTUNIQUEIFS(@,${SAME_COUNT_OTHER_SHAPE},"x")`,
+      `=META.ANALYSIS(@,${SAME_COUNT_OTHER_SHAPE})`,
+      `=META.ANALYSIS(@,@,"dl",${SAME_COUNT_OTHER_SHAPE})`,
     ].forEach((formula) => assert.deepEqual(onEmpty(formula), VALUE_ERROR.code, formula));
   });
 });
@@ -71,6 +77,15 @@ describe("the weighted statistics, the A functions and the unique counts on a re
       generatedSheet(random, "W", WEIGHTS),
       generatedSheet(random, "L", LABELS),
     ]);
+  });
+
+  // A spill's "" is a filled cell the A functions count as 0, though the stored cells keep no "" for it.
+  it("counts a spilled empty text as 0, as the same cells laid out do", () => {
+    const spilled: SheetData[] = [{ name: "X", data: [[{ v: '={2,""}' }], [4]] }];
+    ["AVERAGEA", "MINA", "VARA", "VARPA", "STDEVA", "STDEVPA"].forEach((name) =>
+      assert.deepEqual(answerOn(spilled, `=${name}(${huge("X")})`), answerOn(spilled, `=${name}(X!A1:C4)`), name),
+    );
+    assert.deepEqual(answerOn(spilled, `=AVERAGEA(${huge("X")})`), 2);
   });
 
   it("answers the first error cell, values before weights", () => {
