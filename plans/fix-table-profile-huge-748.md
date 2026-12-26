@@ -14,7 +14,7 @@
 - `DESCRIBE` reads only a column's filled cells, in order, so a stored column's kept cells stand for it
   (`keptCellsOf`). The first error is still found column by column, the body before the headers.
 - `CORRMATRIX` and `COVMATRIX` pair two columns only at the rows both fill: a stored column is paired at its kept places
-  (`keptPairs`). A stored table whose matrix could not be laid out (a row and a column per column) answers #NUM!, the
+  (`keptPairs`). A stored table whose matrix could not be laid out (a row and a column per column, plus one each for headers) answers #NUM!, the
   cap's answer, after the method, the flags and the first error cell. A laid-out table keeps its rules.
 - `IMPUTE` answers the whole table, which could not be laid out. A stored table answers, in the laid-out order, its
   settings' refusal, its body's first error that is not missing (#N/A and blanks are), a method's refusal of a

@@ -10,6 +10,7 @@ import type { CellArray, CellValue } from "../types";
 import { mean, numericPairs, percentileInclusive } from "./analysis-math";
 import { cellIdentity } from "./array-functions-math";
 import { correlationCoefficient, type CorrelationMethod } from "./correlation-tests-math";
+import { isTooLargeToLayOut } from "./completeRows";
 import type { NumericPairs } from "./numericPairs";
 import { keptPairs } from "../sparseProducts";
 import { denseCells, type SparseCells } from "../sparseCells";
@@ -84,6 +85,13 @@ const columnPairs = (left: ProfileColumn, right: ProfileColumn): NumericPairs | 
 function pairStatisticOf(left: ProfileColumn, right: ProfileColumn, statistic: PairStatistic): CellValue {
   const pairs = columnPairs(left, right);
   return isSpreadsheetErrorValue(pairs) ? pairs : finiteCell(statistic(pairs));
+}
+
+/** Whether the pairwise matrix of a table holding a stored column, a row and a column per column plus one each for
+ *  headers, is too large to lay out. */
+export function pairwiseMatrixTooLarge(columns: readonly ProfileColumn[], hasHeaders: boolean): boolean {
+  const side = columns.length + (hasHeaders ? 1 : 0);
+  return !columns.every(isLaidOutColumn) && isTooLargeToLayOut(side, side);
 }
 
 /** The statistic of every pair of columns, computed once per pair and mirrored, so the matrix is

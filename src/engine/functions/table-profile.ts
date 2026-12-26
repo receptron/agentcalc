@@ -7,10 +7,18 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { correlationMatrix, covarianceMatrix, describeColumns, firstError, keptCellsOf, valueCounts, type ProfileColumn } from "./table-profile-math";
+import {
+  correlationMatrix,
+  covarianceMatrix,
+  describeColumns,
+  firstError,
+  keptCellsOf,
+  pairwiseMatrixTooLarge,
+  valueCounts,
+  type ProfileColumn,
+} from "./table-profile-math";
 import { cellAt, cellsPast, type SparseGrid } from "../sparseCells";
 import { isSparse, storedColumns } from "./cellBlock";
-import { isTooLargeToLayOut } from "./completeRows";
 import { oversizedCells } from "./pairSides";
 import { correlationMethodArg } from "./correlation-tests";
 import { booleanArg, cellGrid, cellGridUnlessOversized, isLeftOut, type Read } from "./table-args";
@@ -45,13 +53,9 @@ function columnsArg(args: string[], context: FunctionContext, headerAt: number):
 
 /** The pairwise matrix, or past its first error cell #NUM!, the cap's answer, for a stored table too wide for it. */
 function pairwiseOrCap(table: Columns, matrix: () => CellArray | SpreadsheetError): CellArray | SpreadsheetError {
-  if (!matrixTooLarge(table)) return matrix();
+  if (!pairwiseMatrixTooLarge(table.columns, table.headers !== undefined)) return matrix();
   return firstError(table.columns.flatMap(keptCellsOf)) ?? (table.headers ? firstError(table.headers) : undefined) ?? NUM_ERROR;
 }
-
-/** A table too large to lay out whose matrix, a row and a column per column, could not be laid out either. */
-const matrixTooLarge = ({ columns }: Columns): boolean =>
-  columns.some((column) => !Array.isArray(column)) && isTooLargeToLayOut(columns.length, columns.length);
 
 // VALUECOUNTS(values, [normalize])
 const valueCountsHandler: FunctionHandler = (args, context) => {

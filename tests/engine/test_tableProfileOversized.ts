@@ -11,6 +11,8 @@ import { valuesOn } from "./formulaAnswers.ts";
 import { answerOn, onEmpty } from "./oversizedSheets.ts";
 import { generatedSheet, huge, storedAgreesWithLaidOut, type Cell } from "./oversizedEquivalence.ts";
 import { runSeededChecks, type Random } from "./seededRandom.ts";
+import { pairwiseMatrixTooLarge } from "../../src/engine/functions/table-profile-math.ts";
+import type { SparseCells } from "../../src/engine/sparseCells.ts";
 
 const CELLS: Cell[] = [1, 2, 2.5, -3, 4, 7, 0.5, true, "x", "y", { v: '=""' }, null, null];
 const BASE_SEED = 748;
@@ -23,6 +25,15 @@ const SHEET_ROWS = 1048576;
 const GENERATED_ROWS = 6;
 const narrowHuge = (sheet: string): string => `${sheet}!A1:${NARROW_COLUMNS}${SHEET_ROWS}`;
 const narrowLaidOut = (sheet: string): string => `${sheet}!A1:${NARROW_COLUMNS}${GENERATED_ROWS}`;
+
+// The widest table whose square matrix can be laid out: one more row and column, for headers, cannot.
+const WIDEST_SQUARE = 11585;
+const WIDEST_SQUARE_TABLE = "S!A1:QCO12000";
+
+// Errors that tell the orders apart: a header's alone, and a body whose first error differs by rows and by columns.
+const HEADER_ERROR: SheetData = { name: "H", data: [[{ v: '="a"+1' }]] };
+const BODY_ERRORS: SheetData = { name: "B", data: [[{ v: '="a"+1' }], [null, { v: "=1/0" }], [{ v: "=NA()" }]] };
+const BODY_ONLY_ERRORS: SheetData = { name: "Y", data: [[], [null, { v: "=1/0" }], [{ v: "=NA()" }]] };
 
 // Each formula over the sheet X, `@` standing for the table.
 const NARROW_FORMULAS = [
@@ -55,6 +66,34 @@ describe("VALUECOUNTS, DESCRIBE, CORRMATRIX and COVMATRIX on an empty reference 
     assert.deepEqual(onEmpty('=COVMATRIX(@,"bad")'), VALUE_ERROR.code);
     const errors: SheetData = { name: "X", data: [[null, { v: "=1/0" }], [{ v: "=NA()" }]] };
     assert.deepEqual(answerOn([errors], `=CORRMATRIX(${huge("X")})`), NA_ERROR.code);
+  });
+
+  it("counts the headers' row and column in the matrix too large to lay out", () => {
+    const column: SparseCells = { size: 1, places: [], values: [] };
+    const columns = Array.from({ length: WIDEST_SQUARE }, () => column);
+    assert.equal(pairwiseMatrixTooLarge(columns, false), false);
+    assert.equal(pairwiseMatrixTooLarge(columns, true), true);
+    assert.equal(pairwiseMatrixTooLarge([[1], ...columns.slice(1)], true), true);
+    assert.equal(
+      pairwiseMatrixTooLarge(
+        Array.from({ length: WIDEST_SQUARE }, () => [1]),
+        true,
+      ),
+      false,
+    );
+    const empty = [{ name: "S", data: [] }];
+    assert.deepEqual(answerOn(empty, `=CORRMATRIX(${WIDEST_SQUARE_TABLE},,TRUE)`), NUM_ERROR.code);
+    assert.deepEqual(answerOn(empty, `=COVMATRIX(${WIDEST_SQUARE_TABLE},,TRUE)`), NUM_ERROR.code);
+  });
+
+  it("answers the first body error column by column, before a header's, whether or not the matrix fits", () => {
+    [huge, narrowHuge].forEach((table) => {
+      assert.deepEqual(answerOn([BODY_ERRORS], `=CORRMATRIX(${table("B")},,TRUE)`), NA_ERROR.code, table("B"));
+      assert.deepEqual(answerOn([BODY_ONLY_ERRORS], `=COVMATRIX(${table("Y")})`), NA_ERROR.code, table("Y"));
+      assert.deepEqual(answerOn([HEADER_ERROR], `=CORRMATRIX(${table("H")},,TRUE)`), VALUE_ERROR.code, table("H"));
+      assert.deepEqual(answerOn([HEADER_ERROR], `=COVMATRIX(${table("H")},,TRUE)`), VALUE_ERROR.code, table("H"));
+    });
+    assert.deepEqual(answerOn([BODY_ONLY_ERRORS], `=VALUECOUNTS(${huge("Y")})`), DIV_ZERO_ERROR.code);
   });
 });
 
@@ -102,6 +141,8 @@ describe("IMPUTE on a reference too large to lay out (part of #748)", () => {
     const errors: SheetData = { name: "S", data: [["x", { v: "=NA()" }, { v: "=1/0" }]] };
     assert.deepEqual(answerOn([errors], '=IMPUTE(S!A1:XFD262144,"bad")'), VALUE_ERROR.code);
     assert.deepEqual(answerOn([errors], "=IMPUTE(S!A1:XFD262144)"), DIV_ZERO_ERROR.code);
+    const twoErrors: SheetData = { name: "S", data: [[{ v: "=NA()" }, { v: "=1/0" }, { v: '="a"+1' }]] };
+    assert.deepEqual(answerOn([twoErrors], "=IMPUTE(S!A1:XFD262144)"), DIV_ZERO_ERROR.code);
     ["=IMPUTE(@)", '=IMPUTE(@,"knn")', '=IMPUTE(@,"iterative")', '=IMPUTE(@,"median")'].forEach((formula) =>
       assert.deepEqual(onTextOnTop(formula), VALUE_ERROR.code, formula),
     );
