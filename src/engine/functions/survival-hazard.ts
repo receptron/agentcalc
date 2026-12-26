@@ -6,9 +6,8 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
 import { nelsonAalen } from "./nelson-aalen-math";
-import { cohortOf, filledRows, firstError } from "./survival-subjects";
+import { cohortOf, filledRows, firstError, type SubjectColumn } from "./survival-subjects";
 import { columnArg } from "./survival";
 import { hazardTable, restrictedMeanAnswer } from "./survival-table-math";
 import { booleanArg, isLeftOut, numberArg, type Read } from "./table-args";
@@ -16,7 +15,7 @@ import { booleanArg, isLeftOut, numberArg, type Read } from "./table-args";
 const [DURATIONS_AT, EVENTS_AT, GROUPS_AT] = [0, 1, 3];
 
 /** A reader of the column arguments, has_header at `headerAt` read first, as KAPLANMEIER reads it. */
-function columnReader(args: string[], context: FunctionContext, headerAt: number): Read<(at: number) => CellValue[]> {
+function columnReader(args: string[], context: FunctionContext, headerAt: number): Read<(at: number) => SubjectColumn> {
   const hasHeader = booleanArg(args, context, headerAt);
   return isSpreadsheetErrorValue(hasHeader) ? hasHeader : (at: number) => columnArg(args, context, at, hasHeader);
 }
@@ -32,7 +31,7 @@ const nelsonAalenHandler: FunctionHandler = (args, context) => {
 };
 
 /** What cohortOf answers before it reads a subject: #N/A for columns of different lengths, then the first error cell. */
-function columnsProblem(columns: readonly (readonly CellValue[])[]): SpreadsheetError | undefined {
+function columnsProblem(columns: readonly SubjectColumn[]): SpreadsheetError | undefined {
   const rows = filledRows(columns);
   return isSpreadsheetErrorValue(rows) ? rows : firstError(columns);
 }
