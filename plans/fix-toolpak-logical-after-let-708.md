@@ -1,0 +1,27 @@
+# Fix: a ToolPak function refuses a logical after a LET argument binding a draw or the clock (#708)
+
+## Problem
+
+`EDATE(LET(f,RANDARRAY(3),ROWS(f)),TRUE)` and `EDATE(LET(f,NOW(),3),TRUE)` answered 34, reading TRUE as 1, where the
+same call without the LET, or with the LET outside it, refuses the logical (#VALUE!). The refusal scan
+(`toolpakLogicalRefusal.ts`) stops at the first argument not read ahead, since it may be an error that answers first.
+A drawing argument is read ahead only when the call keeps its value (`drawnArgumentKeys`, `computedRangeReads.ts`),
+and a bare name in it was taken for a callback the call may invoke, so a LET's own names refused the keep.
+
+## Fix
+
+For a ToolPak function, `keepsDrawnNames` accepts a bare name that a LET or LAMBDA in the argument binds and that is
+spelled as no built-in, as `callsOnlyPureFunctions` does. Such a function reads each argument once as a number, so the
+name is a value. The argument is then read once ahead, kept for the call, and the scan goes on to the logical.
+Every other call keeps its rule. The scan's stopping rule is unchanged.
+
+## Left out
+
+`EDATE(TRUE,LET(f,RAND(),3))` draws once before refusing, where `EDATE(TRUE,RAND())` draws nothing; that is the
+early-refusal path and predates this change.
+
+## Unchanged elsewhere
+
+The change is reached only for a ToolPak call. An old-against-new run over ToolPak and other calls with LET arguments
+in each place differs only where the new answer and draws equal the LET bound outside the call; the generated suite
+in `tests/engine/test_toolpakLogicalAfterDraw.ts` now draws LET arguments too.

@@ -19,13 +19,15 @@ function measured(formula: string): [unknown, number] {
 }
 
 const DRAWING = ["RAND()*100", "ROWS(RANDARRAY(3))", "RANDBETWEEN(1,9)", "RAND()/0", "SUM(RANDARRAY(2))"];
+// A LET argument binding a draw, its own names values the call reads (#708).
+const LET_DRAWING = ["LET(f,RANDARRAY(3),ROWS(f))", "LET(f,RAND(),f*100)", "LET(f,RAND(),3)", "LET(f,RAND(),1/0)", "LET(f,LHS(1,3),ROWS(f))"];
 // `$` is the drawing argument; each logical sits in a place taking a number, but WORKDAY.INTL's weekend, which takes one.
 const CALLS = ["EDATE($,TRUE)", "EDATE($,1)", "EOMONTH($,FALSE)", "WORKDAY.INTL($,1,TRUE)", "NETWORKDAYS($,TRUE)", "CUMIPMT($,10,1000,1,1,TRUE)"];
 
 describe("a ToolPak function after a drawing argument", () => {
   it("answers and draws as the argument bound by LET", () => {
     CALLS.forEach((call) =>
-      DRAWING.forEach((draw) => {
+      [...DRAWING, ...LET_DRAWING].forEach((draw) => {
         const formula = call.replace("$", draw);
         assert.deepEqual(measured(formula), measured(`LET(v_1,${draw},${call.replace("$", "v_1")})`), formula);
       }),
@@ -35,6 +37,16 @@ describe("a ToolPak function after a drawing argument", () => {
   it("refuses the logical after one draw, and answers a number place as before", () => {
     assert.deepEqual(measured("EDATE(ROWS(RANDARRAY(3)),TRUE)"), [answer("=EDATE(3,TRUE)"), 1]);
     assert.deepEqual(measured("EDATE(ROWS(RANDARRAY(3)),1)"), [answer("=EDATE(3,1)"), 1]);
+  });
+
+  it("refuses the logical after a LET argument binding a draw or the clock (#708)", () => {
+    const refused = answer("=EDATE(3,TRUE)");
+    assert.deepEqual(measured("EDATE(LET(f,RANDARRAY(3),ROWS(f)),TRUE)"), [refused, 1]);
+    assert.deepEqual(measured("EDATE(LET(f,RAND(),3),TRUE)"), [refused, 1]);
+    assert.deepEqual(measured("EDATE(LET(f,RAND(),TRUE),1)"), [refused, 1]);
+    assert.deepEqual(measured("EDATE(LET(f,NOW(),3),TRUE)"), [refused, 0]);
+    assert.deepEqual(measured("EDATE(LET(f,RAND(),1/0),TRUE)"), [answer("=1/0"), 1]);
+    assert.deepEqual(measured("EDATE(LET(f,RAND(),3),1)"), [answer("=EDATE(3,1)"), 1]);
   });
 
   it("draws the argument as LET does even where the handler would fail on an earlier value", () => {
