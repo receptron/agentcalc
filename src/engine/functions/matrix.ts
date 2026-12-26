@@ -13,6 +13,7 @@ import { gridOfTable } from "../sparseProducts";
 import { sumOfFilledProducts } from "../filledProducts";
 import { determinant, frequencyOverBins, identity, inverse, multiply, NUMPY_VERDICT, sumOfProducts, type Matrix } from "./matrix-math";
 import { numberArg, tableArg } from "./table-args";
+import { oversizedCells } from "./pairSides";
 import { fitsInSheet } from "../cellArray";
 
 /** The matrix an argument holds, or #VALUE! for a cell that is not a number, or the first error cell. */
@@ -39,10 +40,16 @@ function matrixCells(arg: string, context: FunctionContext): CellValue[][] {
  *  (a number or an error; anything else holds no number). */
 function frequencyCells(args: string[], context: FunctionContext, index: number): CellValue[] {
   const arg = requiredArg(context, args, index);
+  const stored = oversizedCells(arg, context);
+  if (stored) return storedFrequencyCells(stored);
   if (isSoleReference(arg) || answersTable(arg)) return context.getRangeValuesKeepingBlanks?.(arg) ?? context.getRangeValues(arg);
   const value = context.evaluateFormula(arg);
   return isSpreadsheetErrorValue(value) || typeof value === "number" ? [value] : [];
 }
+
+/** A reference too large to lay out as FREQUENCY reads it: its stored cells, and a blank for the places it leaves out,
+ *  so that bins holding only errors among blanks are not read as bins of errors alone. */
+const storedFrequencyCells = (stored: SparseGrid): CellValue[] => (stored.values.length < stored.size ? [...stored.values, ""] : [...stored.values]);
 
 /** FREQUENCY's data: its numbers (other cells left out), or its first error. */
 function frequencyData(args: string[], context: FunctionContext): number[] | SpreadsheetError {

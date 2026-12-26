@@ -6,12 +6,13 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { isotonicFit } from "./isotonic-math";
 import type { KnownPoints } from "./knownPoints";
 import { smoothingSpline, smoothingSplineAt, type SmoothingSpline } from "./smoothing-spline-math";
-import { booleanArg, isLeftOut, numberArg, numberCellsArg, type Read } from "./table-args";
+import { isOversizedPoints, pointsArg } from "./grid-interpolation";
+import { booleanArg, isLeftOut, numberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg } from "./time-series";
 
 const LAM_PLACE = 3;
@@ -32,11 +33,12 @@ function fittedSpline(args: string[], context: FunctionContext): Read<SmoothingS
 /** One answer for one x, a table of answers in the x's shape otherwise. */
 const shapedAnswer = (answers: CellValue[][]): FormulaValue => (answers.length === 1 && answers[0]?.length === 1 ? (answers[0][0] ?? NA_ERROR) : answers);
 
-// SMOOTHSPLINE(x, known_x, known_y, [lam])
+// SMOOTHSPLINE(x, known_x, known_y, [lam]): x too large to lay out answers #NUM!, the cap's answer, after the fit.
 const smoothSplineHandler: FunctionHandler = (args, context) => {
-  const xs = numberCellsArg(args, context, 0);
+  const xs = pointsArg(args, context, 0);
   const spline = fittedSpline(args, context);
   if (isSpreadsheetErrorValue(spline)) return spline;
+  if (isOversizedPoints(xs)) return NUM_ERROR;
   return shapedAnswer(xs.map((row) => row.map((x) => (isSpreadsheetErrorValue(x) ? x : finiteOrNum(smoothingSplineAt(spline, x))))));
 };
 
