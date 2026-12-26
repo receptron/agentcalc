@@ -3,6 +3,7 @@ import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { readAheadKey } from "./readAheadValues";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
+import { caughtKeyName } from "./caughtArgument";
 
 const WHOLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "is");
 
@@ -33,11 +34,19 @@ function renaming(name: string, argsStr: string, rewritten: string): (key: strin
   if (after === null) return (key) => key;
   // Permitted: exactly the places the call's own keys are made with, spelled as `readAheadKey` spells them.
   const places = new Set(args.map((_, at) => String(at)));
-  const [head, tail, renamedTail] = [readAheadKey(name, [], 0).split("\u0000")[0] ?? "", tailOf(args), tailOf(after)];
+  // A catcher's kept first argument is keyed at its first place only (caughtArgument.ts).
+  const placesOf = new Map([
+    [headOf(name), places],
+    [headOf(caughtKeyName(name)), new Set(["0"])],
+  ]);
+  const [tail, renamedTail] = [tailOf(args), tailOf(after)];
   return (key) => {
-    const [keyName, at = "", ...rest] = key.split("\u0000");
-    return keyName === head && places.has(at) && rest.join("\u0000") === tail ? [keyName, at, renamedTail].join("\u0000") : key;
+    const [keyName = "", at = "", ...rest] = key.split("\u0000");
+    const permitted = placesOf.get(keyName)?.has(at) === true;
+    return permitted && rest.join("\u0000") === tail ? [keyName, at, renamedTail].join("\u0000") : key;
   };
 }
+
+const headOf = (name: string): string => readAheadKey(name, [], 0).split("\u0000")[0] ?? "";
 
 const tailOf = (args: readonly string[]): string => readAheadKey("", args, 0).split("\u0000").slice(2).join("\u0000");
