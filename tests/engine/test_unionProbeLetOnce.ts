@@ -24,6 +24,8 @@ describe("a LET read for a union it cannot answer", () => {
       [`LET(t,LET(x,${DRAWN},IF(x,(A1,B1),(A2,B2))),SUM(t))`, SUM_A1_B1],
       // A binding that is a choice answering only values.
       ["SUM(LET(x,IF(RAND()<0.5,SUM((A1,B1)),0),IF(x,(A1,B1),(A2,B2))))", SUM_A1_B1],
+      // A range operand: the LET answers a value, so the range fails.
+      ["SUM(A1:LET(x,RAND(),B2))", "#VALUE!"],
     ];
     cases.forEach(([formula, expected]) => assert.deepEqual(drawn(formula), { answer: expected, draws: 1 }, formula));
   });
