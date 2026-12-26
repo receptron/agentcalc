@@ -9,7 +9,7 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type S
 import type { CellArray, CellValue } from "../types";
 import type { CompetingSubject, Exit } from "./competing-risks-math";
 import type { IncidenceStep } from "./cuminc-math";
-import { durationOf, filledRows, firstError, groupNumbers } from "./survival-subjects";
+import { durationOf, filledRows, firstError, groupNumbers, type SubjectColumn } from "./survival-subjects";
 import { allRead, type Read } from "./table-args";
 
 /** The subjects, and how many groups they fall in. */
@@ -42,12 +42,7 @@ function subjectOf(duration: CellValue, eventType: CellValue, cause: number): Re
 }
 
 /** The cohort of durations, event types and optional groups (all one group when left out). */
-export function competingCohortOf(
-  durations: readonly CellValue[],
-  types: readonly CellValue[],
-  cause: number,
-  groups?: readonly CellValue[],
-): Read<CompetingCohort> {
+export function competingCohortOf(durations: SubjectColumn, types: SubjectColumn, cause: number, groups?: SubjectColumn): Read<CompetingCohort> {
   const columns = groups ? [durations, types, groups] : [durations, types];
   const rows = filledRows(columns);
   if (isSpreadsheetErrorValue(rows)) return rows;

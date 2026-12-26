@@ -13,7 +13,10 @@ import { coxSummary, fitCox, hazardRatio, survivalCurves, TIES, type CoxFit, typ
 import { coxSubjects, subjectsAtRisk } from "./cox-subjects";
 import { defaultNames } from "./ols-math";
 import { finiteOrDivZero } from "./tested-coefficients-math";
-import { booleanArg, cellBlock, cellGrid, isLeftOut } from "./table-args";
+import { booleanArg, cellBlock, cellGridUnlessOversized, isLeftOut } from "./table-args";
+import { blockRow, blockShape, blockWithout } from "./cellBlock";
+import { columnArg } from "./survival";
+import { readerOf, type SubjectColumn } from "./survival-subjects";
 import { wordArg } from "./wordArg";
 import { rowColumnExponents, scaledRow } from "./pairScale";
 
@@ -49,14 +52,13 @@ function subjectsOf(
   hasHeader: boolean,
   strataAt: number | null,
 ): Read<{ subjects: CoxSubject[]; names: CellValue[]; yName: CellValue }> {
-  const skip = hasHeader ? 1 : 0;
-  const column = (at: number): CellValue[] => cellGrid(args, context, at).flat().slice(skip);
-  const covariates = cellGrid(args, context, COVARIATES_AT);
+  const column = (at: number): SubjectColumn => columnArg(args, context, at, hasHeader);
+  const covariates = cellGridUnlessOversized(args, context, COVARIATES_AT);
   const strata = strataAt === null || isLeftOut(args, strataAt) ? null : column(strataAt);
-  const subjects = coxSubjects(column(DURATIONS_AT), column(EVENTS_AT), covariates.slice(skip), strata);
+  const subjects = coxSubjects(column(DURATIONS_AT), column(EVENTS_AT), blockWithout(covariates, hasHeader ? 1 : 0, 0), strata);
   if (isSpreadsheetErrorValue(subjects)) return subjects;
-  const names = hasHeader ? (covariates[0] ?? []) : defaultNames(covariates[0]?.length ?? 0);
-  return { subjects, names, yName: hasHeader ? (cellGrid(args, context, DURATIONS_AT)[0]?.[0] ?? "") : "" };
+  const names = hasHeader ? blockRow(covariates, 0) : defaultNames(blockShape(covariates).width);
+  return { subjects, names, yName: hasHeader ? readerOf(columnArg(args, context, DURATIONS_AT, false))(0) : "" };
 }
 
 /** The fit over the subjects, ties read after the data so that a data error comes first: #DIV/0! without an
