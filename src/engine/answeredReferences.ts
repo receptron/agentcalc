@@ -8,12 +8,13 @@ import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
-import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
+import { spreadsheetError } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
 import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
-import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
+import { letEvaluatesAlike, soleCell } from "./blankChoice";
+import { blankCellAnsweredBy } from "./blankCellAnswer";
 import { mayNameReference, namesMissingSheet } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -28,21 +29,9 @@ import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { answersAlikeReadAhead } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
 
-/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
-function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
-  const isCellEmpty = context.isCellEmpty;
-  if (!isCellEmpty) return null;
-  const cell = blankChosen(text, {
-    evaluate: (part) => outcomeOf(part, context),
-    isCellEmpty,
-    isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
-    mayAnswerTable: answersTable,
-    referenceOf,
-  });
-  // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
-  // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
-  return cell !== null && !isSpreadsheetErrorValue(outcomeOf(text, context)) ? cell : null;
-}
+/** The empty cell the choosing call `text` answers, as its reference, or null (blankCellAnswer.ts). */
+const blankChosenBy = (text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null =>
+  blankCellAnsweredBy(text, context, referenceOf);
 
 // What a value a LET binds is written as while only the reference its calculation answers is looked for.
 const STAND_IN = (): FormulaValue => 0;
