@@ -125,6 +125,17 @@ describe("a nest of IFERRORs or IFNAs beside the range operator, calculated by t
     );
   });
 
+  // A LET binding is evaluated more than once on main whatever it holds; a catcher there costs what an IF there costs.
+  it("reads the core of a LET-bound nest as often as the same nest written with IF", () => {
+    const bound =
+      (wrap: (inner: string) => string): ((depth: number) => string) =>
+      (depth) =>
+        `=${Array.from({ length: depth }).reduce<string>((inner) => wrap(inner), "TEST.COUNTED(1)")}`;
+    const caught = bound((inner) => `SUM(LET(x,A1:IFERROR(${inner}/0,A3),x))`);
+    const chosen = bound((inner) => `SUM(LET(x,A1:IF(${inner}>0,A3,A2),x))`);
+    [1, 2, 3].forEach((depth) => assert.deepEqual(countedAnswer(caught(depth)), countedAnswer(chosen(depth)), `depth ${depth}`));
+  });
+
   it("evaluates nothing inside a call refused for its argument count, as main does", () => {
     ["=ADDRESS(A1:IFERROR(SUM(A1:IFERROR(TEST.COUNTED(1)/0,A3)),A3))", "=OFFSET(A1:IFERROR(TEST.COUNTED(1)/0,A3))"].forEach((formula) =>
       assert.deepEqual(countedAnswer(formula), { calls: 0, answer: "#ERROR!" }, formula),

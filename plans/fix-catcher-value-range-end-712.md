@@ -20,9 +20,10 @@ its grammar (`valueGrammar.ts`). Only these forms are permitted, outer brackets 
 
 Anything else (a bracketed reference, a choosing or lookup call, a name, a spill, an intersection) is read as on main,
 since reading it as a value would lose the reference it passes. The first argument is calculated once; where the call
-catches its value the fallback cell is passed, else the range end's error, so it is never calculated again and a nest
-the formula reaches costs what it does on main. In a position it never reaches (`NA()+SUM(A1:IFERROR(x/0,A3))`), the
-first is calculated once, ahead, as an IF, CHOOSE, INDEX or OFFSET beside `:` is on main; the answer is unchanged. Only a
+catches its value the fallback cell is passed, else the range end's error, so that reading never calculates it again.
+The catcher then costs what an IF or CHOOSE beside `:` in its place costs on main: a plain nest reads its core once, a
+position never reached (`NA()+SUM(A1:IFERROR(x/0,A3))`) decides it once ahead, and a LET binding evaluated more than once
+reads it once per evaluation. The answer is unchanged by any of these. Only a
 first answering alike discounts a LET name's one held value in the lift check: a draw beside one is held back as on main.
 
 A lift over a LET name's held value (`LET.VALUE(n)`) that is one value keeps one value, so it no longer counts as a

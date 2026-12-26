@@ -15,8 +15,7 @@
  *   when the LET answers what that reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
- * evaluated, each once, so a nest the formula reaches costs what it does on main; one it never reaches is decided once,
- * ahead, as an IF, CHOOSE, INDEX or OFFSET beside `:` is.
+ * evaluated, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.
  * Pure: evaluation, LET's argument count, whether a text answers alike or a value and the sheet check are injected.
  */
 
