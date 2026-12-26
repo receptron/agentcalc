@@ -93,7 +93,7 @@ export function pairsAt(args: string[], context: FunctionContext, index: number)
 }
 
 /** A side as a table, or the stored cells of a reference too large to lay out. */
-export type WeightedSide = CellBlock;
+type WeightedSide = CellBlock;
 
 const isTable = (side: WeightedSide): side is CellArray => !isSparse(side);
 

@@ -12,7 +12,8 @@ Follow the stored-cell readers of #722: a reference too large to lay out is read
 stored cells, and every reader here skips a blank cell, so the stored cells give the same answer as the cells laid out.
 
 - A functions (`argumentCountingText`, descriptive.ts): the stored values are counted as reference cells, and each
-  formula among them that answered "" counts as a 0, as `emptyTextZeros` counts it for a laid-out range.
+  filled cell reading as "" (a formula's or a spill's) counts as a 0: the sheet's filled cells less the non-empty
+  stored values, as `emptyTextZeros` counts them for a laid-out range.
 - Weighted statistics (`pairsAt`, sheets-statistics.ts): when a side is stored, `storedWeightedPairs` checks the
   shape (#VALUE! for another one), then pairs the sides through `pairedSides`: the first error cell, values before
   weights, then the places where both hold a number. Two tables keep `weightedPairs`.
