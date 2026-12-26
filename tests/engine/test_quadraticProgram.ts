@@ -584,6 +584,15 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
     checkAgainstExact(program, answer.x, "mixed directions");
   });
 
+  it("takes a step to a row whose slack a later row amplifies where the vertex is not the minimum", () => {
+    const program = seedWithAmplifier();
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "seed with amplifier");
+  });
+});
+
+describe("QUADPROG skips a step of rounding only where x is then its answer", () => {
   it("takes the step where the vertex is the exact minimum but a row would leave at x", () => {
     // Joined with no move, the rounded multipliers at x released another bound and the search cycled to #NUM!.
     const program = releasingAtVertex();
@@ -597,13 +606,6 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
     const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "near overflow");
-  });
-
-  it("takes a step to a row whose slack a later row amplifies where the vertex is not the minimum", () => {
-    const program = seedWithAmplifier();
-    const answer = solveQuadraticProgram(program, AS_QUADPROG);
-    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
-    checkAgainstExact(program, answer.x, "seed with amplifier");
   });
 });
 
