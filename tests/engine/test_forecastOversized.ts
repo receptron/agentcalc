@@ -30,7 +30,11 @@ const FORMULAS = [
   'FORECAST.SCORE(@A,@P,"mase",@R,1)',
   'FORECAST.SCORE(@A,@P,"rmsse",@R,2)',
   "ARRAYTOTEXT(DM.TEST(@A,@P,@Q))",
-  'ARRAYTOTEXT(DM.TEST(@A,@P,@Q,1,"mae"))',
+  // The statistic and p-value read whole, since ARRAYTOTEXT shows fewer digits than a number holds.
+  "INDEX(DM.TEST(@A,@P,@Q),1,2)",
+  "INDEX(DM.TEST(@A,@P,@Q),2,2)",
+  'INDEX(DM.TEST(@A,@P,@Q,1,"mae"),1,2)',
+  'INDEX(DM.TEST(@A,@P,@Q,1,"mae"),2,2)',
 ];
 
 const sheetsOf = (random: Random): SheetData[] => [...["A", "P", "Q"].map((name) => generatedSheet(random, name, POINTS)), trainingSheet(random)];
@@ -61,10 +65,14 @@ describe("FORECAST.SCORE and DM.TEST on a reference too large to lay out, holdin
       { name: "A", data: [[1, { v: "=NA()" }]] },
       { name: "P", data: [[{ v: "=1/0" }, 1]] },
       { name: "T", data: [[1, "x"]] },
+      { name: "U", data: [["x", { v: "=1/0" }]] },
     ];
     assert.deepEqual(answerOn(sheets, `=FORECAST.SCORE(${huge("A")},${huge("P")},"wape")`), NA_ERROR.code);
     assert.deepEqual(answerOn(sheets, `=DM.TEST(${huge("P")},${huge("A")},${huge("A")})`), DIV_ZERO_ERROR.code);
     assert.deepEqual(answerOn(sheets, `=FORECAST.SCORE({1;2},{1;3},"mase",${huge("T")})`), VALUE_ERROR.code);
+    // An error cell answers before a training point that is no number, and before an interval's bounds.
+    assert.deepEqual(answerOn(sheets, `=FORECAST.SCORE(1,2,"mase",${huge("U")})`), DIV_ZERO_ERROR.code);
+    assert.deepEqual(answerOn(sheets, `=FORECAST.SCORE(1,${huge("U")},"coverage")`), DIV_ZERO_ERROR.code);
   });
 
   // A season of a full row pairs each cell with the one above it, as a season of 1 does down one column.
