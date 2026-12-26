@@ -497,6 +497,41 @@ const releasingAtVertex = (): QuadraticProgramSpec => {
   };
 };
 
+// Seed 169072's rows and boxes scaled by 2⁵¹², with a linear objective whose value at the vertex is just below the
+// largest double: x within rounding of the vertex can overflow where the step's end does not.
+const seedNearOverflow = (): QuadraticProgramSpec => {
+  const scale = 2 ** 512;
+  const weight = (1 - 2 ** -49) * 2 ** 504;
+  return {
+    q: [
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+    ],
+    c: [80 * weight, -208 * weight, 0],
+    inequalities: {
+      coefficients: [
+        [4, 0, 2],
+        [-5, 5, 2],
+        [4, 4, 5],
+      ],
+      rhs: [scale, 6 * scale, 0],
+    },
+    equalities: {
+      coefficients: [
+        [-3, 0, 2],
+        [3, 4, -3],
+      ],
+      rhs: [12 * scale, -23 * scale],
+    },
+    bounds: [
+      { lower: -3 * scale, upper: -2 * scale },
+      { lower: -3 * scale, upper: -2 * scale },
+      { lower: scale, upper: 5 * scale },
+    ],
+  };
+};
+
 describe("QUADPROG steps on from a point short of the vertex its rows define", () => {
   it("takes a real move to a row through the vertex where x is a real move short of it", () => {
     // After the first tilted row is released, its opposite meets the vertex exactly while x is still 2⁻³³ below it.
@@ -555,6 +590,13 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
     const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "releasing at the vertex");
+  });
+
+  it("takes the step where the objective at x would overflow", () => {
+    const program = seedNearOverflow();
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "near overflow");
   });
 
   it("takes a step to a row whose slack a later row amplifies where the vertex is not the minimum", () => {

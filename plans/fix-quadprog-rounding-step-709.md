@@ -22,8 +22,9 @@ active-set-math.ts) only as the search's last move, x its answer, which is where
 - its move along the step stays within the rounding each entry of x already carries (its drift);
 - QUADPROG's certification is on (`isExactProgram` given and not already false), and the working rows with the
   blocker number as many as the variables;
-- at x held at its bounds, with the blocker joined, no working inequality's multiplier leaves (`stopsAt`), so the
-  search answers x at its next move and cannot cycle from there;
+- at x held at its bounds, with the blocker joined, no working inequality's multiplier leaves and the objective is
+  finite (`answersAt`), so the search answers x at its next move, cannot cycle from there, and x is an answer
+  QUADPROG can return;
 - the blocker passes exactly through the vertex the rows held and released at x define, x lies within
   `VERTEX_SLACK_BITS` of it, and the step moves no coordinate of x toward it (`meetsHeldVertex`,
   exact-vertex-math.ts: fraction-free elimination and Cramer's rule over the doubles as stored);
@@ -38,9 +39,11 @@ share, and `isExactProgram` is asked at most once per search on every path.
 
 - The seed's program as a fixed test, held to the exact verdict; red without the fix.
 - A program where x is within rounding of the exact minimum's vertex but the rounded multipliers at x release a
-  bound: zeroed, the search cycled to #NUM!; `stopsAt` made always true turns it red.
-- `activeSetSearch` asks `isExactProgram` once on a path where a held row's step and the release certificate both
-  reach an exact vertex.
+  bound: zeroed, the search cycled to #NUM!; the multiplier check made always true turns it red.
+- Seed 169072's rows scaled by 2⁵¹² with a linear objective just below the largest double at the vertex: zeroed, the
+  objective at x overflowed to #NUM! where main answers; the finiteness check removed turns it red.
+- `activeSetSearch` asks `isExactProgram` once on a path that reaches the release certificate. Both places that ask
+  read it through `isExactProgramOf`; no fixture found makes the share check ask first and the certificate later.
 - Ten programs where a share within its rounding is a real move (an exact half step in y; a rounding bound that
   overflows; drift from an earlier move covering a later one; a move of a few ulps past the vertex; x short of a
   vertex its opposite row meets; a step of a few ulps toward the vertex that a later row amplifies, at two slacks; a step that crosses the vertex; a step that moves one coordinate toward it; seed 169072 with a row that amplifies a slack),

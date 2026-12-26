@@ -31,6 +31,7 @@ import {
 import { isExactKktVertex } from "./exact-kkt-math";
 import { isExactKktAt } from "./exact-vertex-kkt-math";
 import { meetsHeldVertex, type ExactPoint, type VertexRow } from "./exact-vertex-math";
+import { objectiveAt } from "./quadratic-objective-math";
 import { blockingShareTaken, isRoundingRelease, isSameRowSet, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
@@ -195,13 +196,13 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
 }
 
 /** Whether a share of 0 to `blocking` is the search's last move with x its answer: the blocker completes a vertex,
- *  nothing in that working set leaves at x, the blocker passes exactly through the vertex the rows held and released at
- *  x define, x is that vertex up to its rounding, the step moves no coordinate of x toward it, and the vertex is the
- *  exact program's minimum with `blocking` held. A share of 0 anywhere else could cycle or stop short. */
+ *  nothing in that working set leaves at x and the objective there is finite, the blocker passes exactly through the
+ *  vertex the rows held and released at x define, x is that vertex up to its rounding, the step moves no coordinate of
+ *  x toward it, and the vertex is the exact program's minimum with `blocking` held. A share of 0 anywhere else could cycle or stop short. */
 const endsAtHeldVertex = (problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare, direction: readonly number[]): boolean => {
   const working = [...state.working, blocking.index];
   if (problem.isExactProgram === undefined || state.exactProgram === false || working.length !== state.x.length) return false;
-  if (!stopsAt(problem, state, working)) return false;
+  if (!answersAt(problem, state, working)) return false;
   const rowAt = (index: number): VertexRow => problem.constraints[index] ?? { normal: [], rhs: Number.NaN };
   const stepped = moved(state, direction, blocking.length).x;
   const isOptimalAt = (vertex: ExactPoint): boolean =>
@@ -209,10 +210,12 @@ const endsAtHeldVertex = (problem: ActiveSetProblem, state: SearchState, blockin
   return meetsHeldVertex([...state.working, ...state.released].map(rowAt), rowAt(blocking.index), state.x, stepped, isOptimalAt);
 };
 
-/** Whether the search holding `working` at x, held at its bounds, answers there: no working inequality leaves. */
-function stopsAt(problem: ActiveSetProblem, state: SearchState, working: number[]): boolean {
+/** Whether the search holding `working` at x, held at its bounds, answers there: no working inequality leaves, and the
+ *  objective there is finite, as an answer's must be. */
+function answersAt(problem: ActiveSetProblem, state: SearchState, working: number[]): boolean {
   const held = { ...state, working };
-  return leavingConstraint(problem, { ...held, x: heldAtBounds(problem, held) }) === undefined;
+  const x = heldAtBounds(problem, held);
+  return leavingConstraint(problem, { ...held, x }) === undefined && Number.isFinite(objectiveAt(problem.q, problem.c, x));
 }
 
 /** problem.isExactProgram's answer, asked once per search; false where the caller gives none. */
