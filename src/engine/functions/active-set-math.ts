@@ -194,16 +194,26 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
   return "moved";
 }
 
-/** Whether `blocking` passes exactly through the vertex the rows held and released at x define, x up to its rounding,
- *  the step to it moves no coordinate of x toward that vertex, and the vertex is the exact program's minimum with
- *  `blocking` held: only then can x stop short of the blocker by its rounding and still be the answer. */
-const meetsVertexOf = (problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare, direction: readonly number[]): boolean => {
+/** Whether a share of 0 to `blocking` is the search's last move with x its answer: the blocker completes a vertex,
+ *  nothing in that working set leaves at x, the blocker passes exactly through the vertex the rows held and released at
+ *  x define, x is that vertex up to its rounding, the step moves no coordinate of x toward it, and the vertex is the
+ *  exact program's minimum with `blocking` held. A share of 0 anywhere else could cycle or stop short. */
+const endsAtHeldVertex = (problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare, direction: readonly number[]): boolean => {
+  const working = [...state.working, blocking.index];
+  if (problem.isExactProgram === undefined || state.exactProgram === false || working.length !== state.x.length) return false;
+  if (!stopsAt(problem, state, working)) return false;
   const rowAt = (index: number): VertexRow => problem.constraints[index] ?? { normal: [], rhs: Number.NaN };
   const stepped = moved(state, direction, blocking.length).x;
   const isOptimalAt = (vertex: ExactPoint): boolean =>
-    isExactProgramOf(problem, state) && isExactKktAt(problem.constraints, [...state.working, blocking.index], problem.q, problem.c, vertex);
+    isExactProgramOf(problem, state) && isExactKktAt(problem.constraints, working, problem.q, problem.c, vertex);
   return meetsHeldVertex([...state.working, ...state.released].map(rowAt), rowAt(blocking.index), state.x, stepped, isOptimalAt);
 };
+
+/** Whether the search holding `working` at x, held at its bounds, answers there: no working inequality leaves. */
+function stopsAt(problem: ActiveSetProblem, state: SearchState, working: number[]): boolean {
+  const held = { ...state, working };
+  return leavingConstraint(problem, { ...held, x: heldAtBounds(problem, held) }) === undefined;
+}
 
 /** problem.isExactProgram's answer, asked once per search; false where the caller gives none. */
 function isExactProgramOf(problem: ActiveSetProblem, state: SearchState): boolean {
@@ -220,7 +230,7 @@ function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceSte
     if (step.ray) return "unbounded";
     Object.assign(state, { ...moved(state, step.direction, 1), atMinimum: true });
   } else {
-    const length = blockingShareTaken(state.released, blocking, step.direction, state.drift, () => meetsVertexOf(problem, state, blocking, step.direction));
+    const length = blockingShareTaken(state.released, blocking, step.direction, state.drift, () => endsAtHeldVertex(problem, state, blocking, step.direction));
     Object.assign(state, { ...moved(state, step.direction, length, blocking.lengthNoise), working: [...state.working, blocking.index] });
     state.x = heldAtBounds(problem, state);
   }
@@ -253,9 +263,9 @@ function isCertified(problem: ActiveSetProblem, state: SearchState, blocking: Bl
     state.failedVertex = working;
     return false;
   }
-  state.exactProgram = problem.isExactProgram();
-  if (state.exactProgram) Object.assign(state, { working, certified: true });
-  return state.exactProgram;
+  const exact = isExactProgramOf(problem, state);
+  if (exact) Object.assign(state, { working, certified: true });
+  return exact;
 }
 
 /** One move: at a subspace minimum see atMinimum, else step until a constraint blocks; "unbounded" for a ray none stops. */

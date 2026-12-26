@@ -468,6 +468,35 @@ const seedWithAmplifier = (): QuadraticProgramSpec => ({
   ],
 });
 
+// x within rounding of the exact minimum's vertex, where the rounded multipliers there still release a row.
+const releasingAtVertex = (): QuadraticProgramSpec => {
+  const a = 2 ** -9;
+  const h = 2 ** -20;
+  return {
+    q: [
+      [1, 0, 0, -h],
+      [0, 1, 0, h],
+      [0, 0, 1, 0],
+      [-h, h, 0, 4 * h * h],
+    ],
+    c: [5, 0, 0, h * a],
+    equalities: {
+      coefficients: [
+        [-3, 0, 2, 0],
+        [3, 4, -3, 0],
+      ],
+      rhs: [6 - 3 * a, -9 + 3 * a],
+    },
+    inequalities: { coefficients: [[-5, 5, 2, 0]], rhs: [6 - 5 * a] },
+    bounds: [
+      { lower: a - 1, upper: a },
+      { lower: -1, upper: 0.5 },
+      { lower: 1, upper: 5 },
+      { lower: 0, upper: 1 },
+    ],
+  };
+};
+
 describe("QUADPROG steps on from a point short of the vertex its rows define", () => {
   it("takes a real move to a row through the vertex where x is a real move short of it", () => {
     // After the first tilted row is released, its opposite meets the vertex exactly while x is still 2⁻³³ below it.
@@ -518,6 +547,14 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
     const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "mixed directions");
+  });
+
+  it("takes the step where the vertex is the exact minimum but a row would leave at x", () => {
+    // Joined with no move, the rounded multipliers at x released another bound and the search cycled to #NUM!.
+    const program = releasingAtVertex();
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "releasing at the vertex");
   });
 
   it("takes a step to a row whose slack a later row amplifies where the vertex is not the minimum", () => {
