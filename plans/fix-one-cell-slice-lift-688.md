@@ -17,8 +17,9 @@ A slice of a constant can never be a reference, so it is an array, as Excel hold
 ## Left out
 
 - A slice of a range (`TAKE(A1:A2,1)`): it answers a reference, which the engine reads as `A1` is read
-  (`=SUM(IFNA(A1,{1,2}))` is 1). The issue expects 2 there; whether Excel lifts a catcher over its fallback when the
-  first argument is a reference is an open question, left as on main.
+  (`=SUM(IFNA(A1,{1,2}))` is 1). The issue expected 2 there. Settled with Codex: TAKE of a reference is a reference
+  in Excel (tests/engine/fixtures/take-drop-reference-excel.json), and a catcher whose first argument is a one-cell
+  reference is decided once on its value, so 1 stays, pinned by a test. `A1:A1` lifting where `A1` does not is #772.
 - A slice of a calculation (`TAKE(SEQUENCE(2),1)`): its source reaches the function already calculated, so the text
   does not show it is an array; left as on main.
 
