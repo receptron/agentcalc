@@ -8,8 +8,9 @@ those parameters, statsmodels evaluates the deviance at that start, gets NaN and
 
 ## Fix (generator only)
 
-`maximum` returns None when a refit raises `ValueError`, so the case is left out, as the script already leaves out a
-maximum with a mean on the edge. The fixture is regenerated with the script's pinned dependencies: the same cases with
+`maximum` stops refitting, and returns None, when the fit it would refit from has a mean on the family's edge: that fit
+is no interior maximum, and statsmodels refuses it as a start. The script already leaves out a maximum with a mean on
+the edge. No error is caught, so a refit that fails for another reason still stops the script. The fixture is regenerated with the script's pinned dependencies: the same cases with
 the same formulas and rows. The expected values move only in their last digits, from this machine's numerics, and
 `test_glm.ts` passes on them. Two runs write byte-identical files.
 
