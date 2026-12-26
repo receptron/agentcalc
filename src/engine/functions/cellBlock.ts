@@ -110,7 +110,8 @@ function sparseCompleteRows(block: SparseGrid, skipped: number): CompleteRows | 
 export const blockCompleteRows = (block: CellBlock, skipped = 0): CompleteRows | SpreadsheetError =>
   isSparse(block) ? sparseCompleteRows(block, skipped) : completeRows(block.slice(skipped));
 
-/** blockCompleteRows without the cap, for a reader whose work and answer grow only with the complete rows kept. */
+/** blockCompleteRows without the cap, for a reader whose computation grows only with the complete rows kept and whose
+ *  answer is at most one cell per row, which a single column always fits. */
 export const blockKeptCompleteRows = (block: CellBlock): CompleteRows | SpreadsheetError =>
   isSparse(block) ? storedCompleteRows(block, 0) : completeRows(block);
 

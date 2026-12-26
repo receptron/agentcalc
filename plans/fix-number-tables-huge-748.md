@@ -12,7 +12,8 @@ so a huge, mostly blank one such as `S!A1:XFD262144` answered #ERROR!.
   its blank places, else #NUM!, the cap's answer (`storedNumberTableRefusal`, cellBlock.ts). `VECTOR.AUTOREG` leaves
   its header row out of the body first (`blockWithout`), as it slices it off a laid-out table.
 - `CLUSTER.SCORE` reads its data through `blockKeptCompleteRows` (cellBlock.ts), which keeps a stored table's complete
-  rows without the layout cap, since its work and answer grow with those rows only; its labels are read as stored cells
+  rows without the layout cap: a score is computed over the paired rows only, and `silhouette_samples` answers one
+  cell per row, which a single column always fits; its labels are read as stored cells
   (`labelledCompleteRows`): the data's first error, then the labels', then #N/A for labels of another length; labels are
   read at the kept rows only. `labelledRows` keeps its signature for laid-out tables.
 

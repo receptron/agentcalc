@@ -28,11 +28,16 @@ const CLUSTERED_ROWS = 3;
 const narrowData = `S!A1:EZ${SHEET_ROWS}`;
 const labelColumn = `S!FA1:FA${SHEET_ROWS}`;
 
-/** Rows of 1s, 2s and 3s across the data's columns, labelled 0, 1 and 1 beside them, the first label replaced. */
+/** A blank data row labelled 1, so the kept rows keep their places, then rows of 1s, 2s and 3s across the data's
+ *  columns, labelled 0, 1 and 1 beside them, the first of those labels replaced. */
 const clusteredSheet = (firstLabel: Cell = 0): SheetData => ({
   name: "S",
-  data: Array.from({ length: CLUSTERED_ROWS }, (_, row) => [...Array.from({ length: DATA_COLUMNS }, () => row + 1), row === 0 ? firstLabel : 1]),
+  data: [
+    [...Array.from({ length: DATA_COLUMNS }, () => null), 1],
+    ...Array.from({ length: CLUSTERED_ROWS }, (_, row) => [...Array.from({ length: DATA_COLUMNS }, () => row + 1), row === 0 ? firstLabel : 1]),
+  ],
 });
+const LAID_OUT_ROWS = CLUSTERED_ROWS + 1;
 
 describe("ANOVA2, VECTOR.AUTOREG, JOHANSEN.TEST and COINT.TEST on a table too large to lay out (part of #748)", () => {
   it("answers #VALUE! for its blank places, as a laid-out table holding a blank does", () => {
@@ -80,10 +85,10 @@ describe("CLUSTER.SCORE on a table or labelling too large to lay out (part of #7
     assert.deepEqual(answerOn([sheet], `=CLUSTER.SCORE(${narrowData},${labelColumn})`), CALC_ERROR.code);
   });
 
-  // Its work and answer grow with the complete rows only, so a table too large to lay out scores them as laid out.
+  // A score is computed over the paired rows only, so a table too large to lay out scores them as laid out.
   it("scores the complete rows of a table too large to lay out as the same rows laid out", () => {
-    const [stored, laidOut] = [narrowData, `S!A1:EZ${CLUSTERED_ROWS}`].map((data, at) =>
-      answerOn([clusteredSheet()], `=CLUSTER.SCORE(${data},${at === 0 ? labelColumn : `S!FA1:FA${CLUSTERED_ROWS}`})`),
+    const [stored, laidOut] = [narrowData, `S!A1:EZ${LAID_OUT_ROWS}`].map((data, at) =>
+      answerOn([clusteredSheet()], `=CLUSTER.SCORE(${data},${at === 0 ? labelColumn : `S!FA1:FA${LAID_OUT_ROWS}`})`),
     );
     assert.deepEqual(stored, laidOut);
     assert.equal(typeof stored, "number");
