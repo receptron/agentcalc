@@ -81,6 +81,24 @@
       "logLikelihood": -709.1962086421661
     },
     {
+      "alpha": 1e308,
+      "y": 2,
+      "mean": 2.0,
+      "logLikelihood": -709.889355822726
+    },
+    {
+      "alpha": 1e308,
+      "y": 0,
+      "mean": 2.0,
+      "logLikelihood": -7.09889355822726e-306
+    },
+    {
+      "alpha": 1e-23,
+      "y": 0,
+      "mean": 1e-300,
+      "logLikelihood": -1e-300
+    },
+    {
       "alpha": 1e-200,
       "y": 0,
       "mean": 1e-300,

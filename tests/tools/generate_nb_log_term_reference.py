@@ -24,7 +24,7 @@ CASES = 300
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "nb-log-term-reference.json"
 # Counts near 1e14 beside means a little off each count, as in #623, and small counts; counts at their mean where alpha
 # is tiny, so a rebuilt count would carry a false deviance; alpha past the doubles' reciprocal or near the largest
-# double; and zero counts whose mean is far below 1.
+# double, with alpha y or alpha mu past it; and zero counts whose mean is far below 1, alpha mu partly underflowed.
 FIXED = [
     (1.0, 1e14, 1.1e14),
     (1.0, 3e14, 2.9e14),
@@ -39,6 +39,9 @@ FIXED = [
     (1e-308, 1, 1e-20),
     (1e-308, 0, 1e-20),
     (1e308, 1, 2.0),
+    (1e308, 2, 2.0),
+    (1e308, 0, 2.0),
+    (1e-23, 0, 1e-300),
     (1e-200, 0, 1e-300),
 ]
 
