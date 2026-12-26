@@ -42,6 +42,8 @@ export interface PassingReader {
    *  only when needed, and taking it out of the formula leaves no other reference call out of its turn
    *  (choiceRanges.ts `readsCallAhead`). */
   readsAnewAhead: boolean;
+  /** `readsAnewAhead`, and the call stands in no call refused for its argument count, whose arguments are never read. */
+  readsValueAhead: boolean;
   /** Whether the call `text` is lifted over an operand that may answer a table (registry.ts `liftedOperands`): its
    *  answer is then a table, whose shape one value read ahead does not tell. */
   liftsOverTable: (text: string) => boolean;
@@ -92,8 +94,8 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
  *  where it may not be read ahead, where the call is lifted over a table, and for a first answering alike that may
  *  answer a reference (`(B2)`, `IF(…)`, `INDEX(…)`): read as a value, the reference it passes would be lost. */
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  const readable = !reader.answersAlike(first) || reader.answersValue(first);
-  if (!reader.readsAnewAhead || !readable || reader.liftsOverTable(`${name}(${first},${second})`)) return null;
+  const ahead = reader.answersAlike(first) ? reader.readsValueAhead && reader.answersValue(first) : reader.readsAnewAhead;
+  if (!ahead || reader.liftsOverTable(`${name}(${first},${second})`)) return null;
   const value = reader.evaluateKeepingTables(first);
   if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
   const fallback = reader.evaluateKeepingTables(second);

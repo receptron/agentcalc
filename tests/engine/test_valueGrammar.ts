@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
+import { internalLiterals } from "../../src/engine/stringLiterals.ts";
 
 const BUILT_IN = new Set(["SUM", "SQRT", "NA", "IF", "INDEX", "OFFSET", "XLOOKUP", "LET", "LAMBDA", "CHOOSE", "IFERROR", "SINGLE", "TAKE", "DROP"]);
 const isBuiltIn = (name: string): boolean => BUILT_IN.has(name.toUpperCase());
@@ -79,6 +80,13 @@ describe("answersValueByGrammar", () => {
 
   it("permits one whole call to a public built-in answering no reference", () => {
     ["SUM(A1:A3)", "SQRT(-1)", "NA()", "sqrt(A1)", "(SUM(A1))", 'SUM(")")'].forEach((text) => assert.equal(answersValue(text), true, text));
+  });
+
+  // The evaluator's text escapes a doubled quote, so a literal's brackets and operators must stay unread.
+  it("reads no bracket or operator inside a text literal holding a quote", () => {
+    assert.equal(answersValue(internalLiterals('IF(TRUE,A2,"a""b)+")')), false);
+    assert.equal(answersValue(internalLiterals('"a""b"+1')), true);
+    assert.equal(answersValue(internalLiterals('SUM("a""b)")')), true);
   });
 
   it("refuses a reference, a name, a reference-answering or unknown call, and operators only inside brackets", () => {

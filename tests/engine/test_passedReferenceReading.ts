@@ -49,6 +49,7 @@ function recordingReader(): { reader: PassingReader; evaluated: string[] } {
     answersAlike: (text) => !text.includes("RAND"),
     answersValue: answersValue,
     readsAnewAhead: true,
+    readsValueAhead: true,
     liftsOverTable: () => false,
   };
   return { reader, evaluated };
@@ -115,5 +116,11 @@ describe("a nest of IFERRORs or IFNAs beside the range operator, calculated by t
         assert.deepEqual(answer, expected(depth), formula);
         assert.equal(calls, readsOnMain, `depth ${depth}`);
       }));
+  });
+
+  it("evaluates nothing inside a call refused for its argument count, as main does", () => {
+    ["=ADDRESS(A1:IFERROR(SUM(A1:IFERROR(TEST.COUNTED(1)/0,A3)),A3))", "=OFFSET(A1:IFERROR(TEST.COUNTED(1)/0,A3))"].forEach((formula) =>
+      assert.deepEqual(countedAnswer(formula), { calls: 0, answer: "#ERROR!" }, formula),
+    );
   });
 });

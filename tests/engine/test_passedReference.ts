@@ -57,6 +57,7 @@ const STUB_READER: PassingReader = {
   answersAlike: (text) => !text.includes("RAND"),
   answersValue: (text) => answersValueByGrammar(text, (name) => functionRegistry.isBuiltIn(name)),
   readsAnewAhead: true,
+  readsValueAhead: true,
   liftsOverTable: () => false,
 };
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
@@ -159,13 +160,19 @@ describe("directlyPassed with a calculated first argument", () => {
   });
 
   it("passes nothing where the call stands in an argument read only when needed, or is lifted over a table", () => {
-    const heldBack = { ...reader, readsAnewAhead: false };
+    const heldBack = { ...reader, readsAnewAhead: false, readsValueAhead: false };
     const lifted = { ...reader, liftsOverTable: (text: string) => text.includes("RANDARRAY") };
     ["IFERROR(RAND()/0,B2)", "IFNA(RAND()/0,B2)", "IFERROR(RAND(),B2)", "IFERROR(1/0,B2)"].forEach((text) =>
       assert.equal(directlyPassed(text, heldBack), null, text),
     );
     ["IFERROR(RANDARRAY(2)/0,B2)", "IFNA(RANDARRAY(1)/0,B2)"].forEach((text) => assert.equal(directlyPassed(text, lifted), null, text));
     assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", lifted), "B2");
+  });
+
+  it("passes nothing for a first answering a value where the call stands in a call refused for its argument count", () => {
+    const refused = { ...reader, readsValueAhead: false };
+    ["IFERROR(1/0,B2)", "IFNA(NA(),B2)", "IFERROR(SQRT(-1),B2)"].forEach((text) => assert.equal(directlyPassed(text, refused), null, text));
+    assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", refused), "B2");
   });
 
   it("reads the fallback once, an erroneous one included", () => {

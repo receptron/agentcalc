@@ -65,4 +65,11 @@ describe("a catcher beside `:` whose first argument answers a value", () => {
       assert.equal(valueBelow(counted, formula), 2, formula),
     );
   });
+
+  // The ROWS answer is origin/main's, the same as with the quote left out of the literal.
+  it("reads a text literal holding a quote as text", () => {
+    const counted: StoredCellValue[][] = [[1], [""], [3]];
+    assert.equal(valueBelow(counted, '=ROWS(A1:IFERROR(IF(TRUE,A2,"a""b)+"),A3))'), 1);
+    assert.equal(valueBelow(counted, '=SUM(A1:IFERROR("a""b"+1,A3))'), 4);
+  });
 });

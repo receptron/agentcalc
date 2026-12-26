@@ -98,13 +98,14 @@ function takesLetArguments(count: number): boolean {
 const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
 
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
-const passingReader = (context: EvaluatorContext, readsAnewAhead: boolean): PassingReader => ({
+const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean }): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
   answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
-  readsAnewAhead,
+  readsAnewAhead: ahead.anew,
+  readsValueAhead: ahead.value,
   liftsOverTable: (text) => liftedOperands(callParts(text)?.name ?? "", text).some((operand) => !holdsOneValue(operand, context)),
 });
 

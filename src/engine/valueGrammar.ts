@@ -29,7 +29,7 @@ const CALL_START = /^([A-Za-z_][\w.]*)\(/;
  *  no operator or bracket as "". */
 function outermostTokens(text: string): string[] {
   const state = { depth: 0 };
-  return formulaTokens(text, SPREADSHEET_ERRORS).flatMap(({ kind, text: piece }) => {
+  return formulaTokens(blankedLiterals(text), SPREADSHEET_ERRORS).flatMap(({ kind, text: piece }) => {
     const change = kind === "other" ? (DEPTH_CHANGE[piece] ?? 0) : 0;
     const outside = state.depth === 0 || (change < 0 && state.depth + change === 0);
     state.depth += change;
