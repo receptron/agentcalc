@@ -27,3 +27,6 @@ COX and others), but this branch is the only one that holds an exact value befor
 - `test_glmSubnormalConstant.ts` against `generate_glm_subnormal_constant_reference.py` (Python fractions): #692's two
   rows and generated constant-only cases over entries near ±1E308, with and without the summary rows, and the interval
   holding the coefficient. Red with the exact row bypassed, and red with the exact ends replaced by the restored ones.
+- An end past the largest double is `#NUM!`, as GLM answers any overflow, on either side.
+- `exactlyRestoredRow`'s ends against Python fractions (exact ± a double reach), where the rounded center's would
+  differ.

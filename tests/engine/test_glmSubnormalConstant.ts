@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { referenceCases } from "./referenceFixture.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { exactlyRestoredRow } from "../../src/engine/functions/exact-coefficient-row-math.ts";
+import { ratio } from "../../src/engine/functions/exactRational.ts";
 
 interface SubnormalCase {
   copies: number;
@@ -21,6 +23,15 @@ const isSubnormalCase = (value: unknown): value is SubnormalCase => {
   const rows = field(value, "rows");
   return typeof field(value, "copies") === "number" && typeof field(value, "coefficient") === "number" && Array.isArray(rows) && rows.every(isRow);
 };
+
+interface IntervalCase {
+  exact: number[];
+  reach: number;
+  ends: number[];
+}
+
+const isIntervalCase = (value: unknown): value is IntervalCase =>
+  isRow(field(value, "exact")) && typeof field(value, "reach") === "number" && isRow(field(value, "ends"));
 
 const coefficientRow = ({ copies, rows }: SubnormalCase, summary: string): CellValue[] => {
   const all = Array.from({ length: copies }, () => rows).flat();
@@ -39,11 +50,32 @@ describe("GLM's constant-only binomial identity coefficient on a column far abov
     cases.slice(0, 2).forEach((reference) => assert.equal(coefficientRow(reference, "FALSE")[1], reference.coefficient));
   });
 
+  it("answers #NUM! at an interval end past the largest double, on either side", () => {
+    [5e-309, -5e-309].forEach((entry) => {
+      const row = spilledBeside('=GLM(A1:A2,B1:B2,"binomial","identity",FALSE,,,C1:C2)', [
+        [3, entry, 4],
+        [3, entry, 4],
+      ])[1];
+      assert.ok(typeof row?.[1] === "number" && Number.isFinite(row[1]));
+      assert.equal(entry > 0 ? row?.[6] : row?.[5], "#NUM!");
+    });
+  });
+
   it("keeps the coefficient within its interval", () => {
     cases.forEach((reference) => {
       const [, coefficient, , , , lower, upper] = coefficientRow(reference, "TRUE");
       assert.ok(typeof coefficient === "number" && typeof lower === "number" && typeof upper === "number");
       assert.ok(lower <= coefficient && coefficient <= upper, `${lower} ${coefficient} ${upper}`);
+    });
+  });
+});
+
+describe("an exactly known coefficient's interval", () => {
+  it("rounds each end once from the exact coefficient and the reach", () => {
+    referenceCases("exact-coefficient-interval-reference.json", isIntervalCase).forEach(({ exact, reach, ends }) => {
+      const [numerator, denominator] = exact.map(BigInt);
+      const row = exactlyRestoredRow(["x", 0, 1, 0, 1, 0, 0], ratio(numerator ?? 0n, denominator ?? 1n), reach, 0);
+      assert.deepEqual(row.slice(5), ends);
     });
   });
 });
