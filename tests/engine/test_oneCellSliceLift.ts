@@ -48,7 +48,8 @@ describe("a choice decided by a one-cell slice of an array constant", () => {
     assert.deepEqual(spilledBelow("=COUNTA(CHOOSE((TAKE({1;2},1)<2)+1,{1,2},A3))"), [[2]]);
   });
 
-  it("a slice of a reference is read as before", () => {
+  it("a slice of a reference, or of a calculation over constants, is read as before", () => {
     assert.deepEqual(spilledBelow("=SUM(IFNA(TAKE(A1:A2,1),{1,2}))"), [[1]]);
+    assert.deepEqual(spilledBelow("=SUM(IFNA(TAKE({1,2;3,4}+{5,6;7,8},1,1),{1,2}))"), [[6]]);
   });
 });

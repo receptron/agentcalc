@@ -4,7 +4,7 @@
  * that asks for the shape (`EvaluatorContext.keepsOneCellTable`) keeps it.
  */
 
-import { parseArrayConstant } from "./arrayExpression";
+import { isWrittenArrayConstant } from "./arrayExpression";
 import { isCellArray, normalizedValue } from "./cellArray";
 import { stripOuterParens } from "./outerParens";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
@@ -58,7 +58,7 @@ export const answersArray = (functionName: string): boolean => ARRAY_ANSWERING_F
 // Functions answering part of their first argument: a reference's part where it is a reference, an array's otherwise.
 const SLICING_FUNCTIONS = new Set(["TAKE", "DROP", "CHOOSEROWS", "CHOOSECOLS"]);
 
-const isArrayConstant = (text: string): boolean => parseArrayConstant(stripOuterParens(text.trim())) !== null;
+const isArrayConstant = (text: string): boolean => isWrittenArrayConstant(stripOuterParens(text.trim()));
 
 /** Whether a one-cell table `functionName` answers is kept as a table where the shape is asked for: an
  *  array function's always, a slice of an array constant (`TAKE({1;2},1)`), and LET's or a held value's when it was handed one. */

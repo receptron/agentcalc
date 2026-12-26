@@ -47,6 +47,10 @@ describe("oneCellTables: when a one-cell answer stays a table", () => {
       ["TAKE", ""],
       ["TAKE", "{1;2"],
       ["TAKE", "({1;2},A1)"],
+      ["TAKE", "{1,2;3,4}+{5,6;7,8}"],
+      ["DROP", "{1;2,A1}"],
+      ["CHOOSEROWS", "{1;2,}"],
+      ["TAKE", "{1;{2}}"],
       ["INDEX", "{1;2}"],
       ["XLOOKUP", "{1}"],
     ].forEach(([name = "", source]) => assert.equal(keepsOneCellAnswer(name, [source ?? "", "1"]), false, `${name}(${source})`));
@@ -110,6 +114,7 @@ describe("TYPE of a one-element array", () => {
   it("is 64 for a one-cell slice of an array constant, and the value's type for one of a reference", () => {
     [
       "=TYPE(TAKE({1;2},1))",
+      "=TYPE(TAKE({1},1))",
       '=TYPE(TAKE({1;"}"},1))',
       "=TYPE(TAKE(({1;2}),1))",
       "=TYPE(DROP({1;2},1))",
@@ -117,6 +122,7 @@ describe("TYPE of a one-element array", () => {
       '=TYPE(CHOOSECOLS({"a",2},1))',
     ].forEach((formula) => assert.equal(formulaValue(formula), TYPE_OF_ARRAY, formula));
     assert.equal(formulaValue("=TYPE(TAKE(B9:B10,1))"), TYPE_NUMBER);
+    assert.equal(formulaValue("=TYPE(TAKE({1,2;3,4}+{5,6;7,8},1,1))"), TYPE_NUMBER);
   });
 
   it("leaves the cell showing a one-cell answer its value", () => {
@@ -198,6 +204,8 @@ const wholeCallHead = (expression: string): string | null => {
   const head = /^([A-Z.]+)\(/.exec(expression)?.[1];
   return head !== undefined && expression.endsWith(")") && !/\)[^)]*\(/.test(expression.slice(head.length)) ? head : null;
 };
+// A slice of an array constant is an array, so TYPE answers 64 for it as for the constant.
+const SLICED_CONSTANTS = new Set(ATOMS.filter((atom) => atom.startsWith("{")).map((constant) => `TAKE(${constant},1)`));
 const hasArraySource = (expression: string): boolean =>
   expression.includes("{") || ARRAY_CALLS("").some((call) => expression.includes(call.slice(0, call.indexOf("(") + 1)));
 
@@ -214,7 +222,8 @@ describe("TYPE over generated formulas", () => {
       }
       if (!isOneCell) return;
       assert.ok(hasArraySource(expression), `64 with no array in ${expression}`);
-      assert.ok(!NON_ARRAY_HEADS.has(wholeCallHead(expression) ?? ""), `64 from a call that may answer a reference: ${expression}`);
+      const mayAnswerReference = NON_ARRAY_HEADS.has(wholeCallHead(expression) ?? "") && !SLICED_CONSTANTS.has(expression);
+      assert.ok(!mayAnswerReference, `64 from a call that may answer a reference: ${expression}`);
     });
   });
 });
