@@ -51,10 +51,16 @@ import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
 
-const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
+const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
 
 /** Whether `text` is nothing but the call a name bound to a value is written as. */
 export const isHeldValueCall = (text: string): boolean => HELD_VALUE_CALL.test(text);
+
+/** Whether `text` is the call standing for a held table, one cell included: a name bound to an array. */
+export const holdsTable = (text: string): boolean => {
+  const number = HELD_VALUE_CALL.exec(text)?.[1];
+  return number !== undefined && isCellArray(heldValues.get(Number(number)) ?? null);
+};
 
 // The values names stand for while a LET, LAMBDA call or MAP is being calculated, by number. A number
 // is never used twice, so a formula text holding one can only ever mean that value.

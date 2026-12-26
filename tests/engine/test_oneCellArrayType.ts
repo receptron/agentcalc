@@ -125,6 +125,14 @@ describe("TYPE of a one-element array", () => {
     assert.equal(formulaValue("=TYPE(TAKE({1,2;3,4}+{5,6;7,8},1,1))"), TYPE_NUMBER);
   });
 
+  it("is 64 for a one-cell slice of a name holding an array, and the value's type where it holds a value", () => {
+    ["=LET(v,{1;2},TYPE(TAKE(v,1)))", "=LET(v,{5},TYPE(CHOOSECOLS(v,1)))", "=TYPE(LAMBDA(v,TAKE(v,1))({7}))", "=LET(v,SEQUENCE(2),TYPE(DROP(v,1)))"].forEach(
+      (formula) => assert.equal(formulaValue(formula), TYPE_OF_ARRAY, formula),
+    );
+    assert.equal(formulaValue("=LET(v,7,TYPE(TAKE(v,1)))"), TYPE_NUMBER);
+    assert.equal(formulaValue("=LET(v,{#N/A;2},TYPE(TAKE(v,1)))"), TYPE_ERROR);
+  });
+
   it("leaves the cell showing a one-cell answer its value", () => {
     assert.equal(formulaValue("=SEQUENCE(1)"), 1);
     assert.equal(formulaValue("={1}+1"), 2);

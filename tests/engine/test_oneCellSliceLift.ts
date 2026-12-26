@@ -48,6 +48,23 @@ describe("a choice decided by a one-cell slice of an array constant", () => {
     assert.deepEqual(spilledBelow("=COUNTA(CHOOSE((TAKE({1;2},1)<2)+1,{1,2},A3))"), [[2]]);
   });
 
+  it("lifts where the sliced array is held by a name, and a group's slice is an array to GROUPBY and PIVOTBY", () => {
+    assert.deepEqual(spilledBelow("=LET(v,{1;2},SUM(IFNA(TAKE(v,1),{1,2})))"), [[2]]);
+    assert.deepEqual(spilledBelow("=LAMBDA(v,SUM(IFNA(TAKE(v,1),{1,2})))({1;2})"), [[2]]);
+    assert.deepEqual(spilledBelow('=GROUPBY({"c";"c";"a"},{4;7;7},LAMBDA(v,TAKE(v,1)),,0)'), [
+      ["a", "#VALUE!"],
+      ["c", "#VALUE!"],
+    ]);
+    const pivot = spilledBelow('=PIVOTBY({"c";"c";"a"},{"x";"x";"x"},{4;7;7},LAMBDA(v,TAKE(v,1)),0,0)');
+    assert.deepEqual(
+      pivot.slice(1).map((row) => row.slice(1)),
+      [
+        ["#VALUE!", "#VALUE!"],
+        ["#VALUE!", "#VALUE!"],
+      ],
+    );
+  });
+
   it("a slice of a reference, or of a calculation over constants, is read as before", () => {
     assert.deepEqual(spilledBelow("=SUM(IFNA(TAKE(A1:A2,1),{1,2}))"), [[1]]);
     assert.deepEqual(spilledBelow("=SUM(IFNA(TAKE({1,2;3,4}+{5,6;7,8},1,1),{1,2}))"), [[6]]);
