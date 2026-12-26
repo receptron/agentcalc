@@ -35,6 +35,9 @@ describe("oneCellTables: when a one-cell answer stays a table", () => {
       ["drop", " {1;2} "],
       ["CHOOSEROWS", "{1;2}"],
       ["CHOOSECOLS", '{"a",2}'],
+      // A brace in text and brackets around the constant are still the constant.
+      ["TAKE", '{1;"}"}'],
+      ["TAKE", " ( ({1;2}) ) "],
     ].forEach(([name = "", source]) => assert.equal(keepsOneCellAnswer(name, [source ?? "", "1"]), true, name));
     [
       ["TAKE", "A1:A2"],
@@ -42,6 +45,8 @@ describe("oneCellTables: when a one-cell answer stays a table", () => {
       ["TAKE", "{1;2}+0"],
       ["TAKE", "{1}+{2}"],
       ["TAKE", ""],
+      ["TAKE", "{1;2"],
+      ["TAKE", "({1;2},A1)"],
       ["INDEX", "{1;2}"],
       ["XLOOKUP", "{1}"],
     ].forEach(([name = "", source]) => assert.equal(keepsOneCellAnswer(name, [source ?? "", "1"]), false, `${name}(${source})`));
@@ -103,9 +108,14 @@ describe("TYPE of a one-element array", () => {
   });
 
   it("is 64 for a one-cell slice of an array constant, and the value's type for one of a reference", () => {
-    ["=TYPE(TAKE({1;2},1))", "=TYPE(DROP({1;2},1))", "=TYPE(CHOOSEROWS({1;2},2))", '=TYPE(CHOOSECOLS({"a",2},1))'].forEach((formula) =>
-      assert.equal(formulaValue(formula), TYPE_OF_ARRAY, formula),
-    );
+    [
+      "=TYPE(TAKE({1;2},1))",
+      '=TYPE(TAKE({1;"}"},1))',
+      "=TYPE(TAKE(({1;2}),1))",
+      "=TYPE(DROP({1;2},1))",
+      "=TYPE(CHOOSEROWS({1;2},2))",
+      '=TYPE(CHOOSECOLS({"a",2},1))',
+    ].forEach((formula) => assert.equal(formulaValue(formula), TYPE_OF_ARRAY, formula));
     assert.equal(formulaValue("=TYPE(TAKE(B9:B10,1))"), TYPE_NUMBER);
   });
 

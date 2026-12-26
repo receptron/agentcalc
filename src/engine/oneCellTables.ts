@@ -4,7 +4,9 @@
  * that asks for the shape (`EvaluatorContext.keepsOneCellTable`) keeps it.
  */
 
+import { parseArrayConstant } from "./arrayExpression";
 import { isCellArray, normalizedValue } from "./cellArray";
+import { stripOuterParens } from "./outerParens";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -56,14 +58,14 @@ export const answersArray = (functionName: string): boolean => ARRAY_ANSWERING_F
 // Functions answering part of their first argument: a reference's part where it is a reference, an array's otherwise.
 const SLICING_FUNCTIONS = new Set(["TAKE", "DROP", "CHOOSEROWS", "CHOOSECOLS"]);
 
-const ARRAY_CONSTANT = /^\{[^{}]*\}$/;
+const isArrayConstant = (text: string): boolean => parseArrayConstant(stripOuterParens(text.trim())) !== null;
 
 /** Whether a one-cell table `functionName` answers is kept as a table where the shape is asked for: an
  *  array function's always, a slice of an array constant (`TAKE({1;2},1)`), and LET's or a held value's when it was handed one. */
 export const keepsOneCellAnswer = (functionName: string, args: readonly string[] = []): boolean =>
   answersArray(functionName) ||
   SHAPE_PASSING_FUNCTIONS.has(functionName.toUpperCase()) ||
-  (SLICING_FUNCTIONS.has(functionName.toUpperCase()) && ARRAY_CONSTANT.test((args[0] ?? "").trim()));
+  (SLICING_FUNCTIONS.has(functionName.toUpperCase()) && isArrayConstant(args[0] ?? ""));
 
 // A one-cell error is left as the error: a function handed an error answers it, not an array of it
 // (`TYPE(EXPAND(1/0,1))` is 16), and where Excel would keep it an array TYPE answers as before.

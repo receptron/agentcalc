@@ -11,7 +11,9 @@ choice was decided by it, losing the lift over its other arguments. `TYPE(TAKE({
 ## Rule
 
 What is PERMITTED, all else as before: a one-cell answer of TAKE, DROP, CHOOSEROWS or CHOOSECOLS whose first argument
-is written as an array constant is kept as a table where the shape is asked for (`keepsOneCellAnswer(name, args)`).
+is an array constant (`parseArrayConstant`, brackets around it allowed) is kept as a table where the shape is asked for
+(`keepsOneCellAnswer(name, args)`). A one-cell error stays the error, as for every function (`isOneCellTable`), so
+`TYPE(TAKE({#N/A;2},1))` is 16 where `TYPE({#N/A})` is 64.
 A slice of a constant can never be a reference, so it is an array, as Excel holds it.
 
 ## Left out

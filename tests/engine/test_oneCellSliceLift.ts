@@ -19,6 +19,8 @@ const SLICES: readonly (readonly [string, string])[] = [
   ["TAKE({1,2},,1)", "{1}"],
   ["DROP({1;2},1)", "{2}"],
   ['CHOOSECOLS({"a",2},2)', "{2}"],
+  ['TAKE({1;"}"},1)', "{1}"],
+  ["TAKE(({1;2}),1)", "{1}"],
 ];
 const SHAPES = [
   "=SUM(IFNA(_,{1,2}))",
