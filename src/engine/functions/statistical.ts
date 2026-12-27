@@ -48,6 +48,8 @@ import { orderedCount, orderedSum, readCriteriaCells, rowsMatching, sparseOf, ty
 import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
 import { isCellReferenceArgument } from "../cellReferenceArgument";
+import { withOneValueHoldsWritten } from "../oneValueHolds";
+import { isHeldValueCall } from "./let-lambda";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -62,6 +64,10 @@ export interface ArgumentValue {
   fromArrayConstant?: boolean;
 }
 
+/** Whether an aggregate reads `arg` as a table: a held value written alone stays one, while one inside a calculation
+ *  marked as answering one value answers a table only where its text written in place would (`ISNUMBER(d)`). */
+const readsAsTable = (arg: string): boolean => answersTable(isHeldValueCall(stripOuterParens(arg)) ? arg : withOneValueHoldsWritten(arg));
+
 /** The values one argument contributes. A choosing call one value decides is read as Excel reads it:
  *  its chosen argument as if written in its place, or its one value (`SUM(CHOOSE(2,B1:B3,TRUE))` counts the TRUE). */
 function argumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
@@ -71,7 +77,7 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
   if (chosen || isCellReferenceArgument(arg)) return rangeArgumentValues(arg, readRange(arg));
-  if (answersTable(arg)) return rangeArgumentValues(arg, calledCellsOrFailure(arg, context, readRange));
+  if (readsAsTable(arg)) return rangeArgumentValues(arg, calledCellsOrFailure(arg, context, readRange));
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
 }
 
