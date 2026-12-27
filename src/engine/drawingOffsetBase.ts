@@ -9,7 +9,6 @@ import { stripOuterParens } from "./outerParens";
 import { closingBracket } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
 import { parseFunctionArgs } from "./expressionText";
-import { evaluatesAlike } from "./answersAlike";
 
 const ahead = { depth: 0 };
 
@@ -26,19 +25,21 @@ export function resolvingAhead<T>(run: () => T): T {
 /** Whether reference calls are being read ahead of their turn. */
 export const isResolvingAhead = (): boolean => ahead.depth > 0;
 
-/** Whether OFFSET's written `base` is a drawn table. */
-export const isDrawingOffsetBase = (base: string): boolean => isDrawnTable(stripOuterParens(base.trim()).trim(), (name) => functionRegistry.isBuiltIn(name));
+/** Whether OFFSET's written `base` is a drawn table, or such an OFFSET call. */
+export function isDrawingOffsetBase(base: string): boolean {
+  const inner = stripOuterParens(base.trim()).trim();
+  return isDrawnTable(inner, (name) => functionRegistry.isBuiltIn(name)) || isDrawingOffsetCall(inner);
+}
 
 const OFFSET_OPEN = /^OFFSET\s*\(/i;
 const [FEWEST_ARGUMENTS, MOST_ARGUMENTS] = [3, 5];
 
-/** Whether `text` is one OFFSET call whose base is a drawn table and whose other arguments answer alike: whatever it
- *  draws, it answers an error, so a reader may read it, once and in its written turn, as it reads a drawn table. */
+/** Whether `text` is one OFFSET call taking its count of arguments whose base is a drawn table: it answers an error,
+ *  read before its moves, so a reader may read it, once and in its written turn, as it reads a drawn table. */
 export function isDrawingOffsetCall(text: string): boolean {
   const call = text.trim();
   const open = OFFSET_OPEN.exec(call)?.[0].length;
   if (open === undefined || closingBracket(blankedLiterals(call), open - 1) !== call.length - 1) return false;
-  const [base = "", ...moves] = parseFunctionArgs(call.slice(open, -1));
-  const counted = moves.length + 1 >= FEWEST_ARGUMENTS && moves.length + 1 <= MOST_ARGUMENTS;
-  return counted && isDrawingOffsetBase(base) && moves.every((move) => evaluatesAlike(move, (name) => functionRegistry.isBuiltIn(name)));
+  const args = parseFunctionArgs(call.slice(open, -1));
+  return args.length >= FEWEST_ARGUMENTS && args.length <= MOST_ARGUMENTS && isDrawingOffsetBase(args[0] ?? "");
 }

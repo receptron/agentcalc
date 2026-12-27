@@ -44,7 +44,7 @@ import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
-import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
+import { argumentArrayOperands, arrayOperands, type ArrayOperand } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
 import { rekeyedCall } from "./rewrittenCallKeys";
@@ -110,6 +110,10 @@ import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 import { withIsOmittedAnswered } from "./isOmittedAnswered";
+
+/** `operands` of `formula` without an OFFSET over a drawn table: it answers one error, never a table to spread over. */
+const spreadOperands = (formula: string, operands: ArrayOperand[]): ArrayOperand[] =>
+  operands.filter(({ kind, start, end }) => kind !== "call" || !isDrawingOffsetCall(formula.slice(start, end)));
 
 const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called)) || isDrawingOffsetCall(inner);
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
@@ -343,7 +347,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const lifted = liftedSpreadingDraws(
         normalizedFuncName,
         formula,
-        liftedOperands(normalizedFuncName, formula),
+        spreadOperands(formula, liftedOperands(normalizedFuncName, formula)),
         spreadScan(normalizedFuncName, func, argsStr),
       );
       const withReferences = referencedOperands(formula, lifted, context);
@@ -474,7 +478,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
   // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
   // A range waiting on a call's answer is no array: the calls are evaluated in turn below and the range then decided.
-  const operands = rangeAwaitsCall(formula) ? [] : arrayOperands(formula, CALL_NAMES);
+  const operands = rangeAwaitsCall(formula) ? [] : spreadOperands(formula, arrayOperands(formula, CALL_NAMES));
   if (operands.length > 0) {
     const withReferences = referencedOperands(formula, operands, context);
     if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
