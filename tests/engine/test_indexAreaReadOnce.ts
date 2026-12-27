@@ -189,7 +189,6 @@ describe("INDEX over a union with an array of positions and an area that does no
   });
   it("an area naming a sheet the workbook lacks is read as written, its sheet before any draw", () => {
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IF(TRUE,2,XX!A1))`, []), { answer: [["#REF!", "#REF!"]], draws: 0 });
-    assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IFERROR(XX!A1,2))`, []), { answer: [["#REF!", "#REF!"]], draws: 0 });
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,XX!A1))`, [HIGH]).draws, 0);
   });
   it("a reference naming a sheet the workbook lacks keeps its fallback's draws", () => {
@@ -200,6 +199,9 @@ describe("INDEX over a union with an array of positions and an area that does no
     const fallbackOf = (row: string, column: string): string => `=IFERROR(INDEX((A1:A2,A3:A4),${row},${column},${DRAWN_AREA}),RAND())`;
     assert.deepEqual(drawnBelow(fallbackOf("{1,2}", "IF(TRUE,1,XX!A1)"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
     assert.deepEqual(drawnBelow(fallbackOf("IFERROR(XX!A1,1)", "{1,2}"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
+  });
+  it("an area whose missing sheet IFERROR catches reads its fallback in a cell that draws nothing (#847)", () => {
+    assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IFERROR(XX!A1,2))`, []), { answer: [[3, 4]], draws: 0 });
   });
   it("a position naming a sheet whose name is a function's still reads the area once", () => {
     const formula = `=INDEX(${UNION},{1,2},DSUM!A1,${DRAWN_AREA})`;

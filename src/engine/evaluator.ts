@@ -89,12 +89,13 @@ import { spreadUnionArguments, type UnionAnswer } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { mayAnswerUnion } from "./unionReach";
-import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls, resolvedCall } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
 import { holdsTable, shapedValueOf, withReferenceHoldings } from "./functions/let-lambda";
-import { filterOccurrences, withSpansWritten, writtenAs } from "./filterOccurrences";
+import { heldOccurrences, withSpansWritten, writtenAs } from "./filterOccurrences";
+import { resolvedHeldReference } from "./heldReferenceResolution";
 import type { ReferenceResolver } from "./heldOccurrences";
 import type { Span } from "./heldDecisions";
 import {
@@ -317,10 +318,7 @@ const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: rea
 
 /** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read. */
 function withOccurrencesHeld(formula: string, spans: readonly Span[], reserve: (resolve: ReferenceResolver) => string, context: EvaluatorContext): string {
-  return withSpansWritten(formula, spans, (call) => {
-    const open = call.indexOf("(");
-    return reserve(() => resolvedCall(call.slice(0, open), call.slice(open + 1, -1), context, calledReferenceOf(context)));
-  });
+  return withSpansWritten(formula, spans, (fallback) => reserve(() => resolvedHeldReference(fallback, context)));
 }
 
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
@@ -330,8 +328,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
-  // A drawing reference FILTER reads only when it keeps nothing is held unread, and resolved once if it is read.
-  const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? filterOccurrences(inlined) : [];
+  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read.
+  const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
   if (occurrences.length > 0) return withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, reserve, context), context));
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));

@@ -240,22 +240,17 @@ describe("MATCH's match type over an array of lookup values", () => {
 });
 
 describe("a MATCH match type over an array left to the call", () => {
-  it("leaves a text or logical match type naming a missing sheet to the call, which answers and reports as on main", () => {
-    const reported = [["Invalid reference: Missing!A1", "invalid_ref"]];
+  it("reads a text or logical match type whose missing sheet IFERROR catches as its fallback, reporting nothing (#847)", () => {
     ['IFERROR(Missing!A1,"1")', "IFERROR(Missing!A1,TRUE)"].forEach((matchType) => {
       (
         [
-          ["{2}", [["#REF!"]], reported],
-          ["{2;3}", [["#REF!"], ["#REF!"]], []],
+          ["{2}", [[1]]],
+          ["{2;3}", [[1], [2]]],
         ] as const
-      ).forEach(([lookup, cells, errors]) => {
+      ).forEach(([lookup, cells]) => {
         const { answer } = countedIn(`=MATCH(${lookup},{1;3},${matchType})`);
         assert.deepEqual(answer.cells, cells, matchType);
-        assert.deepEqual(
-          answer.errors.map(({ error, type }) => [error, type]),
-          errors,
-          matchType,
-        );
+        assert.deepEqual(answer.errors, [], matchType);
       });
     });
   });

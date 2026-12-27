@@ -1,9 +1,51 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { filterOccurrences, withSpansWritten, writtenAs } from "../../src/engine/filterOccurrences.ts";
+import { filterOccurrences, heldOccurrences, withSpansWritten, writtenAs } from "../../src/engine/filterOccurrences.ts";
 
 /** The texts `filterOccurrences` finds in `formula`. */
 const found = (formula: string): string[] => filterOccurrences(formula).map(({ start, end }) => formula.slice(start, end));
+
+const REFUSED_SHAPES = [
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,1,0))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,A3,0))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()+A3,0))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,(RAND()),0))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,-RAND(),0))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,IF(FALSE,RAND()),0))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0,1))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(Sheet2!A1,RAND(),0))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(XFE1,RAND(),0))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)+1)",
+  "FILTER(A1:A2,A1:A2>0,INDIRECT(RAND()))",
+  "FILTER(A1:A2,B1:B2>0,OFFSET(A1,RAND(),0))",
+  "FILTER(A1:A2,A1:A2>A3,OFFSET(A1,RAND(),0))",
+  "FILTER(A1:A2,A1:A2>-1,OFFSET(A1,RAND(),0))",
+  "FILTER(Sheet2!A1:A2,Sheet2!A1:A2>0,OFFSET(A1,RAND(),0))",
+  "FILTER(A1:A2,A1:A2>0)",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0),1)",
+  "MYFILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))",
+  '"FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))"',
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)",
+];
+
+const REFUSED_FORMS = [
+  "MAP({1,2},LAMBDA(v,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))))",
+  "LAMBDA(x,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))(1)",
+  "LET(RAND,LAMBDA(1),FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))",
+  "COUNTBLANK(ROWS(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))))",
+  "SUM(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))+1",
+  "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)),FILTER(A1:A2,A1:A2>0,OFFSET(A1,1,0)))",
+  'FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))&"|"&RAND()&"|"&RAND()',
+  'POWER(F,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))&"|"&RAND()',
+  'ROWS(FILTER(A1:A2,A1:A2>0,A1:OFFSET(A1,RAND(),0)))&"|"&RAND()',
+  "POWER(FILTER(A1:A2,A1:A2>0,A1:OFFSET(A1,RAND(),0)),FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))",
+  "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)),f)",
+  "POWER(\u0000,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))",
+  "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)),\u0000)",
+  'ROW\u017F(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))&"|"&RAND()',
+  'AB\u017F(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0))+0)&"|"&RAND()',
+];
 
 describe("filterOccurrences", () => {
   it("finds a FILTER's if_empty that is OFFSET of a written cell by a draw, in a permitted whole formula", () => {
@@ -14,6 +56,8 @@ describe("filterOccurrences", () => {
       ["FILTER( A1:A2 , A1:A2 <> 3 , OFFSET( A1 , RANDBETWEEN(0,1) , 1 ) )", "OFFSET( A1 , RANDBETWEEN(0,1) , 1 )"],
       ["FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()<0.5,RAND()))", "OFFSET(A1,RAND()<0.5,RAND())"],
       ["abs(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))+0)", "OFFSET(A1,RAND(),0)"],
+      ["FILTER(A1:A2,A1:A2>0,OFFSET(A1:A2,RAND(),0))", "OFFSET(A1:A2,RAND(),0)"],
+      ["ROWS(FILTER(A1:A2,A1:A2>0,A1:OFFSET(A1,RAND(),0)))", "A1:OFFSET(A1,RAND(),0)"],
       [' ROWS(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))&"|"&RAND() ', "OFFSET(A1,RAND(),0)"],
     ].forEach(([formula = "", fallback]) => assert.deepEqual(found(formula), [fallback], formula));
   });
@@ -26,43 +70,58 @@ describe("filterOccurrences", () => {
   });
 
   it("finds nothing outside the permitted shape", () => {
+    REFUSED_SHAPES.forEach((formula) => assert.deepEqual(found(formula), [], formula));
+  });
+
+  it("finds nothing in a formula outside the permitted forms", () => {
+    REFUSED_FORMS.forEach((formula) => assert.deepEqual(found(formula), [], formula));
+  });
+});
+
+/** The texts `heldOccurrences` finds in `formula`. */
+const held = (formula: string): string[] => heldOccurrences(formula).map(({ start, end }) => formula.slice(start, end));
+
+const XLOOKUP_REFUSED = [
+  "XLOOKUP(RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(1+(RAND()>0.5)*98,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(A1:A2,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(-1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(SUM(1),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,{1;2},OFFSET(A1,RAND(),0))",
+  "XLOOKUP(1,Sheet2!A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND()+A13,0))",
+  "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),RAND()*0)",
+  "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),0.5)",
+  "XLOOKUP(1,A1:A2,A1:A2)",
+  "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),0,1,1)",
+  "MYXLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  'ROW(XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))&"|"&RAND()',
+  "IF(TRUE,XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))",
+  "SUM(MAP({1,2},LAMBDA(v,XLOOKUP(v,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))))",
+  "LET(RAND,LAMBDA(1),XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))",
+  "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))+FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))",
+];
+
+describe("heldOccurrences", () => {
+  it("finds an XLOOKUP's if_not_found that is a drawing reference, in a permitted whole formula", () => {
     [
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,1,0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,A3,0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()+A3,0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,(RAND()),0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,-RAND(),0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,IF(FALSE,RAND()),0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0,1))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1:A2,RAND(),0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(Sheet2!A1,RAND(),0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(XFE1,RAND(),0))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)+1)",
-      "FILTER(A1:A2,A1:A2>0,INDIRECT(RAND()))",
-      "FILTER(A1:A2,B1:B2>0,OFFSET(A1,RAND(),0))",
-      "FILTER(A1:A2,A1:A2>A3,OFFSET(A1,RAND(),0))",
-      "FILTER(A1:A2,A1:A2>-1,OFFSET(A1,RAND(),0))",
-      "FILTER(Sheet2!A1:A2,Sheet2!A1:A2>0,OFFSET(A1,RAND(),0))",
-      "FILTER(A1:A2,A1:A2>0)",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0),1)",
-      "MYFILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))",
-      '"FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))"',
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)",
-      "MAP({1,2},LAMBDA(v,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))))",
-      "LAMBDA(x,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))(1)",
-      "LET(RAND,LAMBDA(1),FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))",
-      "COUNTBLANK(ROWS(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))))",
-      "SUM(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))",
-      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))+1",
-      "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)),FILTER(A1:A2,A1:A2>0,OFFSET(A1,1,0)))",
-      'FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))&"|"&RAND()&"|"&RAND()',
-      'POWER(F,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))&"|"&RAND()',
-      "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)),f)",
-      "POWER(\u0000,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))",
-      "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)),\u0000)",
-      'ROW\u017F(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))&"|"&RAND()',
-      'AB\u017F(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0))+0)&"|"&RAND()',
-    ].forEach((formula) => assert.deepEqual(found(formula), [], formula));
+      ["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))", "OFFSET(A1,RAND(),0)"],
+      ['xlookup("a",$A$1:$A$2,B1:B2,offset(a1,rand(),0):a3)&"|"&rand()', "offset(a1,rand(),0):a3"],
+      ['ISREF(XLOOKUP(A1+98,A1:A2,A1:A2,INDIRECT("A"&RANDBETWEEN(1,3))))', 'INDIRECT("A"&RANDBETWEEN(1,3))'],
+      ["ROW(XLOOKUP(99,A1:A2,A1:A2,A1:INDEX(A1:A12,RAND()*3)))", "A1:INDEX(A1:A12,RAND()*3)"],
+      ['XLOOKUP( 99 , A1:A2 , A1:A2 , OFFSET(A11,IF(TRUE,RAND()),0) , 0 , -1 )&"x"', "OFFSET(A11,IF(TRUE,RAND()),0)"],
+      ["SUM(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1:A2,RAND()*2,0)))", "OFFSET(A1:A2,RAND()*2,0)"],
+    ].forEach(([formula = "", fallback]) => assert.deepEqual(held(formula), [fallback], formula));
+  });
+
+  it("finds each of two XLOOKUPs written alike, in order, and a FILTER's as before", () => {
+    const one = "XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0))";
+    assert.deepEqual(held(`POWER(${one},${one})`), ["OFFSET(A1,RAND()*2,0)", "OFFSET(A1,RAND()*2,0)"]);
+    assert.deepEqual(held("FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))"), ["OFFSET(A1,RAND(),0)"]);
+  });
+
+  it("finds nothing outside the permitted XLOOKUP calls and forms", () => {
+    XLOOKUP_REFUSED.forEach((formula) => assert.deepEqual(held(formula), [], formula));
   });
 });
 
