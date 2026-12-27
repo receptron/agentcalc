@@ -136,6 +136,43 @@ export function computesAnOffsetBase(blanked: string): boolean {
   });
 }
 
+/** A bracket open at a position, as computedOffsetBases reads it: its call's name, which argument, where its first
+ *  argument starts, and whether a call opens inside an OFFSET's first argument. */
+interface OffsetFrame {
+  readonly name: string;
+  argument: number;
+  readonly start: number;
+  computes: boolean;
+}
+
+/** A span of literal-blanked text, its end exclusive. */
+export interface TextSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
+const isOffsetBase = (frame: OffsetFrame): boolean => frame.name === "OFFSET" && frame.argument === 0;
+
+/** Each OFFSET's reference that a call computes in literal-blanked text, as computesAnOffsetBase finds one: the span of
+ *  that first argument, inner ones before the OFFSET holding them. */
+export function computedOffsetBases(blanked: string): TextSpan[] {
+  const open: OffsetFrame[] = [];
+  const scan: NameScan = { run: "", afterSpace: false };
+  const bases: TextSpan[] = [];
+  codeUnits(blanked).forEach((char, at) => {
+    const innermost = open.at(-1);
+    const name = OPENS.has(char) ? openedName(char, scan) : "";
+    if (char === "(" && name !== "") open.filter(isOffsetBase).forEach((frame) => (frame.computes = true));
+    if (innermost !== undefined && isOffsetBase(innermost) && innermost.computes && (char === "," || CLOSES.has(char)))
+      bases.push({ start: innermost.start, end: at });
+    if (OPENS.has(char)) open.push({ name, argument: 0, start: at + 1, computes: false });
+    else if (CLOSES.has(char)) open.pop();
+    else if (char === "," && innermost !== undefined) innermost.argument += 1;
+    scanned(scan, char);
+  });
+  return bases;
+}
+
 /** Where an argument stands so far, as namesHandedAlone reads it: blank, one token, or more than one. */
 interface ArgumentSoFar {
   start: number;

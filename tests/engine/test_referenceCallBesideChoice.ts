@@ -197,6 +197,32 @@ describe("a chosen reference call beside other reference calls the choosing call
   });
 });
 
+describe("an OFFSET whose reference a choice computes, as a range end (#638)", () => {
+  it("answers as its reference written out", () => {
+    const pairs = [
+      ["=SUM(OFFSET(IF(TRUE,A3),0,0):A4)", "=SUM(OFFSET(A3,0,0):A4)"],
+      ["=SUM(OFFSET(CHOOSE(1,A3),0,0):A4)", "=SUM(A3:A4)"],
+      ["=SUM(OFFSET(INDEX(A1:A4,IF(TRUE,3)),0,0):A4)", "=SUM(OFFSET(INDEX(A1:A4,3),0,0):A4)"],
+      ["=SUM(A1:OFFSET(INDEX(A1:A4,IF(TRUE,2)),0,0))", "=SUM(A1:A2)"],
+      ["=ROWS(OFFSET(IF(TRUE,A3),0,0):A4)", "=ROWS(A3:A4)"],
+      ["=SUM(OFFSET(INDEX((A1:A2,A3:A4),1,1,IF(1<0.5,1,2)),0,0):A4)", "=SUM(OFFSET(INDEX((A1:A2,A3:A4),1,1,2),0,0):A4)"],
+      ["=SUM(OFFSET(OFFSET(IF(TRUE,A1),1,0),1,0):A4)", "=SUM(A3:A4)"],
+      ["=SUM(A1:OFFSET(LET(x,B2,x),1,0))", "=SUM(A1:B3)"],
+    ];
+    pairs.forEach(([formula, written = ""]) => assert.deepEqual(answer(formula), answer(written), formula));
+  });
+
+  // Each answer is origin/main's for the same formula.
+  it("is left to OFFSET's own evaluation where a computed reference answers no reference", () => {
+    expectAnswers([
+      ["=SUM(A1:OFFSET(IF(TRUE,1),0,0))", "#VALUE!"],
+      ["=SUM(A1:OFFSET(IF(TRUE,1/0),0,0))", "#DIV/0!"],
+      ["=SUM(OFFSET(IF(TRUE,A3),0,0):OFFSET(INDEX(1/0,1),0,0))", "#VALUE!"],
+      ["=SUM(OFFSET(IF(TRUE,A3),0,0):A4,OFFSET(IF(TRUE,NA()),0,0))", "#N/A"],
+    ]);
+  });
+});
+
 describe("a reference call left for the piece holding it, or for its own evaluation", () => {
   it("leaves an OFFSET whose reference a call computes to OFFSET's own evaluation, as on main", () => {
     expectAnswers([
@@ -206,7 +232,7 @@ describe("a reference call left for the piece holding it, or for its own evaluat
       ["=SUM(OFFSET(INDEX(1/0,1),OFFSET(A1,IF(TRUE,0),0),0))", "#DIV/0!"],
       ["=SUM(OFFSET(INDEX(1/0,1),SUM(A1:INDEX(A1:A3,IF(TRUE,1))),0))", "#DIV/0!"],
       ['=SUM(OFFSET(INDEX(1/0,1),INDIRECT(IF(TRUE,"A1")),0))', "#DIV/0!"],
-      ['=SUM(A1:OFFSET(INDIRECT("A1"),IF(TRUE,1),0))', "#VALUE!"],
+      ['=SUM(A1:OFFSET(INDIRECT("A1"),IF(TRUE,1),0))', 12],
       ["=OFFSET(IF(TRUE,1/0),0,0)", "#DIV/0!"],
       ["=OFFSET(LET(x,#DIV/0!,x),0,0)", "#DIV/0!"],
       ["=SUM(A1:OFFSET(IF(TRUE,1/0),0,0))", "#DIV/0!"],
@@ -215,7 +241,7 @@ describe("a reference call left for the piece holding it, or for its own evaluat
       ['=OFFSET(LET(x,"a",x),0,0)', "#VALUE!"],
       ["=OFFSET(INDEX(IF(TRUE,A1:A3),2),1,0)", "#VALUE!"],
       ["=OFFSET(IF(TRUE,A1),1,0)", 11],
-      ["=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))", "#VALUE!"],
+      ["=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))", 2],
       ["=OFFSET(IF(TRUE,A1),0,0,IF(RAND()<0.5,0,0))", "#REF!"],
       ["=OFFSET(IF(RAND()<0.5,5,A1),0,0)", "#VALUE!"],
     ]);

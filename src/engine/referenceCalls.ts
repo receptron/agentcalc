@@ -56,7 +56,7 @@ import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
-import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { computedOffsetBases, computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -660,7 +660,7 @@ export function resolveReferenceCalls(writtenFormula: string, context: Evaluator
   const formula = context.unreadFallbacksAsBase?.(writtenFormula) ?? writtenFormula;
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
-  if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
+  if (namesChoice && !readsAheadBesideChoice(formula, blanked, referenceOf)) return formula;
   const withIndexRanges = INDEX_CALL_NAMED.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
   const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, { referenceOf, readWholeRange });
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
@@ -678,10 +678,21 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
 /** Whether a formula naming a choosing call or LET (`blanked` its literal-blanked text) has its reference calls read
  *  ahead at all. Only when it names one, answers alike each time (the engine evaluates rewritten text again, so a draw
  *  read ahead could change which draw each call takes), hands no function that may answer anew to a helper by name,
- *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
- *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
-const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
-  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) && readsCallsAhead(formula, blanked);
+ *  and every OFFSET reference a call computes answers one reference through `referenceOf` (read ahead, or once a nested
+ *  rewrite has taken the formula's choosing call, any other base names no reference where OFFSET's own evaluation
+ *  answers the error it gives). */
+const readsAheadBesideChoice = (formula: string, blanked: string, referenceOf: ReferenceOf | undefined): boolean =>
+  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
+  answersAlikeReadAhead(formula, blanked) &&
+  (!computesAnOffsetBase(blanked) || offsetBasesAnswerReferences(formula, blanked, referenceOf));
+
+/** Whether every OFFSET reference a call computes in `formula` answers one reference through `referenceOf`; false
+ *  without a reader or where none is found. */
+function offsetBasesAnswerReferences(formula: string, blanked: string, referenceOf: ReferenceOf | undefined): boolean {
+  const bases = computedOffsetBases(blanked);
+  if (referenceOf === undefined || bases.length === 0) return false;
+  return bases.every(({ start, end }) => isSoleReference(referenceOf(formula.slice(start, end).trim()) ?? ""));
+}
 
 const readsCallsAhead = (formula: string, blanked: string): boolean => !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
 
