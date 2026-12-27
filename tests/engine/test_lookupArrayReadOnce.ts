@@ -1,0 +1,73 @@
+// XLOOKUP and XMATCH search a one-value lookup array the evaluator read ahead for its error as that value, so a
+// Database call or a chart there, which the evaluator keeps no value for, is calculated once, its draws included.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+
+// A1:A3 hold 1, 2, 3 and A4 is blank; B1:B4 hold 10, 20, 30, 40.
+const STORED_ROWS = [
+  [{ v: 1 }, { v: 10 }],
+  [{ v: 2 }, { v: 20 }],
+  [{ v: 3 }, { v: 30 }],
+  [{ v: null }, { v: 40 }],
+];
+
+/** What each formula answers, one per row below the stored rows of sheet S. */
+function answersOnS(formulas: readonly string[]): CellValue[] {
+  const data = [...STORED_ROWS, ...formulas.map((formula) => [{ v: formula }])];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
+}
+
+/** What `formula` answers on S and how many times `name` is called while it is calculated. */
+function answerAndCalls(name: string, formula: string): { answer: CellValue; calls: number } {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    return { answer: answersOnS([formula])[0] ?? null, calls: calls.length };
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
+describe("a one-value lookup array that is a Database call or a chart", () => {
+  it("is calculated once and searched as its value (the issue's rows)", () => {
+    assert.deepEqual(answerAndCalls("DSUM", "=XLOOKUP(2,DSUM(A1:B2,1,A1:A2),B4,99)"), { answer: 40, calls: 1 });
+    assert.deepEqual(answerAndCalls("DSUM", "=XLOOKUP(1,DSUM(A1:B2,1,A1:A2),B4,99)"), { answer: 99, calls: 1 });
+    assert.deepEqual(answerAndCalls("DSUM", "=XMATCH(2,DSUM(A1:B2,1,A1:A2))"), { answer: 1, calls: 1 });
+    assert.deepEqual(answerAndCalls("SPARKLINE", "=XMATCH(1,SPARKLINE(B1:B2))"), { answer: "#N/A", calls: 1 });
+    assert.deepEqual(answerAndCalls("DSUM", "=SUM(XLOOKUP(2,DSUM(A1:B2,1,A1:A2),B4,99))"), { answer: 40, calls: 1 });
+  });
+
+  it("answers its error, calculated once", () => {
+    assert.deepEqual(answerAndCalls("DSUM", "=XMATCH(2,DSUM(A1:B2,1,A9:A9))"), { answer: "#VALUE!", calls: 1 });
+  });
+
+  it("draws a criteria cell's draws once, the answer from them, so a later draw is the next one", () => {
+    // n, v and a computed criterion over each row; the criterion draws once per row, and C2 once for itself.
+    const rows = [
+      ["n", "v", "c"],
+      [1, 10, "=RAND()<0.7"],
+      [2, 20, null],
+      [3, 30, null],
+    ];
+    const data = rows.map((row, at) => [...row, at === 0 ? '=XMATCH(50,DSUM(A1:B4,2,C1:C2))&"|"&RAND()' : null].map((v) => ({ v })));
+    const { answer, draws } = withScriptedDraws(
+      [0.5, 0.9, 0.1, 0.2, 0.3],
+      () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[3],
+    );
+    assert.deepEqual({ answer, draws }, { answer: "1|0.3", draws: 5 });
+  });
+});
+
+describe("a one-value lookup array the evaluator keeps", () => {
+  it("answers as before", () => {
+    assert.deepEqual(answersOnS(["=XMATCH(10,SUM(B1))", "=XLOOKUP(2,A2+0,B1,99)", "=XMATCH(3,3)", "=XMATCH(4,A4+0)"]), [1, 10, 1, "#N/A"]);
+  });
+});

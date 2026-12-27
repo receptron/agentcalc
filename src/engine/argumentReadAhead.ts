@@ -113,24 +113,28 @@ const readAheadFirst =
 const rangeReader = (context: EvaluatorContext): ((text: string) => FormulaValue) =>
   context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
 
-/** `read`, answering a value kept in `values` first and keeping there a value the call may reuse. */
+/** `read`, answering a value kept in `values` first and keeping there a value the call may reuse; every value it
+ *  answers is noted in `noted` too, kept or not. */
 const keepingIn =
-  (values: Map<string, FormulaValue>, context: EvaluatorContext, read: (arg: string) => FormulaValue) =>
-  (arg: string): FormulaValue =>
-    values.get(keptKey(arg)) ?? readKeeping(arg, read, context.currentCell, (value) => values.set(keptKey(arg), value));
+  (values: Map<string, FormulaValue>, context: EvaluatorContext, read: (arg: string) => FormulaValue, noted?: Map<string, FormulaValue>) =>
+  (arg: string): FormulaValue => {
+    const value = values.get(keptKey(arg)) ?? readKeeping(arg, read, context.currentCell, (kept) => values.set(keptKey(arg), kept));
+    noted?.set(keptKey(arg), value);
+    return value;
+  };
 
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). A choice handing a draw to a
  *  helper draws as one calling it does, so it is not read ahead either. */
-const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
+const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>, noted?: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) =>
     evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
     !holdsOffsetOfCalculation(arg) &&
     !holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)),
   endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
-  evaluate: keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context))),
+  evaluate: keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context)), noted),
   sheetNames: context.sheetNames,
 });
 

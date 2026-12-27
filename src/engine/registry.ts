@@ -76,6 +76,8 @@ export interface FunctionContext {
   getCalledTableKeepingBlanks?: ((call: string) => CellValue[][]) | undefined;
   /** The table the evaluator read ahead and kept for an argument, blank elements kept; undefined where it kept none. */
   keptTableOf?: ((arg: string) => CellValue[][] | undefined) | undefined;
+  /** The table the evaluator read for an argument at a range place, for its error, kept or not; undefined where it read none. */
+  readAheadTableOf?: ((arg: string) => CellValue[][] | undefined) | undefined;
   /** A range's numbers as `getRangeValues` reads them, or a call's table's numbers with its blank elements
    *  left out rather than read as 0 (COUNT). */
   getRangeNumbersKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
