@@ -15,7 +15,8 @@ import { engleGranger, johansen, type JohansenRow } from "./cointegration-math";
 import { MOST_JOHANSEN_SERIES, type DetOrder } from "./johansen-critical-math";
 import { LEAST_SERIES, MOST_SERIES } from "./mackinnon-cointegration-math";
 import type { Matrix } from "./matrix-math";
-import { booleanArg, isLeftOut, numberArg, cellGrid, type Read } from "./table-args";
+import { booleanArg, isLeftOut, numberArg, cellGridUnlessOversized, type Read } from "./table-args";
+import { blockRow, blockWithout, isSparse, storedNumberTableRefusal, type CellBlock } from "./cellBlock";
 import { seriesArg } from "./time-series";
 import {
   coefficientTests,
@@ -40,6 +41,9 @@ const COEFFICIENT_HEADER = ["coefficient", "std. error", "t-stat", "prob"];
 const JOHANSEN_HEADER = ["rank", "eigenvalue", "trace", "trace 90%", "trace 95%", "trace 99%", "max-eigen", "max-eigen 90%", "max-eigen 95%", "max-eigen 99%"];
 
 /** A table of numbers, a row per point; an error cell is itself, a blank or text #VALUE!. */
+const numberBlock = (block: CellBlock): Read<Matrix> => (isSparse(block) ? storedNumberTableRefusal(block, holdsNumber) : numberRows(block));
+
+/** A table of numbers, a row per point; an error cell is itself, a blank or text #VALUE!. */
 function numberRows(cells: readonly (readonly CellValue[])[]): Read<Matrix> {
   const error = cells.flat().find(isSpreadsheetErrorValue);
   if (error && isSpreadsheetErrorValue(error)) return error;
@@ -48,12 +52,12 @@ function numberRows(cells: readonly (readonly CellValue[])[]): Read<Matrix> {
 
 /** The data at 0 and its series' names: the first row when has_header (at `headerAt`) is TRUE, else y1, y2, …. */
 function namedData(args: string[], context: FunctionContext, headerAt: number): Read<{ data: Matrix; names: string[] }> {
-  const grid = cellGrid(args, context, 0);
+  const grid = cellGridUnlessOversized(args, context, 0);
   const hasHeader = booleanArg(args, context, headerAt, false);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const data = numberRows(hasHeader ? grid.slice(1) : grid);
+  const data = numberBlock(blockWithout(grid, hasHeader ? 1 : 0, 0));
   if (isSpreadsheetErrorValue(data)) return data;
-  const names = (grid[0] ?? []).map((cell, i) => (hasHeader ? String(cell) : `y${i + 1}`));
+  const names = blockRow(grid, 0).map((cell, i) => (hasHeader ? String(cell) : `y${i + 1}`));
   return { data, names };
 }
 
@@ -135,7 +139,7 @@ const varHandler: FunctionHandler = (args, context) => {
 
 /** COINT.TEST's x as one column per regressor, a row per point (a single row read along y when y is a row). */
 function regressorColumns(args: string[], context: FunctionContext, points: number, yIsRow: boolean): Read<Matrix> {
-  const rows = numberRows(cellGrid(args, context, 1));
+  const rows = numberBlock(cellGridUnlessOversized(args, context, 1));
   if (isSpreadsheetErrorValue(rows)) return rows;
   const byPoint = yIsRow && rows.length === 1 ? (rows[0] ?? []).map((value) => [value]) : rows;
   if (byPoint.length !== points) return NA_ERROR;
@@ -167,7 +171,7 @@ const johansenTable = (rows: readonly JohansenRow[]): CellValue[][] => [
 
 // JOHANSEN.TEST(data, det_order, k_ar_diff)
 const johansenHandler: FunctionHandler = (args, context) => {
-  const data = numberRows(cellGrid(args, context, 0));
+  const data = numberBlock(cellGridUnlessOversized(args, context, 0));
   if (isSpreadsheetErrorValue(data)) return data;
   const order = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(order)) return order;
