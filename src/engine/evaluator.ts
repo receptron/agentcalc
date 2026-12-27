@@ -270,12 +270,6 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 
-/** `evaluateKeepingBlanks` in `context`. */
-const keepingBlanksIn =
-  (context: EvaluatorContext) =>
-  (formula: string): FormulaValue =>
-    evaluateKeepingBlanks(formula, context);
-
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 /** How `liftedSpreadingDraws` scans the call `name` (`func`) written with `argsStr`, its arguments parsed once, when asked. */
 function spreadScan(name: string, func: FunctionDefinition, argsStr: string): SpreadScan {
@@ -303,7 +297,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
-  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
+  const held = evaluatedWithDecisionsHeld(inlined, context, standingFor(isCellPart(writtenFormula, context), context));
   if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
@@ -324,6 +318,13 @@ interface WrittenForms {
   /** Whether the formula is the cell's own (`isCellPart`). */
   isCellPart: () => boolean;
 }
+
+/** Evaluates a text rewritten whole from a formula, standing for it: for the cell's formula (or a part `isCellPart`
+ *  accepts) as `cellRewrite`. */
+const standingFor =
+  (isPart: boolean, context: EvaluatorContext) =>
+  (rewritten: string): FormulaValue =>
+    evaluateKeepingBlanks(rewritten, isPart ? { ...context, cellRewrite: rewritten } : context);
 
 /** Whether `writtenFormula` is the cell's whole formula, or a call it writes at its top read on its own: so a call it
  *  writes at its own top is one the cell's formula writes there. */
@@ -384,7 +385,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) {
         carryReadAheadThroughRewrite(context.currentCell, formula, withReferences, rekeyedCall(funcName, argsStr, withReferences));
-        return evaluateKeepingBlanks(withReferences, isCellPart() ? { ...context, cellRewrite: withReferences } : context);
+        return standingFor(isCellPart(), context)(withReferences);
       }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;
       if (rewrittenOverArray !== null) return evaluateKeepingBlanks(rewrittenOverArray, context);

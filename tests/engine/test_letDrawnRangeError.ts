@@ -22,6 +22,8 @@ const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(
 // Enough of the stream to find the draw after a sampler read twice, and that draw on main.
 const STREAM_DRAWS_SEEN = 10;
 const SAMPLED_DRAW_AFTER = 2;
+// A sampler read twice, as on main.
+const SAMPLER_CALLS = 2;
 
 // A clock reading, then the next day's.
 const CLOCK_SCRIPT = [45000, 45001];
@@ -85,6 +87,16 @@ describe("a LET binding a draw at a range place", () => {
     [`SUMIF(${L},1,)`, `AVERAGEIF(${L},1,)`, `XLOOKUP(1,${L},A1,)`, `LOOKUP(1,${L},)`, `XMATCH(1,${L},)`]
       .concat([`SUMIF(${L},1,INDEX(A1:A2,1))`, `XLOOKUP(1,${L},INDEX(A1:A2,1))`, `COUNTIF(${L},INDEX(A1:A2,1))`, `COUNTIF(${L},IF(1,A1,A2))`])
       .forEach((formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula));
+  });
+
+  // A choice decided by the clock or a draw is held ahead of the rest, which is then read as the cell's formula.
+  it("fails the call beside a choice decided ahead of it", () => {
+    const L = "LET(x,RAND(),x/0)";
+    [`SUMIF(${L},IF(NOW()>0,A1,A2))`, `COUNTIF(${L},IF(NOW()>0,A1,A2))`, `SUMIF(${L},IF(TODAY()>0,A1,A2))`, `SUMIF(${L},1,IF(NOW()>0,A1,A2))`].forEach(
+      (formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula),
+    );
+    assert.deepEqual(measured(`SUMIF(${L},IF(RAND(),A1,A2))`), ["#DIV/0!", 2]);
+    assert.deepEqual(measured(`SUMIF(${L},CHOOSE(RANDBETWEEN(1,2),A1,A2))`), ["#DIV/0!", 2]);
   });
 
   it("fails the call before a later argument draws", () => {
@@ -188,7 +200,26 @@ describe("a LET whose value calls a sampler", () => {
     assert.deepEqual(streamMeasured("COUNTIF(LET(z,1,x,ABS(IF(z,LHS(1,1),0)+0),IF(x<0.32,NA(),0)),1)"), [0, SAMPLED_DRAW_AFTER]);
     assert.deepEqual(streamMeasured('COUNTIF(LET(z,1,x,ABS(IF(z,RANDOM.DRAW("normal",{0,1},1),0)+0),IF(x<1.24,NA(),0)),1)'), [0, SAMPLED_DRAW_AFTER]);
   });
+
+  // The call written alone: each read of the LET's value calls the sampler again.
+  it("calls the sampler as before when the call is the cell's formula", () => {
+    assert.deepEqual(counted("LHS", "COUNTIF(LET(z,1,x,ABS(IF(z,LHS(1,1),0)+0),IF(x<0.32,NA(),0)),1)"), [0, SAMPLER_CALLS]);
+    assert.deepEqual(counted("RANDOM.DRAW", 'COUNTIF(LET(z,1,x,ABS(IF(z,RANDOM.DRAW("normal",{0,1},1),0)+0),IF(x<1.24,NA(),0)),1)'), [0, SAMPLER_CALLS]);
+  });
 });
+
+/** What `formula` (no `=`) answers, and how many times the function `name` was called. */
+function counted(name: string, formula: string): [unknown, number] {
+  const called = functionRegistry.get(name);
+  assert.ok(called !== undefined);
+  const calls: number[] = [];
+  functionRegistry.register({ ...called, handler: (args, context) => (calls.push(1), called.handler(args, context)) });
+  try {
+    return [answer(`=${formula}`), calls.length];
+  } finally {
+    functionRegistry.register(called);
+  }
+}
 
 /** What `formula` (no `=`) answers while `name` answers `script` in turn, and how many times it was called. */
 function withClock(name: string, script: readonly number[], formula: string): [unknown, number] {
