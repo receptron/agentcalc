@@ -11,7 +11,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
-import { type ConstantColumn, constantOnlyCoefficient, failureSide, successCoefficients } from "./glm-complement-math";
+import { complementedSide, type ConstantColumn, constantOnlyCoefficient, failureSide, nearerFarEdge, successCoefficients } from "./glm-complement-math";
 import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
 import { isOversizedTable } from "./linest-math";
@@ -77,6 +77,32 @@ const saturatedModel = (model: GlmModel, counts: readonly number[], trials: read
   saturatedNear: (beta) => saturatedCandidate({ successes: counts, trials, columns: frame.columns, exponents: frame.exponents }, beta, frame.withConstant),
 });
 
+type Reflection = { failures: number[]; constant: ConstantColumn } | null;
+
+interface SideFit {
+  fit: GlmFit;
+  rows: CellValue[][];
+  reflected: Reflection;
+}
+
+/** The fit on one side, successes as they are or (reflected) failures, and its summary rows. */
+function sideFit(model: GlmModel, glmData: GlmData, successes: readonly number[], frame: SaturationFrame, reflected: Reflection): Read<SideFit> {
+  const fitted = reflected === null ? glmData : { ...glmData, ys: reflected.failures };
+  // A reflection admits only rows whose trials less successes is exact.
+  const counts = reflected === null ? successes : successes.map((count, row) => (glmData.weights[row] ?? 1) - count);
+  const fit = fitGlm(fitted, saturatedModel(model, counts, glmData.weights, frame));
+  return isSpreadsheetErrorValue(fit) ? fit : { fit, rows: glmRows(model, fitted, fit), reflected };
+}
+
+/** The other side's fit where the first one's means sit nearer their far edge and the other's do not; else the first. */
+function betterSide(first: SideFit, model: GlmModel, glmData: GlmData, successes: readonly number[], frame: SaturationFrame): SideFit {
+  if (!nearerFarEdge(first.fit.means)) return first;
+  const other = first.reflected === null ? complementedSide(successes, glmData.weights, glmData.design) : null;
+  if (first.reflected === null && other === null) return first;
+  const second = sideFit(model, glmData, successes, frame, other);
+  return isSpreadsheetErrorValue(second) || nearerFarEdge(second.fit.means) ? first : second;
+}
+
 /** The fit and its summary rows, a binomial identity fit near all its trials taken on its failures and its
  *  coefficients mapped back; the rows are the same either way. */
 function orientedFit(
@@ -86,14 +112,13 @@ function orientedFit(
   successes: readonly number[],
   frame: SaturationFrame,
 ): Read<{ fit: GlmFit; rows: CellValue[][] }> {
-  const reflectable = name === "binomial" && model.link === LINKS.identity;
-  const reflected = reflectable ? failureSide(successes, glmData.weights, glmData.design) : null;
-  const fitted = reflected === null ? glmData : { ...glmData, ys: reflected.failures };
-  // failureSide admits only rows whose trials less successes is exact.
-  const counts = reflected === null ? successes : successes.map((count, row) => (glmData.weights[row] ?? 1) - count);
-  const fit = fitGlm(fitted, reflectable ? saturatedModel(model, counts, glmData.weights, frame) : model);
-  if (isSpreadsheetErrorValue(fit)) return fit;
-  const rows = glmRows(model, fitted, fit);
+  if (name !== "binomial" || model.link !== LINKS.identity) {
+    const fit = fitGlm(glmData, model);
+    return isSpreadsheetErrorValue(fit) ? fit : { fit, rows: glmRows(model, glmData, fit) };
+  }
+  const first = sideFit(model, glmData, successes, frame, failureSide(successes, glmData.weights, glmData.design));
+  if (isSpreadsheetErrorValue(first)) return first;
+  const { fit, rows, reflected } = betterSide(first, model, glmData, successes, frame);
   return { fit: reflected === null ? fit : { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, successes, glmData.weights) }, rows };
 }
 

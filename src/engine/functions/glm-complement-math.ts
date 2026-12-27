@@ -24,10 +24,9 @@ const MOST_TRIALS = 2 ** 53;
  *  successes exact. */
 const exactlyComplemented = (trials: number, successes: number): boolean => trials <= MOST_TRIALS && twoSum(trials, -successes)[1] === 0;
 
-/** The failure shares, from the counts, and the constant column to map back through, where every row has successes,
- *  the smallest failure share above 0 is below the smallest success share, and every row's failures may stand for its
- *  successes; null where the successes are fitted as they are (ties included). */
-export function failureSide(
+/** The failure shares, from the counts, and the constant column to map back through, where every row's failures may
+ *  stand for its successes; null without a constant column or where one may not. */
+export function complementedSide(
   successes: readonly number[],
   trials: readonly number[],
   design: readonly (readonly number[])[],
@@ -35,12 +34,29 @@ export function failureSide(
   const constant = constantEntry(design);
   if (constant === null) return null;
   const trialsAt = (row: number): number => trials[row] ?? 1;
-  if (!successes.every((count, row) => count > 0 && exactlyComplemented(trialsAt(row), count))) return null;
-  const failures = successes.map((count, row) => (trialsAt(row) - count) / trialsAt(row));
-  const smallestAbove0 = (shares: readonly number[]): number => shares.reduce((least, share) => (share > 0 ? Math.min(least, share) : least), Infinity);
-  const nearestNone = smallestAbove0(successes.map((count, row) => count / trialsAt(row)));
-  return smallestAbove0(failures) < nearestNone ? { failures, constant } : null;
+  if (!successes.every((count, row) => exactlyComplemented(trialsAt(row), count))) return null;
+  return { failures: successes.map((count, row) => (trialsAt(row) - count) / trialsAt(row)), constant };
 }
+
+/** complementedSide's, where every row has successes and the smallest failure share above 0 is below the smallest
+ *  success share; null where the successes are fitted as they are (ties included). */
+export function failureSide(
+  successes: readonly number[],
+  trials: readonly number[],
+  design: readonly (readonly number[])[],
+): { failures: number[]; constant: ConstantColumn } | null {
+  if (!successes.every((count) => count > 0)) return null;
+  const side = complementedSide(successes, trials, design);
+  if (side === null) return null;
+  const smallestAbove0 = (shares: readonly number[]): number => shares.reduce((least, share) => (share > 0 ? Math.min(least, share) : least), Infinity);
+  const nearestNone = smallestAbove0(successes.map((count, row) => count / (trials[row] ?? 1)));
+  return smallestAbove0(side.failures) < nearestNone ? side : null;
+}
+
+/** Whether fitted means sit nearer 1 than 0 somewhere: the smallest 1 − μ below the smallest μ, so the other side's
+ *  fit resolves them better. */
+export const nearerFarEdge = (means: readonly number[]): boolean =>
+  means.reduce((least, mean) => Math.min(least, 1 - mean), Infinity) < means.reduce((least, mean) => Math.min(least, mean), Infinity);
 
 /** The successes' coefficients from the failures': 1 − Σ xⱼβ′ⱼ with 1 = entry · (1/entry) on the constant column. */
 export const successCoefficients = (failureCoefficients: readonly number[], { column, entry }: ConstantColumn): number[] =>
