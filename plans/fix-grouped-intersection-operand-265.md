@@ -7,17 +7,19 @@ brackets that only group as the reference. A bracketed chain (`(A1 A1:B2) A1`) w
 brackets (`(A1) A1`), but the enclosing chain had already been judged on the text before that rewrite, so it stayed as
 written and the evaluator answered #ERROR!.
 
-## Fix (design from the Codex triage consult on #265)
+## Fix (design from the Codex triage consult on #265, reshaped by Codex round 1 on #834)
 
-The pass is repeated until it changes nothing. Each pass that changes the text writes a chain of two or more operands as
-one, so it ends; a loop, not recursion, so deep nesting cannot exhaust the stack. All existing exclusions (calls before a
-spaced bracket, square brackets, tighter-binding operators) are the single pass's and hold at every pass.
+One pass over the tokens as written, bracket pairs inner first. A pair that only groups around one operand, or around one
+chain of operands that all write areas, is an operand of the chain around it, standing for that operand, or for the
+inner chain's overlap or first error. A chain is intersected left to right and its first error answers
+(`(A1 A1) B1 Sheet2!A1` is `#NULL!`, not the `#REF!` of a suffix read on its own). Which brackets only group is decided
+once, on the formula as written, so a spaced call's bracket stays a call after the chain before it is written
+(`A1 A1:LOG10 (A1)` stays `A1 (A1)`). Each token is read once at its own depth, so deep nesting costs time close to the
+formula's length and no stack.
 
-## Checked
-
-- Generated chains of up to five areas on one sheet with consecutive runs grouped, nested, against the cells counted
-  directly (the new generated test; it fails on the old code), and separately against an oracle over several seeds.
-- `SUM((A1 B1) C1)` stays #NULL!.
+Kept from the single pass: a chain with a run writing no area is left whole; a chain with a grouped operand is left
+inside square brackets, after a workbook's `]` and before a `[` (bare chains there are written as on main, `T[A1 A1]`
+included); where a chain with a grouped operand is left, its bare runs between the groups are written as chains.
 
 ## Left open on #265
 
