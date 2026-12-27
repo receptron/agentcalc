@@ -29,13 +29,13 @@ interface Summation {
   b: number;
 }
 
-/** Cephes' first loop: (q + k)^−s summed until q + k passes 9 and nine terms are in, or the terms stop counting. */
-function leadingTerms(s: number, q: number): Summation & { done: boolean } {
-  const state = { sum: Math.pow(q, -s), a: q, b: 0, terms: 0 };
+/** Cephes' first loop: ((q + k)/unit)^−s summed until q + k passes 9 and nine terms are in, or the terms stop counting. */
+function leadingTerms(s: number, q: number, unit = 1): Summation & { done: boolean } {
+  const state = { sum: Math.pow(q / unit, -s), a: q, b: 0, terms: 0 };
   while (state.terms < SUMMED_TERMS || state.a <= SUMMED_TERMS) {
     state.terms += 1;
     state.a += 1;
-    state.b = Math.pow(state.a, -s);
+    state.b = Math.pow(state.a / unit, -s);
     state.sum += state.b;
     if (Math.abs(state.b / state.sum) < MACHINE_EPSILON) return { ...state, done: true };
   }
@@ -64,6 +64,13 @@ function eulerMaclaurinTail(s: number, leading: Summation): number {
 function eulerMaclaurin(s: number, q: number): number {
   if (q > LARGE_Q) return (1 / (s - 1) + 1 / (2 * q)) * Math.pow(q, 1 - s);
   const leading = leadingTerms(s, q);
+  return leading.done ? leading.sum : eulerMaclaurinTail(s, leading);
+}
+
+/** ζ(s, q)·qˢ for q > 0: Cephes' sum with every power taken of (q + k)/q, so it keeps its digits where ζ underflows. */
+function scaledHurwitz(s: number, q: number): number {
+  if (q > LARGE_Q) return (1 / (s - 1) + 1 / (2 * q)) * q;
+  const leading = leadingTerms(s, q, q);
   return leading.done ? leading.sum : eulerMaclaurinTail(s, leading);
 }
 
@@ -145,10 +152,22 @@ export function digammaReal(x: number): number {
 // The largest n whose n! is a finite double: past it the sum overflows anyway, so Qₙ is not formed.
 const LARGEST_FINITE_FACTORIAL = 170;
 
-/** (−1)ⁿ⁺¹ n! ζ(n + 1, x), the polygamma as scipy sums it. */
+const SMALLEST_NORMAL = 2 ** -1022;
+// Below this a ζ's last digits come from terms that may be subnormal, so its sum is taken scaled.
+const SCALED_BELOW = SMALLEST_NORMAL / Number.EPSILON;
+
+/** n!·h·(ζ(n + 1, x)·xⁿ⁺¹)·h with h = x^(−(n + 1)/2), for x > 0: no premature underflow to zero where the answer is a normal double. */
+function scaledFactorialZeta(n: number, x: number, factorial: number): number {
+  const halfPower = Math.pow(x, -(n + 1) / 2);
+  return factorial * halfPower * scaledHurwitz(n + 1, x) * halfPower;
+}
+
+/** (−1)ⁿ⁺¹ n! ζ(n + 1, x), the polygamma as scipy sums it, scaled where ζ nears the subnormal doubles but n!·ζ need not. */
 function polygammaBySum(n: number, x: number): number {
   const factorial = gammaAccurate(n + 1);
-  return (n % 2 === 0 ? -1 : 1) * factorial * hurwitzZeta(n + 1, x);
+  const zeta = hurwitzZeta(n + 1, x);
+  const size = x > 0 && zeta < SCALED_BELOW && Number.isFinite(factorial) ? scaledFactorialZeta(n, x, factorial) : factorial * zeta;
+  return (n % 2 === 0 ? -1 : 1) * size;
 }
 
 // Within the reflection's rounding of the largest double: there only the sum, of one-signed terms beside a pole,
@@ -182,7 +201,7 @@ function reflectedPolygamma(n: number, x: number): number {
   return Math.abs(reflected) < NEAR_LARGEST ? reflected : polygammaBySum(n, x);
 }
 
-/** ψ⁽ⁿ⁾(x), as scipy.special.polygamma: ψ for n = 0, else (−1)ⁿ⁺¹ n! ζ(n + 1, x), by reflection below 0;
+/** ψ⁽ⁿ⁾(x), as scipy.special.polygamma: ψ for n = 0, else (−1)ⁿ⁺¹ n! ζ(n + 1, x), by reflection below 0 and scaled where ζ underflows;
  *  NaN for a negative or fractional n and at the poles. */
 export function polygamma(n: number, x: number): number {
   if (!Number.isInteger(n) || n < 0 || isNonPositiveInteger(x)) return Number.NaN;
