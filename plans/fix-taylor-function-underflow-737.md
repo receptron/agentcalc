@@ -26,7 +26,8 @@ double).
   series or #NUM!, and every refusal main made stays.
 - A quotient taints every coefficient from its first tainted operand index on (#618's carriedRecurrence), so a function's
   lost coefficient can refuse an independent coefficient a normal-sized cancellation formed. That is #618's quotient, left
-  to #802, as is the same prefix taint in whole powers (`(1+x^2-0.5*x^4+SIN(2^-1023*x^3))^2` at order 4).
+  to #802, as is the same prefix taint in whole powers (`(1+x^2-0.5*x^4+SIN(2^-1023*x^3))^2` at order 4) and in
+  ordinary products, whose allowance grows past the trust limit over two factors (`SIN(2^-1023*x+x^2)*2*3-6*x^2`).
 - A carried bound is carried however small, since a quotient's steps or a chain of factors can lift it from any depth.
   Where a product or whole power of it leaves the exponent range the bounded steps take in, the consumer refuses
   (`EXP(-400000+x)^4`, `(EXP(-800+x)^64)^64`): conservative, as those true coefficients round to 0. Only a call whose

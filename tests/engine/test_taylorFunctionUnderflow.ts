@@ -140,6 +140,24 @@ describe("TAYLOR's guard reading a function's lost coefficient through other nod
   // e^(−745) is a subnormal with few digits; its plain product with the factor kept those few as if exact.
 });
 
+describe("TAYLOR keeping a function's lost coefficient its own route bounds (#737)", () => {
+  // Each route's sign and parity decide these; the circular and hyperbolic recurrences differ in both.
+  [
+    ["1*SINH(2^-350*x)", 3, 2 ** -1050 / 6],
+    ["1*SIN(2^-350*x)", 3, -(2 ** -1050) / 6],
+    ["1*COSH(2^-525*x)", 2, 2 ** -1051],
+    ["1*COS(2^-525*x)", 2, -(2 ** -1051)],
+  ].forEach(([body, order, last]) => {
+    it(`keeps ${String(body)}'s subnormal coefficient`, () => assert.deepEqual(answerOf(String(body), Number(order)).at(-1), last));
+  });
+
+  // A product taints every coefficient from its first tainted operand index on: #618's prefix rule, left to #802.
+  it("refuses an independent cancellation after two products, and keeps it after one", () => {
+    assert.deepEqual(answerOf("SIN(2^-1023*x+x^2)*2*3-6*x^2", 2), NUM);
+    assert.deepEqual(answerOf("SIN(2^-1023*x+x^2)*6-6*x^2", 2), [0, 2 ** -1023 * 6, 0]);
+  });
+});
+
 describe("functionView", () => {
   // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
   it("names the rules with a bounded route, and no other call", () => {
