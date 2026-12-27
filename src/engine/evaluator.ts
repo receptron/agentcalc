@@ -26,8 +26,7 @@ import {
 } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import { withoutOnlyOneValueFolds } from "./oneValueFolds";
-import { evaluatesAlike } from "./answersAlike";
+import { liftedOnce } from "./liftedOnce";
 import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
@@ -38,7 +37,6 @@ import {
   handedArguments,
   isCallableName,
   isFunctionValueName,
-  liftedOperands,
   answersChosenArgument,
   tooFewArgumentsError,
   type FunctionDefinition,
@@ -126,7 +124,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
-import { handedDrawStarts, liftedSpreadingDraws, operandsSpreadingDraws, type SpreadScan } from "./drawnOperands";
+import { liftedSpreadingDraws, operandsSpreadingDraws, type SpreadScan } from "./drawnOperands";
 import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
@@ -426,9 +424,6 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
-/** Whether `text` answers alike each time it is calculated: no draw, workbook function or draw handed by name. */
-const answersAlikeOnce = (text: string): boolean => evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && handedDrawStarts(text).size === 0;
-
 /** The formula as `evaluateNamed` reads it on the way to `referenced`, for the readings that look back at it. */
 interface WrittenForms {
   inlined: string;
@@ -477,12 +472,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
       // An argument ending its range at an INDEX call is read as the reference it picks, in turn, before anything reads it.
       const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedSpreadingDraws(
-        normalizedFuncName,
-        call,
-        withoutOnlyOneValueFolds(call, liftedOperands(normalizedFuncName, call), answersAlikeOnce),
-        spreadScan(normalizedFuncName, func, argsStr),
-      );
+      const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
       const withReferences = referencedOperands(call, lifted, context);
       if (withReferences !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));

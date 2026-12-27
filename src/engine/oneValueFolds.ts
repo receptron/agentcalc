@@ -74,7 +74,7 @@ export function isOneValueFold(text: string): boolean {
   return fold !== undefined && more.length === 0 && fold.start === 0 && fold.end === written.length;
 }
 
-/** `operands` that `call` lifts over, or none where every one is a call folding a one-value draw from a
+/** `operands` that `call` lifts over, or none where every one is the call's only fold of a one-value draw from a
  *  literal and nothing else in the call may answer anew (`answersAlike` of the call, folds aside): such a call answers
  *  no table, so the call is not lifted and reads it once, as `LET` binding it does. Another draw is left lifted, as a
  *  handler may read it before the fold. */
@@ -83,6 +83,8 @@ export function withoutOnlyOneValueFolds<Operand extends { readonly kind: string
   operands: Operand[],
   answersAlike: (text: string) => boolean,
 ): Operand[] {
-  const onlyFolds = operands.length > 0 && operands.every(({ kind, text }) => kind === "call" && isOneValueFold(text));
+  // A second fold is left lifted: a handler may read it, as another drawing argument, before the first.
+  const onlyFolds =
+    operands.length === 1 && operands.every(({ kind, text }) => kind === "call" && isOneValueFold(text)) && oneValueFoldSpans(call).length === 1;
   return onlyFolds && answersAlike(withoutOneValueFolds(call)) ? [] : operands;
 }

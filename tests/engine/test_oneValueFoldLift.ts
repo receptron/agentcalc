@@ -41,9 +41,13 @@ describe("withoutOnlyOneValueFolds", () => {
   const fold = { kind: "call", text: FOLD };
   const alike = (text: string): boolean => !text.includes("RAND");
 
-  it("drops the lift only where every operand is a one-value fold and nothing else draws", () => {
+  it("drops the lift only where its one operand is the call's only one-value fold and nothing else draws", () => {
     assert.deepEqual(withoutOnlyOneValueFolds(`ABS(${FOLD}>50)`, [fold], alike), []);
-    assert.deepEqual(withoutOnlyOneValueFolds(`MAX(${FOLD},${FOLD})`, [fold, fold], alike), []);
+    assert.deepEqual(withoutOnlyOneValueFolds(`MAX(${FOLD},${FOLD})`, [fold, fold], alike), [fold, fold]);
+    assert.deepEqual(
+      withoutOnlyOneValueFolds(`BASE(${FOLD},2,${FOLD}*0)`, [fold], () => true),
+      [fold],
+    );
     assert.deepEqual(withoutOnlyOneValueFolds(`BASE(${FOLD},2,RAND())`, [fold], alike), [fold]);
     const constant = { kind: "constant", text: "{1;2}" };
     assert.deepEqual(withoutOnlyOneValueFolds(`ABS(${FOLD}+{1;2})`, [fold, constant], alike), [fold, constant]);
@@ -74,6 +78,18 @@ describe("a function's argument comparing a one-value fold (#711)", () => {
       [`BASE(${FOLD},2,RAND())`, `LET(b,${FOLD},BASE(b,2,RAND()))`],
       [`VALUETOTEXT(${FOLD},INT(RAND()*2))`, `LET(b,${FOLD},VALUETOTEXT(b,INT(RAND()*2)))`],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(answered(formula), answered(bound), formula));
+  });
+
+  // Main's answers and draws: a second fold is another drawing argument a handler may read first.
+  it("keeps the lift beside a second fold", () => {
+    [
+      [`BASE(${FOLD},2,${FOLD}*0)`, "1001010", 4],
+      [`VALUETOTEXT(${FOLD},${FOLD}*0)`, "74", 4],
+      [`MAX(${FOLD},${FOLD})`, 90, 2],
+    ].forEach(([formula = "", answer, draws]) => {
+      assert.deepEqual(answered(String(formula)), answer, String(formula));
+      assert.equal(drawsOf(String(formula)), draws, String(formula));
+    });
   });
 
   // Main's answers: a fold beside a table, or a callback other than a draw by name, is lifted as before.

@@ -12,7 +12,7 @@ formula with the fold bound by `LET`.
 
 `oneValueFolds.ts` already proves such a fold answers one value (`withoutOneValueFolds`); it now also takes the name
 in one pair of brackets (`(RANDBETWEEN)`), as LAMBDA's argument reading does. `withoutOnlyOneValueFolds` drops the lift
-in `evaluateReferenced` where every operand the call would lift over is such a fold written whole and nothing else in
+(`liftedOnce.ts`) where the one operand the call would lift over is its only such fold, written whole, and nothing else in
 the call may answer anew, so the call reads its argument once, as `LET` binding the fold does.
 
 ## Scope
@@ -22,6 +22,7 @@ Left as main reads it:
 - a fold beside a table (`SUM(IF(REDUCE(…)>{50;60},1,4))`): without the lift it would be calculated per element;
 - a call with another drawing argument (`BASE(REDUCE(…),2,RAND())`): a handler may read that argument first, and the
   lift's probe is what reads the fold in its turn;
+- a second fold (`BASE(REDUCE(…),2,REDUCE(…)*0)`, `MAX` of two), another drawing argument a handler may read first;
 - an array or cell start and a callback other than a draw by name.
 
 Still open in #879: AGGREGATE's reference form, which reads its arguments again; later scalar draws beside the call
