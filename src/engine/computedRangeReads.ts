@@ -1,4 +1,5 @@
 import { blankElementsAsZero } from "./blankElement";
+import { parseFunctionArgs } from "./expressionText";
 import { bindingScopes, isBoundAt } from "./bindingScopes";
 import { isPermittedValueLet } from "./permittedValueLet";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
@@ -267,6 +268,14 @@ export const drawnArgumentKeys = (
 
 /** Whether an argument after `place` draws and may answer a table: the lift probe reads it before the range. */
 const drawsTableAfter = (args: readonly string[], place: number): boolean => args.slice(place + 1).some((arg) => drawsAnew(arg) && answersTable(arg));
+
+/** Whether `rewritten`, a call rewritten whole from one written with `argsText`, keeps as many drawing arguments: a
+ *  rewrite that read a draw ahead (a lifted MATCH's match type) has taken it before the range reader could. */
+export function keepsDrawingArguments(argsText: string, rewritten: string): boolean {
+  const drawingIn = (args: readonly string[]): number => args.filter(drawsAnew).length;
+  const rewrittenArgs = rewritten.slice(rewritten.indexOf("(") + 1, rewritten.lastIndexOf(")"));
+  return drawingIn(parseFunctionArgs(argsText)) === drawingIn(parseFunctionArgs(rewrittenArgs));
+}
 
 /** The place of the first of `args` that draws, or -1. */
 export const firstDrawingPlace = (args: readonly string[]): number => args.findIndex(drawsAnew);

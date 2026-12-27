@@ -3,12 +3,13 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { topLevelCalls, type WrittenCall } from "./topLevelCalls";
+import { isCellPart, topLevelCalls, type WrittenCall } from "./topLevelCalls";
 import {
   drawnArgumentKeys,
   isCellCall,
   writesRangeLet,
   firstDrawingPlace,
+  keepsDrawingArguments,
   keepsDrawnArgument,
   keepsOperand,
   keptTableIn,
@@ -427,15 +428,6 @@ const standingFor =
   (rewritten: string): FormulaValue =>
     evaluateKeepingBlanks(rewritten, isPart ? { ...context, cellRewrite: rewritten } : context);
 
-/** Whether `writtenFormula` is the cell's whole formula, or a call it writes at its top read on its own: so a call it
- *  writes at its own top is one the cell's formula writes there. */
-function isCellPart(writtenFormula: string, context: EvaluatorContext): boolean {
-  const written = writtenFormula.replace(/^=/, "").trim();
-  if (context.cellRewrite?.trim() === written) return true;
-  if (context.rootFormula === undefined) return false;
-  return context.rootFormula.replace(/^=/, "").trim() === written || topLevelCalls(context.rootFormula).some((call) => call.text.trim() === written);
-}
-
 /** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
 function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isCellPart }: WrittenForms, context: EvaluatorContext): FormulaValue {
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
@@ -488,7 +480,8 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
         return standingFor(isCellPart(), context)(withReferences);
       }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
-      if (rewrittenOverArray !== null) return standingFor(isCellPart(), context)(rewrittenOverArray);
+      const standsForCall = isCellPart() && rewrittenOverArray !== null && keepsDrawingArguments(argsStr, rewrittenOverArray);
+      if (rewrittenOverArray !== null) return standingFor(standsForCall, context)(rewrittenOverArray);
       const liftedValue =
         lifted.length > 0
           ? evaluateCallOverArrays(

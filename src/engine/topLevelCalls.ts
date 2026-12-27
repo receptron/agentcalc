@@ -41,3 +41,18 @@ export function topLevelCalls(formula: string): WrittenCall[] {
     return [{ text: written, name: (match[1] ?? "").toUpperCase(), args: parseFunctionArgs(text.slice(bracket + 1, close)) }];
   });
 }
+
+/** The cell's formula as the evaluator holds it: as written (`rootFormula`), and a text rewritten whole from it. */
+export interface CellForms {
+  readonly rootFormula?: string;
+  readonly cellRewrite?: string;
+}
+
+/** Whether `writtenFormula` is the cell's whole formula, or a call it writes at its top read on its own: so a call it
+ *  writes at its own top is one the cell's formula writes there. */
+export function isCellPart(writtenFormula: string, { rootFormula, cellRewrite }: CellForms): boolean {
+  const written = writtenFormula.replace(/^=/, "").trim();
+  if (cellRewrite?.trim() === written) return true;
+  if (rootFormula === undefined) return false;
+  return rootFormula.replace(/^=/, "").trim() === written || topLevelCalls(rootFormula).some((call) => call.text.trim() === written);
+}
