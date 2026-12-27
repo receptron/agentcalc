@@ -12,6 +12,7 @@ import { exactPowerSeries, startPowerIsExact } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import {
+  boundedRecurrence,
   exact,
   lossKeptRecurrence,
   rangeKeptParts,
@@ -113,6 +114,13 @@ export function underflowedExpSeries(a: Series): Series | null {
   return scaledRecurrence(a.length, expTerms(a));
 }
 
+/** exp(a)'s coefficients worked scaled with their bounds; null where an input is no finite number or the start is past
+ *  what the exact reduction holds, which would read as an exact 0. */
+export function boundedExpSeries(a: Series): Bounded[] | null {
+  const isSupported = a.every(Number.isFinite) && scaledExpOfNegative(-at(a, 0)).mantissa !== 0;
+  return isSupported ? boundedRecurrence(a.length, expTerms(a)) : null;
+}
+
 const lnStep =
   (a: Series) =>
   (l: number[], k: number): number =>
@@ -147,6 +155,9 @@ export function lnSeries(a: Series): Series | null {
   const firstLost = indices(firstOff < 0 ? a.length : firstOff + 1).findIndex((k) => k > 0 && lnStepLoses(a, plain, k));
   return lossKeptRecurrence(plain, lnTerms(a), firstLost < 0 ? a.length : firstLost);
 }
+
+/** ln(a)'s coefficients worked scaled with their bounds; null where LN is not defined or an input is no finite number. */
+export const boundedLnSeries = (a: Series): Bounded[] | null => (at(a, 0) > 0 && a.every(Number.isFinite) ? boundedRecurrence(a.length, lnTerms(a)) : null);
 
 /** ln(a) wholly on the scaled route, each coefficient rounded once and one below the normal numbers kept
  *  (scaledRecurrence), where the route vouches for every coefficient; null otherwise. Only for TAYLOR's answer: a later
@@ -428,6 +439,13 @@ export function recoveredSineCosine(a: Series, hyperbolic: boolean): SineCosine 
   const positions = (parity: number): number[] => indices(a.length).map((k) => 2 * k + parity);
   const kept = rangeKeptParts(interleaved, sineCosineTerms(a, hyperbolic), [positions(0), positions(1)]);
   return { sine: positions(0).map((m) => at(kept, m)), cosine: positions(1).map((m) => at(kept, m)) };
+}
+
+/** sin(a) and cos(a), or their hyperbolic pair, worked scaled with their bounds; null where an input is no finite number. */
+export function boundedSineCosine(a: Series, hyperbolic: boolean): { sine: Bounded[]; cosine: Bounded[] } | null {
+  if (!a.every(Number.isFinite)) return null;
+  const interleaved = boundedRecurrence(2 * a.length, sineCosineTerms(a, hyperbolic));
+  return { sine: interleaved.filter((_, m) => m % 2 === 0), cosine: interleaved.filter((_, m) => m % 2 === 1) };
 }
 
 // Math.sin, Math.cos, Math.sinh and Math.cosh are within an ulp or two of the exact value.

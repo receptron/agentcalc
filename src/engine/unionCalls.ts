@@ -46,6 +46,9 @@ function writtenValue(value: FormulaValue | null): string | null {
   return typeof value === "boolean" ? (value ? "TRUE" : "FALSE") : null;
 }
 
+/** Whether a LET binding's value is written into its calculation where a union is looked for, so the bindings after it are read. */
+export const writesBindingValue = (value: FormulaValue | null): boolean => writtenValue(value) !== null;
+
 /** How a LET's names are written in place, where the union reading brackets a reference: a reference
  *  as LET itself writes it, a choosing call as the argument it picks, and a value only when its text
  *  cannot answer a table (a table of one cell evaluates to its one value, which reads otherwise). */
