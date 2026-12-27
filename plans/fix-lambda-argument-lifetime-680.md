@@ -14,11 +14,13 @@ drawn once per use: `LAMBDA(x,x+x)(RAND())` drew twice, and
   arguments to their parameters, the other arguments written in as before, where `drawingArgument.ts` permits it. The
   arguments are then drawn once, in the order written, before the body, as `LET` binds them.
 - `drawingArgument.ts` (pure), permitted and nothing else, so the LET reads as the call with the drawn value written
-  in for its parameter (the oracle the generated test uses). Each part answers a class of review findings:
+  in for its parameter. The contract is the same arguments bound by `LET`; for a draw answering one number that is the
+  call with the number written in, the oracle the generated test uses. Each part answers a class of review findings:
   - the call is the whole text it is read in (`isWholeText`), so no caller (an operator, a criteria or range reader,
     `INDEX`, a spill around it) reads the LET written for it. The rewrite is opt-in (`bindsDraws`), set only where that
-    text is known: the formula's own inline pass, a `LET`'s own value and calculation arguments, and a defined name
-    written into the formula itself. A call inside another call's arguments, a nested `LET`/`LAMBDA`, or a name's
+    text is known: the formula's own inline pass, a `LET`'s own value and calculation arguments where that `LET` is the
+    cell's whole formula (a caller such as `SUMIF` reads a `LET` handed to it again), and a defined name written into
+    the formula itself. A call inside another call's arguments, a nested `LET`/`LAMBDA`, or a name's
     definition reads as before;
   - every argument that draws calls RAND, RANDBETWEEN, RANDARRAY or a sampler outside its literals (read with the
     text's own quote rule), names only on-grid cells, ranges, sheets, logicals and the functions it calls, and is one
@@ -48,6 +50,13 @@ drawn once per use: `LAMBDA(x,x+x)(RAND())` drew twice, and
   calling a function or answering a logical or text, an argument that may answer a reference outside the grammar
   (`XLOOKUP`, `INDEX`, `INDIRECT`, unions) or names a bound name (a recursive call's `n-1+RAND()`), a function handed
   by name (`REDUCE(1,{1},RANDBETWEEN)`), and a curried call.
+
+## Deferred, settled with Codex in review
+
+- A drawn reference landing on the formula's own cell: the retry reads it as the explicit `LET` already does on main
+  (`LET(a,OFFSET(A1,RAND()*40,0),a+0)` in A13); step 8 (the own cell) fixes `LET` and `LAMBDA` alike.
+- A bound `FILTER` or lookup whose unselected fallback draws: drawn once at binding, as the explicit `LET` already
+  draws it; holding bound arguments' fallbacks is step 7b, with the helper (`MAP`) invocations.
 
 ## Tests
 

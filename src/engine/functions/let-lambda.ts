@@ -240,9 +240,9 @@ const letHandler: FunctionHandler = (args, context) => {
   if (!pairs.every(({ name, written }) => isValidName(name) && !hasInvalidParameter(written))) return NAME_ERROR;
   // Excel takes no LET without its calculation: one written empty is the call left too short.
   if (isWrittenEmpty(args.at(-1) ?? "")) throw tooFewArgumentsError(context.functionName, args.length);
-  // A LET binding the name LET or a drawing function's, here or in a scope inside, would rebind the LET a LAMBDA call
-  // binding its draws is written as.
-  const bindsDraws = !args.some((arg) => namesDrawOrLet(arg, EVALUATOR_QUOTES));
+  // A caller reading this LET again (SUMIF's sum range) would draw again what a LAMBDA call binds once; a LET binding
+  // the name LET or a drawing function's would rebind the LET that call is written as.
+  const bindsDraws = context.isCellFormula === true && !args.some((arg) => namesDrawOrLet(arg, EVALUATOR_QUOTES));
   return withHoldings((holdings) => {
     const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => {
       const binding = bindingFor(name, substituteNames(written, bound), context, holdings);

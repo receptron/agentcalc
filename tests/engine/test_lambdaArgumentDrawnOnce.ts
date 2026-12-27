@@ -1,6 +1,7 @@
-// A LAMBDA call's argument that draws is evaluated once, before the body, as LET binds a value (#680), where that
-// reads as the call with the drawn value written in (drawingArgument.ts): every use of its parameter reads the one
-// draw. Every other call reads as before. A LET binding a drawing OFFSET binds the reference it names. The generated
+// A LAMBDA call's argument that draws is evaluated once, before the body, as LET binds a value (#680), where
+// drawingArgument.ts permits it: every use of its parameter reads the one draw. The contract is the same arguments bound
+// by LET; for a draw answering one number that is the call with the number written in, the generated check's oracle.
+// Every other call reads as before. A LET binding a drawing OFFSET binds the reference it names. The generated
 // check rerun with LAMBDA_DRAW_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -117,6 +118,9 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
       ["LET(f,LAMBDA(x,x+x),f(RAND())*2)", 2.2, 2],
       ['SUMIF(1+LAMBDA(x,x+0)(RAND())+0,">0")', 0, 1],
       ['LET(f,LAMBDA(x,y,x+COUNTIF(y,">0")+0),f(0,f(RAND(),A1)))', 0, 1],
+      ['SUMIF(LET(f,LAMBDA(x,x+x),f(RAND())),">0")', 0.7, 4],
+      ['SUMIF(LET(f,LAMBDA(x,x+x),z,f(RAND()),z),">0")', 0.7, 4],
+      ["1+LET(f,LAMBDA(x,x+x),f(RAND()))", 2.1, 2],
       ['COUNTIF(LAMBDA(x,x+0)(RAND()),">0")', 0, 1],
       ['LET(f,LAMBDA(x,x+0),COUNTIF(f(RAND()),">0"))', 0, 1],
       ["INDEX(LAMBDA(x,x+0)(RAND()+1/0),2)", "#DIV/0!", 1],

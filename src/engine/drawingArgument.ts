@@ -13,7 +13,7 @@
  */
 
 import { isOnExcelGrid } from "./excelGrid";
-import { formulaTokens, nextSolidToken, type FormulaToken } from "./formulaTokens";
+import { formulaTokens } from "./formulaTokens";
 import { isHeldReference } from "./heldReferenceText";
 import { stripOuterParens } from "./outerParens";
 import type { QuoteRule } from "./stringLiterals";
@@ -106,25 +106,53 @@ export function answersValue(text: string, quotes: QuoteRule): boolean {
   return outsideBrackets(blanked).some((char) => VALUE_OPERATORS.has(char)) || callsForValue(blanked);
 }
 
-/** Whether the `+` at `at` of `chars` is a sign, which keeps a logical, a text or a reference as it is. */
-const isUnaryPlus = (chars: readonly string[], at: number): boolean => {
-  const before = chars.slice(0, at).findLast((char) => char.trim() !== "") ?? "";
-  return chars[at] === "+" && (before === "" || before === "(" || before === "," || VALUE_OPERATORS.has(before));
-};
+/** The nearest piece of `pieces` that is not spaces before each one, and after it; "" at an end. One pass each way, so
+ *  a long text costs no more than its length. */
+function solidNeighbours(pieces: readonly string[]): { before: string[]; after: string[] } {
+  const nearest = (order: readonly number[]): string[] => {
+    const found: string[] = Array.from({ length: pieces.length }, () => "");
+    order.reduce((last, at) => {
+      found[at] = last;
+      const piece = pieces[at] ?? "";
+      return piece.trim() === "" ? last : piece;
+    }, "");
+    return found;
+  };
+  const forward = pieces.map((_, at) => at);
+  return { before: nearest(forward), after: nearest([...forward].reverse()) };
+}
+
+/** Whether `char`, the `+` or other character written after `before`, is a sign, which keeps a logical, a text or a
+ *  reference as it is. */
+const isUnaryPlus = (char: string, before: string): boolean =>
+  char === "+" && (before === "" || before === "(" || before === "," || VALUE_OPERATORS.has(before));
 
 /** Whether `text` answers a number: an arithmetic operator other than a leading `+` outside its brackets, and no `&` or
  *  comparison there. */
 export function answersNumber(text: string, quotes: QuoteRule): boolean {
   const chars = Array.from(blankedWhole(text, quotes));
   const depths = depthsAfter(chars.join(""));
-  const outside = chars.flatMap((char, at) => (depths[at] === 0 && !isUnaryPlus(chars, at) ? [char] : []));
+  const { before } = solidNeighbours(chars);
+  const outside = chars.flatMap((char, at) => (depths[at] === 0 && !isUnaryPlus(char, before[at] ?? "") ? [char] : []));
   return outside.some((char) => ARITHMETIC_OPERATORS.has(char)) && !outside.some((char) => NON_NUMBER_OPERATORS.has(char));
 }
 
-/** Whether `token`, a word of `tokens`, is one of `names` or a cell on the grid, and no call or sheet. */
-function isNameOrCell(tokens: readonly FormulaToken[], index: number, names: ReadonlySet<string>): boolean {
-  const word = tokens[index]?.text ?? "";
-  const after = nextSolidToken(tokens, index)?.text ?? "";
+/** A word of a text with the solid pieces either side of it. */
+interface PlacedWord {
+  readonly word: string;
+  readonly before: string;
+  readonly after: string;
+}
+
+/** The words of literal-blanked `blanked`, each with the solid pieces either side of it. */
+function placedWords(blanked: string): PlacedWord[] {
+  const tokens = formulaTokens(blanked);
+  const { before, after } = solidNeighbours(tokens.map((token) => token.text));
+  return tokens.flatMap((token, at) => (token.kind === "word" ? [{ word: token.text, before: before[at] ?? "", after: after[at] ?? "" }] : []));
+}
+
+/** Whether `placed` is one of `names` or a cell on the grid, and no call or sheet. */
+function isNameOrCell({ word, after }: PlacedWord, names: ReadonlySet<string>): boolean {
   if (after === "(" || after === "!" || word.endsWith("!")) return false;
   return names.has(word.toUpperCase()) || LOGICAL_WORD.test(word) || (CELL_WORD.test(word) && isOnExcelGrid(word));
 }
@@ -132,16 +160,12 @@ function isNameOrCell(tokens: readonly FormulaToken[], index: number, names: Rea
 /** Whether `text` calls no function and names nothing but `names` and cells: a calculation of operators alone, which
  *  holds no lazy argument, no draw of its own and no scope. */
 export function calculatesOver(text: string, names: readonly string[], quotes: QuoteRule): boolean {
-  const tokens = formulaTokens(blankedWith(text, quotes));
   const known = new Set(names.map((name) => name.toUpperCase()));
-  return tokens.every((token, index) => token.kind !== "word" || isNameOrCell(tokens, index, known));
+  return placedWords(blankedWith(text, quotes)).every((placed) => isNameOrCell(placed, known));
 }
 
-/** Whether `token`, a word, names a cell, a column beside `:`, a sheet, a logical or a call rather than a name. */
-function isCellOrCall(tokens: readonly FormulaToken[], index: number): boolean {
-  const word = tokens[index]?.text ?? "";
-  const after = nextSolidToken(tokens, index)?.text ?? "";
-  const before = tokens.slice(0, index).findLast((token) => token.text.trim() !== "")?.text ?? "";
+/** Whether `placed` names a cell, a column beside `:`, a sheet, a logical or a call rather than a name. */
+function isCellOrCall({ word, before, after }: PlacedWord): boolean {
   const besideColon = after === ":" || before === ":";
   const onGrid = isOnExcelGrid(word.replace(/!$/, ""));
   const isCell = onGrid && (CELL_WORD.test(word) || (besideColon && COLUMN_WORD.test(word)));
@@ -150,8 +174,7 @@ function isCellOrCall(tokens: readonly FormulaToken[], index: number): boolean {
 
 /** Whether `text` names nothing but cells, ranges, sheets, logicals and the functions it calls: no name a scope binds. */
 export function namesOnlyCells(text: string, quotes: QuoteRule): boolean {
-  const tokens = formulaTokens(blankedWith(text, quotes));
-  return tokens.every((token, index) => token.kind !== "word" || isCellOrCall(tokens, index));
+  return placedWords(blankedWith(text, quotes)).every(isCellOrCall);
 }
 
 /** The first character of `chars` past spaces from `at`, stepping by `step`, or "" at an end, and where it is. */
