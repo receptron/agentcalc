@@ -10,6 +10,9 @@ import { parseArrayConstant } from "../arrayExpression";
 import { functionRegistry, isFunctionValueName, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isFunctionValueText } from "../functionValues";
 import { isOmittedText } from "../lambdaParameters";
+import { committedChoice } from "../committedChoice";
+import { sheetNameMatching } from "../sheetNames";
+import { takesArgumentCount } from "../functionArity";
 import { NA_ERROR, spreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import {
@@ -57,13 +60,25 @@ const valueReading = (context: FunctionContext): ArgumentReading => ({
   oneCellIsTable: false,
 });
 
+/** How a choice decided by a draw is read: its decider and a value it picks once each, a failure as its error value. */
+const choiceReading = (read: (formula: string) => FormulaValue, sheetNames: readonly string[] | undefined) => ({
+  isSheet: (name: string): boolean => sheetNames !== undefined && sheetNameMatching(sheetNames, name) !== null,
+  takesArguments: (name: string, count: number): boolean => {
+    const definition = functionRegistry.get(name);
+    return definition !== undefined && takesArgumentCount(definition, count);
+  },
+  evaluate: (text: string): FormulaValue => caughtReading(text, read),
+});
+
 /** The one argument, read without letting an error in it become the answer. */
 function inspectedArg(args: string[], context: FunctionContext, { read, oneCellIsTable }: ArgumentReading = valueReading(context)): InspectedValue {
   const arg = requiredArg(context, args, 0).trim();
   // A LAMBDA parameter left out of its call is blank, as Excel's ISBLANK reads it.
   if (isOmittedText(arg) || context.isBlankReference?.(arg) === true) return { kind: "blank" };
   if (isFunctionValueText(arg, isFunctionValueName)) return { kind: "function" };
-  const value = caughtReading(arg, read);
+  const committed = committedChoice(arg, choiceReading(read, context.sheetNames));
+  if (committed !== undefined && "cell" in committed) return inspectedArg([committed.cell], context, { read, oneCellIsTable });
+  const value = committed === undefined ? caughtReading(arg, read) : committed.value;
   if (!isCellArray(value)) return inspectedCell(value);
   const [only] = value.length === 1 && value[0]?.length === 1 && !oneCellIsTable ? value[0] : [];
   return only === undefined ? { kind: "table" } : inspectedCell(only);
