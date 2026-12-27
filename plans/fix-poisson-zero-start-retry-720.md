@@ -29,6 +29,8 @@ This is the first, bounded part of #720, scoped with Codex in a consult on the i
   small share of itself: each such mean is off by at most the least subnormal, and the inverse information carries
   that into the coefficients. Review 2 found a normal count whose fit settled off its maximum this way. Review 3 found
   a cross sum that cancels to 0 as computed: the reaches now take each entry's upper bound, rounding included.
+  Review 4 found a coefficient made of rounding alone buying its own budget: the budget is now |β| less what η's
+  rounding cannot resolve at that column's size.
 - Not attempted: a verdict at LOGIT's inflation limit that is the same in every unit of x. Rescaling x rounds the
   inputs, which moves an inflation near the limit by more than any fixed margin, so every cutoff flips for some table
   built at its edge. Main's own first fit flips there too, for ordinary counts with the usual start (#545 tracks fits

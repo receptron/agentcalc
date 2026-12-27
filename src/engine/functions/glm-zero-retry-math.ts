@@ -58,6 +58,8 @@ const DETERMINANT_ROUNDINGS = 4;
 // answer reports.
 const ROUNDED_MEAN_SHARE = 1e-13;
 const LOG_MIN_VALUE = Math.log(Number.MIN_VALUE);
+// The roundings, in units of ε of the largest |η|, that forming η from x and the coefficients carries.
+const PREDICTOR_ROUNDINGS = 4;
 
 /** Whether a retried fit is answered: an inflation within its rounding of LOGIT's limit would answer in some units of
  *  x only, and means rounded below the normal doubles may have settled it off the maximum. */
@@ -71,7 +73,7 @@ export function retryCertified(design: readonly (readonly number[])[], etas: rea
 /** Two columns' information Σw·x1², Σw·x1·x2, Σw·x2² and Σ|w·x1·x2| at weights e^(η − top), times 2^entryPower, with
  *  each row's largest relative rounding and the most the rows' products can lose below the doubles, in those units.
  *  Each column is x divided by 2^power, and roundedSizes are Σ|x / 2^power| over the rows whose mean is below the
- *  normal doubles. */
+ *  normal doubles; etaSize is the largest |η| of a row with a predictor. */
 interface TwoColumnInformation {
   a: number;
   b: number;
@@ -83,6 +85,7 @@ interface TwoColumnInformation {
   powers: readonly number[];
   entryPower: number;
   roundedSizes: readonly number[];
+  etaSize: number;
 }
 
 interface UnitColumn {
@@ -112,6 +115,7 @@ function twoColumnInformation(design: readonly (readonly number[])[], etas: read
   const rounding = Number.EPSILON * (ROUNDINGS_PER_ROW * etas.length + farthest);
   const underflow = scaled(etas.length * Number.MIN_VALUE);
   const powers = units.map(({ power }) => power);
+  const etaSize = etas.reduce((most, eta, row) => (carries[row] === true ? Math.max(most, Math.abs(eta)) : most), 0);
   return {
     a: scaled(sums.a),
     b: scaled(sums.b),
@@ -123,6 +127,7 @@ function twoColumnInformation(design: readonly (readonly number[])[], etas: read
     powers,
     entryPower,
     roundedSizes,
+    etaSize,
   };
 }
 
@@ -174,6 +179,13 @@ function roundedMeansHold(information: TwoColumnInformation, certain: number, co
   const reaches = [(cUpper ?? 0) * first + crossUpper * second, (aUpper ?? 0) * second + crossUpper * first];
   return reaches.every((reach, column) => {
     const logShift = LOG_MIN_VALUE - top + Math.LN2 * (entryPower - (powers[column] ?? 0)) + Math.log(reach / certain);
-    return logShift <= Math.log(ROUNDED_MEAN_SHARE * Math.abs(coefficients[column] ?? 0));
+    return logShift <= Math.log(ROUNDED_MEAN_SHARE * resolvedSize(information, coefficients[column] ?? 0, powers[column] ?? 0));
   });
+}
+
+/** The least |β| can be once the part η cannot resolve is taken off: a change in β that moves no η by more than its
+ *  rounding, at |x| above 2^(power − 1), is noise; 0 where nothing is left. */
+function resolvedSize({ etaSize }: TwoColumnInformation, coefficient: number, power: number): number {
+  const unresolved = timesPowerOfTwo(PREDICTOR_ROUNDINGS * Number.EPSILON * etaSize, 1 - power);
+  return Math.max(Math.abs(coefficient) - unresolved, 0);
 }

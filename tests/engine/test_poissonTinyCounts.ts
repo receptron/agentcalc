@@ -96,6 +96,15 @@ const DECLINED_RETRIES = [
     ],
   },
   {
+    // The first coefficient is about −y²/3 at y = 1e−295, far below what η resolves: its digits are all rounding.
+    what: "a fit whose coefficient is unresolved where means round below the normal doubles",
+    rows: [
+      [1e-295, 1, 1],
+      [1e-295, -2, 1],
+      [0, 1, 3],
+    ],
+  },
+  {
     what: "a fit within its rounding of LOGIT's inflation limit",
     rows: [
       [0, -0.24, -0.23998101081995998],
@@ -381,6 +390,17 @@ describe("retryCertified's rounded means", () => {
       const scaled = cancelling.map((column) => column.map((x) => x * scale));
       assert.equal(retryCertified(scaled, meanEtas, [0, -370 / scale]), false, String(scale));
       assert.equal(retryCertified(scaled, meanEtas, [1e-180 / scale, -370 / scale]), false, String(scale));
+    });
+  });
+
+  it("does not vouch for a coefficient below what η resolves, in any unit of its x", () => {
+    const logCount = Math.log(1e-295);
+    const unresolvedEtas = [logCount, logCount, 3 * logCount];
+    const power = 400;
+    [0, power, -power].forEach((shift) => {
+      const columns = [[1, -2, 1].map((x) => x * 2 ** -shift), [1, 1, 3]];
+      assert.equal(retryCertified(columns, unresolvedEtas, [1e-6 * 2 ** shift, logCount]), true, String(shift));
+      assert.equal(retryCertified(columns, unresolvedEtas, [1e-15 * 2 ** shift, logCount]), false, String(shift));
     });
   });
 
