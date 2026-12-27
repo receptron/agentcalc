@@ -272,8 +272,8 @@ function oneValueReturned(context: FunctionContext, returnArrayRange: string, ma
 // The only names a literal holds: a logical.
 const LOGICAL_NAME = /^(?:TRUE|FALSE)$/i;
 
-/** Whether `arg` is written as a literal: no call, range operator or name but a logical, so reading it calculates nothing. */
-const isWrittenLiteral = (arg: string): boolean => !/[(:]/.test(blankedLiterals(arg)) && writtenNames(arg).every((written) => LOGICAL_NAME.test(written.name));
+/** Whether `arg` is written as a literal: no range operator and no name but a logical (so no call), so reading it calculates nothing. */
+const isWrittenLiteral = (arg: string): boolean => !blankedLiterals(arg).includes(":") && writtenNames(arg).every((written) => LOGICAL_NAME.test(written.name));
 
 /** Whether an argument is written as a value: not left out, and no reference, union or range chain. */
 function isWrittenValue(arg: string): boolean {

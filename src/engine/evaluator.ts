@@ -428,7 +428,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
             getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
-            keptTableOf: keptTableIn(ranges),
+            keptTableOf: keptTableIn(ranges, args),
             getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
             evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
             evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),

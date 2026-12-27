@@ -227,11 +227,13 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 
-/** The table `values` kept for an argument read ahead, blank elements kept; undefined where none was kept. */
+/** The table `values` kept for an argument read ahead, blank elements kept; undefined where none was kept, or where
+ *  its text is written elsewhere among `args` too, as the value kept may then be another place's reading of it. */
 export const keptTableIn =
-  (values: ReadonlyMap<string, FormulaValue>) =>
+  (values: ReadonlyMap<string, FormulaValue>, args: readonly string[]) =>
   (arg: string): CellArray | undefined => {
-    const value = values.get(keptKey(arg));
+    const key = keptKey(arg);
+    const value = writtenOnce(args, key) ? values.get(key) : undefined;
     return value === undefined ? undefined : grid(value);
   };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));

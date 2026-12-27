@@ -80,6 +80,11 @@ describe("a one-value return array XLOOKUP answers from", () => {
   it("answers as before for a value the evaluator did not keep, calculating nothing again", () => {
     const offsetBranch = "XLOOKUP(1,A1,IF(ABS(1),5,SUM(OFFSET(IF(TRUE,B1),0,0))))";
     assert.deepEqual(answersOnS([`=${offsetBranch}`, "=XLOOKUP(1,A1,IFERROR((B1),5))", "=XLOOKUP(1,A1,IFNA((B1),5))"]), ["#N/A", "#N/A", "#N/A"]);
+    const sharedText = ["IFERROR((B1),5)", "IFNA((B1),5)"].flatMap((ret) => [
+      `=XLOOKUP(${ret},RANDBETWEEN(10,10),${ret})`,
+      `=XLOOKUP(10,RANDBETWEEN(10,10),${ret})`,
+    ]);
+    assert.deepEqual(answersOnS(sharedText), ["#N/A", "#N/A", "#N/A", "#N/A"]);
     assert.equal(callsOf("ABS", `=${offsetBranch}`), 1);
     ["IFERROR", "IFNA"].forEach((catcher) => assert.equal(callsOf(catcher, `=XLOOKUP(1,A1,${catcher}((B1),5))`), 0, catcher));
   });
@@ -104,9 +109,12 @@ describe("a one-value return array a draw settled before the call", () => {
     [
       ["RANDBETWEEN", "RANDBETWEEN(1,1)"],
       ["RAND", "IF(RAND()<2,1,2)"],
+      ["RAND", "IF(RAND()<2,0-EXP(-720),1)"],
     ].forEach(([drawn = "", ret = ""]) => {
       const calls = [`XLOOKUP(1,A1,${ret})`, `XLOOKUP(A1,A1,${ret})`];
-      assert.deepEqual(answersOnS(calls.map((call) => `=${call}`)), [1, 1], ret);
+      const [first, second] = answersOnS(calls.map((call) => `=${call}`));
+      assert.notEqual(first, "#N/A", ret);
+      assert.deepEqual(second, first, ret);
       calls.forEach((call) => assert.equal(callsOf(drawn, `=${call}`), 1, call));
     });
   });

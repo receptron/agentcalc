@@ -20,7 +20,8 @@ is no range, so a return array that is one value and no reference (`XLOOKUP(1,A1
   chart (`readKeeping` refuses to keep them), a choice holding OFFSET of a calculation (`holdsOffsetOfCalculation`), a
   catcher over a bracketed reference (read as a reference). Gating on the text instead was tried over review rounds
   1-3 and each round found a form that passed the gate and was calculated again. A settled literal is read for itself,
-  not from the map, so it does not depend on another argument written the same (round 4). The lookup array's reader
+  not from the map, so it does not depend on another argument written the same (round 4), and a kept value is taken only
+  for a text written once among the arguments, as one written twice may have been kept for the other place (round 5). The lookup array's reader
   has the Database/chart double calculation on main, filed as #824.
 - A return array left out, a reference, a union or a range chain is read as before.
 
