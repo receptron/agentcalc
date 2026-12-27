@@ -16,9 +16,10 @@ Following Codex's design consult on #630 (Gaussian-only exact-product score path
   as a mantissa brought near 1 with its own power of two, the IRLS weights' common power taken off.
 - `glm-model.ts` gives the Gaussian log and inverse models their dμ/dη as factors: μ, and −μ·μ.
 - `glm-math.ts` takes those scores in IRLS and moves by `movesOf`, as a count fit does. Covariance, damping,
-  settling and identification are unchanged. Where `movesOf`'s first sum passes the doubles, its retry divides each
-  covariance entry by a power of two covering the column count before the score multiplies it, so neither a product
-  of an entry near the largest double nor their sum overflows before the scores' powers apply (count fits share it).
+  settling and identification are unchanged. Where `movesOf`'s first sum passes the doubles, `exactShrunkMoves`
+  (same pure file) sums each move Σ covariance·score exactly and rounds it once, all divided by the one power of two
+  that brings the largest within range, so no move is lost to another's size or to an overflowing product (count
+  fits share this retry; their first pass is unchanged).
 - `dyadic-sum-math.ts`: `dyadicScaled`, the rounding `dyadicScaledSum` already did, exported for an exact total.
 
 ## Verification

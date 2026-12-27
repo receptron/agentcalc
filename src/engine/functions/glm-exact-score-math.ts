@@ -1,9 +1,10 @@
 /**
  * A Gaussian log or inverse fit's score per column, Σ x·w·(dμ/dη)·(y − μ), each term the exact product of its own
- * factors and the sum rounded once: rounded products such as w·μ·y lose more than a score whose terms cancel keeps. Pure.
+ * factors and the sum rounded once: rounded products such as w·μ·y lose more than a score whose terms cancel keeps. And
+ * the moves those scaled scores give, summed exactly where their doubles would pass the range. Pure.
  */
 
-import { dyadicOf, dyadicScaled, exactTotal, productOf, type Dyadic } from "./dyadic-sum-math";
+import { bitLength, dyadicOf, dyadicScaled, exactTotal, productOf, roundedToDouble, type Dyadic } from "./dyadic-sum-math";
 import type { ScaledScores } from "./glm-count-score-math";
 import { scaledOf } from "./exact-residual-math";
 import type { GlmData } from "./glm-math";
@@ -32,4 +33,25 @@ export function exactProductScores(data: GlmData, means: readonly number[], slop
   const parts = means.map((mean, row) => rowPart(data.weights[row] ?? 1, slopeFactors(mean), data.ys[row] ?? 0, mean));
   const sums = data.design.map((column) => nearOne(exactTotal(column.map((x, row) => (x === 0 ? ZERO : productOf(dyadicOf(x), parts[row] ?? ZERO))))));
   return { scaled: sums.map((sum) => sum.mantissa), exponents: sums.map((sum) => sum.exponent - exponent) };
+}
+
+/** Σ covariance·mantissa·2^power for one coefficient, exactly. */
+const exactMove = (line: readonly number[], scores: ScaledScores): Dyadic =>
+  exactTotal(
+    line.map((entry, column) => {
+      const product = productOf(dyadicOf(entry), dyadicOf(scores.scaled[column] ?? 0));
+      return { integer: product.integer, power: product.power + (scores.exponents[column] ?? 0) };
+    }),
+  );
+
+/** One past the largest move's highest bit, an upper bound on its base-2 logarithm; −Infinity for no moves. */
+const topBit = (moves: readonly Dyadic[]): number =>
+  Math.max(...moves.map(({ integer, power }) => (integer === 0n ? -Infinity : bitLength(integer < 0n ? -integer : integer) + power)));
+
+/** Each coefficient's move Σ covariance·score, summed exactly and rounded once, all divided by the one power of two
+ *  that brings the largest within 2^largestPower: the moves keep their ratios and none is lost to another's size. */
+export function exactShrunkMoves(covariance: readonly (readonly number[])[], scores: ScaledScores, largestPower: number): number[] {
+  const moves = covariance.map((line) => exactMove(line, scores));
+  const shrink = Math.max(topBit(moves) - largestPower, 0);
+  return moves.map(({ integer, power }) => roundedToDouble({ integer, power: power - shrink }));
 }

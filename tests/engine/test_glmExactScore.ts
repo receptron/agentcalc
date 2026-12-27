@@ -2,7 +2,7 @@
 // x·w·(dμ/dη)·(y − μ) exact, each column summed exactly and rounded once, with its own power of two.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exactProductScores, type SlopeFactors } from "../../src/engine/functions/glm-exact-score-math.ts";
+import { exactProductScores, exactShrunkMoves, type SlopeFactors } from "../../src/engine/functions/glm-exact-score-math.ts";
 import type { ScaledScores } from "../../src/engine/functions/glm-count-score-math.ts";
 
 const SEED = Number(process.env["GLM_EXACT_SCORE_SEED"] ?? Date.now() % 1_000_000);
@@ -58,5 +58,40 @@ describe(`exactProductScores (GLM_EXACT_SCORE_SEED=${SEED})`, () => {
   it("answers 0 for rows with no weight, no x or an outcome at its mean", () => {
     const scores = exactProductScores({ ys: [5, 5, 2], weights: [0, 1, 1], design: [[1, 0, 1]] }, [1, 1, 2], INVERSE, 0);
     assert.equal(valueOf(scores, 0), 0);
+  });
+});
+
+// The largest power a move may reach, as GLM's IRLS keeps it.
+const LARGEST_MOVE_POWER = 1022;
+
+describe("exactShrunkMoves", () => {
+  it("keeps every finite move where one covariance product alone passes the doubles", () => {
+    // 2^1023·1.5 overflows before its score's 2^−1100; the other moves sit 2^1000 and 2^−3 apart from it.
+    const covariance = [
+      [2 ** 1023, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ];
+    const moves = exactShrunkMoves(covariance, { scaled: [1.5, 1, 1.25], exponents: [-1100, 1000, -3] }, LARGEST_MOVE_POWER);
+    assert.deepEqual(moves, [1.5 * 2 ** -77, 2 ** 1000, 1.25 * 2 ** -3]);
+  });
+
+  it("shrinks every move by one power of two where the largest passes the doubles, their ratios kept", () => {
+    const covariance = [
+      [2 ** 1023, 0],
+      [0, 2 ** 1023],
+    ];
+    const [large, small] = exactShrunkMoves(covariance, { scaled: [1.5, -1.5], exponents: [100, -900] }, LARGEST_MOVE_POWER);
+    assert.ok(Math.abs(large ?? Infinity) < 2 ** LARGEST_MOVE_POWER, `${large}`);
+    assert.equal((large ?? 0) / -(small ?? 0), 2 ** 1000);
+  });
+
+  it("sums a line's terms exactly before rounding, so terms that cancel past the doubles leave their remainder", () => {
+    const moves = exactShrunkMoves([[2 ** 1000, -(2 ** 1000), 1]], { scaled: [1.5, 1.5, 1], exponents: [100, 100, 0] }, LARGEST_MOVE_POWER);
+    assert.deepEqual(moves, [1]);
+  });
+
+  it("answers 0 for no score", () => {
+    assert.deepEqual(exactShrunkMoves([[1, 2]], { scaled: [0, 0], exponents: [0, 0] }, LARGEST_MOVE_POWER), [0]);
   });
 });
