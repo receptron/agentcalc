@@ -11,7 +11,8 @@ import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 // The arguments of an IF whose decider picks one of two written operands.
 const DECIDED_IF_ARGUMENTS = 3;
 const WRITTEN_ERROR = new RegExp(SPREADSHEET_ERRORS.map((code) => code.replace(/[/?!]/g, String.raw`\$&`)).join("|"), "gi");
-const NA_CALL = /(?<![\w.])NA\s*\(\s*\)/gi;
+// A space between NA and its bracket makes it a name, not a call (heldDecisions.ts).
+const NA_CALL = /(?<![\w.])NA\(\s*\)/gi;
 const NUMBER = /(?<![\w.])(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?(?![\w.])/gi;
 // What is left of a scalar calculation once its numbers, errors and NA() calls are taken out.
 const ARITHMETIC = /^[\s+\-*/^%()]*$/;
