@@ -67,8 +67,8 @@ export function derivativeMatches(body: string, text: string, point: number): bo
 
 // quad can misjudge a flat zero inside [a, b] past its own error estimate (TANH^6 on seed 938086), so a miss is re-checked
 // on pieces at a tighter tolerance; at two counts, since one count's pieces can round alike to a wrong text's slip.
-const CONFIRMING_PIECES = [8, 16];
-const CONFIRMING_TOLERANCE = 1e-10;
+export const CONFIRMING_PIECES = [8, 16];
+export const CONFIRMING_TOLERANCE = 1e-10;
 
 /** INTEGRATE's pieces of [a, b] added up, with the error they may carry: the tolerance of each, absolute or relative. */
 export interface PiecewiseSum {

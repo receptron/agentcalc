@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import {
   baseSeed,
+  CONFIRMING_PIECES,
+  CONFIRMING_TOLERANCE,
   confirmedByPieces,
   derivativeMatches,
   expectGeneratedIntegral,
@@ -72,7 +74,8 @@ const SIZED_PIECES_ENDS: readonly [number, number] = [-2.09, 2.82];
 // The check's agreement about a sum of 0, and an error budget that takes part of it.
 const BOUNDARY_AGREEMENT = 1e-7;
 const BOUNDARY_BUDGET = 2e-8;
-const CONFIRMING_TOLERANCE = 1e-10;
+// Inside the agreement scaled by the sums, outside it scaled by the candidate.
+const SELF_SCALED_FOUND = 2.00000019900001;
 
 describe("the check of F(b) − F(a) against INTEGRATE", () => {
   it("passes the right text where INTEGRATE over the whole interval misses, and fails a text off by as much", () => {
@@ -109,6 +112,7 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
     assert.ok(!confirmedByPieces(2, []));
     assert.ok(!confirmedByPieces(2, [agreeing, { sum: 2, errorBudget: 1e-6 }]));
     assert.ok(!confirmedByPieces(Number.NaN, [agreeing]));
+    assert.ok(!confirmedByPieces(SELF_SCALED_FOUND, [agreeing, agreeing]));
     assert.ok(!confirmedByPieces(2, [{ sum: Number.NaN, errorBudget: Number.NaN }]));
     // Off by less than the agreement, but not by less than the agreement less the budget.
     const budgeted = { sum: 0, errorBudget: BOUNDARY_BUDGET };
@@ -118,7 +122,8 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
 
   it("integrates each piece at the confirming tolerance, budgeting each piece by its own size", () => {
     assert.deepEqual(pieceFormulas("x", 0, 2, 2), ["=INTEGRATE(LAMBDA(x, x), 0, 1, 1e-10)", "=INTEGRATE(LAMBDA(x, x), 1, 2, 1e-10)"]);
-    assert.deepEqual(piecewiseSum([0.5, -3]), { sum: -2.5, errorBudget: CONFIRMING_TOLERANCE * (1 + 3) });
+    assert.deepEqual([CONFIRMING_PIECES, CONFIRMING_TOLERANCE], [[8, 16], 1e-10]);
+    assert.deepEqual(piecewiseSum([0.5, -3.5]), { sum: -3, errorBudget: CONFIRMING_TOLERANCE * 1 + CONFIRMING_TOLERANCE * 3.5 });
     assert.ok(Number.isNaN(piecewiseSum([1, "#NUM!"]).sum));
     assert.deepEqual(piecewiseSum([]), { sum: 0, errorBudget: 0 });
   });
