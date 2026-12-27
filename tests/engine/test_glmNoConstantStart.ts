@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { positiveStart } from "../../src/engine/functions/glm-positive-start-math.ts";
+import { positiveStart, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 const COEFFICIENT_COLUMN = 1;
@@ -72,7 +72,10 @@ const EDGE_MAXIMUM_ROWS = [
 const POISSON_ON_EDGE = 1 / 4;
 // Codex's rows (successes, x, z, trials) whose third row's terms are tiny: a start clears the margin only with balanced
 // coefficients, and fits where it does.
-const NARROW_ROW_SIZES = [1e-8, 1.1e-8, 1.3e-8];
+// The first clears the margin by a factor of only 1 + 5e-7 at coefficients of a half.
+const NARROW_ROW_SIZES = [(2 ** -26 * (1 + 5e-7)) / 1.5, 1e-8, 1.1e-8, 1.3e-8];
+// A row so small no coefficients make its mean clear the margin: still #NUM!.
+const TOO_NARROW_ROW_SIZE = 1e-9;
 const narrowRows = (size: number): number[][] => [
   [5, 1, 0, 10],
   [5, 0, 1, 10],
@@ -81,10 +84,16 @@ const narrowRows = (size: number): number[][] => [
 ];
 // The narrow fits differ only through the third row's tiny terms.
 const NARROW_TOLERANCE = 1e-6;
+// #681's rows beside further columns, each with one success and one failure on its own unit vector.
+const WIDE_COLUMNS = 10;
+const wideRows = (): number[][] => {
+  const further = WIDE_COLUMNS - 2;
+  const padded = ON_EDGE_ROWS(1).map((row) => [...row, ...Array.from({ length: further }, () => 0)]);
+  const unitRows = Array.from({ length: further }, (_, k) => [1, 0].map((y) => [y, 0, 0, ...Array.from({ length: further }, (_, j) => (j === k ? 1 : 0))]));
+  return [...padded, ...unitRows.flat()];
+};
 // #681's rows with counts far past 1: the Poisson start must sit at the counts' scale, not at a mean of a half.
 const LARGE_COUNT = 2 ** 80;
-// The reserve positiveStart's own tests search with.
-const RESERVE = 1 / 64;
 const OPPOSITE_ROWS = [
   [1, 1],
   [0, -1],
@@ -220,7 +229,21 @@ describe("GLM's start without a constant column where the projected start lies o
   it("fits where only balanced coefficients clear the margin beside a row of tiny terms", () => {
     const fits = NARROW_ROW_SIZES.map((size) => spilledBeside('=GLM(A1:A4,B1:C4,"binomial","identity",FALSE,,,D1:D4)', narrowRows(size)));
     const coefficients = fits.map((table) => [table[1]?.[COEFFICIENT_COLUMN], table[2]?.[COEFFICIENT_COLUMN]].map(Number));
-    coefficients[1]?.forEach((value, at) => assertNear(coefficients[0]?.[at] ?? Number.NaN, value, NARROW_TOLERANCE, "narrow"));
+    coefficients
+      .slice(1)
+      .forEach((pair, size) => pair.forEach((value, at) => assertNear(value, coefficients[0]?.[at] ?? Number.NaN, NARROW_TOLERANCE, `narrow ${size}`)));
+  });
+
+  it("keeps refusing where no coefficients clear the margin beside a row of tiny terms", () => {
+    const table = spilledBeside('=GLM(A1:A4,B1:C4,"binomial","identity",FALSE,,,D1:D4)', narrowRows(TOO_NARROW_ROW_SIZE));
+    assert.equal(table[0]?.[0], "#NUM!");
+  });
+
+  it("fits a wide design, each further column's own rows splitting evenly", () => {
+    const table = spilledBeside('=GLM(A1:A20,B1:K20,"binomial","identity",FALSE)', wideRows());
+    const coefficients = table.slice(1, WIDE_COLUMNS + 1).map((row) => Number(row[COEFFICIENT_COLUMN]));
+    const expected = [...ON_EDGE_EXPECTED, ...Array.from({ length: WIDE_COLUMNS - ON_EDGE_EXPECTED.length }, () => 1 / 2)];
+    coefficients.forEach((value, at) => assertNear(value, expected[at] ?? Number.NaN, PROJECTED_START_TOLERANCE, `column ${at}`));
   });
 
   it("fits a Poisson identity fit with counts far past 1 from a start at their scale", () => {
@@ -247,7 +270,7 @@ describe("positiveStart", () => {
   it("makes every mean positive with the largest a half, in any column units", () => {
     [1, 1e-300, 1e300, -3].forEach((scale) => {
       const design = [NO_CONSTANT_X.map((x) => x * scale), ON_EDGE_OTHER];
-      const start = positiveStart(design, 1 / 2, RESERVE);
+      const start = positiveStart(design, 1 / 2);
       assert.ok(start !== null);
       const means = meansOf(design, start);
       assert.ok(means.every((mean) => mean > 0) && isNear(Math.max(...means), 1 / 2, PROJECTED_START_TOLERANCE), `scale ${scale}: ${means}`);
@@ -263,7 +286,7 @@ describe("positiveStart", () => {
         [1, 2, 0],
         [0, 0, 0],
       ],
-    ].forEach((design) => assert.equal(positiveStart(design, 1 / 2, RESERVE), null, JSON.stringify(design)));
+    ].forEach((design) => assert.equal(positiveStart(design, 1 / 2), null, JSON.stringify(design)));
   });
 
   it("is null where the coefficients would not map back to finite ones", () => {
@@ -274,28 +297,36 @@ describe("positiveStart", () => {
           [0, 1],
         ],
         1 / 2,
-        RESERVE,
       ),
       null,
     );
   });
 
-  it("is null where a finite coefficient would map back to a zero mean", () => {
-    assert.equal(
-      positiveStart(
-        [
-          [1e308, 0, 0],
-          [0, 1, 1e-6],
-        ],
-        1e-12,
-        RESERVE,
-      ),
-      null,
-    );
+  it("finds positive means where a column's largest entry is far above its others", () => {
+    const design = [
+      [1e308, 0, 0],
+      [0, 1, 1e-6],
+    ];
+    const start = positiveStart(design, 1e-12);
+    assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
   });
 
   it("is null without rows or columns", () => {
-    assert.equal(positiveStart([], 1 / 2, RESERVE), null);
-    assert.equal(positiveStart([[]], 1 / 2, RESERVE), null);
+    assert.equal(positiveStart([], 1 / 2), null);
+    assert.equal(positiveStart([[]], 1 / 2), null);
+  });
+});
+
+describe("signedStart", () => {
+  it("makes every mean positive where every column shares a sign, and is null where one does not", () => {
+    const start = signedStart(
+      [
+        [-2, 0, -1],
+        [0, 3, 1],
+      ],
+      1 / 2,
+    );
+    assert.ok(start !== null && (start[0] ?? 0) < 0 && (start[1] ?? 0) > 0);
+    assert.equal(signedStart([[1, -1, 0]], 1 / 2), null);
   });
 });
