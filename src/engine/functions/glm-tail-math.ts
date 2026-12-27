@@ -3,10 +3,15 @@
  * fitted failure share from η, each of which 1 − y and 1 − μ would round away. Pure.
  */
 
-/** A row's observed failure share and its fitted one. */
+import { deviance as countHalfDeviance } from "./binomialTerm";
+import { log1pmx } from "./log1pmx";
+
+/** A row's observed failure share and its fitted one, and q − f where the caller has it more accurately than their
+ *  difference. */
 export interface Tails {
   observed: number;
   fitted: number;
+  residual?: number;
 }
 
 /** Each row's fitted failure share, or null where the model forms 1 − μ from the mean. */
@@ -63,9 +68,36 @@ export const tailsOf = (data: Shares, fitted: FittedFailures, row: number, mean:
 /** The null model's tails for a row, as rowTails with the null model's mean and failure share. */
 export const nullTailsOf = (data: Shares, row: number, mean: number, failure: number): Tails | undefined => rowTails(data, row, mean, failure);
 
-/** (y − μ)² / (μ(1 − μ)) for one trial, the residual from the failure shares above ½, the variance from both tails. */
+/** The two half deviances T·y·ln(y/μ) − T(y − μ) and T·f·ln(f/q) − T(f − q) of a share from the residual
+ *  d = q − f = y − μ the caller gave, so neither reads the rounded mean where it is close to the share; far from it,
+ *  the ratio reads `mean` itself. */
+export function tailedHalfDeviances(y: number, mean: number, weight: number, tails: Tails, difference: number): number {
+  const success = halfDevianceFrom(weight, y, mean, difference);
+  return success + halfDevianceFrom(weight, tails.observed, tails.fitted, -difference);
+}
+
+// Within this factor of a share, its difference over the share keeps the digits a ratio's logarithm would lose.
+const RATIO_REACH = 2;
+// √ of the smallest normal double: below it a relative gap's square leaves the doubles, and the series' quadratic
+// term is the whole half deviance to the last bit.
+const SQUARE_FLOOR = 2 ** -511;
+
+/** T·x·ln(x/m) − T(x − m) for a share x and its fit m, x − m = `difference`: −T·x·log1pmx(−difference/x) where m is
+ *  within a factor of two of x, T·|d|·|d/x|/2 where that gap is too small to square; else T·D(x; m), the counts' own
+ *  deviance on the shares, which also gives T·m at x = 0. */
+function halfDevianceFrom(weight: number, share: number, fit: number, difference: number): number {
+  // D scales with T, so it is weighted last: a fitted count can neither round to 0 nor a product pass the doubles.
+  if (RATIO_REACH * fit < share || fit > RATIO_REACH * share) return weight * countHalfDeviance(share, fit);
+  const relative = difference / share;
+  if (Math.abs(relative) < SQUARE_FLOOR) return (weight * Math.abs(difference) * Math.abs(relative)) / 2;
+  // At least 0; abs keeps a side of −0 from printing as −0.
+  return Math.abs(-weight * share * log1pmx(-relative));
+}
+
+/** (y − μ)² / (μ(1 − μ)) for one trial, the residual the tails carry, else from the failure shares above ½, the
+ *  variance from both tails. */
 export function tailedPearsonPart(y: number, mean: number, tails: Tails): number {
-  const residual = mean > HALF ? tails.fitted - tails.observed : y - mean;
+  const residual = tails.residual ?? (mean > HALF ? tails.fitted - tails.observed : y - mean);
   return residual ** 2 / (mean * tails.fitted);
 }
 
