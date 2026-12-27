@@ -3,7 +3,12 @@
  * value is evaluated once, in the order the decisions are written, as an outer LET binds its values.
  */
 
-import { decisionSpans, withDecisionsHeld } from "./heldDecisions";
+import { decisionSpans, isDirectDraw, withDecisionsHeld } from "./heldDecisions";
+import { askedCalls, askedCallsWritten } from "./unionArguments";
+import { bindsDrawFirst, letWithLeadingDrawsHeld } from "./letDrawsHeld";
+import { mayAnswerUnion } from "./unionReach";
+import { functionRegistry } from "./registry";
+import { writesBindingValue } from "./unionCalls";
 import { failureAsValue } from "./argumentFailure";
 import { withHoldingScope } from "./functions/let-lambda";
 import { decisionReader } from "./decisionReader";
@@ -33,3 +38,25 @@ const pickedReferenceOf =
     const reference = alikeReferenceOf({ ...context, functionName: "LET" })(text);
     return reference !== null && isSoleReference(reference) ? reference : null;
   };
+
+const LET_CALL = /\bLET\s*\(/i;
+const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
+
+/** `formula` evaluated by `evaluate` with the leading draws of each LET the union reading probes held (letDrawsHeld.ts),
+ *  or null when it probes none that binds a draw first. */
+export function evaluatedWithLetDrawsHeld(formula: string, context: EvaluatorContext, evaluate: (formula: string) => FormulaValue): FormulaValue | null {
+  if (!mayHoldDecisions() || !LET_CALL.test(formula)) return null;
+  const reader = decisionReader(context.sheetNames);
+  const isDraw = (text: string): boolean => isDirectDraw(text, reader);
+  const probed = (call: string): boolean => answersUnion(call) && bindsDrawFirst(call, isDraw);
+  if (!askedCalls(formula).some(probed)) return null;
+  const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);
+  const evaluateAsProbed = failureAsValue(context.evaluateFormula);
+  return withHoldingScope((hold) => {
+    const holdDraw = (written: string): { text: string; readsOn: boolean } => {
+      const text = hold(evaluateShaped(written), written);
+      return { text, readsOn: writesBindingValue(evaluateAsProbed(text)) };
+    };
+    return evaluate(askedCallsWritten(formula, (call) => (probed(call) ? letWithLeadingDrawsHeld(call, { isDirectDraw: isDraw, hold: holdDraw }) : null)));
+  });
+}

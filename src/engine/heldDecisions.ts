@@ -292,7 +292,7 @@ const LEADING_MARKS = /[\s(+-]*/y;
 
 /** Whether `text` is a call of RAND, RANDBETWEEN or RANDARRAY whose arguments draw nothing, its value bound as LET
  *  binds a draw. */
-function isDirectDraw(text: string, reader: DecisionReader): boolean {
+export function isDirectDraw(text: string, reader: DecisionReader): boolean {
   const call = wholeCall(text);
   return call !== null && DIRECT_DRAWS.has(call.name) && reader.takesArguments(call.name, call.args.length) && drawsNothing(call.args.join(","), reader);
 }
