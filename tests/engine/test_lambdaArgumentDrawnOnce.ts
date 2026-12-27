@@ -8,7 +8,6 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
-import { assertRelativelyClose } from "./closeness.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
@@ -113,6 +112,8 @@ const ARGUMENTS = ["RAND()", "RAND()*3", "5", "A2", "OFFSET(A1,RAND()*2,0)", "OF
 const BODIES = ["x+x", "x*y", "x-y+x", "IF(x>y,x,y)", "x&y&x", "ISREF(x)", "PRODUCT(x,2)+y", "ROW(y)+y", "y", "1"];
 const GENERATED_CALLS = 60;
 const SCRIPT_LENGTH = 4;
+// A literal past 15 significant digits is read rounded, so the script's numbers are short enough to write in exactly.
+const SCRIPT_SCALE = 1e6;
 const baseSeed = Number(process.env["LAMBDA_DRAW_SEED"] ?? Date.now() % 1_000_000);
 const DRAW = "RAND()";
 
@@ -134,14 +135,9 @@ describe(`a LAMBDA call reads as its drawing arguments drawn first (seed ${baseS
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_CALLS }).forEach(() => {
       const [body, args] = [pick(random, BODIES), [pick(random, ARGUMENTS), pick(random, ARGUMENTS)]];
-      const script = Array.from({ length: SCRIPT_LENGTH }, () => random());
+      const script = Array.from({ length: SCRIPT_LENGTH }, () => Math.round(random() * SCRIPT_SCALE) / SCRIPT_SCALE);
       const formula = `LAMBDA(x,y,${body})(${args.join(",")})`;
-      const [[value, draws], [expected, expectedDraws]] = [measured(formula, script), drawnFirst(body, args, script)];
-      const message = `seed ${baseSeed}: ${formula}`;
-      // A drawn number written in as a literal is added in another order, so it may differ in its last place.
-      if (typeof expected === "number") assertRelativelyClose(value, expected, message);
-      else assert.deepEqual(value, expected, message);
-      assert.equal(draws, expectedDraws, message);
+      assert.deepEqual(measured(formula, script), drawnFirst(body, args, script), `seed ${baseSeed}: ${formula}`);
     });
   });
 });
