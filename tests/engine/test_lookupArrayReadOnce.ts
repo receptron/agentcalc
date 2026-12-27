@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { calculatedOnce } from "../../src/engine/computedRangeReads.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // A1:A3 hold 1, 2, 3 and A4 is blank; B1:B4 hold 10, 20, 30, 40.
@@ -51,6 +52,7 @@ describe("a one-value lookup array that is a Database call or a chart", () => {
   it("is calculated once beside a text that spells it, and as often as written where written twice", () => {
     assert.deepEqual(answerAndCalls("DSUM", '=XLOOKUP(2,DSUM(A1:B2,1,A1:A2),B4,"DSUM(A1:B2,1,A1:A2)")'), { answer: 40, calls: 1 });
     assert.deepEqual(answerAndCalls("DSUM", "=XLOOKUP(2,DSUM(A1:B2,1,A1:A2),DSUM(A1:B2,1,A1:A2))"), DUPLICATE_ON_MAIN);
+    assert.deepEqual(answerAndCalls("DSUM", '=XLOOKUP(2,DSUM(A1:B2,"1",A1:A2),B4,DSUM(A1:B2,"2",A1:A2))'), { answer: 40, calls: 1 });
   });
 
   it("answers its error, calculated once", () => {
@@ -75,7 +77,27 @@ describe("a one-value lookup array that is a Database call or a chart", () => {
 });
 
 describe("a one-value lookup array the evaluator keeps", () => {
+  it("returns a kept one-value return array as before beside text spelling it", () => {
+    assert.deepEqual(answersOnS(['=XLOOKUP(1,A1,LEFT("ab"),LEFT("cd"))', '=XLOOKUP(1,A1,SUM(B1),"SUM(B1)")']), ["a", "#N/A"]);
+  });
+
   it("answers as before", () => {
     assert.deepEqual(answersOnS(["=XMATCH(10,SUM(B1))", "=XLOOKUP(2,A2+0,B1,99)", "=XMATCH(3,3)", "=XMATCH(4,A4+0)"]), [1, 10, 1, "#N/A"]);
+  });
+});
+
+describe("calculatedOnce", () => {
+  it("counts a copy written outside a text literal", () => {
+    assert.equal(calculatedOnce(["2", "DSUM(A,1)", "B4"], "DSUM(A,1)"), true);
+    assert.equal(calculatedOnce(["2", "DSUM(A,1)", "DSUM(A,1)"], "DSUM(A,1)"), false);
+    assert.equal(calculatedOnce(["2", "DSUM(A,1)", "SUM(DSUM(A,1))"], "DSUM(A,1)"), false);
+    assert.equal(calculatedOnce(['DSUM(A,"x")', 'DSUM(A,"x")'], 'DSUM(A,"x")'), false);
+  });
+
+  it("passes over a copy inside a text literal and a call that differs only inside one", () => {
+    assert.equal(calculatedOnce(["DSUM(A,1)", '"DSUM(A,1)"'], "DSUM(A,1)"), true);
+    assert.equal(calculatedOnce(['DSUM(A,"1")', 'DSUM(A,"2")'], 'DSUM(A,"1")'), true);
+    assert.equal(calculatedOnce(["2", "B4"], "DSUM(A,1)"), false);
+    assert.equal(calculatedOnce([], ""), false);
   });
 });

@@ -3,7 +3,16 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, keptTableIn, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
+import {
+  calculatedOnce,
+  drawnArgumentKeys,
+  keepsDrawnArgument,
+  keepsOperand,
+  keptTableIn,
+  operandKeeper,
+  readsAlikeAgain,
+  withComputedRanges,
+} from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -477,7 +486,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
             getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
             keptTableOf: keptTableIn(ranges, args),
-            readAheadTableOf: keptTableIn(rangePlaceReads, args),
+            readAheadTableOf: keptTableIn(rangePlaceReads, args, calculatedOnce),
             getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
             evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
             evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),

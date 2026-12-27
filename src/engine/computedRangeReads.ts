@@ -107,11 +107,24 @@ export const keepsOperand = (text: string): boolean => {
   return !namesBeyondSheets(blanked).some(refusesKeeping) && calledNames(blanked).every((name) => keptCall(name.toUpperCase()));
 };
 
-/** Whether `text` is written exactly once across `args`, inside another argument included; a copy inside a text
- *  literal is never calculated, so it does not count. */
+/** Whether `text` is written exactly once across `args`, inside another argument included. */
 const ARGUMENT_JOINT = "\u0000";
-const writtenOnce = (args: readonly string[], text: string): boolean =>
-  args.map(blankedLiterals).join(ARGUMENT_JOINT).split(blankedLiterals(text)).length === 2;
+const writtenOnce = (args: readonly string[], text: string): boolean => args.join(ARGUMENT_JOINT).split(text).length === 2;
+
+/** Whether `text` is written exactly once across `args` where it is calculated: a copy inside a text literal is not. */
+export const calculatedOnce = (args: readonly string[], text: string): boolean => {
+  const joined = args.join(ARGUMENT_JOINT);
+  const blanked = blankedLiterals(joined);
+  const blankedText = blankedLiterals(text);
+  return startsOf(joined, text).filter((at) => blanked.startsWith(blankedText, at)).length === 1;
+};
+
+/** Where each copy of `text` starts in `joined`, copies not overlapping. */
+const startsOf = (joined: string, text: string): number[] =>
+  joined
+    .split(text)
+    .slice(0, -1)
+    .reduce<number[]>((starts, piece) => [...starts, (starts.length === 0 ? 0 : (starts.at(-1) ?? 0) + text.length) + piece.length], []);
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
@@ -232,10 +245,10 @@ const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [
 /** The table `values` kept for an argument read ahead, blank elements kept; undefined where none was kept, or where
  *  its text is written elsewhere among `args` too, as the value kept may then be another place's reading of it. */
 export const keptTableIn =
-  (values: ReadonlyMap<string, FormulaValue>, args: readonly string[]) =>
+  (values: ReadonlyMap<string, FormulaValue>, args: readonly string[], isOnce: typeof writtenOnce = writtenOnce) =>
   (arg: string): CellArray | undefined => {
     const key = keptKey(arg);
-    const value = writtenOnce(args, key) ? values.get(key) : undefined;
+    const value = isOnce(args, key) ? values.get(key) : undefined;
     return value === undefined ? undefined : grid(value);
   };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
