@@ -3,13 +3,14 @@
 ## Finding
 
 `polygammaBySum` formed (−1)ⁿ⁺¹·n!·ζ(n + 1, x). Past n = 170, n! is +∞, so the answer was ±∞ or NaN (#NUM!) wherever it
-is a double: `POLYGAMMA(171, 1000)` where ζ underflows, and `POLYGAMMA(171, 50)` where it does not. scipy answers nan.
+is a double: `POLYGAMMA(171, 1000)` where ζ underflows, and `POLYGAMMA(171, 50)` where it does not. scipy answers inf or nan.
 
 ## Fix (design settled with Codex, consult in the PR)
 
 - `high-order-polygamma-math.ts` (new, pure): for x > 0, ψ⁽ⁿ⁾(x) = (−1)ⁿ⁺¹·F·S with
   - F = n!/xⁿ⁺¹ in logs, ln F = n·(ln(n/x) − 1) + ½ln(2πn) − ln x + Stirling's correction, its large parts in
-    double-double (`ddLog`), reduced by whole ln 2s before `Math.exp` and the power of two restored at the end;
+    double-double (`ddLog`), reduced by whole ln 2s, its exp taken as a pair and multiplied by S as a pair, the product
+    rounded once and the power of two restored at the end;
   - S = ζ(n + 1, x)·xⁿ⁺¹ = Σₖ (1 + k/x)^−(n+1), each term one `exp` of a `log1p`, so a term's digits do not depend on the
     order (a rounded (x + k)/x raised to the order would lose them);
   - a plain-double estimate of ln F answers 0 or ±∞ outright where F·S is surely past the doubles (S is between 1 and

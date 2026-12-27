@@ -83,7 +83,7 @@ POLYGAMMA_FIXED = [[164.0, -1.5], [158.0, -0.5], [166.0, -20.5], [150.0, -3.4999
 POLYGAMMA_UNDERFLOW_FIXED = [[140.0, 201.5], [100.0, 2000.0], [140.0, -200.5], [60.0, 1000000.0], [170.0, 300.25], [150.0, -250.5], [40.0, 100000001.0], [39.0, 70426013.34300704]]
 # Orders past 170, where n! is past the doubles though ψ⁽ⁿ⁾(x) is not, ζ(n + 1, x) underflowing or not; an even order at a
 # negative half-integer, where the terms about the poles cancel; orders far past it near x = n/e; and answers either side
-# of the largest double. scipy answers nan.
+# of the largest double. scipy answers inf or nan.
 POLYGAMMA_FACTORIAL_FIXED = [[171.0, 1000.0], [200.0, 1000.0], [200.0, -150.5], [171.0, 50.0], [172.0, -10.5], [171.0, -10.5], [10000.0, 3700.0], [1000000.0, 367879.5], [171.0, 3000.0], [754.0, 108.14124484136171], [567.0, 59.65269695118805]]
 
 

@@ -2,8 +2,8 @@
  * ZETA, DIGAMMA and POLYGAMMA's numerics, as scipy.special 1.18 computes them: the Hurwitz zeta by
  * Cephes' Euler-Maclaurin sum, Riemann's below 0 by the reflection formula, and ψ by its recurrence and
  * asymptotic series with Taylor series about its two roots nearest 0, and ψ⁽ⁿ⁾ below 0 by reflection, which
- * keeps the digits scipy's sum loses there. NaN or ±∞ where scipy has no finite answer, but ψ⁽ⁿ⁾ past
- * n = 170, which answers wherever it is a double (high-order-polygamma-math.ts). Pure numerics.
+ * keeps the digits scipy's sum loses there. NaN or ±∞ where scipy has no finite answer, but ψ⁽ⁿ⁾ for
+ * 170 < n < 2^53, which answers wherever it is a double (high-order-polygamma-math.ts). Pure numerics.
  */
 
 import { digamma as digammaOfPositive } from "./tinyShapeBeta";

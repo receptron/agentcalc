@@ -2,7 +2,7 @@
  * ZETA, DIGAMMA, POLYGAMMA, BETA, GAMMAINC, BETAINC, EXPINT, EI, LAMBERTW, LEGENDRE, ELLIPK, ELLIPE and
  * HYP2F1: the special functions of scipy.special, real-valued on their real domains. Not Excel or Google
  * Sheets functions. Each answers #NUM! where scipy answers inf or nan (a pole, outside the domain, past
- * a double's range), but POLYGAMMA past n = 170, which answers wherever ψ⁽ⁿ⁾ is a double. The numerics live in the
+ * a double's range), but POLYGAMMA for 170 < n < 2^53, which answers wherever ψ⁽ⁿ⁾ is a double. The numerics live in the
  * *-math files beside this one.
  */
 
