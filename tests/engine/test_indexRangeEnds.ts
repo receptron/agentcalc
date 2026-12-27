@@ -87,7 +87,7 @@ describe("soleIndexEnd", () => {
       ["A1:INDEX(A1:A4,2)", "INDEX(A1:A4,2)"],
       ["A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))", "INDEX(A1:A4,IF(RAND()<0.5,1,3))"],
       ["INDEX(A1:A4,1+INT(2*RAND())):B4", "INDEX(A1:A4,1+INT(2*RAND()))"],
-      ["A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2))", "INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2))"],
+      ["A1:INDEX((A1:A2,A3:A4),1,1,2)", "INDEX((A1:A2,A3:A4),1,1,2)"],
       ["A1:INDEX(A1:A4,CHOOSE(RANDBETWEEN(1,2),1,3E0),TRUE)", "INDEX(A1:A4,CHOOSE(RANDBETWEEN(1,2),1,3E0),TRUE)"],
       ["A1:INDEX(A1:A4,B1+C1)", "INDEX(A1:A4,B1+C1)"],
     ].forEach(([text, end]) => assert.equal(sole(text ?? ""), end, text));
@@ -111,6 +111,8 @@ describe("soleIndexEnd", () => {
       "A1:INDEX(A1:A4,IF(RAND()<0.5,1,2)+x)",
       "A1:INDEX(A1:A4,IF(RAND()<0.5,1,2)+NOW())",
       "A1:INDEX(A1:A4,2)+1",
+      "A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2))",
+      "A1:INDEX((A1:A4),INT(RAND()))",
     ].forEach((text) => assert.equal(sole(text), null, text));
   });
 });
@@ -123,8 +125,16 @@ describe("standsBesideReadEnds", () => {
   });
 
   it("refuses every other call, a reference call or choice above all", () => {
-    ["TRIMRANGE(A1:A4)", "(TRIMRANGE(A1:A4))", "IF(TRUE,A1:A4)", "A1:OFFSET(A1,2,0)", "A1:INDEX(A1:A4,3)", "SUM(A1:A2)", "MyFn(1)"].forEach((arg) =>
-      assert.equal(standsBesideReadEnds(arg), false, arg),
-    );
+    [
+      "TRIMRANGE(A1:A4)",
+      "(TRIMRANGE(A1:A4))",
+      "IF(TRUE,A1:A4)",
+      "A1:OFFSET(A1,2,0)",
+      "A1:INDEX(A1:A4,3)",
+      "SUM(A1:A2)",
+      "MyFn(1)",
+      "A1:OFFSET (A1,2,0)",
+      'A1:INDIRECT ("A3")',
+    ].forEach((arg) => assert.equal(standsBesideReadEnds(arg), false, arg));
   });
 });

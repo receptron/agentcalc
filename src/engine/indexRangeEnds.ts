@@ -14,6 +14,8 @@ import { answersTable } from "./registry";
 import { isSoleRangeReference } from "./spillCandidate";
 import { referenceBounds } from "./referenceArithmetic";
 import { closingBracket } from "./referenceCalls";
+import { calledNames } from "./answersAlike";
+import { isCellReferenceArgument } from "./cellReferenceArgument";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at least and at most.
 export const INDEX_AREA_ARGUMENT = 3;
@@ -171,12 +173,10 @@ export function soleIndexEnd(arg: string, answersAlike: (text: string) => boolea
 
 /** Whether the INDEX call `call`'s positions call one draw beside scalar functions only, naming nothing else. */
 function positionsDrawOnce(call: string): boolean {
-  const positions = blankedLiterals(
-    parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1))
-      .slice(1)
-      .join(","),
-  );
-  if (positions.includes("{")) return false;
+  const [reference = "", ...rest] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
+  const positions = blankedLiterals(rest.join(","));
+  // A union or bracketed reference is read once already as one cell (referenceCalls.ts), drawing there.
+  if (positions.includes("{") || !isCellReferenceArgument(reference)) return false;
   const names = Array.from(positions.matchAll(NAME_RUN), (run) => ({
     name: run[0].toUpperCase(),
     called: positions[(run.index ?? 0) + run[0].length] === "(",
@@ -190,7 +190,4 @@ const BESIDE_READ_ENDS = new Set([...DRAWS, "NA", "INT", "ROUND", "ROUNDUP", "RO
 
 /** Whether `arg`, left unread beside an argument whose INDEX end is read, calls only what answers numbers
  *  (`BESIDE_READ_ENDS`): a call answering a reference (`TRIMRANGE`, `IF`, `OFFSET`) would be read otherwise beside it. */
-export const standsBesideReadEnds = (arg: string): boolean => {
-  const blanked = blankedLiterals(arg);
-  return Array.from(blanked.matchAll(NAME_RUN)).every((run) => blanked[(run.index ?? 0) + run[0].length] !== "(" || BESIDE_READ_ENDS.has(run[0].toUpperCase()));
-};
+export const standsBesideReadEnds = (arg: string): boolean => calledNames(blankedLiterals(arg)).every((name) => BESIDE_READ_ENDS.has(name.toUpperCase()));

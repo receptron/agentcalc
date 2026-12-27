@@ -27,15 +27,12 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
       ["=SUM(A1:INDEX(A1:A4,IF(RAND()<2,3,1)))", 6],
       ["=SUM(A1:INDEX(A1:A4,CHOOSE(1+INT(2*RAND()),1,3)))", 6],
       ["=SUM(A1:INDEX(A1:A4,IFERROR(1/(RAND()<0.5),3)))", 6],
-      ["=SUM(A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)))", 6],
-      ["=SUM(INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)):A4)", 7],
     ];
     cases.forEach(([formula, answer]) => assert.deepEqual(answerOf(formula, [HIGH, LOW]), { answer, draws: 1 }, formula));
   });
 
   it("reads the other branch when the draw decides the other way", () => {
     assert.deepEqual(answerOf("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3)))", [LOW, HIGH]), { answer: 1, draws: 1 });
-    assert.deepEqual(answerOf("=SUM(INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)):A4)", [LOW, HIGH]), { answer: 10, draws: 1 });
   });
 
   it("answers as the range with the decision written as its value, for every reader of range values", () => {
@@ -67,7 +64,6 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
     assert.deepEqual(answerOf("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,9,9)))", [HIGH]), { answer: "#REF!", draws: 1 });
     assert.deepEqual(answerOf("=COUNTA(A1:INDEX(A1:A4,IF(RAND()<0.5,9,9)))", [HIGH]), { answer: 1, draws: 1 });
     assert.deepEqual(answerOf("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1/0,1)))", [LOW]), { answer: "#DIV/0!", draws: 1 });
-    assert.deepEqual(answerOf("=SUM(A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,3,1)))", [LOW]), { answer: "#REF!", draws: 1 });
   });
 });
 
@@ -97,6 +93,14 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
     };
     assert.deepEqual(twoColumns(`=TREND(B1:B4,A1:A4,${range})`, NUMBERS), { answer: 10, draws: 1 });
     assert.deepEqual(twoColumns(`=LARGE(${range},2)`, NUMBERS), { answer: 2, draws: 1 });
+    const spilled = withScriptedDraws(
+      [HIGH, LOW],
+      () =>
+        new SpreadsheetEngine().calculateWorkbook([
+          { name: "S", data: NUMBERS.map((v, row) => [{ v }, { v: row === 0 ? `=LARGE(${range},{1;2})` : null }]) },
+        ])[0]?.data ?? [],
+    );
+    assert.deepEqual([spilled.answer[0]?.[1], spilled.answer[1]?.[1], spilled.draws], [3, 2, 1]);
     assert.deepEqual(twoColumns(`=AVERAGEA(${range})`, [1, '=""', 3, 4]), { answer: 4 / 3, draws: 1 });
     assert.deepEqual(twoColumns(`=MINA(${range})`, [1, '=""', 3, 4]), { answer: 0, draws: 1 });
     assert.deepEqual(twoColumns(`=LARGE(${range},NA())`, [1, "=1/0", 3, 4]), { answer: "#N/A", draws: 1 });
@@ -122,7 +126,7 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
 });
 
 describe("an INDEX range end left as before (#823)", () => {
-  it("leaves a chain naming a sheet, with two INDEX ends, or a nested reference call beside a draw as before", () => {
+  it("leaves a chain naming a sheet or a union, with two INDEX ends, or a nested reference call beside a draw as before", () => {
     const failed = "INDEX(A1:A4,9):INDEX(A1:A4,1+INT(2*RAND()))";
     const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
     const cases: readonly (readonly [string, readonly number[], CellValue, number])[] = [
@@ -140,6 +144,11 @@ describe("an INDEX range end left as before (#823)", () => {
       ["=SUM(LARGE(SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))),{1;1}))+RAND()", [HIGH, LOW, 0.6], "#VALUE!", 2],
       [`=PRODUCT(${range},TRIMRANGE(A1:A4))`, [HIGH], "#VALUE!", 1],
       [`=COUNTA((TRIMRANGE(A1:A4)),${range})`, [HIGH], 5, 1],
+      [`=COUNTA(A1:OFFSET (A1,2,0),${range})`, [HIGH], 2, 1],
+      ["=SUM(A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)))", [HIGH, LOW], "#VALUE!", 1],
+      ["=SUM(INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)):A4)", [LOW, HIGH], "#VALUE!", 1],
+      ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())))", [HIGH, LOW, 0.6], "#VALUE!", 3],
+      ["=SUM(A1:INDEX((A1:A4),INT(RAND())))", [HIGH, LOW, 0.6], "#VALUE!", 3],
       ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], "#VALUE!", 2],
       ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], "#VALUE!", 4],
     ];
