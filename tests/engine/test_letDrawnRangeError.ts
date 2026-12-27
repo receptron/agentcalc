@@ -399,3 +399,12 @@ describe("a LET whose value writes text", () => {
     );
   });
 });
+
+describe("a LET at XLOOKUP's return array", () => {
+  // A range place too: the value it picks is the LET's first draw, as drawless.
+  it("answers the value the kept LET returns", () => {
+    const formula = "XLOOKUP(1,A1,LET(x,RAND(),x),0)";
+    assert.deepEqual(measured(formula), [measured(drawless(formula))[0], 1]);
+    assert.deepEqual(measured(formula), [SCRIPT[0], 1]);
+  });
+});
