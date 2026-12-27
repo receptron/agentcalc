@@ -110,8 +110,12 @@ describe("matchCallOverArray", () => {
     assert.equal(matchCallOverArray(call({ evaluate: () => true })), "MATCH(A1:A2,D1:D3,(true))");
   });
 
-  it("leaves an error match type to the call", () => {
-    assert.equal(matchCallOverArray(call({ evaluate: () => DIV_ZERO_ERROR })), null);
+  it("writes an error match type as its literal, for MATCH to answer it", () => {
+    assert.equal(matchCallOverArray(call({ evaluate: () => DIV_ZERO_ERROR })), "MATCH(A1:A2,D1:D3,#DIV/0!)");
+  });
+
+  it("leaves an error match type naming a missing sheet to the call", () => {
+    assert.equal(matchCallOverArray(call({ evaluate: () => DIV_ZERO_ERROR, writableAsValue: () => false })), null);
   });
 });
 
@@ -151,6 +155,15 @@ describe("MATCH's match type over an array of lookup values", () => {
     ["2.4*RAND()", "4*RAND()", "0.9*RAND()"].forEach((matchType) =>
       assert.equal(formulaValue(`=MATCH({3},{1;3},${matchType})&"|"&RAND()`), `2|${String(second)}`, matchType),
     );
+  });
+
+  it("answers an error the first draw makes of the match type, and leaves the next draw to the RAND after the call", () => {
+    const drawnError = `IF(RAND()<=${String(first)},NA(),2)`;
+    ["{2}", "{2;2}"].forEach((lookup) => {
+      const inline = `=AND(ISNA(MATCH(${lookup},{1;3},${drawnError})))&"|"&RAND()`;
+      assert.equal(formulaValue(inline), `TRUE|${String(second)}`, lookup);
+      assert.equal(formulaValue(`=LET(m,${drawnError},AND(ISNA(MATCH(${lookup},{1;3},m))))&"|"&RAND()`), formulaValue(inline), lookup);
+    });
   });
 
   it("uses the one drawn match type for every lookup value", () => {

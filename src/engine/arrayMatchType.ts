@@ -3,9 +3,11 @@
  * Excel does: `MATCH(A1:A2,D1:D3,2)` searches each element as match type 1 would. With one lookup
  * value such a match type stays #N/A. The call is rewritten with the match type it is read as before
  * it is taken element by element, since an element's call can no longer tell it came from an array,
- * and so that a match type that draws (`2.4*RAND()`, `TEXT(RAND(),"0")`) is calculated once per MATCH call.
+ * and so that a match type that draws (`2.4*RAND()`, `TEXT(RAND(),"0")`, `IF(RAND()<0.4,NA(),1)`) is calculated once per
+ * MATCH call.
  */
 import type { FormulaValue } from "./types";
+import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { renderOperand } from "./expressionText";
 import { bracketedOperand } from "./numberOperand";
 
@@ -50,9 +52,11 @@ export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsVa
 }
 
 /** A match type as the rewritten call writes it: a finite number as `arrayLookupMatchType` reads it, a text or a
- *  logical value as itself, for MATCH to read as it reads any; null for anything else, which is read again. */
+ *  logical value as itself, an error as its literal, for MATCH to read as it reads any; null for anything else (a
+ *  table), which is read again. */
 function writtenMatchType(matchType: FormulaValue): string | null {
   if (typeof matchType === "number") return Number.isFinite(matchType) ? String(arrayLookupMatchType(matchType)) : null;
+  if (isSpreadsheetErrorValue(matchType)) return matchType.code;
   return writtenTextOrLogical(matchType);
 }
 
