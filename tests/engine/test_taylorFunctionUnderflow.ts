@@ -544,7 +544,17 @@ describe("functionView of ATAN and ATANH", () => {
       null,
     );
     assert.equal(functionView("ATANH", [[1, 1e-200, 0]], [0, 0, 0]), null);
+    assert.equal(functionView("ATANH", [[2, 1]], [0, 0]), null);
   });
+
+  it("bounds a subnormal start by the worksheet's value and its rounding, not as exact", () =>
+    ["ATAN", "ATANH"].forEach((name) => {
+      const a = [2 ** -1060, 1];
+      const view = functionView(name, [a], a);
+      const [start] = view?.bounds() ?? [];
+      assert.equal(view?.trusted[0], false, name);
+      assert.deepEqual([plainValue(start?.value ?? scaledOf(0)), plainValue(start?.uncertainty ?? scaledOf(0))], [2 ** -1060, 2 ** -1110], name);
+    }));
 });
 
 describe("functionView of LOG and LOG10", () => {
