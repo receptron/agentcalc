@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { valueBelow } from "./formulaAnswers.ts";
+import { valueBelow, valuesOn } from "./formulaAnswers.ts";
 
 // A1:A3 = 1, 2, 3 with B1:B3 = 10, 20, 30; A4 empty beside B4 = 40. The formula is written in A5.
 const ROWS: StoredCellValue[][] = [
@@ -56,6 +56,29 @@ describe("XLOOKUP's picker under an aggregate", () => {
   // A calculated lookup value is not read ahead: both stay written, and the aggregate answers as origin/main does (#784).
   it("declines the array beside a lookup value it cannot settle", () => {
     ["IF(A1=1,A4)", "1+0"].forEach((value) => assert.deepEqual(aloneAndSummed(`XLOOKUP(${value},IFNA(C9,0),B4,99,1)`), [40, 99], value));
+  });
+
+  // A catcher around a cell holding an error answers its fallback, which may be blank: such a lookup value is not
+  // settled, so the array beside it stays written and the aggregate answers as the call alone and origin/main do.
+  it("declines the array beside a catcher whose first cell holds an error", () => {
+    const sheets = [
+      {
+        name: "S",
+        data: [
+          [{ v: 1 }, { v: 10 }],
+          [{ v: 2 }, { v: 20 }],
+          [{ v: "=NA()" }, { v: 30 }],
+          [{}, { v: 40 }],
+        ],
+      },
+      { name: "T", data: [[{ v: 5 }]] },
+    ];
+    ["IFNA(S!A3,S!A4)", "IFERROR(S!A3,S!A4)", "IF(TRUE,IFNA(S!A3,S!A4))"].forEach((value) =>
+      ["0", "-1", "2"].forEach((mode) => {
+        const call = `XLOOKUP(${value},IFNA(T!A4,0),S!B4,99,${mode})`;
+        assert.deepEqual(valuesOn(sheets, [`=${call}`, `=SUM(${call})`]).map(shown), [40, 40], call);
+      }),
+    );
   });
 
   it("answers alike alone and summed where the call answers a filled cell, a range or a missing sheet", () => {
