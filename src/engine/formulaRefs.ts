@@ -175,6 +175,31 @@ function lineOffsets(position: number, size: number): number[] | null {
   return [index - FIRST_INDEX];
 }
 
+/** The first and last 0-based offsets `lineOffsets` picks, counted rather than listed (a `0` position over a whole
+ *  column would list every row); `last` below `first` where it picks none. */
+interface LineSpan {
+  first: number;
+  last: number;
+}
+
+function lineSpan(position: number, size: number): LineSpan | null {
+  const index = Math.trunc(position);
+  if (!Number.isFinite(index)) return null;
+  if (index === WHOLE_LINE_INDEX) return { first: 0, last: size - 1 };
+  if (index < FIRST_INDEX || index > size) return null;
+  return { first: index - FIRST_INDEX, last: index - FIRST_INDEX };
+}
+
+/** The rectangle INDEX(range, rowNum, colNum) picks as its corners (`resolveIndexArea`'s first and last row and column),
+ *  empty where an end comes before its start; null (→ #REF!) when either position falls outside. */
+export function resolveIndexSpan(bounds: RangeBounds, rowNum: number, colNum: number): Omit<RangeBounds, "sheetPrefix"> | null {
+  const rows = lineSpan(rowNum, bounds.endRow - bounds.startRow + 1);
+  const columns = lineSpan(colNum, bounds.endCol - bounds.startCol + 1);
+  if (rows === null || columns === null) return null;
+  const [startRow, endRow] = [bounds.startRow + rows.first, bounds.startRow + rows.last];
+  return { startRow, endRow, startCol: bounds.startCol + columns.first, endCol: bounds.startCol + columns.last };
+}
+
 /** The cells INDEX(range, rowNum, colNum) picks: absolute rows (1-based) and column indexes
  *  (0-based), several of one when a position is `0`; null (→ #REF!) when either falls outside. */
 export interface IndexArea {

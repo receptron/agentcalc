@@ -14,7 +14,7 @@ by a call) whose comma list holds at least one member call is written as the uni
 every member is
 
 - a written reference or a union, kept as written, or
-- a `TAKE`, `DROP` or `INDEX` of one written reference that is no union and does not hold the cell's own cell, with
+- a `TAKE`, `DROP` or `INDEX` of one written reference, bracketed or not, that is no union and does not hold the cell's own cell, with
   every position a literal signed whole number, answering one reference.
 
 Otherwise the union stays as written. The reference a member answers comes from the evaluator's `boundReferenceOf`, the
@@ -31,12 +31,19 @@ Left as main reads it:
 - a formula where `TAKE`, `DROP` or `INDEX` is written other than as a call, since a `LET` or `LAMBDA` may bind it.
 
 A bracket counts as a grouping unless a name character (any script), `$`, `)` or `]` stands before it. The brackets are
-scanned once and again only after a union is written, so a formula of many groups is read in one pass.
+found once; a union written in place moves only the closes of the groups holding it, found by halving the running
+growth of the unions written so far, so a formula of many groups is read in one pass.
+
+The members are read before the formula, so a union in a branch the formula does not take is read too. An `INDEX`
+picking a whole line by a `0` position now counts its corners (`resolveIndexSpan`, formulaRefs.ts) rather than listing
+every row, as main's reference reading also did.
 
 ## Tests
 
 - `tests/engine/test_unionSliceMembers.ts`: the pure rewrite both ways, and SUM, COUNT, AREAS and nested unions in a
   sheet against the written union; main's answers pinned for the members left as written, and the drawn position's one
   draw.
+- `tests/engine/test_indexSpan.ts`: `resolveIndexSpan` against `resolveIndexArea`'s first and last row and column
+  over generated ranges and positions (seeded), and a whole column picked by `0`.
 - `tests/engine/test_calledBlankReaders.ts`: the slice-in-union rows, which pinned main's 0, now compare with the
   written union.

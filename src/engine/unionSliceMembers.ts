@@ -33,7 +33,9 @@ const MEMBER_NAME_BOUND = /(?<![\p{L}\p{N}_.$])(?:TAKE|DROP|INDEX)(?![\p{L}\p{N}
 export function isLiteralMemberCall(text: string, reachesOwnCell: (reference: string) => boolean): boolean {
   const call = wholeCall(text);
   if (call === null || !MEMBER_CALLS.has(call.name) || call.args.length < 2) return false;
-  const [source = "", ...positions] = call.args.map((arg) => arg.trim());
+  const [written = "", ...positions] = call.args.map((arg) => arg.trim());
+  // Bracketed (`(A1:A4)`) or not, the source is told apart from the own cell as the reference it writes.
+  const source = stripOuterParens(written).trim();
   if (!isWrittenReference(source) || reachesOwnCell(source)) return false;
   return positions.every((position) => LITERAL_POSITION.test(position));
 }
@@ -62,16 +64,30 @@ function writtenUnion(formula: string, open: number, close: number, reading: Mem
 const groupingOpens = (blanked: string): number[] =>
   [...blanked.matchAll(/\(/g)].map((match) => match.index).filter((at) => !CALLS_BRACKET.test(characterBeforeSpaces(blanked, at)));
 
-/** A union written in place: where its group opened and closed in the formula as received, and how much longer
- *  the text grew there. */
-interface Rewrite {
-  readonly open: number;
-  readonly growth: number;
+/** The unions written in place so far, right to left: where each group opened in the formula as received, and the
+ *  text's growth from all of them up to each. */
+interface Rewrites {
+  readonly opens: number[];
+  readonly grownBy: number[];
 }
 
-/** Where the group opening at `open` and closing at `close` (as received) closes now, after `rewrites` inside it. */
-const closeNow = (open: number, close: number, rewrites: readonly Rewrite[]): number =>
-  rewrites.reduce((at, rewrite) => (rewrite.open > open && rewrite.open < close ? at + rewrite.growth : at), close);
+/** The first of `opens` (falling) before `close`, found by halving: every later one is too. */
+const firstBefore = (opens: readonly number[], close: number): number => {
+  const search = { low: 0, high: opens.length };
+  while (search.low < search.high) {
+    const middle = Math.floor((search.low + search.high) / 2);
+    if ((opens[middle] ?? 0) < close) search.high = middle;
+    else search.low = middle + 1;
+  }
+  return search.low;
+};
+
+/** Where the group closing at `close` (as received) closes now, after the rewrites inside it: those opened after its
+ *  own open, which every rewrite so far is, and before its close. */
+const closeNow = (close: number, { opens, grownBy }: Rewrites): number => {
+  const inside = firstBefore(opens, close);
+  return close + (grownBy.at(-1) ?? 0) - (grownBy[inside - 1] ?? 0);
+};
 
 /** `formula` with each union holding a literal member call written with its members' references, innermost first; a
  *  formula binding a member's name is left as written. The brackets are found once: a union written in place moves
@@ -80,18 +96,19 @@ export function withUnionMembersWritten(formula: string, reading: MemberReading)
   const blanked = blankedLiterals(formula);
   if (!MEMBER_CALL.test(blanked) || MEMBER_NAME_BOUND.test(blanked.toUpperCase())) return formula;
   const closes = closingBrackets(blanked);
-  const rewrites: Rewrite[] = [];
+  const rewrites: Rewrites = { opens: [], grownBy: [] };
   const scan = { text: formula };
   groupingOpens(blanked)
     .toReversed()
     .forEach((open) => {
       const close = closes[open] ?? -1;
       if (close < 0 || !MEMBER_CALL.test(blanked.slice(open, close))) return;
-      const now = closeNow(open, close, rewrites);
+      const now = closeNow(close, rewrites);
       const union = writtenUnion(scan.text, open, now, reading);
       if (union === null) return;
       scan.text = scan.text.slice(0, open) + union + scan.text.slice(now + 1);
-      rewrites.push({ open, growth: union.length - (now + 1 - open) });
+      rewrites.opens.push(open);
+      rewrites.grownBy.push((rewrites.grownBy.at(-1) ?? 0) + union.length - (now + 1 - open));
     });
   return scan.text;
 }

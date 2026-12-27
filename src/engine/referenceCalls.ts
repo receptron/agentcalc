@@ -38,7 +38,7 @@ import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, liftsOverPositions } from ".
 import type { CellValue, FormulaValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { trimModeOf, trimmedBounds, type TrimMode } from "./trimRange";
-import { positionOutsideError, resolveIndexArea, tableShape, type IndexArea, type RangeBounds } from "./formulaRefs";
+import { positionOutsideError, resolveIndexSpan, tableShape, type RangeBounds } from "./formulaRefs";
 import { indexPositions } from "./indexPositions";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
@@ -563,17 +563,16 @@ function pickedIndexReference(args: string[], context: EvaluatorContext, pick: I
   if (error) return error;
   const column = second === undefined ? undefined : snappedToWhole(Number(second));
   const { rowNum, colNum } = indexPositions(tableShape(bounds), snappedToWhole(Number(first)), column);
-  const area = resolveIndexArea(bounds, rowNum, colNum);
-  if (!area) return positionOutsideError(Math.min(rowNum, colNum), "index");
-  return pickedReference(bounds.sheetPrefix, area, pick);
+  const span = resolveIndexSpan(bounds, rowNum, colNum);
+  if (!span) return positionOutsideError(Math.min(rowNum, colNum), "index");
+  return pickedReference({ sheetPrefix: bounds.sheetPrefix, ...span }, pick);
 }
 
 /** The reference of the rectangle INDEX picked, or null when it is more than one cell and only one is followed. */
-function pickedReference(sheetPrefix: string, area: IndexArea, pick: IndexPick): string | null {
-  const [startRow, endRow, startCol, endCol] = [area.rows[0], area.rows.at(-1), area.colIndexes[0], area.colIndexes.at(-1)];
-  if (startRow === undefined || endRow === undefined || startCol === undefined || endCol === undefined) return null;
-  if (pick === "cell" && (startRow !== endRow || startCol !== endCol)) return null;
-  return referenceText({ sheetPrefix, startRow, endRow, startCol, endCol });
+function pickedReference(span: RangeBounds, pick: IndexPick): string | null {
+  if (span.endRow < span.startRow || span.endCol < span.startCol) return null;
+  if (pick === "cell" && (span.startRow !== span.endRow || span.startCol !== span.endCol)) return null;
+  return referenceText(span);
 }
 
 const WHOLE_INDEX_CALL = /^INDEX\s*\(/i;
