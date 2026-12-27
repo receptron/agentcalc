@@ -3,7 +3,8 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
+import { topLevelCalls, type WrittenCall } from "./topLevelCalls";
+import { drawnArgumentKeys, isCellCall, keepsDrawnArgument, keepsOperand, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -302,7 +303,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
   );
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  const written: WrittenForms = { inlined, resolved, ranges };
+  const written: WrittenForms = { inlined, resolved, ranges, cellCalls: () => cellCallsOf(writtenFormula, inlined, context) };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
@@ -311,10 +312,21 @@ interface WrittenForms {
   inlined: string;
   resolved: string;
   ranges: Map<string, FormulaValue>;
+  /** The calls the cell's own formula writes at its top (`cellCallsOf`). */
+  cellCalls: () => readonly WrittenCall[];
+}
+
+/** The calls the cell's formula writes at its top that `writtenFormula`, read as `inlined`, writes at its own: those of
+ *  the cell's whole formula, or the one such call read on its own; none for any other part of the formula. */
+function cellCallsOf(writtenFormula: string, inlined: string, context: EvaluatorContext): readonly WrittenCall[] {
+  const written = writtenFormula.replace(/^=/, "").trim();
+  if (context.rootFormula === undefined) return [];
+  if (context.rootFormula.replace(/^=/, "").trim() === written) return topLevelCalls(inlined);
+  return topLevelCalls(context.rootFormula).some((call) => call.text.trim() === written) ? topLevelCalls(inlined) : [];
 }
 
 /** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
-function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: WrittenForms, context: EvaluatorContext): FormulaValue {
+function evaluateReferenced(referenced: string, { inlined, resolved, ranges, cellCalls }: WrittenForms, context: EvaluatorContext): FormulaValue {
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
@@ -415,7 +427,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args);
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, args, cellCalls));
       const readers = withComputedRanges(context, ranges, drawnKeys);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {

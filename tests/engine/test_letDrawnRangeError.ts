@@ -72,8 +72,14 @@ describe("a LET binding a draw at a range place", () => {
     assert.deepEqual(measured("SUMIF(LET(x,RAND(),x/0),1)"), ["#DIV/0!", 1]);
   });
 
-  it("keeps its error ahead of a later draw", () => {
-    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),1)&RAND()"), ["#DIV/0!", 1]);
+  it("draws by RANDBETWEEN or RANDARRAY as by RAND", () => {
+    assert.deepEqual(measured("COUNTIF(LET(x,RANDBETWEEN(1,2),x/0),1)"), ["#DIV/0!", 1]);
+    assert.deepEqual(measured("COUNTIF(LET(x,RANDARRAY(1,1),x/0),1)"), ["#DIV/0!", 1]);
+  });
+
+  // A later draw has the cell's formula read in pieces, so the call cannot be told from one read again: main's answer.
+  it("is read as before beside a later draw", () => {
+    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),1)&RAND()"), ["00.8", 2]);
   });
 });
 
@@ -81,6 +87,10 @@ describe("a LET read as before", () => {
   // Each answer and draw count is main's: a LET that may name a cell (whose error is no failure), one beside other
   // text, or one binding a built-in's spelling keeps the old reading.
   const AS_BEFORE: readonly (readonly [string, unknown, number])[] = [
+    // Inside a call that may read it again, each read drawing anew.
+    ["AGGREGATE(9,6,COUNTIF(LET(x,RAND(),IF(x>0.5,NA(),0)),1))", 0, 2],
+    ["ABS(XLOOKUP(1,LET(x,RAND(),IF(x>0.5,NA(),0)),A1,0)+0)", 0, 4],
+    ["SUMIF(XLOOKUP(1,LET(x,RAND(),IF(x>0.5,NA(),0)),A1,0),1)", 0, 4],
     ["COUNTIF(LET(x,E8,y,RAND(),x),1)", 0, 1],
     ["XLOOKUP(1,LET(x,E8,y,RAND(),x),A1)", "#N/A", 2],
     ['XLOOKUP(1,LET(x,INDIRECT("E8"),y,RAND(),x),A1)', "#N/A", 2],

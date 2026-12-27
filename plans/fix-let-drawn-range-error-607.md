@@ -25,7 +25,10 @@ RANDOM.DRAW, LHS), clock (NOW, TODAY) or text call is permitted, some calls that
 built-in (a lone R or C and an off-grid cell such as XYZ1 are refused too, though the engine binds them); and every bare word is a name bound where it is written (a value sees the names declared before it, the body
 all of them). Everything else keeps the old reading, some forms that would read rightly among them (an outer name, a
 cell, a sheet, a range, a callback). A LET anywhere but a range place keeps the old reading too
-(AGGREGATE's arguments among them, whose own reading `test_aggregateDrawnTables.ts` pins).
+(AGGREGATE's arguments among them, whose own reading `test_aggregateDrawnTables.ts` pins), and so does one in a call
+the cell's formula does not write at its top (`topLevelCalls.ts`: inside another call or bracket, or written twice),
+since a call around it may read it again, each read drawing anew; a formula the evaluator reads in pieces (one drawing
+after the call, such as `…&RAND()`) cannot tell its calls apart, so it keeps the old reading too.
 
 ## Tests
 
