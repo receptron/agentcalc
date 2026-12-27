@@ -64,10 +64,11 @@ describe("an aggregate over a call that fails", () => {
     assert.deepEqual([...values.values()], [spreadsheetError("#N/A"), spreadsheetError("#DIV/0!"), spreadsheetError("#DIV/0!")]);
   });
 
-  it("keeps a missing sheet's #REF! ahead of an earlier error, written alone or inside the call", () => {
+  it("keeps a missing sheet's #REF! ahead of an earlier error, written alone or inside the call, and reads a sheet the workbook has", () => {
     assert.equal(answer("=SUM(NA(),SORT(Nope!A1))"), "#REF!");
     assert.equal(answer("=COUNT(NA(),Nope!A1)"), "#REF!");
     assert.equal(answer("=COUNT(1,FILTER(A1:A2,Nope!A1))"), "#REF!");
     assert.equal(answer("=COUNT(SORT(1/0),SORT(Nope!A1))"), "#REF!");
+    assert.equal(answer("=COUNT(1,FILTER(Sheet2!A1:A2,1/0))"), 1);
   });
 });
