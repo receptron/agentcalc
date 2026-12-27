@@ -7,6 +7,7 @@
 
 import { binomialLogTerm, deviance as bd0, negativeBinomialLogTerm, poissonLogTerm } from "./binomialTerm";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
+import { negativeBinomialFractionLogTerm } from "./nb-fraction-log-term-math";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
 import { logGamma } from "./special-functions";
@@ -102,15 +103,8 @@ function negativeBinomial(alpha: number): Family {
     validMean: positive,
     start: halfwayToAverage,
     deviance: (y, mean) => 2 * negativeBinomialHalfDeviance(y, mean, alpha),
-    logLikelihood: (y, mean) => (y > 0 && y < 1 ? fractionLogTerm(y, mean, alpha) : negativeBinomialLogTerm(y, mean, alpha)),
+    logLikelihood: (y, mean) => (y > 0 && y < 1 ? negativeBinomialFractionLogTerm(y, mean, alpha) : negativeBinomialLogTerm(y, mean, alpha)),
   };
-}
-
-/** The negative binomial's log mass at a fractional count below 1, from ln Γ directly: no Stirling remainder of y
- *  there, which cancels ½·ln y away near 0. */
-function fractionLogTerm(y: number, mean: number, alpha: number): number {
-  const size = 1 / alpha;
-  return y * Math.log((alpha * mean) / (1 + alpha * mean)) - Math.log1p(alpha * mean) / alpha + logGamma(y + size) - logGamma(y + 1) - logGamma(size);
 }
 
 /** The family named, α the negative binomial's. */
