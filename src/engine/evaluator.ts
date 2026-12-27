@@ -3,8 +3,13 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
+import { isCellPart, topLevelCalls, type WrittenCall } from "./topLevelCalls";
+import { cellStanding, type WrittenForms } from "./cellRewrite";
 import {
   drawnArgumentKeys,
+  isCellCall,
+  isSoleRangeLetCall,
+  keepsDrawingArguments,
   keepsDrawnArgument,
   keepsOperand,
   keptTableIn,
@@ -350,12 +355,6 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 
-/** `evaluateKeepingBlanks` in `context`. */
-const keepingBlanksIn =
-  (context: EvaluatorContext) =>
-  (formula: string): FormulaValue =>
-    evaluateKeepingBlanks(formula, context);
-
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 /** How `liftedSpreadingDraws` scans the call `name` (`func`) written with `argsStr`, its arguments parsed once, when asked. */
 function spreadScan(name: string, func: FunctionDefinition, argsStr: string): SpreadScan {
@@ -391,7 +390,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
     );
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
-  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
+  const held = evaluatedWithDecisionsHeld(inlined, context, standingFor(isCellPart(writtenFormula, context), context));
   if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
@@ -400,21 +399,18 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
   );
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  const written: WrittenForms = { inlined, resolved, ranges };
+  const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(writtenFormula, context) };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
-/** The formula as `evaluateNamed` reads it on the way to `referenced`, for the readings that look back at it. */
-interface WrittenForms {
-  inlined: string;
-  resolved: string;
-  ranges: Map<string, FormulaValue>;
-}
+const standingFor = cellStanding(evaluateKeepingBlanks);
 
 /** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
-function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: WrittenForms, context: EvaluatorContext): FormulaValue {
+function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isCellPart }: WrittenForms, context: EvaluatorContext): FormulaValue {
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
+  // Read as the calls are, after the rewrites above.
+  const cellCalls = (): readonly WrittenCall[] => (isCellPart() ? topLevelCalls(formula) : []);
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();
@@ -440,6 +436,8 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
 
   // Check if it's a SIMPLE function call (not a complex expression)
   // We need to ensure the formula is JUST a function, not "FUNC(...) + something"
+  // A sole call padded with spaces writing a LET it may keep is that call, read as the cell's own where the formula is.
+  if (trimmed !== formula && isSoleRangeLetCall(trimmed)) return standingFor(isCellPart(), context)(trimmed);
   const [, funcName, argsText] = formula.match(SIMPLE_CALL) ?? [];
   if (funcName !== undefined && argsText !== undefined && isCallableName(funcName)) {
     const isValidFunction = !closesBeforeEnd(argsText);
@@ -456,10 +454,10 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
       const withReferences = referencedOperands(call, lifted, context);
       if (withReferences !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));
-        return evaluateKeepingBlanks(withReferences, context);
+        return standingFor(isCellPart(), context)(withReferences);
       }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
-      if (rewrittenOverArray !== null) return evaluateKeepingBlanks(rewrittenOverArray, context);
+      if (rewrittenOverArray !== null) return standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray);
       const liftedValue =
         lifted.length > 0
           ? evaluateCallOverArrays(
@@ -521,7 +519,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args);
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls), handedArgs);
       const readers = withComputedRanges(context, ranges, drawnKeys);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
