@@ -19,6 +19,9 @@ import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
+import { adjacentCallParts, answersWrittenReference } from "../writtenReferenceChoice";
+import { randomCallsMade } from "../randomCalls";
+import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
@@ -350,11 +353,40 @@ function decidedChoice(text: string, context: FunctionContext): ChosenReading | 
   }
 }
 
-/** The argument a choosing call or LET `text` answers with, as written, or the error code deciding it failed with. */
+const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
+
+/** The argument a choosing call or LET `text` answers with, as written, or the error code deciding it failed with. A
+ *  catcher answering a value may have answered its first argument (`caughtNothingIn`). */
 function chosenText(text: string, context: FunctionContext): string | null {
+  const drawsBefore = randomCallsMade(context.currentCell);
   const chosen = decidedChoice(text, context);
   if (chosen === null || typeof chosen === "string") return chosen;
-  return chosen.kind === "argument" ? chosen.text : null;
+  if (chosen.kind === "argument") return chosen.text;
+  // Only a decision that took no draw is followed again: any other could answer from a different draw.
+  return randomCallsMade(context.currentCell) === drawsBefore ? caughtNothingIn(text, context) : null;
+}
+
+/** The first argument of the catcher `text` where the catcher answered it, so the reference it names is the one the
+ *  catcher answers; null for any other text, for a first argument that does not answer only references written in it
+ *  (`answersWrittenReference`), and for one written with a draw. */
+function caughtNothingIn(text: string, context: FunctionContext): string | null {
+  const call = adjacentCallParts(text);
+  const [first, fallback = ""] = call?.args ?? [];
+  if (call === null || !CATCHERS.has(call.name) || first === undefined) return null;
+  if (!answersWrittenReference(first) || !decidedAlikeAhead(first) || !readAheadAlike(first)) return null;
+  // A fallback written empty is chosen as the value 0, so only the first argument's own outcome says which answered.
+  return fallback.trim() !== "" || firstAnswered(call.name, call.args, context) ? first : null;
+}
+
+/** Whether the catcher `name` over `args` answers its first argument, read as the catcher reads it. */
+function firstAnswered(name: string, args: string[], context: FunctionContext): boolean {
+  const evaluate = context.evaluateValue ?? context.evaluateFormula;
+  try {
+    const outcome = CHOICE_OUTCOMES[name]?.(args, (at) => scalarOf(evaluate(args[at] ?? "")));
+    return outcome !== undefined && !("at" in outcome);
+  } catch {
+    return false;
+  }
 }
 
 /** The reference, union or error code an argument names: through an OFFSET, INDIRECT or INDEX call
