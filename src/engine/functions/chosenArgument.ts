@@ -19,7 +19,7 @@ import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
-import { answersWrittenReference } from "../writtenReferenceChoice";
+import { adjacentCallParts, answersWrittenReference } from "../writtenReferenceChoice";
 import { randomCallsMade } from "../randomCalls";
 import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
@@ -370,7 +370,7 @@ function chosenText(text: string, context: FunctionContext): string | null {
  *  catcher answers; null for any other text, for a first argument that does not answer only references written in it
  *  (`answersWrittenReference`), and for one written with a draw. */
 function caughtNothingIn(text: string, context: FunctionContext): string | null {
-  const call = callParts(text);
+  const call = adjacentCallParts(text);
   const [first, fallback = ""] = call?.args ?? [];
   if (call === null || !CATCHERS.has(call.name) || first === undefined) return null;
   if (!answersWrittenReference(first) || !decidedAlikeAhead(first) || !readAheadAlike(first)) return null;

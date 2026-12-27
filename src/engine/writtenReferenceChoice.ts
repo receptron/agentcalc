@@ -5,6 +5,15 @@ import { stripOuterParens } from "./outerParens";
 import { isSoleReference } from "./spillCandidate";
 import { callParts } from "./unionCalls";
 
+// A name spaced from its parenthesis is no call (#NAME?), though callParts reads one.
+const ADJACENT_CALL = /^[A-Z][A-Z0-9.]*\(/i;
+
+/** The call `text` is written as, name and parenthesis adjacent; null for any other text. */
+export function adjacentCallParts(text: string): { name: string; args: string[] } | null {
+  const written = stripOuterParens(text.trim());
+  return ADJACENT_CALL.test(written) ? callParts(written) : null;
+}
+
 type AnswerPlaces = (args: readonly string[]) => readonly string[];
 
 const afterFirst: AnswerPlaces = (args) => args.slice(1);
@@ -26,7 +35,7 @@ const ANSWER_PLACES: Readonly<Record<string, AnswerPlaces>> = {
 export function answersWrittenReference(text: string): boolean {
   const written = stripOuterParens(text.trim());
   if (isSoleReference(written)) return true;
-  const call = callParts(written);
+  const call = adjacentCallParts(written);
   const places = call === null ? undefined : ANSWER_PLACES[call.name];
   if (call === null || places === undefined) return false;
   const answers = places(call.args);

@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answersWrittenReference } from "../../src/engine/writtenReferenceChoice.ts";
+import { adjacentCallParts, answersWrittenReference } from "../../src/engine/writtenReferenceChoice.ts";
 
 describe("answersWrittenReference", () => {
   it("holds for a sole reference and choices whose every answer is one", () => {
@@ -38,14 +38,22 @@ describe("answersWrittenReference", () => {
       "IFERROR(A1,5)",
       "IFNA(IF(c,A1,B1),)",
       "IF(c,IFERROR(A1,B1),C1)",
-      "IFERROR(A1,5)",
-      "IFNA(IF(c,A1,B1),)",
-      "IF(c,IFERROR(A1,B1),C1)",
+      "IF (TRUE,A2,A1)",
+      "CHOOSE (1,A1,B1)",
+      "IF(c,IF (d,A1,B1),C1)",
       "(A1,B1)",
       "IF(c,(A1,B1),A2)",
       "SWITCH(n,1,A1,2)",
       "IFS(x,A1,y,5)",
       "SUM(A1)",
     ].forEach((text) => assert.equal(answersWrittenReference(text), false, text));
+  });
+});
+
+describe("adjacentCallParts", () => {
+  it("reads a call whose name meets its parenthesis, and no spaced one", () => {
+    assert.deepEqual(adjacentCallParts("IFERROR(A1,5)"), { name: "IFERROR", args: ["A1", "5"] });
+    assert.deepEqual(adjacentCallParts(" (IFNA(A1,)) ")?.name, "IFNA");
+    ["IFERROR (A1,5)", "IFNA\t(A1,5)", "A1", "", "(A1,B1)", "1+IF(c,A1,B1)"].forEach((text) => assert.equal(adjacentCallParts(text), null, text));
   });
 });

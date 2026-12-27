@@ -10,11 +10,11 @@ argument names was lost.
 
 ## Fix
 
-`chosenText`, the choice step of `referenceNamedBy`, follows a catcher that answered a value to its first argument
+`chosenText`, the choice step of `referenceNamedBy`, follows a catcher that answered one value (not an array decided element by element) to its first argument
 (`caughtNothingIn`) only where all of these hold, and reads it as before otherwise:
 
 - the first argument answers only references written in it (`answersWrittenReference`, writtenReferenceChoice.ts):
-  a sole reference, or an IF with both branches, CHOOSE, IFS or SWITCH whose every answer does. Any
+  a sole reference, or an IF with both branches, CHOOSE, IFS or SWITCH whose every answer does, each written as a call (name and parenthesis adjacent). Any
   other call (a nested catcher included, whose fallback is decided again when read; INDEX, OFFSET, TAKE, XLOOKUP, …), a LET, a value or a union is not followed, so
   each keeps the reading and the error checks it has today;
 - the value is the first argument's: a fallback written is chosen as an argument, never as a value; one written empty

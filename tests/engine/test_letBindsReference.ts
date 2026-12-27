@@ -107,6 +107,8 @@ describe("what stays a value", () => {
     assert.equal(below("=OFFSET(IFNA(IFERROR(B3,TAKE(B3,1)),5),1,0)"), below("=OFFSET(TAKE(B3,1),1,0)"));
     assert.equal(below("=XLOOKUP(9,A1,IFNA(IFERROR(B3,(A1,A2)),5),42)"), below("=XLOOKUP(9,A1,(A1,A2),42)"));
     assert.equal(below("=XLOOKUP(9,IFNA(IFERROR(B3,(A1,A2)),5),A1,42)"), below("=XLOOKUP(9,(A1,A2),A1,42)"));
+    assert.equal(below("=SINGLE(IFERROR (A2,5))"), "#NAME?");
+    assert.equal(below("=SINGLE(IFNA(IF (TRUE,A2,A1),5))"), "#NAME?");
     assert.equal(below("=XLOOKUP(9,A1,IFNA((A1,A2),5),42)"), below("=XLOOKUP(9,A1,(A1,A2),42)"));
     assert.equal(below("=XLOOKUP(1,IFNA((A1,A2),5),A1,42)"), below("=XLOOKUP(1,(A1,A2),A1,42)"));
   });
