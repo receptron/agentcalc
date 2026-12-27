@@ -28,4 +28,7 @@ LET drawing nothing, each drawing once; the issue's rows; the error kept ahead o
 - A LET whose body calls LAMBDA (`COUNTIF(LET(x,RAND(),MAP({1},LAMBDA(v,v/0))),1)`) still answers 0.
 - A binding name spelled as a built-in (`LET(rand,RAND(),rand/0)`) reads as before.
 - A LET beside other text at a range place (`COUNTIF(LET(x,RAND(),x/0)+1,1)`) reads as before.
-- A LET naming a cell or a reference call reads as before.
+- A LET naming a cell, a sheet or a reference call reads as before.
+- "Drawn once" is per scalar call: a call lifted over an array criterion (`COUNTIF(LET(x,RAND(),x/0),{1;2})`) draws once
+  per element, and an argument that fails the call before the reader runs (`SUMIF(…,1,NA())`) answers first, both as
+  on main.

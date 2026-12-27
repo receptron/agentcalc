@@ -25,6 +25,9 @@ const LETS = [
   "LET(x,RAND(),{1;2}*x)",
   "LET(x,RAND(),y,x*2,y/0)",
   "LET(x,RAND(),SUM(x,1)/0)",
+  "LET(x,RAND(),LOG10(x)/0)",
+  "LET(x,RAND(),1E3*x/0)",
+  "LET(x,RAND(),IF(x,#DIV/0!,1))",
 ];
 // Selected range readers; ARG marks the range place the LET is written at.
 const ARG = "@ARG@";
@@ -61,18 +64,26 @@ describe("a LET binding a draw at a range place", () => {
 
 describe("a LET read as before", () => {
   // Each answer and draw count is main's: a LET that may name a cell (whose error is no failure), one beside other
-  // text, one binding a built-in's spelling, or one miscounted keeps the old reading.
+  // text, or one binding a built-in's spelling keeps the old reading.
   const AS_BEFORE: readonly (readonly [string, unknown, number])[] = [
     ["COUNTIF(LET(x,E8,y,RAND(),x),1)", 0, 1],
     ["XLOOKUP(1,LET(x,E8,y,RAND(),x),A1)", "#N/A", 2],
+    ['XLOOKUP(1,LET(x,INDIRECT("E8"),y,RAND(),x),A1)', "#N/A", 2],
+    ["XLOOKUP(1,LET(x,'S'!E8,y,RAND(),x),A1)", "#N/A", 2],
     ["COUNTIF(LET(x,RAND(),x/0)+ABS(1),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),x/0)+1,1)", 0, 1],
     ["COUNTIF(LET(rand,RAND(),rand/0),1)", 0, 1],
-    ["COUNTIF(LET(x,RAND(),x,x),1)", "#VALUE!", 0],
   ];
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
     assert.deepEqual(differing, []);
+  });
+});
+
+describe("a LET with a binding left without a body", () => {
+  it("answers #VALUE! without drawing, as the same LET drawing nothing does (main swallowed it as 0)", () => {
+    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x,x),1)"), ["#VALUE!", 0]);
+    assert.deepEqual(measured(drawless("COUNTIF(LET(x,RAND(),x,x),1)")), ["#VALUE!", 0]);
   });
 });
 
