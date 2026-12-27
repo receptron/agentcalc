@@ -175,10 +175,11 @@ describe("a choosing call decided by a draw", () => {
     );
   });
 
-  it("is bound by LET as written where it chooses a function, called with what it chooses", () => {
+  it("is bound by LET decided in its turn where it chooses a function, called with what it chooses", () => {
     assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),fn(-2))"), [2, 1]);
     assert.deepEqual(measured("LET(fn,CHOOSE(1+(RAND()<0.5),A1,ABS),fn(-2))"), [2, 1]);
-    assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),5)"), [5, 0]);
+    // Every binding is evaluated in its turn, read or not (`LET(x,RAND(),5)` draws), so this one draws too (#755).
+    assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),5)"), [5, 1]);
   });
 
   it("draws anew in each LAMBDA call", () => {

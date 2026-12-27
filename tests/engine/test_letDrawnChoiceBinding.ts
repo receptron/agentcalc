@@ -1,0 +1,68 @@
+// A LET name bound to a choice whose decider draws, and which may answer a union or a function, is decided once, in
+// its binding's turn (#755): its answer and draws are those of the decider bound by a name of its own just before it.
+// The generated check rerun with LET_DRAWN_CHOICE_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { answer } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+
+const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
+const measured = (formula: string, script: readonly number[] = SCRIPT): [unknown, number] => {
+  const { answer: value, draws } = withScriptedDraws(script, () => answer(`=${formula}`));
+  return [value, draws];
+};
+
+describe("the issue's formulas", () => {
+  it("decide a choice that may answer a union once, in its turn", () => {
+    assert.deepEqual(measured("LET(x,IF(RAND()<0.5,1,(A1,B1)),y,RAND()<0.7,SUM(IF(x,A1,0),IF(y,B1,B3)))"), [23, 2]);
+    assert.deepEqual(measured("LET(x,IF(RAND()>0.5,1,(A1,B1)),AREAS(x))"), [2, 1]);
+    assert.deepEqual(measured("LET(x,IF(RAND()<0.5,(A1,B1),1),AREAS(x))"), [2, 1]);
+  });
+
+  it("decide a choice that may answer a function in its turn, before a later binding", () => {
+    assert.deepEqual(measured("LET(x,CHOOSE(1+RAND(),1,SUM),y,RAND()<0.7,SUM(IF(x,A1,0),IF(y,B1,B3)))"), [23, 2]);
+    assert.deepEqual(measured("LET(fn,CHOOSE(1+RAND(),ABS,A1),y,RAND(),fn(-2)+y)"), [2.8, 2]);
+  });
+
+  it("answer as the same choices written inline", () => {
+    assert.deepEqual(measured("SUM(IF(IF(RAND()<0.5,1,(A1,B1)),A1,0),IF(RAND()<0.7,B1,B3))"), [23, 2]);
+    assert.deepEqual(measured("SUM(IF(CHOOSE(1+RAND(),1,SUM),A1,0),IF(RAND()<0.7,B1,B3))"), [23, 2]);
+  });
+});
+
+const CHOICES = [
+  "IF($<0.5,1,(A1,B1))",
+  "IF($<0.5,(A1,B1),A2)",
+  "IF($<0.5,A11,(A1,B1))",
+  "CHOOSE(1+$,1,SUM)",
+  "CHOOSE(1+$,ABS,A1)",
+  "IF($<0.5,ABS,A1)",
+  "IF($<0.5,(A1,B1),ABS)",
+];
+const DECIDERS = ["RAND()", "RAND()*RAND()", "1-RAND()"];
+const CALCULATIONS = [
+  "SUM(IF(x,A1,0),IF(y,B1,B3))",
+  'IFERROR(AREAS(x),"v")&y',
+  "ISREF(x)&y",
+  'IFERROR(x(-2),"n")&y',
+  'IFERROR(SUM(x),"s")&y',
+  "ISBLANK(x)&y",
+  "5",
+];
+const GENERATED_FORMULAS = 120;
+const baseSeed = Number(process.env["LET_DRAWN_CHOICE_SEED"] ?? Date.now() % 1_000_000);
+
+describe(`a drawn choice bound by LET answers as its decider bound just before it (seed ${baseSeed})`, () => {
+  it("over generated choices, deciders, calculations and draws", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: GENERATED_FORMULAS }).forEach(() => {
+      const [choice, decider, calculation] = [pick(random, CHOICES), pick(random, DECIDERS), pick(random, CALCULATIONS)];
+      const script = Array.from({ length: SCRIPT.length }, () => random());
+      const formula = `LET(x,${choice.replace("$", decider)},y,RAND()<0.7,${calculation})`;
+      const bound = `LET(c,${decider},x,${choice.replace("$", "c")},y,RAND()<0.7,${calculation})`;
+      assert.deepEqual(measured(formula, script), measured(bound, script), `seed ${baseSeed}: ${formula}`);
+    });
+  });
+});

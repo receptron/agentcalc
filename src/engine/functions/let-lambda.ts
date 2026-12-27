@@ -27,7 +27,8 @@ import {
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
-import { unionAnsweredBy } from "../unionCalls";
+import { callParts, unionAnsweredBy } from "../unionCalls";
+import { evaluatesAlike } from "../answersAlike";
 import { mayAnswerUnion } from "../unionReach";
 import { recursionLimit } from "../recursionLimit";
 import { alikeReferenceOf } from "./chosenArgument";
@@ -130,6 +131,8 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (lambda) return { name, lambda };
   const named = functionName(written);
   if (named !== null) return { name, text: named };
+  const drawnChoice = drawnChoiceBinding(name, written, context, holdings);
+  if (drawnChoice !== null) return drawnChoice;
   // A union stays as written, so a function reading it area by area still sees each area.
   if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
   // A choice among functions is bound as written below, so its decision is not drawn here.
@@ -157,6 +160,21 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
   const spans = decisionSpans(written, reader);
   // A decision whose decider held one of these is found on the next pass, as the evaluator finds it on re-entry.
   return spans.length === 0 ? written : withDecisionHeld(withDecisionsHeld(written, spans, reader, holding), context, holdings);
+}
+
+const DECIDED_BY_FIRST: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
+const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltInName);
+
+/** What a name bound to a choice that may answer a union or a function stands for, where only its first argument draws:
+ *  that argument held in the binding's turn, as a name bound just before it, and the choice bound with it held, so it
+ *  is decided once and later bindings draw after it. Null for any other text. */
+function drawnChoiceBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
+  if (!(writesUnion(written) || choosesCallables(written, isFunctionValueName)) || evaluatedAlike(written)) return null;
+  const call = callParts(written);
+  const [decider, ...rest] = call?.args ?? [];
+  if (call === null || !DECIDED_BY_FIRST.has(call.name) || decider === undefined || !rest.every(evaluatedAlike)) return null;
+  const held = hold(shapedValueOf(decider, context), holdings);
+  return bindingFor(name, `${call.name}(${[held, ...rest].join(",")})`, context, holdings);
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as
