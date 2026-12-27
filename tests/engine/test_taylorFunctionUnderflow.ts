@@ -361,9 +361,30 @@ describe("boundedQuotientSeries", () => {
 describe("hasBoundedRoute", () => {
   // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
   it("names the rules with a bounded route, and no other call", () => {
-    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT", "POWER", "ATAN", "ATANH"];
+    const routed = [
+      "EXP",
+      "LN",
+      "SIN",
+      "COS",
+      "SINH",
+      "COSH",
+      "LOG",
+      "LOG10",
+      "TAN",
+      "COT",
+      "SEC",
+      "CSC",
+      "SQRT",
+      "POWER",
+      "ATAN",
+      "ATANH",
+      "ASIN",
+      "ACOS",
+      "ASINH",
+      "ACOSH",
+    ];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
-    assert.deepEqual(["IF", "TANH", "ASIN", "toString", "constructor"].filter(hasBoundedRoute), []);
+    assert.deepEqual(["IF", "TANH", "ABS", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
   // Every generation is a reading of its own: dropping one would drop the refusals only it makes.
@@ -380,6 +401,7 @@ describe("hasBoundedRoute", () => {
       ["SQRT"],
       ["POWER"],
       ["ATAN", "ATANH"],
+      ["ASIN", "ACOS", "ASINH", "ACOSH"],
     ]);
   });
 
