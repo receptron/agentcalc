@@ -89,7 +89,7 @@ describe("literallyChosenArgument", () => {
 
   it("is null where a calculation, a missing argument or a spelling would decide", () => {
     ["IF(A1>0,X,0)", "IF(RAND()<2,X,0)", 'IF("TRUE",X,0)', "IF(-1,X,0)", "IF(,0,X)", "IF(FALSE,X)", "CHOOSE(3,X,0)", "CHOOSE(0,X)"]
-      .concat(["IFS(TRUE,X)", "SWITCH(1,1,X)", "IF (TRUE,X,0)", "IF(TRUE,X,0)+0", "IF(TRUE,X,0,1)", "SUM(1,X)", "X", ""])
+      .concat(["CHOOSE(1.0,X,0)", "CHOOSE(1E0,X,0)", "IFS(TRUE,X)", "SWITCH(1,1,X)", "IF (TRUE,X,0)", "IF(TRUE,X,0)+0", "IF(TRUE,X,0,1)", "SUM(1,X)", "X", ""])
       .forEach((text) => assert.equal(picked(text), null, text));
   });
 });
