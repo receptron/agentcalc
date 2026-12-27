@@ -81,7 +81,7 @@ import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, resolveRefe
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
-import { shapedValueOf } from "./functions/let-lambda";
+import { holdsTable, shapedValueOf } from "./functions/let-lambda";
 import {
   computedRangeError,
   drawnTableReading,
@@ -459,7 +459,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         ),
       );
       if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
-      return answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName));
+      return answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName, args, holdsTable));
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
