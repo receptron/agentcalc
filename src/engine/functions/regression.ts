@@ -19,7 +19,7 @@ import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance,
 import { fitDataError, fitGrids, gridReadUnlessOversized, isGridRead, trendOverTable, type GridRead } from "./linest";
 import { withTableRead } from "./tableReadServed";
 import { callParts } from "../unionCalls";
-import { isCellFreeChoice } from "../aggregateCalculated";
+import { CELL_FREE_CALLS, isCellFreeChoice } from "../aggregateCalculated";
 import { blankedLiterals } from "../percentOperator";
 import { writtenNames } from "../calledText";
 import { asRegressionFailure } from "./regressionFailure";
@@ -61,16 +61,17 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 const valuesOf = (arg: string, grid: CellValue[][] | null, context: FunctionContext): CellValue[] =>
   blankAwareRangeReader(grid === null ? context : withTableRead(context, arg, grid))(arg);
 
-// Choosing calls that pick an argument by a separate decision; a catcher's decision is its own first argument's value.
-const DECIDED_AHEAD: ReadonlySet<string> = new Set(["IF", "CHOOSE"]);
+// Choosing calls, catchers included, whose choice over literals and draws answers one value.
+const DECIDED_AHEAD: ReadonlySet<string> = new Set(["IF", "CHOOSE", "IFERROR", "IFNA", "IFS", "SWITCH"]);
+const NEW_X_CALLS: ReadonlySet<string> = new Set([...CELL_FREE_CALLS, ...DECIDED_AHEAD, "NA"]);
 const ARRAY_CONSTANT = "{";
 
-/** Whether new x is an IF or CHOOSE written only with literals other than arrays, operators and the cell-free
+/** Whether new x is a choosing call written only with literals other than arrays, operators and the cell-free
  *  choosing, logical and drawing calls: it reads no cell and answers one value, so calculating it once as a value is
  *  every reading TREND makes of it. */
 function decidesAhead(arg: string): boolean {
-  const name = callParts(arg)?.name;
-  if (name === undefined || !DECIDED_AHEAD.has(name) || blankedLiterals(arg).includes(ARRAY_CONSTANT) || !isCellFreeChoice(arg)) return false;
+  const name = callParts(arg)?.name.toUpperCase();
+  if (name === undefined || !DECIDED_AHEAD.has(name) || blankedLiterals(arg).includes(ARRAY_CONSTANT) || !isCellFreeChoice(arg, NEW_X_CALLS)) return false;
   // A space before a call's bracket is read by the choosing path but not by evaluateFormula.
   return writtenNames(arg).every((written) => written.callOpen === -1 || written.callOpen === written.end);
 }
@@ -96,8 +97,8 @@ function trendAtNewX(args: string[], context: FunctionContext, newX: number | Sp
   return typeof withConstant === "boolean" ? trendAt(knownYs, knownXs, newX, withConstant) : withConstant;
 }
 
-/** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. An IF or
- *  CHOOSE of literals and draws as new x is calculated once, as one value. */
+/** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. A choosing
+ *  call of literals and draws as new x is calculated once, as one value. */
 const trendHandler: FunctionHandler = (args, context) => {
   const newXArg = args[2]?.trim();
   if (newXArg && decidesAhead(newXArg)) return trendAtNewX(args, context, asRegressionFailure(toScalarNumber(context.evaluateFormula(newXArg), context)));
