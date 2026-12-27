@@ -25,8 +25,15 @@ describe("evaluatesAlike and a drawing function written as a value", () => {
     });
   });
 
-  it("reads past a structured reference's brackets", () => {
-    ["SUM(T[(RAND)])", "LET(a,T[[#This Row],[x]],RAND,1,a)"].forEach((text) => assert.equal(evaluatesAlike(text, isBuiltIn), true, text));
+  it("reads a text writing a structured reference whole: any drawing name not called is refused", () => {
+    ["SUM(T[(RAND)])", "LET(a,RAND[x],a)", "SUM((RAND[x]))", "LET(a,T[Q'#1],ABS,RAND,ABS())", "SUM(T[Q'#1],(RAND))"].forEach((text) =>
+      assert.equal(evaluatesAlike(text, isBuiltIn), false, text),
+    );
+    ["LET(a,T[[#This Row],[x]],b,1,a)", "SUM(T[RANDOM])"].forEach((text) => assert.equal(evaluatesAlike(text, isBuiltIn), true, text));
+  });
+
+  it("names no sampler by a spelling the evaluator calls no function by", () => {
+    ["LET(ſAMPLE,1,x,ſAMPLE,x)", "SUM((LHſ))"].forEach((text) => assert.equal(evaluatesAlike(text, isBuiltIn), true, text));
   });
 
   it("accepts a draw's name in a literal, a sheet's name, a longer name, a call's brackets or a LET's name or result", () => {

@@ -13,8 +13,10 @@ missed: the text was read ahead and then calculated again, drawing twice
 
 `evaluatesAlike` refuses a text in which a function answering anew (RAND, RANDBETWEEN, RANDARRAY, NOW, TODAY) or a
 sampler is the whole value a LET binds, or stands alone in brackets no function name opens (a grouping, or an
-invocation's argument as in `LAMBDA(ABS,ABS())(RAND)`). A structured reference's brackets are read past. A text it
-refuses is calculated where it stands, as on main for a draw written as a call.
+invocation's argument as in `LAMBDA(ABS,ABS())(RAND)`). A text writing a structured reference is read whole instead:
+any drawing name not called counts, as its brackets and escapes may hide where a name stands (so a table named `RAND` is
+refused too, on purpose). A name counts only in an ASCII spelling the evaluator calls. A text it refuses is calculated
+where it stands, as on main for a draw written as a call.
 
 A bare name as a helper's callback (`REDUCE(1,{100},RANDBETWEEN)`) is left as on main: `handedDrawStarts`
 (drawnOperands.ts) already takes it in written order, and existing suites pin that order. The bracketed form is not

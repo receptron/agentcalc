@@ -10,7 +10,7 @@ import { functionRegistry, handedArguments } from "./registry";
 import { takesArgumentCount } from "./functionArity";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { bindingScopes, type BindingScope } from "./bindingScopes";
-import { enclosingCalls, spokenOutsideBrackets, type EnclosingCall } from "./tokenCallees";
+import { enclosingCalls, spokenTokens, type EnclosingCall } from "./tokenCallees";
 import { type FormulaToken } from "./formulaTokens";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
@@ -111,7 +111,7 @@ export function callAnswersAnew(blanked: string, name: string, start: number): b
 }
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
- *  not answer anew, and names none of those that do as a value. */
+ *  not answer anew, and hands none of those that do on as a value in the placements `namesDrawAsValue` reads. */
 export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const blanked = blankedLiterals(text);
   if (namesDrawAsValue(text, blanked)) return false;
@@ -121,8 +121,11 @@ export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolea
 // After a name, what makes it no value: its call's `(`, or the `!` of a sheet it names.
 const ENDS_VALUE_NAME = /\s*[(!]/y;
 
-/** Whether `name` draws or reads the clock when called. */
-const drawsWhenCalled = (name: string): boolean => answersAnew(name) || SAMPLERS.has(name.toUpperCase());
+// A function's name as the evaluator calls one: ASCII, so case folding past it (`ſAMPLE`) names no sampler.
+const CALLABLE_SPELLING = /^[A-Za-z_][A-Za-z0-9_.]*$/;
+
+/** Whether `name` is spelled as a function that draws or reads the clock when called. */
+const drawsWhenCalled = (name: string): boolean => CALLABLE_SPELLING.test(name) && (answersAnew(name) || SAMPLERS.has(name.toUpperCase()));
 
 /** Whether literal-blanked text writes a drawing name anywhere other than as its call or a sheet's name. */
 function writesDrawingName(blanked: string): boolean {
@@ -135,10 +138,13 @@ function writesDrawingName(blanked: string): boolean {
 
 /** Whether `text` hands on a function that draws or reads the clock as a value something may call, in one of two
  *  placements: the whole value a LET binds (`LET(f,RAND,f())`), or a name alone in brackets (`(RANDBETWEEN)`, an
- *  invocation's `(RAND)` too). Every other placement, a helper's bare callback included, reads as before. */
+ *  invocation's `(RAND)` too). Every other placement, a helper's bare callback included, reads as before. A text writing
+ *  a structured reference is read whole instead: any drawing name not called counts, as its brackets and escapes may
+ *  hide where a name stands (refusing only calculates the text where it stands). */
 function namesDrawAsValue(text: string, blanked: string): boolean {
+  if (text.includes("[")) return writesDrawingName(text);
   if (!writesDrawingName(blanked)) return false;
-  const tokens = spokenOutsideBrackets(text);
+  const tokens = spokenTokens(text);
   const callees = enclosingCalls(tokens);
   return tokens.some((token, at) => token.kind === "word" && drawsWhenCalled(token.text) && handsOnValue(tokens, at, callees[at]));
 }
