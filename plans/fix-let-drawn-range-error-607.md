@@ -31,8 +31,10 @@ since a call around it may read it again, each read drawing anew; a formula the 
 after the call, such as `…&RAND()`) cannot tell its calls apart, so it keeps the old reading too.
 
 A lookup that reads its table in place (`drawnArgumentOrder.ts`) before a later drawing option fails there with the kept
-LET's error (`isRangeLetFailure`), so the option neither draws nor answers its own error first; any other table it
-reads in place is replayed where the lookup reads it, as before.
+LET's error or what it throws (`isRangeLetFailure`), so the option neither draws nor answers its own error first; any
+other table it reads in place is replayed where the lookup reads it, as before. A LET before a later argument that draws
+and may answer a table (`RANDARRAY(1,1)`, `RAND()+{1}`) keeps the old reading, since the lift probe reads that argument
+before the range.
 
 ## Tests
 

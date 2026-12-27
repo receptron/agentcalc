@@ -260,10 +260,13 @@ export const drawnArgumentKeys = (
       joined,
       callbacks > (handsCallback[place] === true ? 1 : 0),
       ownNames,
-      place === firstDrawing && places.has(place) && isWholeLet(arg) && isCellCall(),
+      place === firstDrawing && places.has(place) && isWholeLet(arg) && !drawsTableAfter(args, place) && isCellCall(),
     );
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
+
+/** Whether an argument after `place` draws and may answer a table: the lift probe reads it before the range. */
+const drawsTableAfter = (args: readonly string[], place: number): boolean => args.slice(place + 1).some((arg) => drawsAnew(arg) && answersTable(arg));
 
 /** The place of the first of `args` that draws, or -1. */
 export const firstDrawingPlace = (args: readonly string[]): number => args.findIndex(drawsAnew);
@@ -334,10 +337,21 @@ function rangePlaceFailure(text: string, code: SpreadsheetErrorCode): FormulaErr
 const failingAtRangePlace =
   (found: (text: string) => FormulaValue | undefined, drawnKeys: DrawnKeys) =>
   (text: string): FormulaValue | undefined => {
-    const value = found(text);
-    if (isSpreadsheetErrorValue(value) && drawnKeys.get(keptKey(text)) === true) throw rangePlaceFailure(text, value.code);
+    if (drawnKeys.get(keptKey(text)) !== true) return found(text);
+    const value = markingFailure(text, () => found(text));
+    if (isSpreadsheetErrorValue(value)) throw rangePlaceFailure(text, value.code);
     return value;
   };
+
+/** What `read` gives; what it throws is thrown on, marked where `text` is a whole LET (`isRangeLetFailure`). */
+function markingFailure<T>(text: string, read: () => T): T {
+  try {
+    return read();
+  } catch (failure) {
+    if (isWholeLet(text) && typeof failure === "object" && failure !== null) rangeLetFailures.add(failure);
+    throw failure;
+  }
+}
 
 /** The value kept for `text`: one read ahead, or for a key in `drawnKeys` the value its first served reading draws,
  *  an error included, so no later reading of the call draws again. */

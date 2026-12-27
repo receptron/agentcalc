@@ -168,6 +168,35 @@ describe("a LET at a lookup's table place", () => {
   });
 });
 
+describe("a LET at a lookup's table place that throws", () => {
+  it("fails the lookup before a later option draws", () => {
+    const THROWING = "LET(x,RAND(),ROUND(x))";
+    [
+      `MATCH(1,${THROWING},RAND()+NA())`,
+      `XMATCH(1,${THROWING},RAND()+NA())`,
+      `XMATCH(1,${THROWING},0,RAND()+NA())`,
+      `VLOOKUP(1,${THROWING},RAND()+NA())`,
+      `VLOOKUP(1,${THROWING},1,RAND()+NA())`,
+      `HLOOKUP(1,${THROWING},RAND()+NA())`,
+      `HLOOKUP(1,${THROWING},1,RAND()+NA())`,
+    ].forEach((formula) => assert.deepEqual(measured(formula), ["#ERROR!", 1], formula));
+  });
+});
+
+describe("a LET before a later argument drawing a table", () => {
+  // Main's answers: the lift reads the later table before the range, so the LET keeps its old reading.
+  it("is read as before", () => {
+    const DECIDING = "LET(x,RAND(),IF(x<0.5,NA(),1/0))";
+    [
+      [`MATCH(1,${DECIDING},RANDARRAY(1,1))`, "#N/A", 3],
+      [`COUNTIF(${DECIDING},RANDARRAY(1,1))`, 0, 3],
+      [`SUMIF(${DECIDING},RANDARRAY(1,1))`, 0, 4],
+      [`COUNTIF(${DECIDING},RAND()+{1})`, 0, 2],
+      [`INDEX(${DECIDING},RANDARRAY(1,1))`, "#N/A", 3],
+    ].forEach(([formula = "", expected, draws]) => assert.deepEqual(measured(String(formula)), [expected, draws], String(formula)));
+  });
+});
+
 describe("a padded call", () => {
   it("reads a LET after an earlier drawing range as before, padded or not", () => {
     SETTLED_FIRST.forEach(([formula, answered, draws]) =>
