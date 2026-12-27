@@ -34,6 +34,7 @@ import { countScores, type ScaledScores } from "./glm-count-score-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { SMALLEST_NORMAL } from "./survreg-scaling";
 import { countRows, countsSeparate, mergedRows, type MergedRows } from "./glm-rows-math";
+import { positiveStart, signedStart } from "./glm-positive-start-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -372,17 +373,26 @@ function projection(data: GlmData, model: GlmModel, average: number): number[] |
   return isSpreadsheetErrorValue(solved) ? null : solved.map((coefficient, j) => coefficient / (largest[j] || 1));
 }
 
+// A positive start's largest mean in a range bounded by 1; an unbounded one starts at the outcomes' average.
+const BOUNDED_START_MEAN = 0.5;
 /** The point the first step is halved toward, and which points on the way count as inside: the constant-only fit, or
  *  without a constant column and for a concave log-likelihood (where an interior stationary point is the maximum),
- *  the projection, whose path admits only points clearly inside. */
+ *  the projection, or where it is not clearly inside the largest-margin point with every mean positive, whose path
+ *  admits only points clearly inside. */
 function startAnchor(data: MergedRows, model: GlmModel, average: number): { point: number[]; inside: (beta: readonly number[]) => boolean } | null {
   const constant = constantFit(data, model, average);
   if (constant !== null) return { point: constant, inside: (beta) => meansInside(data, model, beta) };
   // Every count fit's coefficients of 0 are inside: means of 1.
   if (model.countRange === true) return { point: data.design.map(() => 0), inside: (beta) => meansInside(data, model, beta) };
   if (model.concave !== true) return null;
+  const inside = (beta: readonly number[]): boolean => clearlyInside(data, model, beta);
   const projected = projection(data, model, average);
-  return projected === null ? null : { point: projected, inside: (beta) => clearlyInside(data, model, beta) };
+  if (projected !== null && inside(projected)) return { point: projected, inside };
+  // A projection on the edge says nothing of the maximum: any point with every mean positive is a start inside.
+  const largestMean = model.family.validMean(1) ? average : BOUNDED_START_MEAN;
+  const quick = signedStart(data.design, largestMean);
+  const positive = quick !== null && inside(quick) ? quick : positiveStart(data.design, largestMean);
+  return positive === null ? null : { point: positive, inside };
 }
 
 const iterationsOf = (model: GlmModel): number => (model.countRange === true ? COUNT_ITERATIONS : MAX_ITERATIONS);
