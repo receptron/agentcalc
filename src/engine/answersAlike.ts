@@ -142,7 +142,7 @@ function writesDrawingName(blanked: string): boolean {
  *  a structured reference is read whole instead: any drawing name not called counts, as its brackets and escapes may
  *  hide where a name stands (refusing only calculates the text where it stands). */
 function namesDrawAsValue(text: string, blanked: string): boolean {
-  if (text.includes("[")) return writesDrawingName(text);
+  if (blanked.includes("[")) return writesDrawingName(text);
   if (!writesDrawingName(blanked)) return false;
   const tokens = spokenTokens(text);
   const callees = enclosingCalls(tokens);

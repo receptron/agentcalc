@@ -13,12 +13,13 @@ missed: the text was read ahead and then calculated again, drawing twice
 
 `evaluatesAlike` refuses a text in which a function answering anew (RAND, RANDBETWEEN, RANDARRAY, NOW, TODAY) or a
 sampler is the whole value a LET binds, or stands alone in brackets no function name opens (a grouping, or an
-invocation's argument as in `LAMBDA(ABS,ABS())(RAND)`). A text writing a structured reference is read whole instead:
+invocation's argument as in `LAMBDA(ABS,ABS())(RAND)`). A text writing a structured reference (a `[` outside its strings) is read whole instead:
 any drawing name not called counts, as its brackets and escapes may hide where a name stands (so a table named `RAND` is
 refused too, on purpose). A name counts only in an ASCII spelling the evaluator calls. A text it refuses is calculated
 where it stands, as on main for a draw written as a call.
 
-A bare name as a helper's callback (`REDUCE(1,{100},RANDBETWEEN)`) is left as on main: `handedDrawStarts`
+A bare name as a helper's callback (`REDUCE(1,{100},RANDBETWEEN)`) is left as on main, except in a text writing a
+structured reference, which the whole-text reading refuses: `handedDrawStarts`
 (drawnOperands.ts) already takes it in written order, and existing suites pin that order. The bracketed form is not
 one `handedDrawStarts` recognises, so refusing it here handles it once.
 
@@ -32,9 +33,11 @@ literal, a sheet's name, a longer name, a call's argument, a LET's name or resul
 issue's rows answering and drawing as their LET forms do under scripted draws, and the order of the bracketed callback's
 draw against the table's.
 
-## Left open in #670
+## Left open
 
-- A draw reached through a calculation that answers a function (`LET(ABS,IF(TRUE,RAND,ABS),ABS())`): it draws when
+- #809: a position that draws loses its cell's blankness in `ISBLANK(INDEX(…))` and the other blank checks
+  (`ISBLANK(INDEX(A1:A2,1+0*RAND()))` with A1 blank is FALSE); a form this PR refuses now answers as that call form does.
+- In #670: a draw reached through a calculation that answers a function (`LET(ABS,IF(TRUE,RAND,ABS),ABS())`): it draws when
   evaluated and still passes the check.
 - The computed range readers (`computedRangeReads.ts`) and a `LET`-bound function's value (`let-lambda.ts`) read such a
   table again: a differential over generated lookups and conditional sums
