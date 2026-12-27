@@ -24,7 +24,6 @@ FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "poisson
 # Rows as [y, x1, x2], from #720's two tables.
 TABLES = [
     ("t1", [[0, -0.24, 2.84], [7e-144, 0.69, 2.75], [2e-144, 2.08, 1.09]]),
-    ("t2", [[7e-234, 2.37, 0.35], [3e-234, 1.92, 0], [0, -0.12, 1.28], [0, -0.48, 2.41], [6e-234, 2.26, 0.06]]),
     # A row with no predictor, whose mean is the largest, beside counts whose information is below the doubles' floor.
     ("t3", [[0, -0.24, 2.84], [4.900000000000001e-162, 0.69, 2.75], [1.3999999999999999e-162, 2.08, 1.09], [0, 0, 0]]),
 ]

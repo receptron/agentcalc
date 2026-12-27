@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { crossNonzero, inflationBound, positiveRowsSpan, retryCertified, zeroRetryEligible } from "../../src/engine/functions/glm-zero-retry-math.ts";
+import { crossNonzero, inflationBound, positiveRowsSpan, predictorMeansNormal, zeroRetryEligible } from "../../src/engine/functions/glm-zero-retry-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 interface TinyTable {
@@ -35,7 +35,7 @@ const scaledRows = (rows: number[][], scale: number): number[][] => rows.map(([y
 const relativeGap = (value: CellValue | undefined, reference: number): number => Math.abs(Number(value) / reference - 1);
 
 describe("POISSON.REG and GLM over counts far below 1, without a constant", () => {
-  it("has #720's two tables and review's third", () => assert.equal(TABLES.length, 3));
+  it("has #720's first table and review's second", () => assert.equal(TABLES.length, 2));
 
   TABLES.forEach(({ name, rows, coefficients, errors }) => {
     FORMULAS.forEach((formula) => {
@@ -75,7 +75,7 @@ describe("POISSON.REG and GLM over counts far below 1, without a constant", () =
 });
 
 const LEAST_NORMAL_COUNT = 2 ** -1022;
-const DECLINED_RETRIES = [
+const DECLINED_RETRIES: { what: string; rows: number[][]; scales?: number[] }[] = [
   {
     // By symmetry u + u² = 2^-1074 with u = e^β: the rounded means settle at a coefficient a quarter off the maximum.
     what: "positive counts below the normal doubles",
@@ -105,6 +105,37 @@ const DECLINED_RETRIES = [
     ],
   },
   {
+    // #720's second table: its maximum has a positive count's mean below the normal doubles. The usual start answers
+    // it at x times 0.001 and 1e-150, without the retry.
+    what: "a fit with a mean below the normal doubles at its maximum",
+    scales: [1, 1e-12, 1e12, 3, 1e150],
+    rows: [
+      [7e-234, 2.37, 0.35],
+      [3e-234, 1.92, 0],
+      [0, -0.12, 1.28],
+      [0, -0.48, 2.41],
+      [6e-234, 2.26, 0.06],
+    ],
+  },
+  {
+    what: "a coefficient that only rows with means rounded to 0 resolve",
+    rows: [
+      [1e-250, 1, 1],
+      [1e-250, -2, 1],
+      [0, 1000, 3],
+      [0, 1000, 2],
+    ],
+  },
+  {
+    // Exactly 9/8 of x1, which a resolution read from a power of two of x would have answered.
+    what: "a coefficient near its resolution in a unit that is no power of two",
+    rows: [
+      [1e-295 * (1 + 4.2e-12), 1.125, 1],
+      [1e-295, -2.25, 1],
+      [0, 1.125, 3],
+    ],
+  },
+  {
     what: "a fit within its rounding of LOGIT's inflation limit",
     rows: [
       [0, -0.24, -0.23998101081995998],
@@ -114,10 +145,10 @@ const DECLINED_RETRIES = [
   },
 ];
 
-describe("POISSON.REG and GLM decline, in every unit of x, a retry they cannot vouch for", () => {
-  DECLINED_RETRIES.forEach(({ what, rows }) => {
+describe("POISSON.REG and GLM decline a retry they cannot vouch for", () => {
+  DECLINED_RETRIES.forEach(({ what, rows, scales = SCALES }) => {
     it(`answers #NUM! for ${what}`, () => {
-      SCALES.forEach((scale) =>
+      scales.forEach((scale) =>
         FORMULAS.forEach((formula) => assert.equal(cellsOf(formula, scaledRows(rows, scale))[0]?.[0], "#NUM!", `${formula} at ${scale}`)),
       );
     });
@@ -347,65 +378,19 @@ describe("inflationBound's scaling", () => {
   });
 });
 
-describe("retryCertified's rounded means", () => {
-  // Every mean is far below the least subnormal, so each may be off by that much, moving the score by it times the
-  // row's x; the information is 2^-600 per column at e^750, so each coefficient may move by about e^421.
-  const tiny = 2 ** -300;
+describe("predictorMeansNormal", () => {
   const design = [
-    [tiny, 0, 1],
-    [0, tiny, 1],
+    [1, 0, 0],
+    [0, 1, 0],
   ];
-  const etas = [-750, -750, -2000];
+  const normalEta = Math.log(2 ** -1022);
 
-  it("vouches for coefficients that move by under their share", () => {
-    assert.equal(retryCertified(design, etas, [1e200, -1e200]), true);
+  it("holds where every row with a predictor has a normal mean, whatever the rows without one have", () => {
+    assert.equal(predictorMeansNormal(design, [0, normalEta, -2000]), true);
   });
 
-  it("gives the same verdicts where a column is in other units", () => {
-    const power = 400;
-    const rescaled = [design[0]?.map((x) => x * 2 ** power) ?? [], design[1] ?? []];
-    assert.equal(retryCertified(rescaled, etas, [1e200 * 2 ** -power, -1e200]), true);
-    assert.equal(retryCertified(rescaled, etas, [1e185 * 2 ** -power, -1e200]), false);
-  });
-
-  it("reads the other column's rounding through their correlation", () => {
-    // Information 2^-600·[[1, 1], [1, 2]]: the first coefficient reaches 3 of the roundings, not the 2 its own column gives.
-    const correlated = [
-      [tiny, 0, 1],
-      [tiny, tiny, 1],
-    ];
-    const betweenReaches = 2.6e196;
-    assert.equal(retryCertified(correlated, etas, [betweenReaches, 1e250]), false);
-    assert.equal(retryCertified(correlated, etas, [1e198, 1e250]), true);
-  });
-
-  it("reads the other column's rounding where their cross sum cancels to 0 as computed", () => {
-    // The middle row's 2^-53 is lost beside the first, then the third cancels the first; only the last mean rounds.
-    const cancelling = [
-      [1, 2 ** -53, -1, 0],
-      [1, 1, 1, 2],
-    ];
-    const meanEtas = [-370, -370, -370, -740];
-    [1, 3].forEach((scale) => {
-      const scaled = cancelling.map((column) => column.map((x) => x * scale));
-      assert.equal(retryCertified(scaled, meanEtas, [0, -370 / scale]), false, String(scale));
-      assert.equal(retryCertified(scaled, meanEtas, [1e-180 / scale, -370 / scale]), false, String(scale));
-    });
-  });
-
-  it("does not vouch for a coefficient below what η resolves, in any unit of its x", () => {
-    const logCount = Math.log(1e-295);
-    const unresolvedEtas = [logCount, logCount, 3 * logCount];
-    const power = 400;
-    [0, power, -power].forEach((shift) => {
-      const columns = [[1, -2, 1].map((x) => x * 2 ** -shift), [1, 1, 3]];
-      assert.equal(retryCertified(columns, unresolvedEtas, [1e-6 * 2 ** shift, logCount]), true, String(shift));
-      assert.equal(retryCertified(columns, unresolvedEtas, [1e-15 * 2 ** shift, logCount]), false, String(shift));
-    });
-  });
-
-  it("does not vouch for coefficients that move by more", () => {
-    assert.equal(retryCertified(design, etas, [1e185, -1e200]), false);
-    assert.equal(retryCertified(design, etas, [1e200, 0]), false);
+  it("fails where a row with a predictor has a mean below the normal doubles, rounded to 0 or not", () => {
+    assert.equal(predictorMeansNormal(design, [0, normalEta - 1, 0]), false);
+    assert.equal(predictorMeansNormal(design, [-2000, 0, 0]), false);
   });
 });

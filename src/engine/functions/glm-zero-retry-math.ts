@@ -54,26 +54,22 @@ export function zeroRetryEligible(ys: readonly number[], design: readonly (reado
 // the determinant's own, with room to spare.
 const ROUNDINGS_PER_ROW = 4;
 const DETERMINANT_ROUNDINGS = 4;
-// The share of a coefficient, in any unit of its x, that means rounded below the normal doubles may move it, under the digits an
-// answer reports.
-const ROUNDED_MEAN_SHARE = 1e-13;
-const LOG_MIN_VALUE = Math.log(Number.MIN_VALUE);
-// The roundings, in units of ε of the largest |η|, that forming η from x and the coefficients carries.
-const PREDICTOR_ROUNDINGS = 4;
 
-/** Whether a retried fit is answered: an inflation within its rounding of LOGIT's limit would answer in some units of
- *  x only, and means rounded below the normal doubles may have settled it off the maximum. */
-export function retryCertified(design: readonly (readonly number[])[], etas: readonly number[], coefficients: readonly number[]): boolean {
-  const information = twoColumnInformation(design, etas);
-  if (information === null) return false;
-  const { product, certain } = certainDeterminant(information);
-  return certain > 0 && product / certain < MAX_INFLATION && roundedMeansHold(information, certain, coefficients);
+/** Whether a retried fit is answered: every row with a predictor has a mean among the normal doubles, and the
+ *  inflation is below LOGIT's limit by more than its rounding. A mean below the normal doubles is off by as much as
+ *  the least subnormal, which no count's score can see past, so the fit may have settled off its maximum. */
+export function retryCertified(design: readonly (readonly number[])[], etas: readonly number[]): boolean {
+  return predictorMeansNormal(design, etas) && inflationBound(design, etas) < MAX_INFLATION;
 }
 
-/** Two columns' information Σw·x1², Σw·x1·x2, Σw·x2² and Σ|w·x1·x2| at weights e^(η − top), times 2^entryPower, with
- *  each row's largest relative rounding and the most the rows' products can lose below the doubles, in those units.
- *  Each column is x divided by 2^power, and roundedSizes are Σ|x / 2^power| over the rows whose mean is below the
- *  normal doubles; etaSize is the largest |η| of a row with a predictor. */
+/** Whether e^η is a normal double on every row with a nonzero predictor. */
+export function predictorMeansNormal(design: readonly (readonly number[])[], etas: readonly number[]): boolean {
+  return etas.every((eta, row) => Math.exp(eta) >= SMALLEST_NORMAL || design.every((column) => (column[row] ?? 0) === 0));
+}
+
+/** Two columns' information Σw·x1², Σw·x1·x2, Σw·x2² and Σ|w·x1·x2| at weights e^(η − top), times a power of two,
+ *  with each row's largest relative rounding and the most the rows' products can lose below the doubles, in those
+ *  units. */
 interface TwoColumnInformation {
   a: number;
   b: number;
@@ -81,16 +77,6 @@ interface TwoColumnInformation {
   crossSize: number;
   rounding: number;
   underflow: number;
-  top: number;
-  powers: readonly number[];
-  entryPower: number;
-  roundedSizes: readonly number[];
-  etaSize: number;
-}
-
-interface UnitColumn {
-  column: number[];
-  power: number;
 }
 
 /** The two columns' information at weights e^η, or null where no row carries any. The weights are divided by the
@@ -98,8 +84,7 @@ interface UnitColumn {
  *  one near the largest: that leaves the inflation as it is and keeps every product inside the doubles. */
 function twoColumnInformation(design: readonly (readonly number[])[], etas: readonly number[]): TwoColumnInformation | null {
   if (design.length !== RETRY_COLUMNS || !etas.every(Number.isFinite)) return null;
-  const units = design.map(unitColumn);
-  const [first = [], second = []] = units.map(({ column }) => column);
+  const [first = [], second = []] = design.map(unitColumn);
   const carries = etas.map((_, row) => (first[row] ?? 0) !== 0 || (second[row] ?? 0) !== 0);
   const top = etas.reduce((largest, eta, row) => (carries[row] === true ? Math.max(largest, eta) : largest), -Infinity);
   if (top === -Infinity) return null;
@@ -110,25 +95,9 @@ function twoColumnInformation(design: readonly (readonly number[])[], etas: read
   const entryPower = -Math.floor(Math.log2(largest));
   const scaled = (value: number): number => timesPowerOfTwo(value, entryPower);
   const farthest = etas.reduce((most, eta, row) => (carries[row] === true ? Math.max(most, top - eta) : most), 0);
-  const rounded = etas.map((eta) => Math.exp(eta) < SMALLEST_NORMAL);
-  const roundedSizes = [first, second].map((column) => column.reduce((total, x, row) => (rounded[row] === true ? total + Math.abs(x) : total), 0));
   const rounding = Number.EPSILON * (ROUNDINGS_PER_ROW * etas.length + farthest);
   const underflow = scaled(etas.length * Number.MIN_VALUE);
-  const powers = units.map(({ power }) => power);
-  const etaSize = etas.reduce((most, eta, row) => (carries[row] === true ? Math.max(most, Math.abs(eta)) : most), 0);
-  return {
-    a: scaled(sums.a),
-    b: scaled(sums.b),
-    c: scaled(sums.c),
-    crossSize: scaled(sums.crossSize),
-    rounding,
-    underflow,
-    top,
-    powers,
-    entryPower,
-    roundedSizes,
-    etaSize,
-  };
+  return { a: scaled(sums.a), b: scaled(sums.b), c: scaled(sums.c), crossSize: scaled(sums.crossSize), rounding, underflow };
 }
 
 /** Σw·x1², Σw·x1·x2, Σw·x2² and Σ|w·x1·x2|. */
@@ -139,11 +108,11 @@ function informationSums(weights: readonly number[], first: readonly number[], s
   return { a: sumOf(products(first, first)), b: sumOf(cross), c: sumOf(products(second, second)), crossSize: sumOf(cross.map(Math.abs)) };
 }
 
-/** A column divided by the power of two at or above its largest entry, and that power. */
-function unitColumn(column: readonly number[]): UnitColumn {
+/** A column divided by the power of two at or above its largest entry. */
+function unitColumn(column: readonly number[]): number[] {
   const largest = column.reduce((most, entry) => Math.max(most, Math.abs(entry)), 0);
   const power = largest > 0 && Number.isFinite(largest) ? Math.ceil(Math.log2(largest)) : 0;
-  return { column: column.map((entry) => timesPowerOfTwo(entry, -power)), power };
+  return column.map((entry) => timesPowerOfTwo(entry, -power));
 }
 
 /** ac, and the determinant ac − b² less every rounding the entries and it carry; that is not positive where ac is too
@@ -165,27 +134,4 @@ export function inflationBound(design: readonly (readonly number[])[], etas: rea
   if (information === null) return Infinity;
   const { product, certain } = certainDeterminant(information);
   return certain > 0 ? product / certain : Infinity;
-}
-
-/** Whether each coefficient moves by at most its share from the means below the normal doubles: each such mean is off
- *  by at most the least subnormal, which moves the score by that times its row and the coefficients by the inverse
- *  information times that, e^-top · 2^(entryPower − power) · M⁻¹ · roundedSizes in the scaled units. */
-function roundedMeansHold(information: TwoColumnInformation, certain: number, coefficients: readonly number[]): boolean {
-  const { a, c, crossSize, rounding, underflow, top, powers, entryPower, roundedSizes } = information;
-  const [first = 0, second = 0] = roundedSizes;
-  // The entries' rounding, not only their value: a cross sum that cancels to 0 may still carry the other column's.
-  const [aUpper, cUpper] = [a, c].map((entry) => entry * (1 + rounding) + underflow);
-  const crossUpper = Math.abs(information.b) + rounding * crossSize + underflow;
-  const reaches = [(cUpper ?? 0) * first + crossUpper * second, (aUpper ?? 0) * second + crossUpper * first];
-  return reaches.every((reach, column) => {
-    const logShift = LOG_MIN_VALUE - top + Math.LN2 * (entryPower - (powers[column] ?? 0)) + Math.log(reach / certain);
-    return logShift <= Math.log(ROUNDED_MEAN_SHARE * resolvedSize(information, coefficients[column] ?? 0, powers[column] ?? 0));
-  });
-}
-
-/** The least |β| can be once the part η cannot resolve is taken off: a change in β that moves no η by more than its
- *  rounding, at |x| above 2^(power − 1), is noise; 0 where nothing is left. */
-function resolvedSize({ etaSize }: TwoColumnInformation, coefficient: number, power: number): number {
-  const unresolved = timesPowerOfTwo(PREDICTOR_ROUNDINGS * Number.EPSILON * etaSize, 1 - power);
-  return Math.max(Math.abs(coefficient) - unresolved, 0);
 }

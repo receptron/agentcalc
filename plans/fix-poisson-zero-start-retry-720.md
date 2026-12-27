@@ -25,23 +25,22 @@ This is the first, bounded part of #720, scoped with Codex in a consult on the i
   found a fit within rounding of that limit answered in some units of x only. Review 2 found the information underflowing beside a
   row with no predictor: the weights are now taken from the rows with a predictor and the entries scaled by a power
   of two before their product.
-- A retried fit is answered only where means rounded below the normal doubles move no coefficient by more than a
-  small share of itself: each such mean is off by at most the least subnormal, and the inverse information carries
-  that into the coefficients. Review 2 found a normal count whose fit settled off its maximum this way. Review 3 found
-  a cross sum that cancels to 0 as computed: the reaches now take each entry's upper bound, rounding included.
-  Review 4 found a coefficient made of rounding alone buying its own budget: the budget is now |β| less what η's
-  rounding cannot resolve at that column's size.
+- A retried fit is answered only where every row with a predictor has a mean among the normal doubles. Below them a
+  mean is off by as much as the least subnormal, which can settle the fit off its maximum by any share of a
+  coefficient. Reviews 2 to 5 found four ways a bound on that shift fell short. Per the third-finding rule the bound
+  is dropped for this veto. #720's second table is the cost: its maximum has an underflowed mean, so it is left, with
+  smaller weights generally, to a later part.
 - Not attempted: a verdict at LOGIT's inflation limit that is the same in every unit of x. Rescaling x rounds the
   inputs, which moves an inflation near the limit by more than any fixed margin, so every cutoff flips for some table
   built at its edge. Main's own first fit flips there too, for ordinary counts with the usual start (#545 tracks fits
   that change with a covariate's units). The margin keeps the retry no closer to the limit than main's own check.
 - The log-likelihood of counts far below 1 is 0 on main already (#882); the retried fits inherit it.
-- Left for later parts of #720: more columns, counts not lost beside 1, a solve that keeps small weights' digits,
+- Left for later parts of #720: the second table and other fits with a mean below the normal doubles, more columns, counts not lost beside 1, a solve that keeps small weights' digits,
   and the round-16 example whose small-weight information common scaling loses.
 
 ## Tests
 
-`tests/tools/generate_poisson_tiny_counts_reference.py` solves both tables' score equations at 400 bits from
+`tests/tools/generate_poisson_tiny_counts_reference.py` solves the tables' score equations at 400 bits from
 coefficients of 0, with Newton steps halved on the log-likelihood, and inverts the Fisher information there.
 `test_poissonTinyCounts.ts` compares both functions at every unit against it, keeps `#NUM!` for parallel positive
 rows and for a combination of x that separates the zero counts, and covers the eligibility rule and the exact cross
