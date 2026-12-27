@@ -98,7 +98,10 @@ function orientedFit(
   return { fit: reflected === null ? fit : { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, successes, glmData.weights) }, rows };
 }
 
-type Observed = { ys: number[]; weights: number[] };
+interface Observed {
+  ys: number[];
+  weights: number[];
+}
 
 interface FittedTable {
   table: CellValue[][];
