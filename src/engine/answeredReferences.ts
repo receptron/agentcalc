@@ -39,7 +39,8 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
   const cell = blankChosen(text, {
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,
-    mayBeCellEmpty: context.mayBeCellEmpty,
+    // A call that may answer anew when evaluated again could decide otherwise once a sketched cell turns out filled.
+    mayBeCellEmpty: answersAlikeReadAhead(text, blankedLiterals(text)) ? context.mayBeCellEmpty : undefined,
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
     referenceOf,

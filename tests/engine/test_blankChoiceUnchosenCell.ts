@@ -66,9 +66,16 @@ describe("a choosing call beside a cell a table spills into", () => {
     assert.equal(firstRow(["=SUM(IF(FALSE,C1,Missing!A1))", "=HSTACK(1,5)", null])[0], "#REF!");
   });
 
-  it("draws in a branch it takes beside a cell a table may fill", () => {
+  it("reads a missing sheet past a cell a table would spill into but a value or a formula fills", () => {
+    assert.equal(firstRow(["=SUM(IF(TRUE,C1,Missing!A1))", "=HSTACK(1,5)", 9])[0], "#REF!");
+    assert.equal(firstRow(["=SUM(IF(TRUE,C1,Missing!A1))", "=HSTACK(1,5)", '=""'])[0], "#REF!");
+  });
+
+  it("settles a cell a table may fill, as before, where the call may answer anew", () => {
     const { answer, draws } = withScriptedDraws([0.2], () => firstRow(["=SUM(IF(FALSE,C1,IF(TRUE,RAND(),Missing!A1)))", "=HSTACK(1,5)", null])[0]);
-    assert.deepEqual({ answer, draws }, { answer: 0.2, draws: 1 });
+    assert.deepEqual({ answer, draws }, { answer: "#REF!", draws: 0 });
+    const counted = withCountingFoo(() => withScriptedDraws([0.1], () => firstRow(["=SUM(IF(SUM(MAP({1},FOO))=1,C1,RAND()))", "=HSTACK(1,5)", null])[0]));
+    assert.deepEqual(counted, { answer: { answer: 5, draws: 0 }, calls: 1 });
   });
 
   it("keeps a workbook function's blank answer and a name bound over it", () => {

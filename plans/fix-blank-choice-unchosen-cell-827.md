@@ -13,7 +13,9 @@ false cycle.
 A cell the check reaches is told as `isCellEmpty` tells it (a missing sheet fails alike) wherever that calculates
 nothing. Where a table not calculated yet could spill into it, the cell may be empty unless it is written filled, and the
 table is left for the call (`cellEmptiness.ts`, `mayBeEmptyReader`). Only the cell the call chooses is then told with
-`isCellEmpty`. So the check answers as on main wherever no spill is pending.
+`isCellEmpty`. A call that may answer anew when evaluated again (a draw, the clock, a workbook function handed on by name:
+`answersAlikeReadAhead`) is not sketched at all, as its decision read ahead may differ from the call's own once a
+sketched cell turns out filled. So the check answers as on main wherever no spill is pending, and for such calls.
 
 Settled with Codex over two rounds: a wider rule (the check never fails on a missing sheet) changed results across the
 engine that lean on that failure, and refusing to read ahead a workbook function lost the chosen blank.
