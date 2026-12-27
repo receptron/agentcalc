@@ -7,10 +7,12 @@
  *   (`WRITTEN_KEY`), and the modes whole numbers; or, the call alone in its formula, the key a range of keys it is
  *   lifted over, or the key or a mode a selector that draws (`drawnSelector`), each held as the value it draws first;
  * each range written on the grid of the formula's own sheet, the fallback a reference `isHeldReference`
- * (heldReferenceText.ts) permits; and the whole formula one of that call's forms around such calls. Pure.
+ * (heldReferenceText.ts) permits or a result calculated from them (`isHeldResult`, heldFallbackResult.ts), held whole;
+ * and the whole formula one of that call's forms around such calls, a calculated fallback taking its range forms. Pure.
  */
 
 import { argumentStarts } from "./argumentStarts";
+import { isHeldResult } from "./heldFallbackResult";
 import { isGridReference, isHeldReference, referenceEnds } from "./heldReferenceText";
 import { followsNameCharacter } from "./nameCharacters";
 import { blankedLiterals } from "./percentOperator";
@@ -67,9 +69,10 @@ interface HeldCall {
   readonly soleForms: ReadonlySet<string>;
 }
 
-/** A held argument: a reference resolved when first read, or a selector drawn ahead and written as its value. */
+/** A held argument: a reference resolved when first read, a result calculated when first read, or a selector drawn
+ *  ahead and written as its value. */
 export interface HeldSpan extends Span {
-  readonly kind: "reference" | "value";
+  readonly kind: "reference" | "result" | "value";
 }
 
 /** `text` with its ASCII letters upper-cased and nothing else changed: Unicode folding turns `ſ` into `S`. */
@@ -78,6 +81,9 @@ const asciiUpperCase = (text: string): string => text.replace(LOWER_ASCII, (lett
 /** Whether `stored`, a cell's formula as its author wrote it, is `evaluated` but for ASCII letter case. */
 export const writtenAs = (stored: string, evaluated: string): boolean =>
   asciiUpperCase(stored.trim().replace(LEADING_EQUALS, "").trim()) === asciiUpperCase(evaluated.trim());
+
+/** Whether `fallback` may be held: a reference `isHeldReference` permits, or a result calculated from them. */
+const isHeldFallback = (fallback: string): boolean => isHeldReference(fallback) || isHeldResult(fallback);
 
 /** Whether `include` is `range` compared with an unsigned number. */
 function comparesRange(include: string, range: string): boolean {
@@ -90,7 +96,7 @@ function comparesRange(include: string, range: string): boolean {
 /** FILTER's if_empty, where the call is `FILTER(range, range<op>number, fallback)`. */
 function filterFallback(args: readonly string[]): number | null {
   const [range = "", include = "", fallback = ""] = args;
-  const permitted = args.length === FILTER_ARGUMENTS && isGridReference(range, true) && comparesRange(include, range) && isHeldReference(fallback);
+  const permitted = args.length === FILTER_ARGUMENTS && isGridReference(range, true) && comparesRange(include, range) && isHeldFallback(fallback);
   return permitted ? FILTER_ARGUMENTS - 1 : null;
 }
 
@@ -103,7 +109,7 @@ function xlookupFallback(args: readonly string[]): number | null {
   const [key = "", lookup = "", returned = "", fallback = "", ...modes] = args;
   const sized = args.length >= XLOOKUP_ARGUMENTS.min && args.length <= XLOOKUP_ARGUMENTS.max;
   const searched = (WRITTEN_KEY.test(key) || liftsKey(args) || drawnSelector(key)) && isGridReference(lookup, true) && isGridReference(returned, true);
-  const permitted = sized && searched && isHeldReference(fallback) && modes.every((mode) => PLAIN_INTEGER.test(mode) || drawnSelector(mode));
+  const permitted = sized && searched && isHeldFallback(fallback) && modes.every((mode) => PLAIN_INTEGER.test(mode) || drawnSelector(mode));
   return permitted ? XLOOKUP_FALLBACK : null;
 }
 
@@ -171,11 +177,12 @@ function occurrencesOf(held: HeldCall, formula: string): HeldSpan[] {
     .filter((start) => !followsNameCharacter(blanked, start))
     .flatMap((start) => heldFallback(held, formula, blanked, start) ?? []);
   const fallbacks = found.map(({ fallback }) => fallback);
-  const wholeCalls = fallbacks.every(({ start, end }) => referenceEnds(formula.slice(start, end)).length === 1);
+  const kinds = fallbacks.map(({ start, end }) => (isHeldReference(formula.slice(start, end)) ? "reference" : "result"));
+  const wholeCalls = fallbacks.every(({ start, end }, at) => kinds[at] === "reference" && referenceEnds(formula.slice(start, end)).length === 1);
   const calls = found.map(({ call }) => call);
   const forms = found.some(({ alone }) => alone) ? held.soleForms : wholeCalls ? held.forms : held.rangeForms;
   if (found.length === 0 || !enclosesPermitted(forms, formula, calls)) return [];
-  const references = fallbacks.map((span): HeldSpan => ({ ...span, kind: "reference" }));
+  const references = fallbacks.map((span, at): HeldSpan => ({ ...span, kind: kinds[at] ?? "reference" }));
   const selectors = found.flatMap(({ selectors: spans }) => spans.map((span): HeldSpan => ({ ...span, kind: "value" })));
   return [...references, ...selectors].sort((first, second) => first.start - second.start);
 }
