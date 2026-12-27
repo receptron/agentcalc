@@ -571,6 +571,8 @@ describe("TAYLOR's power view, certified from exact rationals", () => {
     lifted(bothSpellings("3+9*2^-1030*x", "-1", "+1023*2^-1040*x"), [3.3333333333333335e299, -8.48798316386109e-14]);
     lifted(bothSpellings("1+(1-2^-30)*2^-1030*x", "(1+2^-30)", "-1023*2^-1040*x"), [1e300, 8.48798316386109e-14]);
     lifted(bothSpellings("1+2^-29+(1+2^-30)*2^-1029*x", "0.5", "-1023*2^-1040*x"), [1.0000000009313226e300, 8.48798316386109e-14]);
+    lifted(bothSpellings("1+(1-2^-30)*2^-1030*x", "(1+2^-30)", "-(2^-1030-2^-1041)*x"), [1e300, 4.243991581930545e-14]);
+    lifted(bothSpellings("1+2^-29+(1+2^-30)*2^-1029*x", "0.5", "-(2^-1030-2^-1041)*x"), [1.0000000009313226e300, 4.243991581930545e-14]);
     const [, exactDerivative] = viewPowerSeries([2, 3], -1060);
     const [, roundedDerivative] = viewPowerSeries([2, 1 / 3], 3);
     assert.equal(exactDerivative?.uncertainty.mantissa, 0);

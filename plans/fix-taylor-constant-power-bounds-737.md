@@ -17,7 +17,7 @@ exact: `1E300*(1+1E-200*x)^-1` to order 2 answers 0 at x², where the true coeff
   Where a₀^m is an exact quotient (a power of two to a whole power, a whole m up to the limit, an exact dyadic root
   raised to a whole power) or its square is one (2m whole), each coefficient is worked in exact rationals
   (`certifiedPowerSeries`) and rounded once at its own scale: its bound is exact where the rounded double is the
-  coefficient, else one unit of its last digit. It replaces the recurrence's bound. A general real power of any other
+  coefficient, else half a unit of its last digit. It replaces the recurrence's bound. A general real power of any other
   start keeps the recurrence's bound, so a lift deeper than that bound is refused even where main's plain value is
   right: certifying it needs interval exp/log work, left out of this change. The root recovery and `SQRT` keep the recovery route, so their
   answers and refusals are unchanged.
