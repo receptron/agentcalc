@@ -6,10 +6,14 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { stripOuterParens } from "./outerParens";
-import { isBareName, writtenNames } from "./calledText";
+import { callParts } from "./unionCalls";
+import { isBareName, writtenNames, type WrittenName } from "./calledText";
+import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { blankedWords, holdsChoiceHandingDraw } from "./drawnChoiceText";
+import { mayAnswerUnion } from "./unionReach";
+import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
@@ -114,6 +118,21 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 export const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
+/** Whether `arg` is a plain value: it draws nothing and writes no call or bare name (literals, references, operators). */
+const isPlainValue = (arg: string): boolean => callsNothing(arg) && writtenNames(arg).every((written) => written.callOpen === -1 && !isBareName(written));
+
+/** Whether `arg` is one LET written whole that answers no union, whose probing could read it apart from the kept read. */
+const isOwnNamesLet = (arg: string): boolean => isWholeLet(arg) && !mayAnswerUnion(arg, (called) => functionRegistry.isBuiltIn(called));
+
+/** Whether the call `name` over `args` reads a whole LET argument's names as its values. Permitted only for a ToolPak
+ *  function, which takes no callback, with one such LET and every other argument a plain value; any other call keeps
+ *  the rule below. */
+const letNamesAreValues = (name: string, args: readonly string[]): boolean => {
+  if (!isToolPakFunction(name)) return false;
+  const others = args.filter((arg) => !isPlainValue(arg));
+  return others.length === 1 && others.every(isOwnNamesLet);
+};
+
 function drawsAnew(arg: string): boolean {
   const blanked = blankedLiterals(arg);
   return calledNamesAt(blanked).some(({ name, start }) => callAnswersAnew(blanked, name, start)) || handsDrawOnly(arg);
@@ -161,17 +180,29 @@ export function keepsDrawnArgument(name: string, args: readonly string[], text: 
 /** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
  *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, `keepsOperand`
  *  permits it (it also sees a name right after `:`), and no other argument may hand a callback that could read like it. */
-const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, atRangePlace: boolean): boolean =>
-  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg, atRangePlace) && keepsOperand(arg);
+const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, ownNames: boolean, atRangePlace: boolean): boolean =>
+  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg, ownNames && isWholeLet(arg), atRangePlace) && keepsOperand(arg);
 
-/** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback.
- *  At a range place, a LET permittedValueLet.ts permits is kept too. */
-function keepsDrawnNames(text: string, atRangePlace: boolean): boolean {
+const WHOLE_LET = /^LET\(/i;
+
+/** Whether `arg` is one LET call written whole, so the read that keeps it is the one that evaluates it. */
+const isWholeLet = (arg: string): boolean => {
+  const written = stripOuterParens(arg.trim());
+  return WHOLE_LET.test(written) && callParts(written)?.name === "LET";
+};
+
+/** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback,
+ *  unless `ownNames` and a LET in `text` binds it, spelled as no built-in. At a range place, a LET permittedValueLet.ts
+ *  permits is kept too. */
+function keepsDrawnNames(text: string, ownNames: boolean, atRangePlace: boolean): boolean {
   if (atRangePlace && isPermittedValueLet(blankedWords(text.trim()), LET_RULES)) return true;
   const handsDraw = handsDrawOnly(text);
+  const scopes = ownNames ? bindingScopes(text) : [];
+  const boundInText = (written: WrittenName): boolean =>
+    isBoundAt(scopes, written.name.toUpperCase(), written.start) && !functionRegistry.isBuiltIn(written.name);
   return writtenNames(text).every(
     (written) =>
-      (!isBareName(written) || handsDraw) &&
+      (!isBareName(written) || handsDraw || boundInText(written)) &&
       (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
   );
 }
@@ -195,9 +226,10 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
   const joined = args.join(ARGUMENT_JOINT);
   const handsCallback = args.map((arg) => mayHandCallback(arg) && !handsDrawOnly(arg));
   const callbacks = handsCallback.filter(Boolean).length;
+  const ownNames = letNamesAreValues(name, args);
   // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
   const kept = (arg: string, place: number): boolean =>
-    drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0), places.has(place));
+    drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0), ownNames, places.has(place));
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 
