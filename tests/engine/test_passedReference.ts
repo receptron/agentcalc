@@ -18,7 +18,7 @@ import { answersAgree } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
-import { A1_B2, A1_C3, B2_A11, GRID, ROWS, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
+import { A1_B2, A1_C3, B2_A11, GRID, ROWS, answer, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
 
@@ -356,6 +356,45 @@ describe("a drawn first argument in the engine", () => {
   });
 });
 
+describe("IFERROR and IFNA beside a bracketed range operand", () => {
+  it("answer as their IF spelling where the brackets drop", () => {
+    [
+      ["=ROWS((A1):IFERROR(B2,Sheet2!A1))", "=ROWS((A1):IF(TRUE,B2,Sheet2!A1))", 2],
+      ["=ROWS(IFNA(B2,Sheet2!A1):(A1))", "=ROWS(IF(TRUE,B2,Sheet2!A1):(A1))", 2],
+      ["=ROWS((A1):IFERROR(S!B2,1))", "=ROWS((A1):IF(TRUE,S!B2,1))", 2],
+      ["=SUM((B2):IFNA(A11,Sheet2!A1))", "=SUM((B2):IF(TRUE,A11,Sheet2!A1))", B2_A11],
+      ["=SUM((A1):IFERROR(1/0,Sheet2!B2))", "=SUM((A1):IF(FALSE,1/0,Sheet2!B2))", "#VALUE!"],
+    ].forEach(([formula, spelled, expected]) => {
+      assert.deepEqual(answer(String(formula)), expected, String(formula));
+      assert.deepEqual(answer(String(spelled)), expected, String(spelled));
+    });
+  });
+
+  it("leave LET as on main", () => {
+    expectAnswers([["=SUM((Sheet2!A1):LET(y,Sheet2!B2,y))", "#VALUE!"]]);
+  });
+
+  // Where the brackets stay, replacing the catcher by its cell would read a grouped operand as one cell.
+  it("answer as on main where the brackets stay", () => {
+    expectAnswers([
+      ["=ROWS(A1:OFFSET(A1,ROWS((A1):IFERROR(B2,Sheet2!A1)),0))", "#VALUE!"],
+      ["=ROWS((A1):IFNA(B2, Sheet2!A1))", "#VALUE!"],
+      ["=ROWS((A1):IFERROR(B2,LET(y,Sheet2!A1,y)))", "#VALUE!"],
+      ["=ROWS((A1):IFERROR(B2,IFNA(Sheet2!A1,1)))", "#VALUE!"],
+      ["=ROWS((A1):IFERROR(B2,Sheet2!A1+RAND()))", "#VALUE!"],
+      ["=ROWS(LAMBDA(x,A1)(1):IFNA(B2,0))", "#VALUE!"],
+      ["=ROWS(LAMBDA(x,A1)(1):IFERROR(B2,0))", "#VALUE!"],
+      ["=ROWS(IFERROR (B2,Sheet2!A1):(A1))", "#NAME?"],
+      ["=ROWS(IFNA (B2,Sheet2!A1):D5:(A1))", "#NAME?"],
+      ["=ROWS(A1:B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
+      ["=ROWS(A1:$B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
+      ["=ROWS(A1:B$5 (A1):IFNA(B2,Sheet2!A1))", "#VALUE!"],
+      ["=SUM((Sheet2!A1):IFERROR(Sheet2!B2,0))", "#VALUE!"],
+      ["=SUM((Sheet2!A1):(IFNA(Sheet2!B2,0)))", "#VALUE!"],
+    ]);
+  });
+});
+
 describe("forms outside the permitted ones", () => {
   // Each answer is origin/main's for the same formula.
   it("answer as on main", () => {
@@ -378,23 +417,14 @@ describe("forms outside the permitted ones", () => {
       ["=SUM(A1:IFERROR(B2,Missing!A1))", "#REF!"],
       ["=SUM(A1:LET(x,Missing!A1,y,B2,y))", "#REF!"],
       ["=ROWS(A1:IFERROR(1/0,OFFSET(C3,0,0)))", "#VALUE!"],
-      ["=ROWS((A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
-      ["=ROWS(IFNA(B2,Sheet2!A1):(A1))", "#VALUE!"],
       ["=ROWS((A1):LET(x,Sheet2!A1,B2))", "#VALUE!"],
-      ["=ROWS((A1):IFERROR(S!B2,1))", "#VALUE!"],
       ["=ROWS((A1):D5:LET(x,Sheet2!A1,B2))", "#VALUE!"],
       ["=ROWS(LET(x,Sheet2!A1,B2):D5:(A1))", "#VALUE!"],
       ["=ROWS(IFERROR(A11,1):LET(x,Sheet2!B2,x))", "#VALUE!"],
-      ["=ROWS(A1:OFFSET(A1,ROWS((A1):IFERROR(B2,Sheet2!A1)),0))", "#VALUE!"],
       ["=ROWS(A1:OFFSET(A1,ROWS((A1):LET(x,Sheet2!A1,B2)),0))", "#VALUE!"],
-      ["=ROWS(IFERROR (B2,Sheet2!A1):(A1))", "#NAME?"],
-      ["=ROWS(IFNA (B2,Sheet2!A1):D5:(A1))", "#NAME?"],
       ["=ROWS(A1:IFERROR(ATAN2,D5))", 1],
       ["=ROWS(A1:LET(x,ATAN2,B2))", "#VALUE!"],
       ["=ROWS(A1:IFERROR(XFE1,1))", "#VALUE!"],
-      ["=ROWS(A1:B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
-      ["=ROWS(A1:$B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
-      ["=ROWS(A1:B$5 (A1):IFNA(B2,Sheet2!A1))", "#VALUE!"],
       ["=ROWS(A1:$B$5 (A1):LET(x,Sheet2!A1,B2))", "#VALUE!"],
     ]);
   });
