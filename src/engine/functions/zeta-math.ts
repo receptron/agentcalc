@@ -2,8 +2,8 @@
  * ZETA, DIGAMMA and POLYGAMMA's numerics, as scipy.special 1.18 computes them: the Hurwitz zeta by
  * Cephes' Euler-Maclaurin sum, Riemann's below 0 by the reflection formula, and ψ by its recurrence and
  * asymptotic series with Taylor series about its two roots nearest 0, and ψ⁽ⁿ⁾ below 0 by reflection, which
- * keeps the digits scipy's sum loses there. NaN or ±∞ where scipy has no
- * finite answer. Pure numerics.
+ * keeps the digits scipy's sum loses there. NaN or ±∞ where scipy has no finite answer, but ψ⁽ⁿ⁾ past
+ * n = 170, which answers wherever it is a double (high-order-polygamma-math.ts). Pure numerics.
  */
 
 import { digamma as digammaOfPositive } from "./tinyShapeBeta";
@@ -150,7 +150,7 @@ export function digammaReal(x: number): number {
   return digammaAwayFromRoots(x);
 }
 
-// The largest n whose n! is a finite double: past it the sum overflows anyway, so Qₙ is not formed.
+// The largest n whose n! is a finite double: past it ψ⁽ⁿ⁾ is taken by Stirling's series, so Qₙ is not formed.
 const LARGEST_FINITE_FACTORIAL = 170;
 
 const SMALLEST_NORMAL = 2 ** -1022;
@@ -203,8 +203,8 @@ function reflectedPolygamma(n: number, x: number): number {
 }
 
 /** ψ⁽ⁿ⁾(x) past n = 170, where n! is not a double: below 0 the term at x's nearest pole is past the doubles too, but
- *  at a half-integer it cancels its mirror's for an even n, so there ψ⁽ⁿ⁾(x) = ψ⁽ⁿ⁾(1 − x). NaN past the orders whose
- *  n + 1 is a double apart from n. */
+ *  at a half-integer it cancels its mirror's for an even n, so there ψ⁽ⁿ⁾(x) = ψ⁽ⁿ⁾(1 − x). NaN from 2^53 up, where
+ *  n + 1 is no longer a double apart from n. */
 function pastFactorialPolygamma(n: number, x: number): number {
   if (n > Number.MAX_SAFE_INTEGER || !Number.isFinite(x)) return Number.NaN;
   if (x > 0) return highOrderPolygamma(n, x);

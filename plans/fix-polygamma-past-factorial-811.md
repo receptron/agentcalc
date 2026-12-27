@@ -16,7 +16,7 @@ is a double: `POLYGAMMA(171, 1000)` where ζ underflows, and `POLYGAMMA(171, 50)
     1 + x/n), so the pairs' domain and the sum's length stay bounded.
 - `zeta-math.ts` `polygamma`: n > 170 goes to `pastFactorialPolygamma`. Below 0 the term at the nearest pole is past the
   doubles, except at a half-integer with an even n, where the terms about the poles cancel and ψ⁽ⁿ⁾(x) = ψ⁽ⁿ⁾(1 − x).
-  n past 2^53 (where n + 1 is no longer a double apart from n) stays NaN, #NUM!.
+  n at or above 2^53 (where n + 1 is no longer a double apart from n) stays NaN, #NUM!.
 - Orders up to 170 are untouched.
 
 ## Reference
