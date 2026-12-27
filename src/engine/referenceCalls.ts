@@ -612,20 +612,34 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
   return joinedOnSheets(head, reference, tail, own ?? null) ?? head + reference + tail;
 }
 
-/** Whether an INDEX range end (its arguments `args`) is read ahead as the area it picks rather than one cell: over a
- *  reference written alone, or over a bracketed reference or union on this sheet whose picks draw nothing, or call one
- *  draw among number functions where the cell's whole formula (`whole`) draws nothing else (`around` it), so the read
- *  takes no draw out of turn. */
-function picksAreaAtRangeEnd(args: readonly string[], around: string, whole: boolean): boolean {
+/** How a pass reads the cell: its whole formula as written, a piece of a cell that draws nothing, or a piece of one
+ *  that draws, whose draws a rewrite may already have taken out of the text. */
+type CellReading = "whole" | "piece of drawless" | "piece of drawing";
+
+const cellReading = (formula: string, context: EvaluatorContext): CellReading => {
+  const written = context.rootFormula?.replace(/^=/, "").trim();
+  if (written === formula.replace(/^=/, "").trim()) return "whole";
+  return written !== undefined && answersAlikeAhead(written) ? "piece of drawless" : "piece of drawing";
+};
+
+/** Whether an INDEX range end over a bracketed reference or union on this sheet (its arguments `args`) is read ahead as
+ *  the area it picks rather than one cell: when its picks draw nothing and no draw can have been rewritten away, or call
+ *  one draw among number functions where the cell's whole formula draws nothing else (`around` it). */
+function picksAreaAtRangeEnd(args: readonly string[], around: string, reading: CellReading): boolean {
   const [base = "", ...picks] = args;
-  if (isCellReferenceArgument(base)) return true;
   if (unionPieces(base) === null || base.includes("!") || picks.some((pick) => pick.includes("{"))) return false;
-  return picks.every(answersAlikeAhead) || (whole && positionsDrawOnce(picks) && answersAlikeAhead(around));
+  if (picks.every(answersAlikeAhead)) return reading !== "piece of drawing";
+  return reading === "whole" && positionsDrawOnce(picks) && answersAlikeAhead(around);
 }
 
-/** Whether `formula` is the cell's whole formula as written, not a piece of it read again on its own. */
-const isWholeCell = (formula: string, context: EvaluatorContext): boolean =>
-  context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
+/** Whether the INDEX range end whose bracket opens at `open` (its name at `start`) is read ahead as an area: judged on
+ *  the arguments as written in `formula` (its bracket closes `writtenCloses`), not as a nested rewrite left them. */
+function readsAreaAsWritten(formula: string, writtenCloses: readonly number[], start: number, open: number, context: EvaluatorContext): boolean {
+  const close = writtenCloses[open] ?? -1;
+  if (close === -1) return false;
+  const around = formula.slice(0, start) + formula.slice(close + 1);
+  return picksAreaAtRangeEnd(parseFunctionArgs(formula.slice(open + 1, close)), around, cellReading(formula, context));
+}
 
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
  *  by the reference it picks: there INDEX answers a reference, as in Excel, not that cell's value. From a
@@ -635,6 +649,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
   const starts = matchesStartingNames(blankedLiterals(formula), INDEX_CALL);
   const isHeld = heldForItsPiece(formula, namesChoice);
   const scanned = scannedText();
+  const writtenCloses = closingBrackets(blankedLiterals(formula));
   const resolved = starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
@@ -642,8 +657,11 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
-    const around = formula.slice(0, match.index) + formula.slice(close + 1);
-    const reference = indexReference(args, context, picksAreaAtRangeEnd(args, around, isWholeCell(formula, context)) ? "area" : "cell");
+    const reference = indexReference(
+      args,
+      context,
+      isCellReferenceArgument(args[0] ?? "") || readsAreaAsWritten(formula, writtenCloses, match.index ?? 0, open, context) ? "area" : "cell",
+    );
     if (reference === null) return text;
     return joinedAtRangeOperator(
       text.slice(0, match.index),
