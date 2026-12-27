@@ -316,10 +316,18 @@ function derivedView(node: Expr, plain: Series, viewOf: (node: Expr) => SeriesVi
 
 /** A call to one of `routes`' view from its rule's bounded route (functionView); null for any other node. */
 function calledView(node: Expr, plain: Series, evaluate: (node: Expr) => Outcome, routes: readonly string[]): SeriesView | null {
+  const called = routedCall(node);
   // Checked first, so an IF's left-out arm, or any call with no bounded route here, is never evaluated here.
-  if (node.kind !== "call" || !routes.includes(node.name)) return null;
-  const args = allSeries(node.args, evaluate);
-  return isSpreadsheetErrorValue(args) ? null : functionView(node.name, args, plain);
+  if (called === null || !routes.includes(called.name)) return null;
+  const args = allSeries(called.args, evaluate);
+  return isSpreadsheetErrorValue(args) ? null : functionView(called.name, args, plain);
+}
+
+/** A call's name and arguments, a power's written either way as POWER(base, exponent); null for any other node. */
+function routedCall(node: Expr): { name: string; args: Expr[] } | null {
+  const operands = powerOperandsOf(node);
+  if (operands !== null) return { name: "POWER", args: operands };
+  return node.kind === "call" ? { name: node.name, args: node.args } : null;
 }
 
 /** A power's base and exponent, written either way, or null. */

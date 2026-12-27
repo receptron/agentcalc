@@ -57,6 +57,8 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
+import { countIfCallOverArray } from "./arrayCountIfRange";
+import { insideElements } from "./elementCalls";
 import { rekeyedCall } from "./rewrittenCallKeys";
 import { carryReadAheadThroughRewrite, enterReadAheadArgument, keepsReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
@@ -100,11 +102,9 @@ import { answersAlikeReadAhead, indexCallReference, joinedAtRangeOperator, lifte
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
-import { holdsTable, shapedValueOf, withReferenceHoldings } from "./functions/let-lambda";
-import { heldOccurrences, withSpansWritten, writtenAs } from "./filterOccurrences";
-import { resolvedHeldReference } from "./heldReferenceResolution";
-import type { ReferenceResolver } from "./heldOccurrences";
-import type { Span } from "./heldDecisions";
+import { holdsTable, shapedValueOf, withHoldingScope, withReferenceHoldings } from "./functions/let-lambda";
+import { heldOccurrences, writtenAs } from "./filterOccurrences";
+import { withOccurrencesHeld } from "./occurrencesHeld";
 import {
   computedRangeError,
   drawnTableReading,
@@ -157,10 +157,14 @@ function deferredReadingOf(name: string, written: string, resolved: string, cont
 }
 
 // Calls taken element by element with an argument every element reads alike written once as calculated.
-const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = { MATCH: matchCallOverArray, INDEX: indexCallOverArray };
+const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = {
+  MATCH: matchCallOverArray,
+  INDEX: indexCallOverArray,
+  COUNTIF: countIfCallOverArray,
+};
 
 /** A call taken element by element with an argument every element reads alike written as calculated (arrayMatchType.ts,
- *  arrayIndexArea.ts); null for a call written as it is taken. */
+ *  arrayIndexArea.ts, arrayCountIfRange.ts); null for a call written as it is taken. */
 function overArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
   const rewritten = OVER_ARRAY_CALLS[funcName.toUpperCase()];
   return rewritten === undefined ? null : rewritten(liftedCall(funcName, argsStr, formula, context));
@@ -189,6 +193,7 @@ function liftedCall(funcName: string, argsStr: string, formula: string, context:
     writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
     onKnownSheets,
     isPublicBuiltIn: (name) => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true,
+    withinElements: insideElements(context.currentCell),
   };
 }
 
@@ -370,11 +375,6 @@ const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: rea
   refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
   takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
 
-/** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read. */
-function withOccurrencesHeld(formula: string, spans: readonly Span[], reserve: (resolve: ReferenceResolver) => string, context: EvaluatorContext): string {
-  return withSpansWritten(formula, spans, (fallback) => reserve(() => resolvedHeldReference(fallback, context)));
-}
-
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
@@ -382,9 +382,14 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
-  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read.
+  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing, or a result calculated from such references,
+  // is held unread, and resolved or calculated once if read;
+  // a lookup value or mode that draws is decided first, as LET binds it.
   const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
-  if (occurrences.length > 0) return withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, reserve, context), context));
+  if (occurrences.length > 0)
+    return withHoldingScope((hold) =>
+      withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
+    );
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
   if (held !== null) return held;

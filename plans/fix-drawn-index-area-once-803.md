@@ -15,13 +15,18 @@ apart, and each reader reads by its own path), the cell draws the area once befo
 calculated as the same formula with the area written as the value drawn (`withDrawnIndexAreaDecided`, calculator.ts).
 Every reader then reads a fixed area, as the area written as a number does.
 
-The form is permitted, not inferred (`drawnIndexArea`, pure): the cell's formula, naming no sheet, is one INDEX call,
-alone or as one end of a range from a cell, read through `SUM`, `COUNTA`, `COUNT`, `SINGLE`, `ROWS`, `COLUMNS`, `ROW`,
-`COLUMN`, `ISREF`, `SHEET`, `FORMULATEXT`, `TRIMRANGE` with plain modes or `CELL` with an info type, each reading it as
-its one argument; the INDEX picks from a bounded reference or union written in it, at positions written as numbers or
-number arrays, and its area calls one `RAND`/`RANDBETWEEN` among scalar functions only, with no text, name or empty
-argument (`positionsDrawOnce`). Nothing else in such a formula draws, so the order of draws cannot change. Every other
-formula is calculated as written.
+The form is permitted, not inferred (`drawnIndexArea`, pure), and checked on the formula as the cell reads it (after
+`readAsExcel`, so number literals are already cut to 15 digits and `@` on a scalar is gone), only where the formula names
+no defined name or table: one INDEX call, alone or as one end of a range from a cell on the grid, read through `SUM`,
+`COUNTA`, `COUNT`, `SINGLE`, `ROWS`, `COLUMNS`, `ROW`, `COLUMN`, `ISREF`, `SHEET`, `FORMULATEXT`, `TRIMRANGE` with plain
+modes or `CELL` with an info type, each reading it as its one argument; the INDEX picks from a bounded reference or union
+of references on the grid, at positions written as whole numbers or rectangular arrays of them, and its area is a scalar
+expression of a small token grammar (`callsOneDrawUnskipped`, `drawnAreaGrammar.ts`): numbers, arithmetic and comparison
+operators, brackets and `RAND`, `RANDBETWEEN`, `INT`, `ABS`, `TRUNC`, `ROUND*`, `MOD`, `IF`, `CHOOSE` at their arities,
+calling exactly one draw that no choice can skip; such an area draws once, or fails before its draw (`MOD(1/0,RAND())`)
+and then fails alike at every reading, drawing nothing. Nothing else in such a formula draws, so the order of draws cannot
+change. Every other formula is calculated as written. The area is evaluated as the cell would read it, and a formula error
+it throws is written as that error.
 
 ## Changed pins
 

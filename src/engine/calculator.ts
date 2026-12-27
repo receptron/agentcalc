@@ -43,7 +43,7 @@ import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
 import { withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
-import { classifyThrownError, refusedSyntaxError } from "./formulaError";
+import { classifyThrownError, isFormulaError, refusedSyntaxError } from "./formulaError";
 import { isSpreadsheetErrorValue, REF_ERROR, SPREADSHEET_ERRORS, spreadsheetError } from "./spreadsheet-errors";
 import type { CellPosition, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
 import { preprocessWrittenText } from "./sheetPreparation";
@@ -320,6 +320,16 @@ function openSheet(
     return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined, (name) => functionRegistry.hasFunction(name));
   };
 
+  /** A drawn INDEX area's value as the cell's formula would read it, a failure as its error. */
+  const drawnAreaValue = (area: string, cell: CellCoordinates): FormulaValue => {
+    try {
+      return evaluateAnswer(internalLiterals(area), cell).value;
+    } catch (failure) {
+      if (!isFormulaError(failure)) throw failure;
+      return spreadsheetError(classifyThrownError(failure).display);
+    }
+  };
+
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
   // error value in the cell — never a swallowed bare string/number (#2359).
@@ -344,10 +354,11 @@ function openSheet(
     try {
       // drop the leading "="; the literals are read as Excel writes them
       const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
-      // A drawn INDEX area every reader would read again is drawn once and calculated as the number drawn.
-      const source = withDrawnIndexAreaDecided(lineBreaksAsSpaces(formulaText.substring(1)), (area) => evaluateAnswer(area, { row, col }).value);
+      const source = lineBreaksAsSpaces(formulaText.substring(1));
       const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
-      const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+      const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+      // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
+      const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
       const writtenLiterals = internalLiterals(written);
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
