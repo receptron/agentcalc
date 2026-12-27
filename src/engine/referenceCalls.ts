@@ -284,7 +284,7 @@ function keepsItsDraw(formula: string, call: string): boolean {
 }
 
 /** The formula the cell being calculated holds, as written ("" when unknown). */
-function ownFormula(context: EvaluatorContext): string {
+export function ownFormula(context: EvaluatorContext): string {
   const cell = context.currentCell;
   if (cell === undefined || context.cellFormula === undefined) return "";
   const sheet = context.currentSheet === undefined ? "" : `${quotedSheetName(context.currentSheet)}!`;

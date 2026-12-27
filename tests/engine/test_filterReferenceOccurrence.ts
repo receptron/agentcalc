@@ -66,6 +66,15 @@ describe("a FILTER outside the held whole formulas reads as on main", () => {
     ].forEach((formula) => assert.deepEqual(measured(formula), ["#REF!", 1], formula));
   });
 
+  it("reads a formula the engine rewrote into a held form as before", () => {
+    const trailing = (base: string, range: string, comparison: string): string =>
+      `ROWS(FILTER(${range},${range}${comparison},OFFSET(${base},RAND()*2,0)))${TRAILING}`;
+    assert.deepEqual(measured(trailing("A1", "B:B", ">0")), ["10|0.8", 2]);
+    [trailing("@A1", "A1:A2", ">0"), trailing("SINGLE(A1:B1)", "A1:A2", ">0"), trailing("A1", "A1:A2", ">(0)")].forEach((formula) =>
+      assert.deepEqual(measured(formula), ["2|0.8", 2], formula),
+    );
+  });
+
   it("reads the names a LET around it binds", () => {
     assert.deepEqual(measured(`LET(RAND,LAMBDA(1),${DRAWN_FILTER})`), [21, 0]);
     assert.deepEqual(measured(`LET(OFFSET,LAMBDA(x,y,z,7),${DRAWN_FILTER})`), [7, 0]);

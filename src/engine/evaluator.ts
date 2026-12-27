@@ -77,7 +77,7 @@ import { spreadUnionArguments, type UnionAnswer } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { mayAnswerUnion } from "./unionReach";
-import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, resolveReferenceCalls, resolvedCall } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls, resolvedCall } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
@@ -289,6 +289,9 @@ const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: rea
   takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
 
 /** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read. */
+/** Whether `formula` is the cell's formula as its author wrote it, not one the engine rewrote into this form. */
+const isOwnFormula = (formula: string, context: EvaluatorContext): boolean => ownFormula(context).replace(/^=/, "").trim() === formula.trim();
+
 function withOccurrencesHeld(formula: string, spans: readonly Span[], reserve: (resolve: ReferenceResolver) => string, context: EvaluatorContext): string {
   return withSpansWritten(formula, spans, (call) => {
     const open = call.indexOf("(");
@@ -304,7 +307,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // A drawing reference FILTER reads only when it keeps nothing is held unread, and resolved once if it is read.
-  const occurrences = isCellFormula(inlined, context) ? filterOccurrences(inlined) : [];
+  const occurrences = isCellFormula(inlined, context) && isOwnFormula(inlined, context) ? filterOccurrences(inlined) : [];
   if (occurrences.length > 0) return withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, reserve, context), context));
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));

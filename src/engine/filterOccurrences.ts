@@ -26,9 +26,10 @@ const COMPARISON = /^(?:<=|>=|<>|[<>=])/;
 const DRAWN_IF = /^IF\(\s*TRUE\s*,(.*)\)$/is;
 const FILTER_ARGUMENTS = 3;
 const OFFSET_ARGUMENTS = 3;
+// A character no formula holds, so no name written in the formula reads as a held FILTER's place.
+const FILTER_PLACE = "\u0000";
 // Other readers may read the held error otherwise, and a LET or LAMBDA around it may rebind its names.
-const FILTER_PLACE = "F";
-const ENCLOSING_FORMS = new Set(["F", "ROWS(F)", "ABS(F+0)", "POWER(F,F)"]);
+const ENCLOSING_FORMS = new Set(["@", "ROWS(@)", "ABS(@+0)", "POWER(@,@)"].map((form) => form.replace(/@/g, FILTER_PLACE)));
 const TRAILING_DRAW = /&"\|"&RAND\(\)$/i;
 
 /** Whether `text` is written as a cell, or a range when `range`, on the grid, with no sheet. */

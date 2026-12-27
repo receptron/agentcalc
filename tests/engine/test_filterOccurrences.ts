@@ -56,6 +56,8 @@ describe("filterOccurrences", () => {
       "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))+1",
       "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)),FILTER(A1:A2,A1:A2>0,OFFSET(A1,1,0)))",
       'FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))&"|"&RAND()&"|"&RAND()',
+      'POWER(F,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))&"|"&RAND()',
+      "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)),f)",
     ].forEach((formula) => assert.deepEqual(found(formula), [], formula));
   });
 });
