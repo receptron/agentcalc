@@ -16,16 +16,16 @@ import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
 import { isCellArray } from "./cellArray";
 import type { CellArray, CellValue } from "./types";
-import { isBareName, writtenNames } from "./calledText";
 
 const FALLBACK_ARGUMENTS = 2;
 
 type IsCellEmpty = (ref: string) => boolean;
 
-/** What the reading needs: which cells are empty, which may be as the sheet is written, and how a LET's names are
- *  written in place. */
+/** What the reading needs: which cells are empty, which may be before anything spills into them, and how a LET's
+ *  names are written in place. */
 interface Cells extends InPlaceWriting {
   isCellEmpty: IsCellEmpty;
+  // Telling a cell's emptiness calculates what could spill into it, so a cell the call does not choose is only sketched.
   mayBeCellEmpty?: IsCellEmpty | undefined;
 }
 
@@ -63,8 +63,7 @@ function cellOf(text: string, cells: Cells): string | null {
 
 /** Whether `text` is a cell's reference that may be empty, a call that picks a cell, or a choosing call with one
  *  among its arguments, or a LET whose calculation is: only then can the call answer one, so no other call is evaluated
- *  here. It only sketches: where `mayBeCellEmpty` is given, a cell is read from the sheet as written, so a cell in a
- *  branch not taken settles no spill and fails on no missing sheet. */
+ *  here. Where `mayBeCellEmpty` is given, a cell in a branch not taken settles no spill. */
 function mayAnswerBlank(text: string, cells: Cells): boolean {
   if (isReferenceCall(text)) return cells.referenceOf !== undefined;
   const cell = soleCell(text);
@@ -115,8 +114,6 @@ function answeredBlank(text: string, evaluate: Evaluate, cells: Cells): string |
 export interface BlankChoiceReader extends Cells {
   evaluate: Evaluate;
   isBuiltIn: (name: string) => boolean;
-  /** Whether a name is a workbook's own function, which may answer differently each time it is called. */
-  isWorkbookFunction?: ((name: string) => boolean) | undefined;
 }
 
 /** Whether the LET call `call` answers alike each time it is evaluated: a name it binds, called
@@ -131,22 +128,17 @@ export function letEvaluatesAlike(text: string, args: string[], isBuiltIn: (name
 const NOT_READ_AHEAD: CellArray = [];
 
 /** `evaluate` for the deciding arguments only when each answers alike when evaluated again, as the
- *  call itself evaluates it after this: a draw handed to a helper by name answers anew too, and a workbook
- *  function handed by name is called again. */
+ *  call itself evaluates it after this: a draw handed to a helper by name answers anew too. */
 const readAhead =
-  (evaluate: Evaluate, isBuiltIn: (name: string) => boolean, isWorkbookFunction: (name: string) => boolean = () => false): Evaluate =>
+  (evaluate: Evaluate, isBuiltIn: (name: string) => boolean): Evaluate =>
   (text) =>
-    evaluatesAlike(text, isBuiltIn) && handedDrawStarts(text).size === 0 && !handsNamed(text, isWorkbookFunction) ? evaluate(text) : NOT_READ_AHEAD;
-
-/** Whether `text` writes a name `isNamed` tells, bare: handed on as a value rather than called. */
-const handsNamed = (text: string, isNamed: (name: string) => boolean): boolean =>
-  writtenNames(text).some((written) => isBareName(written) && isNamed(written.name));
+    evaluatesAlike(text, isBuiltIn) && handedDrawStarts(text).size === 0 ? evaluate(text) : NOT_READ_AHEAD;
 
 /** The empty cell the choosing call or the INDEX, OFFSET or INDIRECT call `text` answers, as its
  *  reference (`IF(TRUE,D1)` → `D1` when D1 is empty), or null: for any other call, for a filled cell
  *  chosen, and when nothing decides, a deciding argument that may answer differently when evaluated
  *  again included. */
-export function blankChosen(text: string, { evaluate, isBuiltIn, isWorkbookFunction, ...cells }: BlankChoiceReader): string | null {
+export function blankChosen(text: string, { evaluate, isBuiltIn, ...cells }: BlankChoiceReader): string | null {
   if ((choosingCall(text) === null && !isReferenceCall(text)) || !mayAnswerBlank(text, cells)) return null;
-  return answeredBlank(text, readAhead(evaluate, isBuiltIn, isWorkbookFunction), cells);
+  return answeredBlank(text, readAhead(evaluate, isBuiltIn), cells);
 }

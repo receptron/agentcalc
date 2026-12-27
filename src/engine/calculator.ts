@@ -537,7 +537,7 @@ function openSheet(
     sourceSheetOf,
     getCellValue,
     isCellEmpty,
-    mayBeCellEmpty: mayBeEmptyReader(resolveSheetData, isCellEmpty),
+    mayBeCellEmpty: mayBeEmptyReader({ resolveSheetData, sourceSheetOf, isCellEmpty }),
     cellFormula,
     cellFormat,
     writtenCellAt,

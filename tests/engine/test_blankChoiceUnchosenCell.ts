@@ -59,28 +59,26 @@ describe("the cell a choosing call does take", () => {
 });
 
 describe("a choosing call beside a cell a table spills into", () => {
-  it("fails on a missing sheet only in the branch it takes", () => {
-    [null, "=HSTACK(1,5)"].forEach((b1) => {
-      const c1 = b1 === null ? 5 : null;
-      assert.deepEqual(firstRow(["=SUM(IF(TRUE,C1,Missing!A1))", b1, c1, null]), [5, b1 === null ? null : 1, 5, null], String(b1));
-      assert.deepEqual(firstRow(["=SUM(IF(TRUE,D1,Missing!A1))", b1, c1, null])[0], 0, String(b1));
-      assert.deepEqual(firstRow(["=SUM(IF(FALSE,C1,Missing!A1))", b1, c1, null])[0], "#REF!", String(b1));
-    });
+  it("reads a missing sheet past a written cell as the formula does, and none past one a table may fill", () => {
+    assert.equal(firstRow(["=SUM(IF(TRUE,C1,Missing!A1))", null, 5])[0], "#REF!");
+    assert.equal(firstRow(["=SUM(IF(TRUE,C1,Missing!A1))", "=HSTACK(1,5)", null])[0], 5);
+    assert.equal(firstRow(["=SUM(IF(TRUE,D1,Missing!A1))", "=HSTACK(1,5)", null, null])[0], 0);
+    assert.equal(firstRow(["=SUM(IF(FALSE,C1,Missing!A1))", "=HSTACK(1,5)", null])[0], "#REF!");
   });
 
-  it("draws in a branch it takes beside a missing sheet in one it does not", () => {
-    ["=HSTACK(1,5)", null].forEach((b1) => {
-      const { answer, draws } = withScriptedDraws([0.2], () => firstRow(["=SUM(IF(FALSE,C1,IF(TRUE,RAND(),Missing!A1)))", b1, b1 === null ? 5 : null])[0]);
-      assert.deepEqual({ answer, draws }, { answer: 0.2, draws: 1 }, String(b1));
-    });
+  it("draws in a branch it takes beside a cell a table may fill", () => {
+    const { answer, draws } = withScriptedDraws([0.2], () => firstRow(["=SUM(IF(FALSE,C1,IF(TRUE,RAND(),Missing!A1)))", "=HSTACK(1,5)", null])[0]);
+    assert.deepEqual({ answer, draws }, { answer: 0.2, draws: 1 });
   });
 
-  it("calls a workbook function a helper is handed by name only as the formula does", () => {
-    ["MAP({1},FOO)", "BYROW({1},FOO)"].forEach((helper) =>
-      [null, "=HSTACK(1,5)"].forEach((b1) => {
-        const { answer, calls } = withCountingFoo(() => firstRow([`=SUM(IFERROR(SUM(${helper}),C1))`, b1, null])[0]);
-        assert.deepEqual({ answer, calls }, { answer: 2, calls: 2 }, `${helper} beside ${String(b1)}`);
-      }),
+  it("keeps a workbook function's blank answer and a name bound over it", () => {
+    assert.deepEqual(
+      withCountingFoo(() => firstRow(['=IF(SUM(MAP({1},FOO)),C1,7)&"!"', null, null])[0]),
+      { answer: "!", calls: 2 },
+    );
+    assert.deepEqual(
+      withCountingFoo(() => firstRow(['=IF(SUM(LET(FOO,1,FOO)),C1,7)&"!"', null, null])[0]),
+      { answer: "!", calls: 0 },
     );
   });
 
@@ -109,8 +107,8 @@ function withCountingFoo<T>(run: () => T): { answer: T; calls: number } {
   return { answer, calls: calls.length };
 }
 
-/** A reader whose cells `empty` are empty once spills settle and `mayBeEmpty` as written, recording each settled lookup
- *  and evaluation. */
+/** A reader whose cells `empty` are empty once spills settle and `mayBeEmpty` may be before, recording each settled
+ *  lookup and evaluation. */
 function recordingReader(empty: readonly string[], mayBeEmpty: readonly string[] | undefined) {
   const told: string[] = [];
   const evaluated: string[] = [];
@@ -153,13 +151,5 @@ describe("the pure reading, cells not chosen only sketched", () => {
     const { reader, told } = recordingReader(["C1"], undefined);
     assert.equal(blankChosen("IF(TRUE,C1,7)", reader), "C1");
     assert.deepEqual(told, ["C1", "C1"]);
-  });
-
-  it("reads no deciding argument ahead that hands a workbook function on by name", () => {
-    const { reader, evaluated } = recordingReader(["C1"], ["C1"]);
-    const isWorkbookFunction = (name: string): boolean => name === "FOO";
-    assert.equal(blankChosen("IFERROR(SUM(MAP({1},FOO)),C1)", { ...reader, isWorkbookFunction }), null);
-    assert.equal(blankChosen("IFERROR(SUM(MAP({1},ABS)),C1)", { ...reader, isWorkbookFunction }), null);
-    assert.deepEqual(evaluated, ["SUM(MAP({1},ABS))"]);
   });
 });

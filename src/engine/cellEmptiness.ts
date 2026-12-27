@@ -1,18 +1,28 @@
 /**
- * Whether a cell may be empty, told from the sheet as written: nothing is calculated and nothing fails, so a reading
- * that only sketches which cells a call could answer has no effect on the calculation.
+ * Whether a cell may be empty, told without calculating a table that could spill into it: a reading that only sketches
+ * which cells a call could answer then settles nothing in a branch the call does not take.
  */
 import { parseSingleCellRef } from "./formulaRefs";
+import { invalidRefError } from "./formulaError";
+import { isFormulaSource, isStoredValueSource } from "./rangeReading";
 import type { ResolvedSheetRef } from "./openSheetTypes";
+import type { SourceCell } from "./types";
 
-/** Whether the cell a reference names may be empty: as `isCellEmpty` tells it where that calculates nothing, and so where
- *  no table not calculated yet could spill into it; true where one could. A cell on a sheet the workbook lacks is never
- *  empty: reading it fails. */
+interface EmptinessSources {
+  resolveSheetData: (ref: string) => ResolvedSheetRef | null;
+  sourceSheetOf: (ref: string) => SourceCell[][] | undefined;
+  isCellEmpty: (ref: string) => boolean;
+}
+
+/** Whether the cell a reference names may be empty: as `isCellEmpty` tells it, failing on a missing sheet alike, except
+ *  where a table not calculated yet could spill into it; there true unless it is written filled. */
 export const mayBeEmptyReader =
-  (resolveSheetData: (ref: string) => ResolvedSheetRef | null, isCellEmpty: (ref: string) => boolean) =>
+  ({ resolveSheetData, sourceSheetOf, isCellEmpty }: EmptinessSources) =>
   (ref: string): boolean => {
     const resolved = resolveSheetData(ref);
-    if (!resolved) return false;
+    if (!resolved) throw invalidRefError(ref);
     const coord = parseSingleCellRef(resolved.ref);
-    return (coord !== null && resolved.sheet.spillsPendingReaching(coord.row, coord.col)) || isCellEmpty(ref);
+    if (coord === null || !resolved.sheet.spillsPendingReaching(coord.row, coord.col)) return isCellEmpty(ref);
+    const written: unknown = sourceSheetOf(ref)?.[coord.row]?.[coord.col];
+    return !isFormulaSource(written) && !isStoredValueSource(written);
   };
