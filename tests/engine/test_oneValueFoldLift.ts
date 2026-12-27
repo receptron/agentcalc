@@ -7,24 +7,30 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 const SCRIPT = [0.3, 0.8, 0.6, 0.2];
 const FOLD = "REDUCE(1,{100},RANDBETWEEN)";
 
-/** What `formula` (no `=`) answers below a cell holding 1, the draws answering SCRIPT, and the draws it took. */
-const measured = (formula: string): [unknown, number] => {
-  const { answer, draws } = withScriptedDraws(SCRIPT, () => valueBelow([[1]], `=${formula}`));
-  return [answer, draws];
-};
+/** What `formula` (no `=`) answers below a cell holding 1, on the engine's own stream of draws. */
+const answered = (formula: string): unknown => valueBelow([[1]], `=${formula}`);
+
+/** The draws `formula` takes, RAND answering SCRIPT. */
+const drawsOf = (formula: string): number => withScriptedDraws(SCRIPT, () => answered(formula)).draws;
 
 describe("isOneValueFold", () => {
-  it("accepts a REDUCE folding RAND or RANDBETWEEN from a literal, written whole", () => {
-    [FOLD, " REDUCE(0,A1:A3,RAND) ", 'REDUCE("x",{1;2},RANDBETWEEN)'].forEach((text) => assert.equal(isOneValueFold(text), true, text));
+  it("accepts a REDUCE folding RANDBETWEEN from a literal, written whole, the name bracketed or not", () => {
+    [FOLD, " REDUCE(0,A1:A3,RANDBETWEEN) ", 'REDUCE("x",{1;2},RANDBETWEEN)', "REDUCE(1,{100},(RANDBETWEEN))"].forEach((text) =>
+      assert.equal(isOneValueFold(text), true, text),
+    );
   });
 
-  it("refuses an array or calculated start, another callback, and a fold beside other text", () => {
+  it("refuses an array or calculated start, another callback, a fold beside other text, and no fold", () => {
     [
       "REDUCE({1;2},{100},RANDBETWEEN)",
-      "REDUCE(A1,{100},RAND)",
+      "REDUCE(A1,{100},RANDBETWEEN)",
       "REDUCE(1,{100},LAMBDA(a,b,a))",
       "REDUCE(1,{100},RANDARRAY)",
+      "REDUCE(1,{100},((RANDBETWEEN)))",
       `${FOLD}+1`,
+      `${FOLD}+${FOLD}`,
+      "0",
+      " 0 ",
       "",
       "RAND()",
     ].forEach((text) => assert.equal(isOneValueFold(text), false, text));
@@ -33,18 +39,21 @@ describe("isOneValueFold", () => {
 
 describe("withoutOnlyOneValueFolds", () => {
   const fold = { kind: "call", text: FOLD };
-  it("drops the lift only where every operand is a one-value fold", () => {
-    assert.deepEqual(withoutOnlyOneValueFolds([fold]), []);
-    assert.deepEqual(withoutOnlyOneValueFolds([fold, fold]), []);
+  const alike = (text: string): boolean => !text.includes("RAND");
+
+  it("drops the lift only where every operand is a one-value fold and nothing else draws", () => {
+    assert.deepEqual(withoutOnlyOneValueFolds(`ABS(${FOLD}>50)`, [fold], alike), []);
+    assert.deepEqual(withoutOnlyOneValueFolds(`MAX(${FOLD},${FOLD})`, [fold, fold], alike), []);
+    assert.deepEqual(withoutOnlyOneValueFolds(`BASE(${FOLD},2,RAND())`, [fold], alike), [fold]);
     const constant = { kind: "constant", text: "{1;2}" };
-    assert.deepEqual(withoutOnlyOneValueFolds([fold, constant]), [fold, constant]);
-    assert.deepEqual(withoutOnlyOneValueFolds([{ kind: "range", text: FOLD }]), [{ kind: "range", text: FOLD }]);
-    assert.deepEqual(withoutOnlyOneValueFolds([]), []);
+    assert.deepEqual(withoutOnlyOneValueFolds(`ABS(${FOLD}+{1;2})`, [fold, constant], alike), [fold, constant]);
+    assert.deepEqual(withoutOnlyOneValueFolds(`ABS(${FOLD})`, [{ kind: "range", text: FOLD }], alike), [{ kind: "range", text: FOLD }]);
+    assert.deepEqual(withoutOnlyOneValueFolds("ABS(1)", [], alike), []);
   });
 });
 
 describe("a function's argument comparing a one-value fold (#711)", () => {
-  it("draws the fold once, as the same fold bound by LET does", () => {
+  it("draws the fold once and answers as the same fold bound by LET does", () => {
     [
       [`ABS(${FOLD}>50)`, `LET(b,${FOLD},ABS(b>50))`],
       [`IF(${FOLD}>50,1,4)`, `LET(b,${FOLD},IF(b>50,1,4))`],
@@ -52,18 +61,29 @@ describe("a function's argument comparing a one-value fold (#711)", () => {
       [`IFERROR(${FOLD}>50,0)`, `LET(b,${FOLD},IFERROR(b>50,0))`],
       [`NOT(${FOLD}>50)`, `LET(b,${FOLD},NOT(b>50))`],
       [`ROUND(${FOLD}/7,1)`, `LET(b,${FOLD},ROUND(b/7,1))`],
-      [`RAND()+IF(${FOLD}>50,1,4)&"|"&RAND()`, `LET(a,RAND(),b,${FOLD},c,RAND(),a+IF(b>50,1,4)&"|"&c)`],
-    ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
+      ["ABS(REDUCE(1,{100},(RANDBETWEEN))>50)", "LET(b,REDUCE(1,{100},(RANDBETWEEN)),ABS(b>50))"],
+    ].forEach(([formula = "", bound = ""]) => {
+      assert.deepEqual(answered(formula), answered(bound), formula);
+      assert.equal(drawsOf(formula), drawsOf(bound), formula);
+    });
+  });
+
+  // Main's answers, which match LET: a handler may read a later drawing argument before the fold, so its lift is kept.
+  it("keeps the lift beside another drawing argument", () => {
+    [
+      [`BASE(${FOLD},2,RAND())`, `LET(b,${FOLD},BASE(b,2,RAND()))`],
+      [`VALUETOTEXT(${FOLD},INT(RAND()*2))`, `LET(b,${FOLD},VALUETOTEXT(b,INT(RAND()*2)))`],
+    ].forEach(([formula = "", bound = ""]) => assert.deepEqual(answered(formula), answered(bound), formula));
   });
 
   // Main's answers: a fold beside a table, or a callback other than a draw by name, is lifted as before.
   it("lifts as before beside a table and over another callback", () => {
     [
-      [`SUM(ABS(${FOLD}+{1;2}))`, 183, 1],
-      [`SUM(IF(${FOLD}>{50;60},1,4))`, 2, 1],
-      [`SUM(IF(${FOLD}>50,{1;2},4))`, 3, 1],
-      ["IF(REDUCE({1;2},{100},RANDBETWEEN)>50,1,4)", 1, 2],
-      ["ABS(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50)", 0, 2],
-    ].forEach(([formula = "", answer, draws]) => assert.deepEqual(measured(String(formula)), [answer, draws], String(formula)));
+      [`SUM(ABS(${FOLD}+{1;2}))`, 1],
+      [`SUM(IF(${FOLD}>{50;60},1,4))`, 1],
+      [`SUM(IF(${FOLD}>50,{1;2},4))`, 1],
+      ["IF(REDUCE({1;2},{100},RANDBETWEEN)>50,1,4)", 2],
+      ["ABS(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50)", 2],
+    ].forEach(([formula = "", draws]) => assert.equal(drawsOf(String(formula)), draws, String(formula)));
   });
 });

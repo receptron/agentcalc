@@ -9,7 +9,8 @@ import { closingBrackets } from "./referenceCalls";
 const REDUCE_CALL = /(?<![\w.$])REDUCE\(/gi;
 const LITERAL_ARGUMENT = /\s*(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|"[^"]*")\s*/iy;
 // A draw answering one value from one-value operands; RANDARRAY answers a table.
-const ONE_VALUE_DRAW_ARGUMENT = /\s*(?:RANDBETWEEN|RAND)\s*/iy;
+// A name in one pair of brackets is that function, as LAMBDA's argument reading takes it.
+const ONE_VALUE_DRAW_ARGUMENT = /\s*(?:RANDBETWEEN|RAND|\(\s*(?:RANDBETWEEN|RAND)\s*\))\s*/iy;
 const ARGUMENTS_OF_A_FOLD = 3;
 
 interface Span {
@@ -67,9 +68,21 @@ export function withoutOneValueFolds(text: string): string {
 }
 
 /** Whether `text` is one REDUCE call folding a one-value draw from a literal, written whole. */
-export const isOneValueFold = (text: string): boolean => withoutOneValueFolds(text.trim()) === "0";
+export function isOneValueFold(text: string): boolean {
+  const written = text.trim();
+  const [fold, ...more] = oneValueFoldSpans(written);
+  return fold !== undefined && more.length === 0 && fold.start === 0 && fold.end === written.length;
+}
 
-/** `operands` lifted over, or none where every one is a call folding a one-value draw from a literal: such a call
- *  answers no table, so the call is not lifted and reads it once, as `LET` binding it does. */
-export const withoutOnlyOneValueFolds = <Operand extends { readonly kind: string; readonly text: string }>(operands: Operand[]): Operand[] =>
-  operands.length > 0 && operands.every(({ kind, text }) => kind === "call" && isOneValueFold(text)) ? [] : operands;
+/** `operands` that `call` lifts over, or none where every one is a call folding a one-value draw from a
+ *  literal and nothing else in the call may answer anew (`answersAlike` of the call, folds aside): such a call answers
+ *  no table, so the call is not lifted and reads it once, as `LET` binding it does. Another draw is left lifted, as a
+ *  handler may read it before the fold. */
+export function withoutOnlyOneValueFolds<Operand extends { readonly kind: string; readonly text: string }>(
+  call: string,
+  operands: Operand[],
+  answersAlike: (text: string) => boolean,
+): Operand[] {
+  const onlyFolds = operands.length > 0 && operands.every(({ kind, text }) => kind === "call" && isOneValueFold(text));
+  return onlyFolds && answersAlike(withoutOneValueFolds(call)) ? [] : operands;
+}
