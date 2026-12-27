@@ -37,6 +37,12 @@ describe("a drawing range argument that may answer a table, deciding on a writte
     assert.deepEqual(measured(`SUMIF(${erring("RAND()")},1,NA())`), ["#DIV/0!", 0]);
   });
 
+  // The error reaches a probe around the call, which then reads on: IFERROR's fallback draws in its turn.
+  it("answers its error to a probe around the call", () => {
+    assert.deepEqual(measured(`ISERROR(COUNTBLANK(${erring("RAND()")}))`), [true, 0]);
+    assert.deepEqual(measured(`IFERROR(COUNTBLANK(${erring("RAND()")}),RAND())`), [SCRIPT[0], 1]);
+  });
+
   // Main's answers and draws: the readers still read every operand that is no scalar error.
   it("is read as before where the selected operand is no scalar error", () => {
     const asBefore: readonly (readonly [string, unknown, number])[] = [
