@@ -396,38 +396,17 @@ function readPower(base: ReadSeries, n: number): ReadSeries {
   return n % 2 === 0 ? square : readProduct(square, base);
 }
 
-/** Per coefficient of base^n from a nonzero start, whether Miller's step reads a loss: a₀ is not vouched for, or a term
- *  a_j·p_{k−j} of nonzero weight reads one, an earlier p lost where it read one or is not read exactly. */
-function millerReadsLoss(base: (k: number) => Read, plain: Series, n: number, exactlyRead: readonly boolean[], bounds: () => BoundedSeries): boolean[] {
-  return plain.reduce<boolean[]>((reads, _, k) => {
-    const earlier = (i: number): Read => {
-      const lost = reads[i] === true || exactlyRead[i] !== true;
-      return { value: plainAt(plain, i), lost, bounded: !lost || isSupportedFactor(at(bounds(), i)) };
-    };
-    const weighted = indices(k).filter((i) => shiftedWeight(n, i + 1, k) !== 0);
-    return [...reads, base(0).lost || weighted.some((i) => termReadsLoss(base(i + 1), earlier(k - i - 1)))];
-  }, []);
-}
-
 /** Per coefficient of a^n, whether the plain recurrence's quotient by k·a₀ rounded inexactly below the normal numbers. */
 const quotientsLostBelowNormal = (base: Series, power: Series, n: number): boolean[] =>
   power.map((_, k) => k > 0 && inexactQuotientBelowNormal(powerStepSumOverNonzero(base, power, k, n), k * plainAt(base, 0)));
 
-interface PowerStep {
-  plain: Series;
-  base: SeriesView;
-  n: number;
-  own: readonly boolean[];
-}
-
-/** Per coefficient of base^n, whether `own` marks it, or it reads a loss through the polynomial every route of the
- *  power evaluates (each product of the repeated squaring, its own underflowed terms included) or, from a nonzero
- *  start (`exactlyRead` given), through Miller's recurrence. */
-function powerReadsLoss({ plain, base, n, own }: PowerStep, exactlyRead: readonly boolean[] | null, bounds: () => BoundedSeries): boolean[] {
+/** Per coefficient of base^n, whether `own` marks it or it reads a loss through the polynomial every route of the power
+ *  evaluates: each product of the repeated squaring, its own underflowed terms included. Miller's recurrence and the
+ *  exact series stand within 2^−40 of that polynomial of the plain base, or are it. */
+function powerReadsLoss(base: SeriesView, n: number, own: readonly boolean[]): boolean[] {
   const reads = operandReads(base);
   const polynomial = readPower({ plain: base.plain, reads: base.plain.map((_, k) => reads(k)), bounds: base.bounds() }, n).reads;
-  const miller = exactlyRead === null ? [] : millerReadsLoss(reads, plain, n, exactlyRead, bounds);
-  return plain.map((_, k) => own[k] === true || polynomial[k]?.lost === true || miller[k] === true);
+  return own.map((lost, k) => lost || polynomial[k]?.lost === true);
 }
 
 /** base^n for a whole n kept from underflow, read as a recurrence over every base coefficient up to its own and its own
@@ -453,6 +432,6 @@ export function rangeKeptPower(plain: Series, base: SeriesView, n: number): Rang
   const readExactly = plain.map((_, k) => fromZero || exactlyRead[k] === true);
   if (!tainted.includes(true) && !readExactly.includes(false)) return unchanged(plain);
   const bounds = once(() => boundedWholePower(base.bounds(), n));
-  const checked = powerReadsLoss({ plain, base, n, own }, fromZero ? null : exactlyRead, bounds);
+  const checked = powerReadsLoss(base, n, own);
   return keptFrom(plain, tainted, bounds, readExactly, checked);
 }

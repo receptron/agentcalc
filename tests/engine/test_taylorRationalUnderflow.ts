@@ -493,6 +493,8 @@ const POWER_REFUSED: [string, number][] = [
   ["(x+1E-200*1E-200*x^2)^2*1E300", 4],
   // a₀ = 0 does not absorb a₂, which has no bound: 1/(1E−200 − 1E−200) is no number.
   ["(x+x^2*(1/(1E-200-1E-200*1E-200*1E200)))^2", 2],
+  // a₀ = 0 does not absorb a₂, whose bound leaves the range the bounds carry: conservative, the series is 0, 0, 1.
+  ["(x+(x*((1E-200)^64)^16)^2)^2", 2],
   // Outside the grammar, so read with #618's refusals: conservative, both series are exact (#802's examples).
   ["(1+x^2-0.5*x^4+SIN(2^-1023*x^3))^2", 4],
   ["(x+x^3-0.5*x^5+SIN(2^-1023*x^4))^2", 6],
