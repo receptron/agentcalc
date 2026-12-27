@@ -375,7 +375,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
         throw refusal;
       }
-      const args = argumentsAsReferences(normalizedFuncName, handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func), context);
+      const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
+      const args = argumentsAsReferences(normalizedFuncName, handedArgs, context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {
@@ -391,7 +392,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         normalizedFuncName,
         args,
         earlierError,
-        settlingRangeError(normalizedFuncName, args, { evaluator: context, tests: settlingTests(reading) }, earlierError, (arg, place) =>
+        settlingRangeError(normalizedFuncName, args, { evaluator: context, tests: settlingTests(reading), written: handedArgs }, earlierError, (arg, place) =>
           computedRangeError(arg, reading, () =>
             readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),

@@ -12,7 +12,7 @@ import { isSoleReference } from "./spillCandidate";
 import { readOutcome } from "./operandOutcomes";
 import { earlierValueError, mayNameReference, rangeArgumentPlaces, readsFirstAt } from "./rangeArguments";
 import { earlierScalarDraws } from "./earlierScalarDraws";
-import { settledText, settlesWhereRead, type Settlement, type SettlingTests } from "./rangeErrorReads";
+import { drawsRandomly, settledText, settlesWhereRead, type Settlement, type SettlingTests } from "./rangeErrorReads";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetError, isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -22,6 +22,8 @@ import type { CellValue } from "./types";
 export interface SettlingContext {
   readonly evaluator: EvaluatorContext;
   readonly tests: SettlingTests;
+  /** The call's arguments as written, before a choice among references was resolved (and drawn) ahead of the call. */
+  readonly written?: readonly string[];
 }
 
 /** What a value read for a settled argument settles it as. */
@@ -79,7 +81,9 @@ type FirstReading = "as written" | "after earlier draws" | null;
 function readsFirst(name: string, args: string[], place: number, context: SettlingContext): FirstReading {
   const reads = (): boolean => readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests));
   if (reads()) return "as written";
-  const draws = earlierScalarDraws(name, args, place, rangeArgumentPlaces(name, args.length), settlesAfter(context.tests));
+  const tests = { settlesAfter: settlesAfter(context.tests), draws: drawsRandomly };
+  const written = context.written ?? [];
+  const draws = written.length === args.length ? earlierScalarDraws(name, written, place, rangeArgumentPlaces(name, args.length), tests) : null;
   if (draws === null) return null;
   draws.forEach((at) => {
     args[at] = writtenValue(readOutcome(args[at] ?? "", context.evaluator.evaluateFormula)) ?? args[at] ?? "";

@@ -8,19 +8,24 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 4 }]] };
+// A criterion matches a stored number cut to these places (the engine matches the draw so cut, not the draw itself).
+const COMPARED_SCALE = 1e15;
 
-/** What `formula` (no `=`) answers alone in the formula sheet's first cell, and how many times RAND was called. */
-function measured(formula: string): [CellValue, number] {
+/** What `formula` (no `=`) answers alone in the formula sheet's first cell beside `sheet`, and how many times RAND was
+ *  called. */
+function measuredOn(sheet: typeof STORED, formula: string): [CellValue, number] {
   const rand = functionRegistry.get("RAND");
   assert.ok(rand !== undefined);
   const calls: number[] = [];
   functionRegistry.register({ ...rand, handler: (args, context) => (calls.push(1), rand.handler(args, context)) });
   try {
-    return [valuesOn([STORED], [`=${formula}`])[0] ?? null, calls.length];
+    return [valuesOn([sheet], [`=${formula}`])[0] ?? null, calls.length];
   } finally {
     functionRegistry.register(rand);
   }
 }
+
+const measured = (formula: string): [CellValue, number] => measuredOn(STORED, formula);
 
 /** The cell's third draw, as a formula drawing nothing else sees it. */
 const [DRAWN_THIRD] = measured("LET(a,RAND(),b,RAND(),RAND())");
@@ -39,19 +44,12 @@ describe("a drawing range argument after a scalar draw", () => {
       "SUMIFS(S!A1:A2,S!A1:A2,RAND(),S!A1:A2,RAND(),IF(RAND()<0.5,1/0,NA()),1)",
       "LET(a,RAND(),b,RAND(),c,IF(RAND()<0.5,1/0,NA()),SUMIFS(S!A1:A2,S!A1:A2,a,S!A1:A2,b,c,1))",
     ],
-    // A range settled as a value, a cell or a range of the formula's own sheet, read with the earlier draw written back.
+    // A range settled as a value, read with the earlier draw written back.
     ["COUNTIFS(S!A1,RAND(),RAND(),1)", "LET(a,RAND(),b,RAND(),COUNTIFS(S!A1,a,b,1))"],
     ["SUMIFS(S!A1,S!A1,RAND(),RAND(),1)", "LET(a,RAND(),b,RAND(),SUMIFS(S!A1,S!A1,a,b,1))"],
     ["COUNTIFS(S!A1,RAND(),IF(RAND()<2,1,2),1)", "LET(a,RAND(),b,IF(RAND()<2,1,2),COUNTIFS(S!A1,a,b,1))"],
     ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,"x",1),"x")', 'LET(a,RAND(),b,IF(RAND()<2,"x",1),COUNTIFS(S!A1,a,b,"x"))'],
-    ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,B1,1),"")', 'LET(a,RAND(),b,IF(RAND()<2,B1,1),COUNTIFS(S!A1,a,b,""))'],
-    ['COUNTIFS(S!A1:A2,RAND(),IF(RAND()<2,B1:B2,1),"")', 'LET(a,RAND(),b,IF(RAND()<2,B1:B2,1),COUNTIFS(S!A1:A2,a,b,""))'],
-    // Inside a callback, beside array criteria: each call settles its own range.
-    ["MAP({1;2},LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),v)))", "MAP({1;2},LAMBDA(v,LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,a,b,v))))"],
-    [
-      "MAP({1;2},LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(RAND()<0.5,1/0,NA()),v)))",
-      "MAP({1;2},LAMBDA(v,LET(a,RAND(),b,IF(RAND()<0.5,1/0,NA()),COUNTIFS(S!A1,a,b,v))))",
-    ],
+    // Inside a called LAMBDA, beside one-element criteria: each call settles its own range.
     ["LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),v))(1)", "LAMBDA(v,LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,a,b,v)))(1)"],
     ["COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),{1})", "LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,a,b,{1}))"],
     ["COUNTIFS(S!A1,{1},S!A1,RAND(),IF(TRUE,1/0,RAND()),1)", "LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,{1},S!A1,a,b,1))"],
@@ -63,11 +61,6 @@ describe("a drawing range argument after a scalar draw", () => {
       PAIRS.map(([formula]) => measured(formula)),
       PAIRS.map(([, bound]) => measured(bound)),
     );
-  });
-
-  it("draws nothing after the range's error", () => {
-    assert.deepEqual(measured('IFERROR(COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),1,S!A1,RAND()),"E")'), ["E", 1]);
-    assert.deepEqual(measured("COUNTIFS(S!A1,RAND(),IF(TRUE,NA(),RAND()),1,S!A1,RAND(),IF(TRUE,1/0,RAND()),1)"), ["#N/A", 1]);
   });
 
   it("draws once under a probe that reads the call twice", () => {
@@ -92,11 +85,39 @@ describe("a drawing range argument read as before", () => {
     ["XLOOKUP(RAND(),IF(TRUE,1/0,RAND()),S!A1,,0,RAND())", "#VALUE!", 2],
     ["IFERROR(XLOOKUP(RAND(),IF(RAND()<2,1/0,1),S!A1)+0,RAND())", DRAWN_THIRD, 3],
     ["XLOOKUP(RAND(),S!A1,RAND(),42,1)", "#N/A", 1],
+    // A range that may settle as a reference, a later drawing argument (a reference choice is resolved, and drawn, ahead
+    // of the call), or a second drawing range.
+    ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,B1,1),"")', 0, 2],
+    ['COUNTIFS(S!A1:A2,RAND(),IF(RAND()<2,B1:B2,1),"")', 0, 2],
+    ["COUNTIFS(S!A1,RAND(),IF(RAND()<2,IF(TRUE,B1,1),0),1)", "#VALUE!", 1],
+    ["COUNTIFS(S!A1,RAND(),IF(RAND()<0.7,1/0,NA()),1,IF(RAND()<2,B1,0),1)", "#VALUE!", 2],
+    ["COUNTIFS(S!A1,RAND(),RAND(),1,RAND(),1)", "#VALUE!", 1],
+    ["SUMIFS(S!A1,S!A1,RAND(),RAND(),1,RAND(),1)", "#VALUE!", 1],
+    ['IFERROR(COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),1,S!A1,RAND()),"E")', "E", 2],
+    // A callback's name is a value held ahead of the call, so MAP's calls read as before.
+    ["MAP({1;2},LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),v)))", "#VALUE!", 2],
+    ["MAP({1;2},LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(RAND()<0.5,1/0,NA()),v)))", "#VALUE!", 2],
+    ["COUNTIFS(S!A1,RAND(),IF(TRUE,NA(),RAND()),1,S!A1,RAND(),IF(TRUE,1/0,RAND()),1)", "#VALUE!", 2],
   ];
   it("keeps main's answer and draws", () => {
     assert.deepEqual(
       AS_BEFORE.map(([formula]) => measured(formula)),
       AS_BEFORE.map(([, value, draws]) => [value, draws]),
+    );
+  });
+});
+
+describe("a criterion drawn before the range", () => {
+  // S!A1 holds the cell's first draw, cut to the places a criterion compares, so the criterion written back matches it
+  // only if it is that draw.
+  it("is written back as the number it drew", () => {
+    const [first] = measured("RAND()");
+    const drawnSheet = { name: "S", data: [[{ v: Math.trunc(Number(first) * COMPARED_SCALE) / COMPARED_SCALE }]] };
+    assert.deepEqual(measuredOn(drawnSheet, "COUNTIFS(S!A1,RAND(),IF(RAND()<2,TRUE,0),TRUE)"), [1, 2]);
+    assert.deepEqual(measuredOn(drawnSheet, "SUMIFS(S!A1,S!A1,RAND(),IF(RAND()<2,TRUE,0),TRUE)"), [drawnSheet.data[0]?.[0]?.v, 2]);
+    assert.deepEqual(
+      measuredOn(drawnSheet, "COUNTIFS(S!A1,RAND(),IF(RAND()<2,TRUE,0),TRUE)"),
+      measuredOn(drawnSheet, "LET(a,RAND(),b,IF(RAND()<2,TRUE,0),COUNTIFS(S!A1,a,b,TRUE))"),
     );
   });
 });

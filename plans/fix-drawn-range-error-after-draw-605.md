@@ -9,21 +9,26 @@ the same arguments bound by `LET` give `#DIV/0!`.
 
 ## Fix
 
-`earlierScalarDraws.ts` (pure) PERMITS the earlier draws a range may wait on: in COUNTIFS or SUMIFS, every
-argument before the range is either a whole `RAND()` at a value place or one the settled path already lets be read
-after it (`settlesAfter`). Where it permits, `settlingRangeError` draws those `RAND()`s in written order, writes each
-into `args` as the number it drew, and settles the range as before. Everything else keeps main's reading.
+`earlierScalarDraws.ts` (pure) PERMITS the earlier draws a range may wait on, read from the arguments as written (a
+choice among references is resolved, and drawn, ahead of the call): in COUNTIFS or SUMIFS, every argument before the
+range is either a whole `RAND()` at a value place or one the settled path already lets be read after it
+(`settlesAfter`); no argument after the range draws; and the range is written only in numbers, errors, text, logicals and
+a few calls (IF, IFS, CHOOSE, SWITCH, IFERROR, IFNA, NA, RAND, RANDBETWEEN, ABS, AND, OR, NOT), so it settles as an
+error or one value, never a reference. Where it permits, `settlingRangeError` draws those `RAND()`s in written order,
+writes each into `args` as the number it drew, and settles the range as before. Everything else keeps main's reading.
 
 The draws are written into `args`, so a range left unsettled after them, and the call itself, read the numbers rather
 than drawing again. A range settled as a value is then written as a one-cell array (`{0.68}`), as the same value bound by
 `LET` reads at a range place; a written value would be `#VALUE!`. XLOOKUP is left out: a probe around it
-(`ISERROR(XLOOKUP(…)+0)`) evaluates the call twice, so its earlier draws would be taken twice. Inside a callback or
-beside array criteria each call settles its own range, as the `LET` form does.
+(`ISERROR(XLOOKUP(…)+0)`) evaluates the call twice, so its earlier draws would be taken twice. Inside a called `LAMBDA` or
+beside a criterion of one element each call settles its own range, as the `LET` form does. An argument holding a value
+calculated ahead of the call (`LET.VALUE`: a choice among references decided, and drawn, before it, or a `MAP`
+callback's name) keeps main's reading, as does a call lifted over a criterion of more elements.
 
 ## Scope left open
 
-Earlier draws other than a whole `RAND()` (`RAND()+1`, `RANDBETWEEN`, a draw inside a choice), earlier array criteria,
-XLOOKUP and other calls keep main's reading, as Codex's design consult advised (an owner decision for the general case).
+Earlier draws other than a whole `RAND()` (`RAND()+1`, `RANDBETWEEN`, a draw inside a choice), a range that may
+settle as a reference, a later drawing argument, lifted calls, XLOOKUP and other calls keep main's reading, as Codex's design consult advised (an owner decision for the general case).
 
 ## Tests
 
