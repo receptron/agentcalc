@@ -11,7 +11,7 @@ import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rationa
 import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { recoveryPowerSeries, reducedPowerStart, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
-import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
+import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
@@ -331,6 +331,8 @@ describe("TAYLOR of ATAN and ATANH, bounded as the integral of a′/(1 ± a²) (
       ["1E300*ATAN(1+1E-200*x)", 2],
       ["1E300*ATANH(1E-200*x)", 3],
       ["1E300*ATANH(0.5+1E-200*x)", 2],
+      ["1E300*ATANH(1-2^-53+1E-200*x)", 2],
+      ["1E300*ATANH(-1+2^-53+1E-200*x)", 2],
     ].forEach(([body, order]) => assert.deepEqual(answerOf(String(body), Number(order)), NUM, String(body))));
 
   it("keeps structural zeros, a cancellation of equal calls, the unlifted call and a subnormal its bound holds", () => {
@@ -338,6 +340,7 @@ describe("TAYLOR of ATAN and ATANH, bounded as the integral of a′/(1 ± a²) (
     assert.deepEqual(answerOf("1E300*(ATAN(2+x)-ATAN(2+x))", 2), [0, 0, 0]);
     assert.deepEqual(answerOf("ATAN(1+1E-200*x)", 2), [Math.atan(1), 5e-201, 0]);
     assert.deepEqual(answerOf("1*ATAN(1+(1E-160*1E-160)*x)", 1), [Math.atan(1), 5e-321]);
+    assert.deepEqual(answerOf("1*ATAN(1+(1E-160*1E-160)*x^2)", 2), [Math.atan(1), 0, 5e-321]);
     assert.deepEqual(answerOf("1*ATANH(0.5+(1E-160*1E-160)*x)", 1), [Math.atanh(0.5), 1.3335e-320]);
     assert.deepEqual(answerOf("1*ATAN(2^-1060+x)", 1), [2 ** -1060, 1]);
   });
@@ -630,7 +633,18 @@ describe("functionView of ATAN and ATANH", () => {
       null,
     );
     assert.equal(functionView("ATANH", [[1, 1e-200, 0]], [0, 0, 0]), null);
+    assert.equal(functionView("ATANH", [[2, 1]], [0, 0]), null);
   });
+
+  it("bounds a subnormal start by the worksheet's value and its rounding, not as exact", () =>
+    ["ATAN", "ATANH"].forEach((name) => {
+      const a = [2 ** -1060, 1];
+      const view = functionView(name, [a], a);
+      const [start] = view?.bounds() ?? [];
+      assert.equal(view?.trusted[0], false, name);
+      const inUnitsOf = (power: number, scaled: ScaledNumber | undefined): number => (scaled ? scaled.mantissa * 2 ** (scaled.exponent - power) : NaN);
+      assert.deepEqual([inUnitsOf(-1060, start?.value), inUnitsOf(-1110, start?.uncertainty)], [1, 1], name);
+    }));
 });
 
 describe("functionView of ASIN, ACOS, ASINH and ACOSH", () => {

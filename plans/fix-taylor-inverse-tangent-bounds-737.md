@@ -8,8 +8,8 @@ coefficient is −2.5E−101.
 ## Design (Codex consultation on #737, the inverse functions)
 
 - `taylor-function-bounds.ts`: `boundedInverseTangent` follows the plain rule. g = 1/(1 ± a²) is the bounded quotient
-  of the exact unit series by the bounded 1 ± a² (`boundedSum`, `boundedProduct`, now exported from
-  `taylor-rational-bounds.ts`). f_k = (1/k)·Σ j·a_j·g_{k−j} for k ≥ 1, from the worksheet's start `Math.atan` /
+  of the exact unit series by 1 ± a² (`unitPlusSquare`), each of whose coefficients is summed from the input's own
+  doubles and rounded once, so 1 − a₀² next to ±1 keeps its size rather than a rounding of a₀² cancelling it away. f_k = (1/k)·Σ j·a_j·g_{k−j} for k ≥ 1, from the worksheet's start `Math.atan` /
   `Math.atanh` with its rounding. A start that is no finite number, or a g whose divisor bound reaches 0, leaves the
   plain series.
 - The other inverse functions (`ASIN`, `ACOS`, `ASINH`, `ACOSH`) need a bounded power of a bounded radicand, and

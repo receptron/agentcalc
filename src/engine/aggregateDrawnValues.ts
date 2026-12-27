@@ -20,6 +20,7 @@ import { writesUnion } from "./unionArguments";
 import { drawnChoiceParts, isPlainLiteral, type DrawnChoice } from "./drawnChoiceDecider";
 import { mayHoldDecisions } from "./heldDecisionVeto";
 import { parseLambda } from "./nameBinding";
+import { isValueOnlyHelper } from "./valueOnlyHelper";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -195,6 +196,15 @@ function drawingDrawsOnlyAsWritten(arg: string): boolean {
   return parts === null ? drawsOnlyAsWritten(arg) : parts.every(drawsOnlyAsWritten);
 }
 
+/** The argument (from `first`) that is a helper calculated once as LET binds it (`isValueOnlyHelper`), where it is the
+ *  only text in the call that may hand a callback and no answer is a callable choice; -1 for any other call. */
+function soleCallbackHelperAt(args: readonly string[], first: number, choices: readonly (DrawnChoice | null)[]): number {
+  const isHelper = (arg: string, index: number): boolean =>
+    index >= first && deepestBracket(blankedLiterals(arg)) <= MAX_BRACKET_DEPTH && isValueOnlyHelper(arg);
+  const at = choices.some((choice) => choice !== null) ? -1 : args.findIndex(isHelper);
+  return at >= 0 && args.every((arg, index) => index === at || !mayHandCallback(arg)) ? at : -1;
+}
+
 /** A drawn IF or CHOOSE (`drawnChoiceParts`) written with a count it takes, whose answers are each a plain literal or a
  *  whole LAMBDA, one at least a LAMBDA: LET binds it by holding its decider in its turn (#755), the answers as written.
  *  Null for any other text. */
@@ -222,8 +232,9 @@ export function drawnPlan(args: readonly string[], first: number): DrawnPlace[] 
   const isValuePlace = (arg: string, index: number): boolean =>
     index >= first && choices[index] === null && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name));
   const drawing = args.flatMap((arg, index) => (isValuePlace(arg, index) ? [index] : []));
+  const helperAt = soleCallbackHelperAt(args, first, choices);
   const readsAsWritten = (arg: string, index: number): boolean =>
-    index < first || choices[index] !== null || (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
-  if (!args.every(readsAsWritten) || !drawing.every((index) => isDrawnValue(args[index] ?? ""))) return [];
+    index < first || choices[index] !== null || index === helperAt || (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
+  if (!args.every(readsAsWritten) || !drawing.every((index) => index === helperAt || isDrawnValue(args[index] ?? ""))) return [];
   return args.flatMap((_, index) => (drawing.includes(index) || choices[index] !== null ? [{ index, choice: choices[index] ?? null }] : []));
 }
