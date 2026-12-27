@@ -175,10 +175,11 @@ describe("a choosing call decided by a draw", () => {
     );
   });
 
-  it("is bound by LET as written where it chooses a function, called with what it chooses", () => {
+  it("is bound by LET decided in its turn where it chooses a function, called with what it chooses", () => {
     assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),fn(-2))"), [2, 1]);
     assert.deepEqual(measured("LET(fn,CHOOSE(1+(RAND()<0.5),A1,ABS),fn(-2))"), [2, 1]);
-    assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),5)"), [5, 0]);
+    // A bare choice whose decider only draws and whose answers are written as they answer is decided in its turn (#755).
+    assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),5)"), [5, 1]);
   });
 
   it("draws anew in each LAMBDA call", () => {
