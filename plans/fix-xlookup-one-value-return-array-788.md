@@ -14,20 +14,19 @@ is no range, so a return array that is one value and no reference (`XLOOKUP(1,A1
   the argument kept, so the decision is not calculated again (measured with a counting IF, CHOOSE, IFNA and RAND, alone
   and under SUM). The lookup array's exclusion came from XLOOKUP's reference picker calculating ahead under an
   aggregate; the picker leaves a return array that is no reference to ordinary evaluation, so it does not read one.
-- Only a value calculating again cannot change is read (`isWrittenValue`): every name in it one the evaluator's
-  read-ahead keeps a value for (`keepsValue`, so no bare callback such as `MAP(A1,B1,RANDBETWEEN)`) and every call in it,
-  a range end's included, answering alike and drawing no chart (`callsOnlyPureFunctions`). A draw, the clock, a
-  callback, a Database call or a chart is left as before. Such a value is read here through
-  `getCalledTableKeepingBlanks`, which would calculate it again where the read-ahead kept nothing (a DSUM, a draw left
-  unsettled behind a sheet-qualified operand); a draw the evaluator settled before the call (`RAND()+5`) reaches the
-  handler as its value and is read. The lookup array's reader has the Database/chart double calculation on main, filed
-  as #824.
+- Only a value the evaluator read ahead and kept is read (`keptTableOf`, the read-ahead map the handler's own readers
+  serve kept values from): nothing is calculated again. Anything the read-ahead did not keep answers #N/A as before: a
+  draw left unsettled, a callback, a Database call or a chart (`readKeeping` refuses to keep them), a choice holding
+  OFFSET of a calculation (`holdsOffsetOfCalculation`), a catcher over a bracketed reference (read as a reference).
+  Gating on the text instead was tried over review rounds 1-3 and each round found a form that passed the gate and was
+  calculated again; the read-ahead's own decision is the only complete one. The lookup array's reader has the
+  Database/chart double calculation on main, filed as #824.
 - A return array left out, a reference, a union or a range chain is read as before.
 
 ## Change
 
 - `xlookup.ts`: where the range reader finds no cells in the return array, `oneValueReturned` reads an argument written
-  as a value calculating again cannot change as the one-cell table it answers (blank elements kept), #N/A past it.
+  as a value as the one-cell table the evaluator kept for it (blank elements kept), #N/A past it and where none was kept.
 
 ## Verification
 

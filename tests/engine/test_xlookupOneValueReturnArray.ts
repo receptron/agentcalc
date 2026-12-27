@@ -1,5 +1,6 @@
 // XLOOKUP answers a return array that is one value and no reference (`5`, `SUM(B1)`, `IF(A1=1,5)`) as one cell
-// holding that value, as it answers `{5}`.
+// holding that value, as it answers `{5}`, where the evaluator read that value ahead and kept it; anything else answers
+// #N/A as before, so nothing is calculated again.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -74,6 +75,13 @@ describe("a one-value return array XLOOKUP answers from", () => {
     assert.equal(callsOf("RAND", "=XLOOKUP(1,A1,S!A1+RAND(),,0*RAND())"), 1);
     assert.equal(callsOf("RAND", "=XLOOKUP(1,A1,S!A1+IFERROR(A1:RAND(),5),,0*RAND())"), 1);
     assert.equal(callsOf("NOW", "=XLOOKUP(1,A1,IFERROR(SUM(A1:NOW()),5),,0*RAND())"), 0);
+  });
+
+  it("answers as before for a value the evaluator did not keep, calculating nothing again", () => {
+    const offsetBranch = "XLOOKUP(1,A1,IF(ABS(1),5,SUM(OFFSET(IF(TRUE,B1),0,0))))";
+    assert.deepEqual(answersOnS([`=${offsetBranch}`, "=XLOOKUP(1,A1,IFERROR((B1),5))", "=XLOOKUP(1,A1,IFNA((B1),5))"]), ["#N/A", "#N/A", "#N/A"]);
+    assert.equal(callsOf("ABS", `=${offsetBranch}`), 1);
+    ["IFERROR", "IFNA"].forEach((catcher) => assert.equal(callsOf(catcher, `=XLOOKUP(1,A1,${catcher}((B1),5))`), 0, catcher));
   });
 
   it("calculates a Database call or a chart once, which the evaluator's own read of the return array does not keep", () => {

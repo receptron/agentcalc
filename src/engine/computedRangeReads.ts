@@ -226,6 +226,14 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
 };
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
+
+/** The table `values` kept for an argument read ahead, blank elements kept; undefined where none was kept. */
+export const keptTableIn =
+  (values: ReadonlyMap<string, FormulaValue>) =>
+  (arg: string): CellArray | undefined => {
+    const value = values.get(keptKey(arg));
+    return value === undefined ? undefined : grid(value);
+  };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });
 const filledCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: false, skipBlanks: true });

@@ -33,7 +33,6 @@ import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
-import { callsOnlyPureFunctions, keepsValue, keptCall } from "../computedRangeReads";
 import {
   blankKeepingLookupValue,
   exactMatchIndex,
@@ -258,20 +257,17 @@ function returnedAt(context: FunctionContext, lookupArrayRange: string, returnAr
 }
 
 /** A return array the range reader finds no cells in, read as the one cell its value is (`5`, `SUM(B1)`, `IF(A1=1,5)`),
- *  as `{5}` is; #N/A past that cell, and for one left out or written as a reference. */
+ *  as `{5}` is, where the evaluator read that value ahead and kept it, so nothing is calculated again; #N/A past that
+ *  cell, and for anything else: a value not kept, one left out, or one written as a reference. */
 function oneValueReturned(context: FunctionContext, returnArrayRange: string, matchIdx: number): FormulaValue {
-  const cells = isWrittenValue(returnArrayRange) ? context.getCalledTableKeepingBlanks?.(returnArrayRange).flat() : undefined;
+  const cells = isWrittenValue(returnArrayRange) ? context.keptTableOf?.(returnArrayRange)?.flat() : undefined;
   return cells?.[matchIdx] ?? NA_ERROR;
 }
 
-/** Whether an argument is written as a value (not left out, and no reference, union or range chain) that calculating
- *  again cannot change: every name in it one the evaluator's read-ahead keeps a value for (`keepsValue`, so no bare
- *  callback) and every call in it, a range end's included, answering alike and drawing no chart (`callsOnlyPureFunctions`).
- *  Only such a value is permitted; a draw, the clock, a callback, a Database call or a chart is left as before. */
+/** Whether an argument is written as a value: not left out, and no reference, union or range chain. */
 function isWrittenValue(arg: string): boolean {
   const inner = arg.trim();
-  const isValue = inner !== "" && !isUnion(inner) && !isSoleReference(inner) && !isRangeWithNonReferenceText(inner);
-  return isValue && keepsValue(inner, keptCall) && callsOnlyPureFunctions(inner);
+  return inner !== "" && !isUnion(inner) && !isSoleReference(inner) && !isRangeWithNonReferenceText(inner);
 }
 
 /** Whether the return array holds a blank at `matchIdx`: a blank element of a call's table, or a blank cell
