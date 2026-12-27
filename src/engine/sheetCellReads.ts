@@ -34,6 +34,9 @@ interface LocatedCell {
   read: CellReader;
 }
 
+/** Whether a grid cell, `written` as the sheet holds it, is empty: a formula cell never is. */
+const holdsNothing = (cell: unknown, written: unknown): boolean => !isFormulaSource(written) && isBlankCell(cell);
+
 export const formatCodeAt = (cell: unknown): string => (isRecord(cell) && typeof cell["f"] === "string" ? cell["f"] : "");
 
 /** The cell reads of the opened sheet `sources` describes. */
@@ -70,16 +73,11 @@ export function sheetCellReads(sources: CellReadSources) {
    *  by the sheet as written, which no calculation changes, so the answer does not depend on order. */
   const isCellEmpty = (ref: string): boolean => isEmptyAt(ref, locateCell(ref));
 
-  /** Whether a reference may name an empty cell, told without calculating a table that could spill into
-   *  it: a table only fills a cell, so this is true wherever isCellEmpty is. */
+  /** isCellEmpty calculating no table that could spill into the cell: a spill only fills one, so true wherever isCellEmpty is. */
   const mayBeCellEmpty = (ref: string): boolean => isEmptyAt(ref, locateCell(ref, false));
 
-  /** Whether the located cell `ref` names holds nothing, as isCellEmpty tells it. */
-  const isEmptyAt = (ref: string, located: LocatedCell | null): boolean => {
-    if (located === null) return true;
-    if (isFormulaSource(sourceSheetOf(ref)?.[located.position.row]?.[located.position.col])) return false;
-    return isBlankCell(located.cell);
-  };
+  const isEmptyAt = (ref: string, located: LocatedCell | null): boolean =>
+    located === null || holdsNothing(located.cell, sourceSheetOf(ref)?.[located.position.row]?.[located.position.col]);
 
   /** The rows of the sheet a reference names, as written. */
   const sourceSheetOf = (ref: string): SourceCell[][] | undefined => {
