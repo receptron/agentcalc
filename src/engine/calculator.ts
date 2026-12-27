@@ -8,6 +8,7 @@ import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
 import { catchesUntoldIn } from "./answeredReferences";
+import { withDrawnIndexAreaDecided } from "./drawnIndexArea";
 import { cellMayHoldDecisions } from "./decisionReader";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
@@ -343,7 +344,8 @@ function openSheet(
     try {
       // drop the leading "="; the literals are read as Excel writes them
       const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
-      const source = lineBreaksAsSpaces(formulaText.substring(1));
+      // A drawn INDEX area every reader would read again is drawn once and calculated as the number drawn.
+      const source = withDrawnIndexAreaDecided(lineBreaksAsSpaces(formulaText.substring(1)), (area) => evaluateAnswer(area, { row, col }).value);
       const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const writtenLiterals = internalLiterals(written);
