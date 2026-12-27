@@ -45,9 +45,9 @@ import {
   tailedPearsonPart,
   type FittedFailures,
   type GatedFailures,
-  UPPER_HALF,
+  type Tails,
 } from "./glm-tail-math";
-import { centeredTails, fittedTails, type GroupMaximum, groupMaxima, type RowTails, sharedOrMean } from "./glm-summary-tails-math";
+import { exactMaximum, fittedTails, type KnownMaximum, knownMaxima, pooledShare, type RowTails } from "./glm-summary-tails-math";
 import { positiveStart, signedStart, START_MARGIN_SHARE } from "./glm-positive-start-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -75,6 +75,8 @@ export interface GlmData {
   design: number[][];
   /** A binomial's failure shares from the counts, where 1 − y would lose them: under the log link only. */
   failures?: number[];
+  /** A binomial's success counts beside its failure shares, the summary's exact shares read from them. */
+  successes?: number[];
 }
 
 /** A family with its link; `mleScale` says the log-likelihood takes the deviance over n as its scale
@@ -106,8 +108,8 @@ export interface GlmFit extends LogitFit {
   /** Each row's linear predictor, which a count fit's terms read where its mean is below the normal doubles. */
   etas: number[];
   scale: number;
-  /** The fitted failure shares the summary takes, where the model takes them from η. */
-  fittedFailures?: readonly number[];
+  /** The tails the summary reads, row by row, where the model takes fitted failure shares from η. */
+  rowTails?: RowTails;
 }
 
 /** Weights divided by a common power of two when the largest is far from 1, and its exponent: a weighted system's
@@ -478,10 +480,6 @@ function irls(data: GlmData, model: GlmModel, starts: readonly number[], average
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
-/** The outcomes' common value where they share one, which a weighted mean of rounded sums need not give back; else
- *  their weighted mean. */
-const sharedOrAverage = (data: GlmData): number => sharedOrMean(data.ys, data.weights);
-
 /** The outcomes' mean, each weighted by its trials. */
 const weightedAverage = ({ ys, weights }: GlmData): number => sum(ys.map((y, row) => y * (weights[row] ?? 1))) / sum(weights);
 
@@ -670,36 +668,25 @@ const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => m
 const equalCountsFit = (data: GlmData, model: GlmModel): number[] | null =>
   model.countRange === true && data.ys.every((y) => y === data.ys[0]) ? constantFit(data, model, data.ys[0] ?? Number.NaN) : null;
 
-/** Whether the summary takes a row's group maximum: where its group's rows share their shares, or its mean is above
- *  ½, rather than one rounded through the coefficients and η. Below ½, y − μ keeps its digits. */
-const takesMaximum = (maximum: GroupMaximum | undefined): maximum is GroupMaximum => maximum !== undefined && (maximum.shared || maximum.mean > UPPER_HALF);
-
-/** The means and fitted failure shares the summary takes: each row's group maximum where the fit is saturated over
- *  its groups and the row takes it; else the fit's. */
-function summaryShares(data: GlmData, coefficients: readonly number[], means: number[], fitted: FittedFailures): { means: number[]; fitted: FittedFailures } {
-  const maxima = groupMaxima(data, data.design, coefficients.length);
-  if (maxima === null || fitted === null) return { means, fitted };
-  const at = (row: number): GroupMaximum | undefined => maxima[row];
-  const meansTaken = means.map((mean, row) => (takesMaximum(at(row)) ? (at(row)?.mean ?? mean) : mean));
-  return { means: meansTaken, fitted: fitted.map((share, row) => (takesMaximum(at(row)) ? (at(row)?.failure ?? share) : share)) };
+/** What the summary reads at a fit: its means and tails. */
+interface SummaryReading {
+  means: number[];
+  tails: RowTails | null;
 }
 
-/** Each row's tails for the summary: above ½ in a fit saturated over its groups, from its shares' differences about
- *  its group's mean; else #675's, and where q − f holds the residual y − μ lost beyond the predictor's rounding. */
-function summaryTails(data: GlmData, coefficients: readonly number[], means: readonly number[], fitted: FittedFailures): RowTails | null {
-  if (fitted === null) return null;
-  const maxima = groupMaxima(data, data.design, coefficients.length);
+/** The means and tails the summary takes: each row's from the counts where they fix the fit's maximum; else the fit's
+ *  means, with #675's tails and those where q − f holds the residual y − μ lost beyond the predictor's rounding. */
+function summaryReading(data: GlmData, coefficients: readonly number[], means: number[], fitted: FittedFailures): SummaryReading {
+  if (fitted === null) return { means, tails: null };
+  const maxima = knownMaxima(data, data.design, coefficients.length);
+  if (maxima !== null) return { means: maxima.map(({ mean }) => mean), tails: maxima.map(({ tail }) => tail) };
   const roundings = data.ys.map((_, row) =>
     predictorRounding(
       data.design.map((column) => column[row] ?? 0),
       coefficients,
     ),
   );
-  const fittedRows = fittedTails(data, fitted, means, roundings);
-  return fittedRows.map((tails, row) => {
-    const maximum = maxima?.[row];
-    return maximum !== undefined && maximum.mean > UPPER_HALF ? maximum.tail : tails;
-  });
+  return { means, tails: fittedTails(data, fitted, means, roundings) };
 }
 
 /** The maximum-likelihood fit, or #NUM!. */
@@ -718,44 +705,48 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const fitted = fittedFailuresAt(model, data.design, coefficients);
   const scale = scaleOf(model, data, means, data.ys.length - coefficients.length);
   const covariance = covarianceAt(model, data, means, fitted, scale);
-  const shares = summaryShares(data, coefficients, means, fitted);
   if (isSpreadsheetErrorValue(covariance)) return covariance;
-  const tails = summaryTails(data, coefficients, shares.means, shares.fitted);
-  const logLikelihoodAt = logLikelihood(model, data, shares.means, tails, scale, etas);
+  const reading = summaryReading(data, coefficients, means, fitted);
+  const logLikelihoodAt = logLikelihood(model, data, reading.means, reading.tails, scale, etas);
   return {
     coefficients,
     ...covariance,
     logLikelihood: logLikelihoodAt,
-    means: shares.means,
+    means: reading.means,
     etas,
     scale,
-    ...(shares.fitted === null ? {} : { fittedFailures: shares.fitted }),
+    ...(reading.tails === null ? {} : { rowTails: reading.tails }),
   };
 }
 
 /** The constant-only model's log-likelihood, statsmodels' llnull: every mean the weighted mean of
  *  the outcomes, at the fitted model's scale. */
 function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number, fitTails: RowTails | null): number {
-  // With failure shares from the counts, a common outcome is the null mean itself, not a weighted mean rounded off it.
-  const average = data.failures === undefined ? averageOf(model, data) : sharedOrAverage(data);
+  if (data.successes !== undefined) return countNullLogLikelihood(model, data, data.successes, scale, fitTails);
+  const average = averageOf(model, data);
   if (model.countRange === true) return sum(data.ys.map((y) => countLogTerm(y, average, Math.log(average))));
-  const tails = data.failures === undefined ? null : nullTails(data, average, fitTails);
-  return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale, tails?.[row])));
+  return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale)));
 }
 
-/** The null model's tails: above ½, from the shares' differences about their mean where the fit's row took tails, so
- *  the fit and the null model read a row alike; elsewhere #675's at the null model's mean. */
-function nullTails(data: GlmData, average: number, fitTails: RowTails | null): RowTails {
-  const failureAverage = sharedOrAverage({ ...data, ys: data.failures ?? [] });
-  const centered = centeredTails(data, failureAverage);
-  const centeredAt = (row: number): boolean => average > UPPER_HALF && fitTails?.[row] !== undefined;
-  return data.ys.map((_, row) => (centeredAt(row) ? centered[row] : nullTailsOf(data, row, average, failureAverage)));
+/** The null model's log-likelihood from the counts: its mean the pooled share rounded once; a row read from the
+ *  counts exactly at that share where the fit's row took tails, so the fit and the null model read a row alike;
+ *  elsewhere #675's at the null model's mean. */
+function countNullLogLikelihood(model: GlmModel, data: GlmData, successes: readonly number[], scale: number, fitTails: RowTails | null): number {
+  const share = pooledShare(
+    successes,
+    data.weights,
+    data.ys.map((_, row) => row),
+  );
+  const maximumAt = (row: number): KnownMaximum => exactMaximum(successes[row] ?? Number.NaN, data.weights[row] ?? Number.NaN, share);
+  const { mean, failure } = maximumAt(0);
+  const tails = (row: number): Tails | undefined => (fitTails?.[row] === undefined ? nullTailsOf(data, row, mean, failure) : maximumAt(row).tail);
+  return sum(data.ys.map((y, row) => model.family.logLikelihood(y, mean, data.weights[row] ?? 1, scale, tails(row))));
 }
 
 /** The summary rows under the coefficient table: POISSON.REG's, then the scale. */
 export function glmRows(model: GlmModel, data: GlmData, fit: GlmFit): CellValue[][] {
   const n = data.ys.length;
-  const tails = summaryTails(data, fit.coefficients, fit.means, fit.fittedFailures ?? null);
+  const tails = fit.rowTails ?? null;
   const coefficients = fit.coefficients.length;
   return [
     ["Log-Likelihood", fit.logLikelihood],

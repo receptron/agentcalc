@@ -29,6 +29,8 @@ LINE_THIRD_STEPS = 26379680735224
 STEP = 2**72
 NEAR_ONE = HUGE - 2**115
 THIRTY_SECOND = HUGE - 2**120
+# Trials that are not a power of two, so a failure share (T − s)/T rounds where the counts do not.
+ODD_HUGE = 5 * 2**123
 # Constant-only fits (no constant column, x = 1) as (name, successes, trials): their maximum likelihood mean, the
 # weighted mean, falls between two doubles of μ's.
 CONSTANT_ONLY_CASES = [
@@ -39,6 +41,13 @@ CONSTANT_ONLY_CASES = [
     ("quarter", [3 * HUGE // 4, 3 * HUGE // 4 + STEP], [HUGE] * 2),
     # A fitted failure share far below one row's and above the other's 0.
     ("farTail", [10**15 - 1000001, 2**22 * 10**15], [10**15, 2**22 * 10**15]),
+    # A row without successes beside one well above half.
+    ("zeroSuccess", [0, 18], [10, 20]),
+    # A mean a half-step of μ's above ½, which rounds to ½ itself.
+    ("halfwayHalf", [HUGE // 2, HUGE // 2 + STEP], [HUGE] * 2),
+    ("oddTrials", [3 * ODD_HUGE // 4, 3 * ODD_HUGE // 4 + STEP], [ODD_HUGE] * 2),
+    # Means near 0, #798's rows.
+    ("nearZero", [0, 2], [10**17] * 2),
 ]
 CASES = [
     # #675's rows: #601's, under the log link.
@@ -80,6 +89,20 @@ CASES = [
         "successes": [THIRTY_SECOND, THIRTY_SECOND + 2**72, THIRTY_SECOND + 2**72, THIRTY_SECOND],
         "trials": [HUGE] * 4,
         "xs": [0.0, 0.0, 1.0, 1.0],
+    },
+    # Three groups of the same two rows beside a constant: more groups than coefficients, the slope 0 and every
+    # summary the null model's.
+    {
+        "name": "sharedGroups",
+        "successes": [31 * HUGE // 32, 31 * HUGE // 32 + STEP] * 3,
+        "trials": [HUGE] * 6,
+        "xs": [-1.0, -1.0, 0.0, 0.0, 1.0, 1.0],
+    },
+    {
+        "name": "sharedGroupsQuarter",
+        "successes": [3 * HUGE // 4, 3 * HUGE // 4 + STEP] * 3,
+        "trials": [HUGE] * 6,
+        "xs": [-1.0, -1.0, 0.0, 0.0, 1.0, 1.0],
     },
 ]
 

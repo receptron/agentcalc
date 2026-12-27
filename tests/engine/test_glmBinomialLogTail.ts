@@ -42,8 +42,14 @@ const SUMMARY_LABELS: [string, "logLikelihood" | "deviance" | "pearson" | "pseud
 const STATIONARY_TOLERANCE = 1e-4;
 const SUMMARY_TOLERANCES: Record<string, number> = { halfwayLine: STATIONARY_TOLERANCE };
 
-const assertNear = (value: unknown, reference: number, label: string, tolerance = RELATIVE_TOLERANCE): void =>
-  assert.ok(typeof value === "number" && Math.abs(value - reference) <= tolerance * Math.abs(reference), `${label}: ${String(value)} vs ${reference}`);
+const assertNear = (value: unknown, reference: number, label: string, tolerance = RELATIVE_TOLERANCE, floor = 0): void =>
+  assert.ok(
+    typeof value === "number" && Math.abs(value - reference) <= Math.max(tolerance * Math.abs(reference), floor),
+    `${label}: ${String(value)} vs ${reference}`,
+  );
+
+// A slope of 0 is solved beside the constant, so it is known only to the constant's last digit.
+const coefficientFloor = (coefficients: readonly number[]): number => Number.EPSILON * Math.max(...coefficients.map(Math.abs));
 
 const tableOf = ({ successes, trials, xs }: ReferenceCase): unknown[][] => {
   const n = xs.length;
@@ -55,7 +61,9 @@ describe("GLM's binomial log-link fit with means near 1, against high-precision 
   REFERENCE.cases.forEach((reference) => {
     const table = tableOf(reference);
     it(`${reference.name}: coefficients and standard errors`, () => {
-      reference.coefficients.forEach((value, j) => assertNear(table[j + 1]?.[COEFFICIENT_COLUMN], value, `coefficient ${j}`));
+      reference.coefficients.forEach((value, j) =>
+        assertNear(table[j + 1]?.[COEFFICIENT_COLUMN], value, `coefficient ${j}`, RELATIVE_TOLERANCE, coefficientFloor(reference.coefficients)),
+      );
       reference.standardErrors.forEach((value, j) => assertNear(table[j + 1]?.[ERROR_COLUMN], value, `standard error ${j}`));
     });
     it(`${reference.name}: log-likelihood, deviance, Pearson χ² and pseudo R²`, () => {
@@ -135,7 +143,6 @@ const PERFECT_FITS: { name: string; formula: string; rows: number[][]; logLikeli
 
 // Codex's round-3 rows, whose shares are all doubles (successes, x, trials): main's summary, bit for bit.
 const NEAR_PERFECT: { name: string; rows: number[][]; deviance: number; pearson: number }[] = [
-  { name: "near-zero means", rows: [0, 2].map((s) => [s, 1, 1e17]), deviance: 2.7725887222397816, pearson: 2.0000000000000027 },
   {
     name: "two shares either side of a half",
     rows: [-1, 1].map((sign) => [PERFECT_TRIALS / 2 + sign * 2 ** 72, 1, PERFECT_TRIALS]),

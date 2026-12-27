@@ -1,8 +1,9 @@
 // The tails a binomial log-link fit's summary takes: where q − f holds the residual y − μ lost, decided once per fitted
-// share and never within the predictor's rounding; and a group's residuals from its shares' differences about its mean.
+// share and never within the predictor's rounding; and, where the counts fix the fit's maximum, every row's from them.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { centeredTails, fittedTails, groupMaxima } from "../../src/engine/functions/glm-summary-tails-math.ts";
+import { exactMaximum, fittedTails, knownMaxima, pooledShare } from "../../src/engine/functions/glm-summary-tails-math.ts";
+import { tailedHalfDeviances } from "../../src/engine/functions/glm-tail-math.ts";
 
 const ULP_OF_Q = 2 ** -62;
 const Q = 2 ** -10;
@@ -42,45 +43,69 @@ describe("fittedTails", () => {
   });
 });
 
-describe("centeredTails", () => {
-  it("gives each row's residual from the shares' differences, the mean's own rounding kept", () => {
-    const data = { ys: [1 - Q, 1 - Q + STEP], failures: [Q, Q - STEP], weights: [1, 1] };
-    const tails = centeredTails(data, Q - HALF_STEP);
-    assert.deepEqual(
-      tails.map((tail) => tail.residual),
-      [-HALF_STEP, HALF_STEP],
-    );
+// Trials past the doubles' integers, where a pooled share falls between two doubles.
+const HUGE = 2 ** 125;
+const GAP = 2 ** 72;
+// Trials that are not a power of two, so (T − s)/T rounds where the counts do not.
+const FIVE_EIGHTHS_HUGE = 5 * 2 ** 123;
+const THREE_QUARTERS = 0.75;
+const HALF = 0.5;
+
+describe("exactMaximum", () => {
+  it("rounds a share between two doubles once, its rows' residuals kept either side of it", () => {
+    const share = pooledShare([HUGE / 2, HUGE / 2 + GAP], [HUGE, HUGE], [0, 1]);
+    const [low, high] = [exactMaximum(HUGE / 2, HUGE, share), exactMaximum(HUGE / 2 + GAP, HUGE, share)];
+    assert.equal(low.mean, HALF);
+    assert.equal(low.failure, HALF - HALF_STEP);
+    assert.deepEqual([low.tail.residual, high.tail.residual], [-HALF_STEP, HALF_STEP]);
   });
 
-  it("weights each difference by its row's weight", () => {
-    const data = { ys: [1 - Q, 1 - Q + STEP], failures: [Q, Q - STEP], weights: [1, 3] };
-    const [first] = centeredTails(data, Q - STEP);
-    assert.equal(first?.residual, -(STEP * 3) / 4);
+  it("forms the residual from the counts where the failure shares round", () => {
+    const successes = [THREE_QUARTERS * FIVE_EIGHTHS_HUGE, THREE_QUARTERS * FIVE_EIGHTHS_HUGE + GAP];
+    const trials = [FIVE_EIGHTHS_HUGE, FIVE_EIGHTHS_HUGE];
+    const share = pooledShare(successes, trials, [0, 1]);
+    const residual = exactMaximum(successes[1] ?? 0, FIVE_EIGHTHS_HUGE, share).tail.residual;
+    assert.equal(residual, GAP / 2 / FIVE_EIGHTHS_HUGE);
   });
 });
 
-describe("groupMaxima", () => {
-  it("gives each group of equal design rows its own weighted mean where the groups are as many as the coefficients", () => {
-    const failures = [Q, Q - STEP, 2 * Q, 2 * Q - STEP];
-    const data = { ys: failures.map((failure) => 1 - failure), failures, weights: [1, 1, 1, 1] };
+describe("knownMaxima", () => {
+  const successes = [HUGE / 2, HUGE / 2 + GAP, HUGE / 4, HUGE / 4 + GAP];
+  const data = { ys: successes.map((count) => count / HUGE), weights: successes.map(() => HUGE), successes };
+
+  it("takes each group's pooled share where the groups are as many as the coefficients", () => {
     const design = [
       [1, 1, 1, 1],
       [0, 0, 1, 1],
     ];
-    const maxima = groupMaxima(data, design, 2);
-    assert.deepEqual(
-      maxima?.map((maximum) => maximum.failure),
-      [Q - HALF_STEP, Q - HALF_STEP, 2 * Q - HALF_STEP, 2 * Q - HALF_STEP],
-    );
+    const means = knownMaxima(data, design, 2)?.map(({ mean }) => mean);
+    assert.deepEqual(means, [HALF, HALF, HALF / 2 + HALF_STEP, HALF / 2 + HALF_STEP]);
   });
 
-  it("is null where the fit is not saturated over its groups, or without failure shares", () => {
-    const data = { ys: [0.9, 0.8, 0.7], failures: [0.1, 0.2, 0.3], weights: [1, 1, 1] };
+  it("takes the one share every group shares beside a constant column, the groups outnumbering the coefficients", () => {
+    const shared = [HUGE / 2, HUGE / 2 + GAP, HUGE / 2, HUGE / 2 + GAP, HUGE / 2, HUGE / 2 + GAP];
+    const sharing = { ys: shared.map((count) => count / HUGE), weights: shared.map(() => HUGE), successes: shared };
+    const slope = [-1, -1, 0, 0, 1, 1];
+    assert.equal(knownMaxima(sharing, [shared.map(() => 1), slope], 2)?.length, shared.length);
+    assert.equal(knownMaxima(sharing, [slope], 1), null);
+  });
+
+  it("is null where the groups' shares differ and outnumber the coefficients, without counts, or at a share of 1", () => {
     const design = [
-      [1, 1, 1],
-      [0, 1, 2],
+      [1, 1, 1, 1],
+      [0, 1, 2, 3],
     ];
-    assert.equal(groupMaxima(data, design, 2), null);
-    assert.equal(groupMaxima({ ys: data.ys, weights: data.weights }, [[1, 1, 1]], 1), null);
+    assert.equal(knownMaxima(data, design, 2), null);
+    assert.equal(knownMaxima({ ys: data.ys, weights: data.weights }, [[1, 1, 1, 1]], 1), null);
+    assert.equal(knownMaxima({ ys: [1], weights: [HUGE], successes: [HUGE] }, [[1]], 1), null);
+  });
+});
+
+describe("tailedHalfDeviances", () => {
+  it("takes a zero-success row's success side as T·μ", () => {
+    const [trials, mean] = [10, 0.6];
+    const tails = { observed: 1, fitted: 1 - mean, residual: -mean };
+    const expected = trials * mean + trials * (Math.log(1 / (1 - mean)) - mean);
+    assert.ok(Math.abs(tailedHalfDeviances(0, trials, tails) - expected) < Number.EPSILON * expected);
   });
 });
