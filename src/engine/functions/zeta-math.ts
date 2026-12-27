@@ -142,7 +142,7 @@ export function digammaReal(x: number): number {
   return digammaAwayFromRoots(x);
 }
 
-// The largest n whose n! is a finite double: past it the sum overflows anyway, so cot⁽ⁿ⁾ is not formed.
+// The largest n whose n! is a finite double: past it the sum overflows anyway, so Qₙ is not formed.
 const LARGEST_FINITE_FACTORIAL = 170;
 
 /** (−1)ⁿ⁺¹ n! ζ(n + 1, x), the polygamma as scipy sums it. */
@@ -151,22 +151,30 @@ function polygammaBySum(n: number, x: number): number {
   return (n % 2 === 0 ? -1 : 1) * factorial * hurwitzZeta(n + 1, x);
 }
 
-/** dⁿ/dyⁿ cot(y) as a polynomial in c = cot(y): P₀ = c, Pₖ₊₁ = −(1 + c²)Pₖ′, whose terms share one sign, so
- *  it is summed without cancelling. */
-function cotDerivative(n: number, cot: number): number {
-  const start = [0, 1];
-  const coefficients = Array.from({ length: n }).reduce<number[]>((previous) => {
+// Qₖ = Pₖ/k!, cot⁽ᵏ⁾'s polynomial in c = cot(y) over k! (P₀ = c, Pₖ₊₁ = −(1 + c²)Pₖ′), kept once formed: Pₖ's own
+// coefficients pass the doubles before k reaches the factorial cap, and Qₖ's stay near (4/π)ᵏ.
+const cotRows: number[][] = [[0, 1]];
+
+/** Qₙ's coefficients, forming the rows up to n that are not yet kept. */
+function cotRow(n: number): readonly number[] {
+  while (cotRows.length <= n) {
+    const order = cotRows.length;
+    const previous = cotRows[order - 1] ?? [];
     const derivative = previous.slice(1).map((coefficient, k) => (k + 1) * coefficient);
-    return Array.from({ length: previous.length + 1 }, (_, k) => -((derivative[k] ?? 0) + (derivative[k - 2] ?? 0)));
-  }, start);
-  return coefficients.reduceRight((sum, coefficient) => sum * cot + coefficient, 0);
+    cotRows.push(Array.from({ length: previous.length + 1 }, (_, k) => -((derivative[k] ?? 0) + (derivative[k - 2] ?? 0)) / order));
+  }
+  return cotRows[n] ?? [];
 }
+
+/** cot⁽ⁿ⁾(y)/n! from c = cot(y): Qₙ's terms share one sign, so it is summed without cancelling. */
+const cotDerivativeOverFactorial = (n: number, cot: number): number => cotRow(n).reduceRight((sum, coefficient) => sum * cot + coefficient, 0);
 
 /** ψ⁽ⁿ⁾(x) for x < 0 by the reflection ψ⁽ⁿ⁾(x) = (−1)ⁿψ⁽ⁿ⁾(1 − x) − πⁿ⁺¹cot⁽ⁿ⁾(πx): the sum's terms about
  *  x's poles cancel to far below their size, the reflection's two parts do not. The sum where it overflows. */
 function reflectedPolygamma(n: number, x: number): number {
   const cot = cosPi(x) / sinPi(x);
-  const reflected = (n % 2 === 0 ? 1 : -1) * polygammaBySum(n, 1 - x) - Math.PI ** (n + 1) * cotDerivative(n, cot);
+  const cotPart = Math.PI ** (n + 1) * cotDerivativeOverFactorial(n, cot) * gammaAccurate(n + 1);
+  const reflected = (n % 2 === 0 ? 1 : -1) * polygammaBySum(n, 1 - x) - cotPart;
   return Number.isFinite(reflected) ? reflected : polygammaBySum(n, x);
 }
 

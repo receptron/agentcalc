@@ -76,6 +76,10 @@ near_half_rng = random.Random(SEED + 1)
 NEAR_HALF_CASES = 40
 
 
+# Orders whose cot⁽ⁿ⁾ polynomial has coefficients past the doubles, beside a half-integer and elsewhere below 0.
+POLYGAMMA_HIGH_ORDERS = [[164.0, -1.5], [158.0, -0.5], [166.0, -20.5], [150.0, -3.4999]]
+
+
 def polygamma_near_half_args():
     offset = near_half_rng.choice([-1, 1]) * 10 ** near_half_rng.uniform(-9, -2)
     return [float(near_half_rng.randint(1, 8)), -near_half_rng.randint(0, 30) - 0.5 + offset]
@@ -148,6 +152,13 @@ def hurwitz_mp(s, q):
     return head + w ** (1 - s) / (s - 1) + w ** (-s) / 2 + mpmath.fsum(terms)
 
 
+def polygamma_mp(n, x):
+    """ψ⁽ⁿ⁾(x) as (−1)ⁿ⁺¹ n! ζ(n + 1, x) summed here: mpmath's polygamma disagrees with itself between 60 and 120
+    digits at orders past 150 below 0."""
+    n = int(n)
+    return mpmath.digamma(x) if n == 0 else (-1) ** (n + 1) * mpmath.factorial(n) * hurwitz_mp(n + 1, x)
+
+
 def gammainc_scipy(a, x, upper):
     return special.gammaincc(a, x) if upper else special.gammainc(a, x)
 
@@ -164,7 +175,7 @@ def lambertw_scipy(x, branch):
 FUNCTIONS = {
     "ZETA": (zeta_args, lambda s, q=None: special.zeta(s) if q is None else special.zeta(s, q), lambda s, q=None: mpmath.zeta(s) if q is None else hurwitz_mp(s, q)),
     "DIGAMMA": (digamma_args, special.digamma, mpmath.digamma),
-    "POLYGAMMA": (polygamma_args, lambda n, x: special.polygamma(int(n), x), lambda n, x: mpmath.polygamma(int(n), x)),
+    "POLYGAMMA": (polygamma_args, lambda n, x: special.polygamma(int(n), x), polygamma_mp),
     "BETA": (beta_args, special.beta, mpmath.beta),
     "GAMMAINC": (gammainc_args, gammainc_scipy, gammainc_mp),
     "BETAINC": (betainc_args, special.betainc, lambda a, b, x: mpmath.betainc(a, b, 0, x, regularized=True)),
@@ -218,6 +229,7 @@ def case(name, draw=None):
 def main():
     cases = [case(name) for name in FUNCTIONS for _ in range(CASES[name])]
     cases += [case("POLYGAMMA", polygamma_near_half_args) for _ in range(NEAR_HALF_CASES)]
+    cases += [case("POLYGAMMA", lambda args=args: args) for args in POLYGAMMA_HIGH_ORDERS]
     lines = ",\n".join(f"  {json.dumps(each)}" for each in cases)
     OUT.write_text(f'{{"scipy": "1.18.1", "mpmath": "1.3.0", "seed": {SEED}, "cases": [\n{lines}\n]}}\n')
 
