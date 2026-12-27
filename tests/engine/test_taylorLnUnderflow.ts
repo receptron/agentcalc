@@ -11,6 +11,7 @@ import { lnSeries, scaledLnSeries } from "../../src/engine/functions/taylor-seri
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { absolute, atMostRational, dividedBy, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
+import { firstLnLoss } from "./lnStepLoss.ts";
 
 interface Reference {
   formula: string;
@@ -23,7 +24,6 @@ const TRIALS = 400;
 // the subnormal grid; a plain one the route keeps is within it too.
 const RELATIVE_TOLERANCE = 2 ** -40;
 const SUBNORMAL_STEP = 2 ** -1074;
-const SMALLEST_NORMAL = 2 ** -1022;
 const LONGEST = 6;
 // The start sits this many powers of two below 1, and each later coefficient about RATIO more below the one before, so
 // the recurrence's products, near a₀·(a₁/a₀)^k, leave the normal doubles while the coefficients, near (a₁/a₀)^k, need not.
@@ -135,27 +135,6 @@ const plainLn = (a: readonly number[]): number[] =>
     return built;
   }, []);
 
-const isSame = (x: Rational, y: Rational): boolean => minus(x, y).numerator === 0n;
-
-/** Whether a rounded product or quotient differs from the exact one below the normal doubles. */
-const lostBelowNormal = (rounded: number, exact: Rational): boolean => Math.abs(rounded) < SMALLEST_NORMAL && !isSame(rationalOf(rounded), exact);
-
-/** Whether plain step k rounded a product j·l_j·a_(k−j), its sum's quotient by k or its quotient by a₀ below the normal
- *  doubles, judged exactly. */
-function stepLoses(a: readonly number[], plain: readonly number[], k: number): boolean {
-  const term = (j: number): number => j * (plain[j] ?? 0);
-  const products = Array.from({ length: k - 1 }, (_, i) => i + 1).some((j) => {
-    const factor = a[k - j] ?? 0;
-    return factor !== 0 && term(j) !== 0 && lostBelowNormal(term(j) * factor, times(rationalOf(term(j)), rationalOf(factor)));
-  });
-  const stepSum = Array.from({ length: k - 1 }, (_, i) => i + 1).reduce((total, j) => total + term(j) * (a[k - j] ?? 0), 0);
-  const numerator = (a[k] ?? 0) - stepSum / k;
-  const quotients =
-    (stepSum !== 0 && lostBelowNormal(stepSum / k, dividedBy(rationalOf(stepSum), rationalOf(k)))) ||
-    (numerator !== 0 && lostBelowNormal(numerator / (a[0] ?? 1), dividedBy(rationalOf(numerator), rationalOf(a[0] ?? 1))));
-  return products || quotients;
-}
-
 /** Whether `value` is within the tolerance of the exact coefficient. */
 const isExactlyClose = (value: number, exact: Rational): boolean =>
   atMostRational(absolute(minus(rationalOf(value), exact)), plus(times(rationalOf(RELATIVE_TOLERANCE), absolute(exact)), rationalOf(SUBNORMAL_STEP)));
@@ -190,7 +169,7 @@ describe("LN's series against its exact coefficients", () => {
       const label = `seed ${SEED}: ${JSON.stringify(a)}`;
       if (!answer.every(Number.isFinite)) refused += 1;
       const plain = plainLn(a);
-      const firstLost = plain.findIndex((_, k) => k > 0 && stepLoses(a, plain, k));
+      const firstLost = firstLnLoss(a, plain);
       exactLn(a).forEach((exact, index) => {
         const k = index + 1;
         const value = answer[k] ?? Number.NaN;
