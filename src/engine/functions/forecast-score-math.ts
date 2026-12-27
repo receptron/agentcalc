@@ -5,7 +5,9 @@
  */
 
 import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { cellAt, type SparseCells, type SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
+import { filledRows, firstError as firstColumnError, isStored, type SubjectColumn } from "./survival-subjects";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -26,7 +28,7 @@ export interface ForecastPoints {
 /** What the metrics beyond the points read: the training series (null for a missing point), the season, and
  *  pinball's quantile or the interval's level. */
 export interface ForecastOptions {
-  train: (number | null)[];
+  train: TrainingSeries;
   season: number;
   q: number;
 }
@@ -36,14 +38,13 @@ const isNumberList = (cells: readonly CellValue[]): cells is number[] => cells.e
 
 /** The rows the columns share by position, a row with a blank cell left out: the first error among the
  *  cells, #N/A for columns of different lengths, #CALC! when no row is left, #VALUE! for one that is no number. */
-export function pointColumns(columns: readonly (readonly CellValue[])[]): Read<number[][]> {
-  const failed = columns.map(firstError).find((error) => error !== undefined);
+export function pointColumns(columns: readonly SubjectColumn[]): Read<number[][]> {
+  const failed = firstColumnError(columns);
   if (failed) return failed;
-  const length = columns[0]?.length ?? 0;
-  if (columns.some((column) => column.length !== length)) return NA_ERROR;
-  const kept = Array.from({ length }, (_, row) => row).filter((row) => columns.every((column) => column[row] !== ""));
-  if (kept.length === 0) return CALC_ERROR;
-  const read = columns.map((column) => kept.map((row) => column[row] ?? ""));
+  const rows = filledRows(columns);
+  if (isSpreadsheetErrorValue(rows)) return rows;
+  if (rows.length === 0) return CALC_ERROR;
+  const read = columns.map((_, at) => rows.map((row) => row[at] ?? ""));
   return read.every(isNumberList) ? read : VALUE_ERROR;
 }
 
@@ -56,22 +57,40 @@ export function intervalBounds(grid: readonly (readonly CellValue[])[], actualIs
   return grid.length === BOUNDS ? rows() : NA_ERROR;
 }
 
+/** An actual or forecast table, or the stored cells of a reference too large to lay out. */
+export type ForecastSide = CellValue[][] | SparseGrid;
+
+const isTable = (side: ForecastSide): side is CellValue[][] => Array.isArray(side);
+const sideCells = (side: ForecastSide): readonly CellValue[] => (isTable(side) ? side.flat() : side.values);
+const sideColumn = (side: ForecastSide): SubjectColumn => (isTable(side) ? side.flat() : side);
+
+/** An interval's bounds; a stored forecast is never one row or column nor two, so its bounds are #N/A. */
+const sideBounds = (forecast: ForecastSide, actual: ForecastSide): Read<SubjectColumn[]> =>
+  isTable(forecast) ? intervalBounds(forecast, isTable(actual) && actual.length === 1) : NA_ERROR;
+
 /** The holdout's points from the actual and forecast tables: an error in either first, then the interval's
  *  shape (for an interval metric), then the pairing `pointColumns` reads. */
-export function forecastColumns(actual: CellValue[][], forecast: CellValue[][], interval: boolean): Read<ForecastPoints> {
-  const failed = firstError(actual.flat()) ?? firstError(forecast.flat());
+export function forecastColumns(actual: ForecastSide, forecast: ForecastSide, interval: boolean): Read<ForecastPoints> {
+  const failed = firstError(sideCells(actual)) ?? firstError(sideCells(forecast));
   if (failed) return failed;
-  const bounds = interval ? intervalBounds(forecast, actual.length === 1) : [forecast.flat()];
+  const bounds = interval ? sideBounds(forecast, actual) : [sideColumn(forecast)];
   if (isSpreadsheetErrorValue(bounds)) return bounds;
-  const columns = pointColumns([actual.flat(), ...bounds]);
+  const columns = pointColumns([sideColumn(actual), ...bounds]);
   if (isSpreadsheetErrorValue(columns)) return columns;
   return { actual: columns[0] ?? [], forecast: columns[1] ?? [], upper: columns[2] ?? [] };
 }
 
+/** A training series: its points laid out (null for a missing one), or the stored cells of one too large to lay
+ *  out, a blank or "" among them missing. */
+export type TrainingSeries = readonly (number | null)[] | SparseCells;
+
+const isStoredSeries = (train: TrainingSeries): train is SparseCells => "places" in train;
+
 /** A training series' cells: a blank cell a missing point, an error the answer, anything else no number #VALUE!. */
-export function trainingPoints(cells: readonly CellValue[]): Read<(number | null)[]> {
-  const failed = firstError(cells);
+export function trainingPoints(cells: SubjectColumn): Read<TrainingSeries> {
+  const failed = firstColumnError([cells]);
   if (failed) return failed;
+  if (isStored(cells)) return cells.values.every((cell) => cell === "" || typeof cell === "number") ? cells : VALUE_ERROR;
   const points = cells.map((cell) => (cell === "" ? null : cell));
   return points.every((point) => point === null || typeof point === "number") ? points : VALUE_ERROR;
 }
@@ -83,10 +102,20 @@ const meanOf = (values: readonly number[]): number => sumOf(values) / present(va
 const errorsOf = ({ actual, forecast }: ForecastPoints): number[] => actual.map((value, at) => value - (forecast[at] ?? 0));
 
 /** The training series' seasonal differences y[t] − y[t − season], a pair with a missing point left out. */
-function seasonalDifferences(train: readonly (number | null)[], season: number): number[] {
+function seasonalDifferences(train: TrainingSeries, season: number): number[] {
+  if (isStoredSeries(train)) return storedSeasonalDifferences(train, season);
   return train.slice(season).flatMap((value, at) => {
     const earlier = train[at];
     return value === null || earlier === null || earlier === undefined ? [] : [value - earlier];
+  });
+}
+
+/** `seasonalDifferences` of a stored series: only a kept place holds a point, read in order. */
+function storedSeasonalDifferences(train: SparseCells, season: number): number[] {
+  const at = cellAt(train);
+  return train.places.flatMap((place, index) => {
+    const [value, earlier] = [train.values[index], place >= season ? at(place - season) : ""];
+    return typeof value === "number" && typeof earlier === "number" ? [value - earlier] : [];
   });
 }
 
