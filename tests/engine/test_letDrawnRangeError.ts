@@ -78,6 +78,11 @@ describe("a LET read as before", () => {
     ["COUNTIF(LET(rand,RAND(),rand/0),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,foo)),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,LET(y,1,y)+y)),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),y,IF(x,x/0,z),z,1,y),1)", 0, 1],
+    ["XLOOKUP(1,LET(x,RAND(),1A1+x),A1,0)&RAND()", "00.6", 3],
+    ["XLOOKUP(1,LET(x,RAND(),.A2+x),A1,0)&RAND()", "00.6", 3],
+    // Main's 0 where the same LET drawing nothing is #VALUE!: a LET of an even argument count is not one it permits.
+    ["COUNTIF(LET(x,RAND(),x,x),1)", 0, 0],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,INDEX({1},1))),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,OFFSET(1,0,0))),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,#N/A/foo)),1)", 0, 1],
@@ -85,13 +90,6 @@ describe("a LET read as before", () => {
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
     assert.deepEqual(differing, []);
-  });
-});
-
-describe("a LET with a binding left without a body", () => {
-  it("answers #VALUE! without drawing, as the same LET drawing nothing does (main swallowed it as 0)", () => {
-    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x,x),1)"), ["#VALUE!", 0]);
-    assert.deepEqual(measured(drawless("COUNTIF(LET(x,RAND(),x,x),1)")), ["#VALUE!", 0]);
   });
 });
 

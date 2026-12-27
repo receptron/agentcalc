@@ -1,5 +1,6 @@
 import { blankElementsAsZero } from "./blankElement";
 import { bindingScopes, isBoundAt } from "./bindingScopes";
+import { isPermittedValueLet } from "./permittedValueLet";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
@@ -8,7 +9,6 @@ import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
-import { closingBracket } from "./referenceCalls";
 import { blankedWords, holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
@@ -164,40 +164,22 @@ export function keepsDrawnArgument(name: string, args: readonly string[], text: 
 const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, atRangePlace: boolean): boolean =>
   !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg, atRangePlace) && keepsOperand(arg);
 
-/** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback,
- *  unless `text`, at a range place, is one LET call binding it. */
+/** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback.
+ *  At a range place, a LET permittedValueLet.ts permits is kept too. */
 function keepsDrawnNames(text: string, atRangePlace: boolean): boolean {
+  if (atRangePlace && isPermittedValueLet(blankedWords(text.trim()), LET_RULES)) return true;
   const handsDraw = handsDrawOnly(text);
-  const valueLet = atRangePlace && isValueLet(text);
-  // A LET is read on its error-blanked words, so no name after an error's `/` (`#N/A/foo`) hides in the error.
-  const scanned = valueLet ? blankedWords(text) : text;
-  const letBound = valueLet ? letBoundNames(scanned) : () => false;
-  return writtenNames(scanned).every(
+  return writtenNames(text).every(
     (written) =>
-      (!isBareName(written) || handsDraw || letBound(written.name.toUpperCase(), written.start)) &&
+      (!isBareName(written) || handsDraw) &&
       (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
   );
 }
 
-const LET_OPEN = /^LET\(/i;
-// Calls answering a reference from text or from a reference: such a LET may answer a cell, whose error is no failure.
-const REFERENCE_CALLS = /^(?:INDIRECT|OFFSET|INDEX)$/i;
-
-/** Whether `text` is one whole LET call, its bracket closing at its end, writing no cell, range, sheet or reference call. */
-function isValueLet(text: string): boolean {
-  const call = text.trim();
-  const words = blankedWords(call);
-  if (!LET_OPEN.test(call) || closingBracket(blankedLiterals(call), call.indexOf("(")) !== call.length - 1 || /[!:]/.test(words)) return false;
-  return !writtenNames(words).some((written) => (written.callOpen === -1 ? written.isReference : REFERENCE_CALLS.test(written.name)));
-}
-
-/** Whether a name at a place in `words` (error-blanked text) is one a LET in it binds, spelled as no built-in; none where
- *  it calls LAMBDA, whose names stand for a callback's arguments. */
-function letBoundNames(words: string): (name: string, start: number) => boolean {
-  if (writtenNames(words).some((written) => written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA")) return () => false;
-  const scopes = bindingScopes(words);
-  return (name, start) => isBoundAt(scopes, name, start) && !functionRegistry.isBuiltIn(name);
-}
+const LET_RULES = {
+  isPermittedCall: (name: string): boolean => keptCall(name) && name !== DRAWS_A_CHART,
+  isBuiltIn: (name: string): boolean => functionRegistry.isBuiltIn(name),
+};
 
 /** The drawn arguments a call keeps, by key, each saying whether it stands at one of the call's range places. */
 export type DrawnKeys = ReadonlyMap<string, boolean>;
