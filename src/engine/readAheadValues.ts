@@ -38,6 +38,9 @@ export function leaveReadAheadArgument(): void {
   scopes.pop();
 }
 
+/** Whether a reader of `cell` has a scope open: outside one, a reading's values are kept nowhere. */
+export const readsInScope = (cell: CellCoordinates | undefined): boolean => cell !== undefined && scopes.at(-1)?.cell === cell;
+
 /** Whether the innermost scope, the cell being calculated's, is the reading of `call` itself. */
 export const readsArgument = (cell: CellCoordinates | undefined, call: string): boolean =>
   cell !== undefined && scopes.at(-1)?.cell === cell && scopes.at(-1)?.argument === comparable(call);
