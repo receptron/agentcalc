@@ -12,8 +12,8 @@
  *   the second when it holds no error; else the error the range end then answers (the call's own error, #NUM! past the
  *   doubles, else #VALUE!), so the first is never calculated again.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
- *   else the reference the injected `letReference` reads with its names written in place and its choosing calls
- *   decided (`LET(x,IF(c,C1,A1),x)`), when the LET answers what that reference does.
+ *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
+ *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
  * evaluated here, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.

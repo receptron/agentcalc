@@ -31,7 +31,7 @@ import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
 import { answersValueByGrammar } from "./valueGrammar";
-import { callsOnlyPureFunctions } from "./computedRangeReads";
+import { mayWriteLetInPlace } from "./writtenLetEnd";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
@@ -94,11 +94,10 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   return letAnswer(text, { evaluate: (part) => outcomeOf(part, context), referenceOf, accepts: isSoleRangeReference });
 }
 
-/** The one cell the LET call `text` answers with its values evaluated in place, where calculating it again changes
- *  nothing (no draw, clock, workbook function, callback or chart), so no stand-in sketch has to decide first. A range
- *  is left alone: a whole column arrives bounded to the used area, and a bound name's `x:x` as column X. */
+/** The one cell the LET call `text` answers with its values evaluated in place, where writtenLetEnd.ts permits it;
+ *  calculating such a LET again changes nothing, so no stand-in sketch has to decide first. */
 function decidedLetReference(text: string, context: EvaluatorContext): string | null {
-  if (!isLetEvaluatingAlike(text) || !answersAlikeReadAhead(text, blankedLiterals(text)) || !callsOnlyPureFunctions(text)) return null;
+  if (!isLetEvaluatingAlike(text) || !mayWriteLetInPlace(text, (name) => functionRegistry.hasFunction(name))) return null;
   return letAnswer(text, { evaluate: (part) => outcomeOf(part, context), referenceOf: boundReferenceOf(context), accepts: isSoleCellReference });
 }
 
@@ -123,11 +122,11 @@ function takesLetArguments(count: number): boolean {
 const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
 
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
-const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean }): PassingReader => ({
+const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean; lets: boolean }): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
-  letReference: (text) => decidedLetReference(text, context),
+  letReference: (text) => (ahead.lets ? decidedLetReference(text, context) : null),
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
   answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
   readsAnewAhead: ahead.anew,

@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -35,7 +36,7 @@ describe("a LET bound to a choice at a range end", () => {
 
   it("answers the filled cell it names as that cell", () => {
     assert.deepEqual(
-      answers(["=SUM(LET(x,IF(TRUE,A2,A1),x):A5)", "=SUM(A1:LET(x,CHOOSE(2,A1,A3),y,x,y))", "=ROWS(LET(n,2,x,INDEX(A1:A5,n),x):A5)"]),
+      answers(["=SUM(LET(x,IF(TRUE,A2,A1),x):A5)", "=SUM(A1:LET(x,CHOOSE(2,A1,A3),y,x,y))", "=ROWS(LET(k,2,x,CHOOSE(k,A1,A2),x):A5)"]),
       [14, 6, 4],
     );
   });
@@ -49,24 +50,59 @@ describe("a LET bound to a choice at a range end", () => {
   });
 });
 
-describe("a LET at a range end that cannot be calculated again alike, or writes a range", () => {
+describe("a LET at a range end writtenLetEnd.ts does not permit", () => {
   it("decides a choice whose other branch is a value, or whose index is a bound name", () => {
-    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2,0),x):A5)", "=SUM(LET(n,2,x,CHOOSE(n,A1,A2),x):A5)"]), [14, 14]);
+    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2,0),x):A5)", "=SUM(LET(k,2,x,CHOOSE(k,A1,A2),x):A5)"]), [14, 14]);
   });
 
-  it("is read as on main where a callback draws, a chart is drawn or a range is written", () => {
+  it("is read as on main where it calls back, draws a chart, parses a date, writes a range or names a sheet", () => {
     assert.deepEqual(
       answers([
         "=IFERROR(SUM(LET(x,IF(REDUCE(1,{100},RANDBETWEEN)>0,A2,A3),x):A5),-1)",
         "=SUM(LET(x,SPARKLINE({1,2}),A2):A5)",
+        '=SUM(LET(x,IF(YEAR(DATEPARSE("5.3","d.m"))>2000,A2,A3),x):A5)',
         "=ROWS(LET(f,LAMBDA(x,x:x),f(B2)):A5)",
-        "=ROWS(LET(a,IF(TRUE,A1:A3,A1),a):A5)",
         "=ROWS(LET(x,IF(TRUE,A1:A3,A1),x):A5)",
+        "=ROWS(LET(x,B2,y,INDEX(x:x,1),y):A5)",
+        "=SUM(LET(x,IFERROR(Missing!C1,A2),x):A5)",
+        "=SUM(LET(x,IFNA(A2,Missing!C1),x):A5)",
       ]),
-      [-1, "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!"],
+      [-1, "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", 1, "#REF!", "#REF!"],
     );
   });
+
+  it("is read as on main in a formula that may hold an intersection", () => {
+    assert.deepEqual(
+      answers(["=ROWS(LET(x,IF(TRUE,A2,A1),x):A5 B1:B2)", "=ROWS(A1:B2 LET(x,IF(TRUE,A2,A1),x):A5)", "=ROWS(A1:LET(x,IF(TRUE,A2,A1),x) A2:A3)"]),
+      ["#VALUE!", "#VALUE!", "#VALUE!"],
+    );
+  });
+
+  it("calls back, draws a chart and parses a date once, as on main", () => {
+    const formulas: readonly (readonly [string, string])[] = [
+      ["RANDBETWEEN", "=IFERROR(SUM(LET(x,IF(REDUCE(1,{100},RANDBETWEEN)>0,A2,A3),x):A5),-1)"],
+      ["LHS", "=IFERROR(SUM(LET(x,IF(REDUCE(1,{1},LHS)>0,A2,A3),x):A5)*0,0)"],
+      ["LHS", "=SUM(LET(x,IF(TRUE,A2,A3),y,SUM(REDUCE(1,{1},LHS)),x):A5)"],
+      ["SPARKLINE", "=SUM(LET(x,SPARKLINE({1,2}),A2):A5)"],
+      ["DATEPARSE", '=SUM(LET(x,IF(YEAR(DATEPARSE("5.3","d.m"))>2000,A2,A3),x):A5)'],
+    ];
+    formulas.forEach(([name, formula]) => assert.equal(callsOf(name, formula), 1, formula));
+  });
 });
+
+/** How often the function `name` is called while `formula` is calculated on the sheet. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition, name);
+  const calls = { count: 0 };
+  functionRegistry.register({ ...definition, handler: (args, context) => ((calls.count += 1), definition.handler(args, context)) });
+  try {
+    answers([formula]);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.count;
+}
 
 // References named, binding forms around one, LET shapes around a binding and places for a range end.
 const REFERENCES = ["C1", "C2", "A2", "A4"];

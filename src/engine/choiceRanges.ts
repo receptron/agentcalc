@@ -35,6 +35,7 @@ import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { calledReferenceOf, passingReader } from "./answeredReferences";
+import { mayIntersect } from "./writtenLetEnd";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
@@ -62,6 +63,8 @@ interface ReadAhead {
   calls: boolean;
   anew: boolean;
   value: boolean;
+  /** Whether a LET's names may be written in place: not where the formula may hold an intersection (writtenLetEnd.ts). */
+  lets: boolean;
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
@@ -125,7 +128,8 @@ function readsCallAhead(text: string, blanked: string, start: number, close: num
 function readAhead(text: string, blanked: string, start: number, close: number, opening: string): ReadAhead {
   const permitted = readsCallAhead(text, blanked, start, close);
   const anew = permitted && !/\s\($/.test(opening);
-  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value: anew && !standsUnread(blanked, start) };
+  const value = anew && !standsUnread(blanked, start);
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, lets: !mayIntersect(text) };
 }
 
 /** Whether `formula` is the cell's whole formula as written, not a piece of it read on its own: a reference call or a

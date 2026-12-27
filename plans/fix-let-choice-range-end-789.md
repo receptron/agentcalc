@@ -8,12 +8,13 @@ so the range read the LET's value: a blank cell's 0 joined to `:A5` read as a ti
 
 ## Fix
 
-- `answeredReferences.ts`: `decidedLetReference` writes the LET's names in place (`letWrittenInPlace`, choosing calls
-  decided, reference calls by LET's own reader) and is handed to the passing reader as `letReference`. It reads only a
-  LET that evaluating again changes nothing (no draw, clock, workbook function, callback handed by name or chart:
-  `answersAlikeReadAhead` and `callsOnlyPureFunctions`), so it evaluates directly with no stand-in sketch first, and
-  accepts only one cell: a whole column reaches it bounded to the used area and a bound name's `x:x` as column X, so a
-  range answer cannot be trusted to be the written one.
+- `writtenLetEnd.ts` (pure) states what is permitted, after two review rounds found cases slipping past purity checks:
+  a LET calling only choosing and logical functions (IF, IFS, CHOOSE, SWITCH, IFERROR, IFNA, AND, OR, NOT, LET) over
+  cells, literals and bound names, writing no range and naming no sheet; and a formula holding no intersection
+  (`mayIntersect`), which the splice beside `:` would drop (#842).
+- `answeredReferences.ts`: `decidedLetReference` writes such a LET's names in place (`letWrittenInPlace`, choices
+  decided) and accepts one cell; it is handed to the passing reader as `letReference`, switched off by `choiceRanges.ts`
+  where the formula may intersect.
 - `passedReference.ts`: `letPassed` falls back to that cell where the plain form declines, still only when the LET
   answers what the cell does (`answersAgree`).
 
@@ -22,7 +23,8 @@ so the range read the LET's value: a blank cell's 0 joined to `:A5` read as a ti
 - Generated LET range ends (references blank, filled, a range, on Sheet2; IF, CHOOSE, IFS, SWITCH, catchers, cell
   conditions, drawn and error conditions; nested and chained LETs; values; four places), old against new: every changed
   answer equals the formula with the reference written in the LET's place; drawn decisions are unchanged.
-- Left as before: a drawn decision or callback (#607 family), a LET answering a range, and a LET end whose reference
-  holds an error, which `answersAgree` declines for the plain form too (#841).
+- Left as before: any LET calling another function (draws, callbacks, samplers, charts, date parsing, INDEX, …), one
+  writing a range or naming a sheet, one in a formula that may intersect, and a LET end whose cell holds an error, which
+  `answersAgree` declines for the plain form too (#841).
 - Not changed here: a choosing, catcher or LET range end beside an intersection drops the intersection, as the IF and
   plain LET ends already do on main (#842).
