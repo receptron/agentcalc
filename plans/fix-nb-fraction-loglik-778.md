@@ -14,7 +14,8 @@ ln P = (δ(s + y) − δ(s)) − H − ½ ln(1 + αy) − (ln Γ(1 + y) − y ln
 
 δ the Stirling remainder of ln n!, H the half deviance. None of the four parts is positive, so their sum cancels
 nothing. δ(s + y) − δ(s) is formed as a rise over y: one step δ(z) − δ(z + 1) at a time up to Stirling's series,
-each step's two logarithms taken as one, then the series' own rise (`stirlingCorrectionRiseOverB`). ln Γ(1 + y) for
+each step's two logarithms taken as one, then the series' own rise (`stirlingCorrectionRiseOverB`). The parts that are shares of y are kept over y and
+multiplied by y once, so a subnormal y is not rounded to its grid part by part. ln Γ(1 + y) for
 y ≤ ¼ comes from its series over y (`logGammaOnePlusOverB`). The new pure module is
 `src/engine/functions/nb-fraction-log-term-math.ts`; whole counts and 0 are unchanged.
 
