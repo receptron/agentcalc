@@ -80,10 +80,21 @@ describe("what stays a value", () => {
     assert.equal(below("=LET(x,IFERROR(A2,),ROW(x))"), 2);
   });
 
-  it("a catcher whose first argument draws when followed again, or writes a union, read as before (#771)", () => {
+  it("a catcher whose decision drew, or whose first argument writes a union, read as before (#771)", () => {
     const handed = "IF(REDUCE(1,{100},RANDBETWEEN)>50,A1,A2)";
     assert.equal(below(`=LET(x,IFERROR(${handed},5),x)+0`), below(`=LET(x,${handed},x)+0`));
     assert.equal(below(`=LET(x,IFNA(${handed},5),x)+0`), below(`=LET(x,${handed},x)+0`));
+    ["LHS", "SAMPLE"].forEach((sampler) => {
+      const sampled = `IF(REDUCE(1,{1},${sampler})>0.25,A1,A2)`;
+      ["IFERROR", "IFNA"].forEach((catcher) => {
+        assert.equal(below(`=LET(x,${catcher}(${sampled},),x)+0`), below(`=LET(x,${sampled},x)+0`), `${catcher} ${sampler}`);
+        // The next draw is pinned against the catcher with a fallback written, a form this fix leaves as it was.
+        const nextDraw = (fallback: string) => below(`=LET(x,${catcher}(${sampled},${fallback}),x)+RAND()`);
+        assert.equal(nextDraw(""), nextDraw("5"), `${catcher} ${sampler} next draw`);
+      });
+    });
+    const laterBinding = "IF(LET(y,LHS(1,1),LHS,1,SUM(y))>0.25,A1,A2)";
+    assert.equal(below(`=LET(x,IFERROR(${laterBinding},5),x)+0`), below(`=LET(x,${laterBinding},x)+0`));
     assert.equal(below("=XLOOKUP(9,A1,IFNA((A1,A2),5),42)"), below("=XLOOKUP(9,A1,(A1,A2),42)"));
     assert.equal(below("=XLOOKUP(1,IFNA((A1,A2),5),A1,42)"), below("=XLOOKUP(1,(A1,A2),A1,42)"));
   });

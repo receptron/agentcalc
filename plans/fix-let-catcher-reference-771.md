@@ -15,8 +15,9 @@ argument names was lost.
 
 - the value is the first argument's. A fallback written is chosen as an argument, never as a value; one written empty
   is chosen as the value 0, so there the first argument's own outcome, read as the catcher reads it, decides;
-- following the first argument again draws nothing (`decidedAlikeAhead` and `readAheadAlike`: a draw handed to a
-  helper beside a cell reference is one);
+- deciding the catcher took no draw (the formula's draw count is unchanged across the decision), and the first
+  argument is written with no draw (`decidedAlikeAhead`, `readAheadAlike`). The count is the rule; the written checks
+  also cover a draw the count cannot see, such as one outside a cell;
 - the first argument writes no union, whose areas XLOOKUP and the range readers check by the text written.
 
 The reading then goes on through that argument as through any chosen one. Anything else reads as before.
