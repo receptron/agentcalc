@@ -50,6 +50,7 @@ import {
 } from "./glm-tail-math";
 import { knownFit, type RowTails } from "./glm-summary-tails-math";
 import { positiveStart, signedStart, START_MARGIN_SHARE } from "./glm-positive-start-math";
+import { zeroRetryEligible } from "./glm-zero-retry-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -694,13 +695,34 @@ function summaryReading(data: GlmData, coefficients: readonly number[], means: n
   return { means: maxima.map(({ mean }) => mean), tails: maxima.map(({ tail }) => tail), likelihoodGain };
 }
 
-/** The maximum-likelihood fit, or #NUM!. */
+/** The maximum-likelihood fit, or #NUM!; a count fit that fails from its usual start and that zeroRetryEligible
+ *  certifies has a finite maximum is retried from coefficients of 0, its first answer kept where that fails too. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
+  const first = firstFit(data, model);
+  if (!isSpreadsheetErrorValue(first) || model.countRange !== true || !zeroRetryEligible(data.ys, data.design)) return first;
+  const settled = irlsFrom(
+    fittedRows(data, model),
+    model,
+    data.design.map(() => 0),
+    null,
+    iterationsOf(model),
+  );
+  const retried = isSpreadsheetErrorValue(settled) ? settled : settledFit(data, model, settled, null);
+  return isSpreadsheetErrorValue(retried) ? first : retried;
+}
+
+/** The fit from the usual start: equal counts' exact answer, or IRLS from the family's starting means. */
+function firstFit(data: GlmData, model: GlmModel): Read<GlmFit> {
   const average = averageOf(model, data);
   const starts = data.ys.map((y) => model.family.start(y, average));
   const exact = equalCountsFit(data, model);
   const settledCoefficients = exact ?? irls(data, model, starts, average);
-  if (isSpreadsheetErrorValue(settledCoefficients)) return settledCoefficients;
+  return isSpreadsheetErrorValue(settledCoefficients) ? settledCoefficients : settledFit(data, model, settledCoefficients, exact);
+}
+
+/** The fit at IRLS's settled coefficients, polished, with its covariance and summary; `exact` the equal counts' answer
+ *  where it was taken. */
+function settledFit(data: GlmData, model: GlmModel, settledCoefficients: number[], exact: number[] | null): Read<GlmFit> {
   const coefficients = interiorFit(data, model, settledCoefficients, MAX_POLISHING_STEPS);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
   // Equal counts' means are the counts themselves, which e^η of their coefficients is only to a rounding.
