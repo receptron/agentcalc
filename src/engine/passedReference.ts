@@ -24,7 +24,7 @@
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { answersAgree, holdsNoError } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
-import { isPlainReference, plainLetReference, readsBoundNameAsColumn, type TakesLetArguments } from "./plainLetReference";
+import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
@@ -36,7 +36,8 @@ export interface PassingReader {
   evaluateKeepingTables: Evaluate;
   takesLetArguments: TakesLetArguments;
   namesMissingSheet: (text: string) => boolean;
-  /** The reference a LET call answers with its names written in place, its choosing calls decided; null for none. */
+  /** The one cell a LET call answers with its names written in place, its choosing calls decided; null for none or
+   *  where calculating the LET again could answer, draw or call back differently. */
   letReference: (text: string) => string | null;
   /** Whether `text` answers alike however often it is calculated: no draw, clock read or unknown function. */
   answersAlike: (text: string) => boolean;
@@ -117,15 +118,9 @@ export function endErrorCode(value: FormulaValue | null): string {
   return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;
 }
 
-/** The reference the LET `text` answers written in place, unless a name it binds was read as a column there. */
-function writtenLetReference(text: string, reader: PassingReader): string | null {
-  const written = reader.letReference(text);
-  return written === null || readsBoundNameAsColumn(text, written) ? null : written;
-}
-
 /** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does. */
 function letPassed(text: string, reader: PassingReader): string | null {
-  const passed = plainLetReference(text, reader.takesLetArguments) ?? writtenLetReference(text, reader);
+  const passed = plainLetReference(text, reader.takesLetArguments) ?? reader.letReference(text);
   if (passed === null) return null;
   return answersAgree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
 }

@@ -31,6 +31,7 @@ import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
 import { answersValueByGrammar } from "./valueGrammar";
+import { callsOnlyPureFunctions } from "./computedRangeReads";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
@@ -76,18 +77,30 @@ function letAnswer(text: string, reading: LetReading): string | null {
   return reading.accepts(inner) ? inner : letAnswer(inner, reading);
 }
 
-/** The reference `accepts` takes that the LET call `text` answers, written in place, or null. Its values are
- *  evaluated only when the calculation, written with stand-ins for them, is such a reference. */
-function letReferenceBy(text: string, context: EvaluatorContext, accepts: (text: string) => boolean): string | null {
+const isSoleCellReference = (text: string): boolean => isSoleReference(text) && !isSoleRangeReference(text);
+
+/** Whether `text` is a LET call whose bound values evaluate alike wherever they are written in. */
+function isLetEvaluatingAlike(text: string): boolean {
   const call = callParts(text);
-  if (call?.name !== "LET" || !letEvaluatesAlike(text, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
-  const referenceOf = boundReferenceOf(context);
-  if (letAnswer(text, { evaluate: STAND_IN, referenceOf, accepts }) === null) return null;
-  return letAnswer(text, { evaluate: (part) => outcomeOf(part, context), referenceOf, accepts });
+  return call?.name === "LET" && letEvaluatesAlike(text, call.args, (name) => functionRegistry.isBuiltIn(name));
 }
 
-/** The range the LET call `text` answers, written in place (`LET(x,A1:C1,x)` → `A1:C1`), or null. */
-const letRangeBy = (text: string, context: EvaluatorContext): string | null => letReferenceBy(text, context, isSoleRangeReference);
+/** The range the LET call `text` answers, written in place (`LET(x,A1:C1,x)` → `A1:C1`), or null. Its
+ *  values are evaluated only when the calculation, written with stand-ins for them, is a range. */
+function letRangeBy(text: string, context: EvaluatorContext): string | null {
+  if (!isLetEvaluatingAlike(text)) return null;
+  const referenceOf = boundReferenceOf(context);
+  if (letAnswer(text, { evaluate: STAND_IN, referenceOf, accepts: isSoleRangeReference }) === null) return null;
+  return letAnswer(text, { evaluate: (part) => outcomeOf(part, context), referenceOf, accepts: isSoleRangeReference });
+}
+
+/** The one cell the LET call `text` answers with its values evaluated in place, where calculating it again changes
+ *  nothing (no draw, clock, workbook function, callback or chart), so no stand-in sketch has to decide first. A range
+ *  is left alone: a whole column arrives bounded to the used area, and a bound name's `x:x` as column X. */
+function decidedLetReference(text: string, context: EvaluatorContext): string | null {
+  if (!isLetEvaluatingAlike(text) || !answersAlikeReadAhead(text, blankedLiterals(text)) || !callsOnlyPureFunctions(text)) return null;
+  return letAnswer(text, { evaluate: (part) => outcomeOf(part, context), referenceOf: boundReferenceOf(context), accepts: isSoleCellReference });
+}
 
 /** What `text` answers with its shape kept (a table of one cell stays a table), any failure as its error
  *  value, as `tableOutcomeOf` reads one. */
@@ -114,7 +127,7 @@ const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value:
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
-  letReference: (text) => letReferenceBy(text, context, isSoleReference),
+  letReference: (text) => decidedLetReference(text, context),
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
   answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
   readsAnewAhead: ahead.anew,

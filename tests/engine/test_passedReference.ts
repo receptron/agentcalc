@@ -13,7 +13,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
-import { isPlainReference, plainLetReference, readsBoundNameAsColumn } from "../../src/engine/plainLetReference.ts";
+import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
 import { answersAgree } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -48,7 +48,10 @@ const STUB_CELLS: Readonly<Record<string, FormulaValue>> = {
   "LET(x,IF(TRUE,A11,B2),x)": BLANK_ELEMENT,
 };
 // The reference a LET deciding a choice answers, as answeredReferences.ts reads it; the first answers what A11 does.
-const WRITTEN_LET_REFERENCES: Readonly<Record<string, string>> = { "LET(x,IF(TRUE,A11,B2),x)": "A11", "LET(DISAGREE,IF(TRUE,B2),DISAGREE)": "B2" };
+const WRITTEN_LET_REFERENCES: Readonly<Record<string, string>> = {
+  "LET(x,IF(TRUE,A11,B2),x)": "A11",
+  "LET(DISAGREE,IF(TRUE,B2),DISAGREE)": "B2",
+};
 const stubEvaluate = (text: string): FormulaValue => {
   const passed = text.includes("DISAGREE") ? null : plainLetReference(text, takes);
   return STUB_CELLS[(passed ?? text).trim()] ?? 0;
@@ -208,26 +211,6 @@ describe("passedThrough", () => {
   it("tells the calls read by the permitted forms", () => {
     ["IFERROR(B2,1)", "IFNA(B2,1)", "LET(x,B2,x)", "(LET(x,B2,x))"].forEach((text) => assert.equal(passesDirectly(text), true, text));
     ["IF(TRUE,B2)", "SUM(B2)", "B2", ""].forEach((text) => assert.equal(passesDirectly(text), false, text));
-  });
-});
-
-describe("readsBoundNameAsColumn", () => {
-  it("finds a range end read from a name a LET binds, nested LETs included", () => {
-    assert.equal(readsBoundNameAsColumn("LET(x,B2,x:x)", "X1:X13"), true);
-    assert.equal(readsBoundNameAsColumn("LET(x,B2,x:x)", "x:x"), true);
-    assert.equal(readsBoundNameAsColumn("LET(x,B2,LET(y,x:x,y))", "X1:X13"), true);
-    assert.equal(readsBoundNameAsColumn("LET(x,B2,LET(Y,x,y:y))", "y1:y13"), true);
-  });
-
-  it("finds none in a cell, a range from another row, a column no LET binds, or text that is no LET", () => {
-    assert.equal(readsBoundNameAsColumn("LET(x,B2,X2)", "X2"), false);
-    assert.equal(readsBoundNameAsColumn("LET(x,B2,x)", "B2"), false);
-    assert.equal(readsBoundNameAsColumn("LET(x,B2,X2:X5)", "X2:X5"), false);
-    assert.equal(readsBoundNameAsColumn("LET(x,B2,Y1:Y13)", "Y1:Y13"), false);
-    assert.equal(readsBoundNameAsColumn('LET(x,"LET(y,1,y)",B1:B3)', "B1:B3"), false);
-    assert.equal(readsBoundNameAsColumn("IF(TRUE,X1:X3)", "X1:X3"), false);
-    assert.equal(readsBoundNameAsColumn("LET(", "X1:X3"), false);
-    assert.equal(readsBoundNameAsColumn("", ""), false);
   });
 });
 

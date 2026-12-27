@@ -49,8 +49,27 @@ describe("a LET bound to a choice at a range end", () => {
   });
 });
 
+describe("a LET at a range end that cannot be calculated again alike, or writes a range", () => {
+  it("decides a choice whose other branch is a value, or whose index is a bound name", () => {
+    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2,0),x):A5)", "=SUM(LET(n,2,x,CHOOSE(n,A1,A2),x):A5)"]), [14, 14]);
+  });
+
+  it("is read as on main where a callback draws, a chart is drawn or a range is written", () => {
+    assert.deepEqual(
+      answers([
+        "=IFERROR(SUM(LET(x,IF(REDUCE(1,{100},RANDBETWEEN)>0,A2,A3),x):A5),-1)",
+        "=SUM(LET(x,SPARKLINE({1,2}),A2):A5)",
+        "=ROWS(LET(f,LAMBDA(x,x:x),f(B2)):A5)",
+        "=ROWS(LET(a,IF(TRUE,A1:A3,A1),a):A5)",
+        "=ROWS(LET(x,IF(TRUE,A1:A3,A1),x):A5)",
+      ]),
+      [-1, "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!"],
+    );
+  });
+});
+
 // References named, binding forms around one, LET shapes around a binding and places for a range end.
-const REFERENCES = ["C1", "C2", "A2", "A4", "A1:A2"];
+const REFERENCES = ["C1", "C2", "A2", "A4"];
 const BINDINGS = [
   (r: string) => `IF(TRUE,${r},A1)`,
   (r: string) => `CHOOSE(2,A1,${r})`,
@@ -70,7 +89,7 @@ const PLACES = [
 /** A generated LET range end and the same formula with its reference written in the LET's place. */
 function generatedPair(random: Random): [string, string] {
   const reference = pick(random, REFERENCES);
-  const binding = pick(random, reference.includes(":") ? BINDINGS : [...BINDINGS, ...CELL_BINDINGS])(reference);
+  const binding = pick(random, [...BINDINGS, ...CELL_BINDINGS])(reference);
   const place = pick(random, PLACES);
   return [place(pick(random, LETS)(binding)), place(reference)];
 }
