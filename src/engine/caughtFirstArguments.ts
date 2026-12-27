@@ -36,7 +36,8 @@ export function withCaughtFirstArgumentsBlanked(arg: string, readers: CatchReade
 
 /** The spans of the arguments of the call named `name` at `start` in `text`, where it reads them as references. */
 function argumentsRead(text: string, blanked: string, { name, start }: { name: string; start: number }, readers: CatchReaders): Span[] {
-  const open = blanked.indexOf("(", start + name.length);
+  // The evaluator calls a function only with its bracket right after the name (`SUM (…)` is no call).
+  const open = blanked[start + name.length] === "(" ? start + name.length : -1;
   const close = open === -1 ? -1 : closingBracket(blanked, open);
   if (close === -1 || !readers.readsAsReferences(name.toUpperCase())) return [];
   const call = text.slice(start, close + 1);

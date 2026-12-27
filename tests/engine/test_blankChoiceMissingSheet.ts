@@ -50,6 +50,8 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
       "=ROWS(IFERROR(Missing!A1,IF(RAND()<0.5,1/0,1)))",
       "=SUM(IF(TRUE,IFERROR(Missing!A1,1),1))",
       "=SUM(IFERROR(Missing!A1,IFERROR(Missing!A1,7)))",
+      "=SUM(IF(FALSE,B1,IFERROR(Missing!A1,1)))",
+      "=SUM(CHOOSE(2,B1,IFERROR(Missing!A1,1)))",
     ];
     formulas.forEach((formula) => C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)));
   });
@@ -79,6 +81,7 @@ describe("blankChosen with a cell whose emptiness cannot be told", () => {
   it("catches only in the IFERROR that is the text read, not in one below it", () => {
     assert.throws(() => blankChosen("IF(TRUE,IFERROR(Missing!A1,C1),7)", reader(missing, true)));
     assert.throws(() => blankChosen("IFERROR(B9,IFERROR(Missing!A1,C1))", reader(missing, true)));
+    assert.throws(() => blankChosen("IF(FALSE,C1,IFERROR(Missing!A1,C1))", reader(missing, true)));
   });
 
   it("lets the failure through anywhere else", () => {

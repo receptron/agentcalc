@@ -132,7 +132,7 @@ function answeredBlank(text: string, evaluate: Evaluate, cells: Cells): string |
   if (cell !== null) return cells.isCellEmpty(cell) ? cell : null;
   const call = choosingCall(text);
   const answer = call === null ? null : answeredText(call, text, evaluate, cells);
-  return answer === null ? null : answeredBlank(answer, evaluate, cells);
+  return answer === null ? null : answeredBlank(answer, evaluate, cells.untoldCaught ? { ...cells, untoldCaught: false } : cells);
 }
 
 /** What reading a choosing call ahead of time needs: evaluation, which cells are empty, and which

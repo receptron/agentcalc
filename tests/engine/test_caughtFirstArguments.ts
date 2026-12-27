@@ -41,6 +41,7 @@ describe("withCaughtFirstArgumentsBlanked", () => {
       "SUM(IFERROR(X!A1,RAND()))",
       "IFERROR(,1)",
       'SUM("IFERROR(X!A1,1)")',
+      "SUM (IFERROR(X!A1,1))",
     ].forEach((text) => assert.equal(blanked(text), text, text));
   });
 });
