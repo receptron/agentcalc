@@ -97,7 +97,7 @@ import {
 } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
-import { resolveChoiceRanges } from "./choiceRanges";
+import { isCellFormula, resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
@@ -304,7 +304,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // A drawing reference FILTER reads only when it keeps nothing is held unread, and resolved once if it is read.
-  const occurrences = context.rootEvaluation === undefined ? [] : filterOccurrences(inlined);
+  const occurrences = isCellFormula(inlined, context) ? filterOccurrences(inlined) : [];
   if (occurrences.length > 0) return withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, reserve, context), context));
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));

@@ -42,11 +42,6 @@ describe("a fallback FILTER reads is resolved once, in its turn", () => {
     assert.deepEqual(measured(`POWER(${filter(EMPTY, "RAND()*2")},${filter(EMPTY, "RAND()*2")})`), [1, 2]);
   });
 
-  it("keeps the error a fallback resolves to for the call reading the FILTER", () => {
-    assert.deepEqual(measured(`COUNTBLANK(${filter(EMPTY, "RAND()-2")})`), ["#REF!", 1]);
-    assert.deepEqual(measured(`XLOOKUP(1,${filter(EMPTY, "RAND()-2")},A1)`), ["#REF!", 1]);
-  });
-
   it("reads as before where it already drew once", () => {
     assert.deepEqual(measured(filter(EMPTY, "RAND()")), [1, 1]);
     assert.deepEqual(measured(`ROWS(${filter(EMPTY, "RAND()")})${TRAILING}`), ["1|0.8", 2]);
@@ -55,9 +50,32 @@ describe("a fallback FILTER reads is resolved once, in its turn", () => {
   });
 });
 
-describe("a FILTER each invocation of a LAMBDA evaluates afresh", () => {
-  it("draws its fallback once per invocation", () => {
-    assert.deepEqual(measured(`SUM(MAP({1,2},LAMBDA(v,${filter(EMPTY, "RAND()*2")})))`), [12, 2]);
+const REF_FILTER = filter(EMPTY, "RAND()-2");
+const DRAWN_FILTER = filter(EMPTY, "RAND()*2");
+
+describe("a FILTER outside the held whole formulas reads as on main", () => {
+  it("keeps the error its fallback resolves to for the readers around it", () => {
+    [
+      `COUNTBLANK(${REF_FILTER})`,
+      `XLOOKUP(1,${REF_FILTER},A1)`,
+      `COUNTBLANK(ROWS(${REF_FILTER}))`,
+      `COUNTIF(ROWS(${REF_FILTER}),1)`,
+      `XLOOKUP(1,A1,ROWS(${REF_FILTER}))`,
+      `OFFSET(${REF_FILTER},0,0)`,
+      `HAS(ROWS(${REF_FILTER}),1)`,
+    ].forEach((formula) => assert.deepEqual(measured(formula), ["#REF!", 1], formula));
+  });
+
+  it("reads the names a LET around it binds", () => {
+    assert.deepEqual(measured(`LET(RAND,LAMBDA(1),${DRAWN_FILTER})`), [21, 0]);
+    assert.deepEqual(measured(`LET(OFFSET,LAMBDA(x,y,z,7),${DRAWN_FILTER})`), [7, 0]);
+    assert.deepEqual(measured(`LET(FILTER,LAMBDA(x,y,z,ISREF(z)),${DRAWN_FILTER})`), [true, 1]);
+  });
+
+  it("draws its fallback once per invocation of a LAMBDA, however the LAMBDA is spelled", () => {
+    [`SUM(MAP({1,2},LAMBDA(x,${DRAWN_FILTER})))`, `SUM(MAP({1,2},LAMBDA (x,${DRAWN_FILTER})))`, `SUM(BYROW({1;2},LAMBDA (x,${DRAWN_FILTER})))`].forEach(
+      (formula) => assert.deepEqual(measured(formula), [12, 2], formula),
+    );
   });
 });
 
@@ -69,7 +87,7 @@ describe("the engine's own spelling", () => {
 });
 
 const DISPLACEMENTS = ["RAND()", "RAND()*2", "RAND()-2", "IF(TRUE,RAND())", "IF(TRUE,RAND()*2)", "RAND()<0.5"];
-const WRAPPERS = ["POWER(@1,@2)", '@1&"|"&@2', "ROWS(@1)+ROWS(@2)", "SUM(@1,@2)", 'ABS(@1+0)&"|"&ABS(@2+0)', "MAX(@1)-MIN(@2)"];
+const WRAPPERS = ["@1", "ROWS(@1)", "ABS(@1+0)", "POWER(@1,@2)"];
 const GENERATED_FORMULAS = 60;
 const baseSeed = Number(process.env["FILTER_OCCURRENCE_SEED"] ?? Date.now() % 1_000_000);
 
@@ -109,7 +127,7 @@ describe(`fallbacks FILTER reads draw in the order written, those it does not re
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_FORMULAS }).forEach(() => {
       const wrapper = pick(random, WRAPPERS);
-      const parts = [0, 1].map(() => ({ bound: pick(random, [KEPT, EMPTY]), displacement: pick(random, DISPLACEMENTS) }));
+      const parts = (wrapper.includes("@2") ? [0, 1] : [0]).map(() => ({ bound: pick(random, [KEPT, EMPTY]), displacement: pick(random, DISPLACEMENTS) }));
       const trailing = pick(random, ["", TRAILING]);
       const script = Array.from({ length: SCRIPT.length }, () => random());
       const formula = `${filled(wrapper, parts, ({ displacement }) => displacement)}${trailing}`;

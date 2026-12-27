@@ -21,25 +21,23 @@ drew again for each reader that retried the call, so later draws in the formula 
 
 `FILTER(range,range<op>number,OFFSET(cell,rows,cols))`: range and cell unqualified and on the grid, the include the
 same range compared with an unsigned number, rows and cols each a plain number or a draw of numbers
-(`drawsOnlyNumbers`, alone or as `IF(TRUE,…)`), one at least a draw; not inside `LAMBDA(` or `LAMBDA.APPLY(`, whose
-every invocation reads its own fallback.
+(`drawsOnlyNumbers`, alone or as `IF(TRUE,…)`), one at least a draw; and the cell's whole formula as written one of
+`F`, `ROWS(F)`, `ABS(F+0)` or `POWER(F,F)`, with or without a trailing `&"|"&RAND()` (the consult's starting forms).
+Other readers may read the held error otherwise, and a LET or LAMBDA around the FILTER may rebind its names (review
+round 1), so any other formula reads as on main.
 
 ## Left out
 
 Range ends, XLOOKUP fallbacks, lifted lookups, selectors, nested and LET/LAMBDA lifetimes, whole references and
 spills: later steps of #680, in the order Codex set.
 
-A FILTER written bare as an operator's operand beside one inside a scalar call
-(`ROWS(FILTER(…))&"|"&FILTER(…)`) is lifted and read before it, out of written order, as a plain `OFFSET` written
-there is on main (`ROWS(OFFSET(A1,RAND()*2,0))+OFFSET(A1,RAND()*2,0)`): the lifted-operand step of #680.
-
-An operator stops at an error operand before reading the later ones (`NA()-RAND()` draws nothing), so a held
-fallback after an error is never read and draws nothing, where main resolved it ahead.
+Every other enclosing formula, widened in later steps. A lifted operand read out of written order
+(`ROWS(OFFSET(A1,RAND()*2,0))+OFFSET(A1,RAND()*2,0)` on main) is the lifted-operand step of #680.
 
 ## Tests
 
-- `tests/engine/test_filterReferenceOccurrence.ts`: the consult's rows, error fallbacks under COUNTBLANK and XLOOKUP,
-  MAP over a LAMBDA, the token's name guard, and a generated check against a LET-bound written-order oracle
-  (`FILTER_OCCURRENCE_SEED`).
+- `tests/engine/test_filterReferenceOccurrence.ts`: the consult's rows; formulas outside the forms (readers around the
+  FILTER, LET rebinding, LAMBDA invocations) pinned as main answers them; the token's name guard; and a generated
+  check of the forms against a LET-bound written-order oracle (`FILTER_OCCURRENCE_SEED`).
 - `tests/engine/test_heldOccurrences.ts`: the store's lifecycle.
 - `tests/engine/test_filterOccurrences.ts`: permitted and refused forms.

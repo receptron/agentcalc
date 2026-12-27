@@ -125,4 +125,19 @@ describe("a holding scope", () => {
     });
     assert.deepEqual(seen, ["B2", null, "apart"]);
   });
+
+  it("keeps an outer reference unread through the release of inner scopes, each holding a number of its own", () => {
+    const seen: (string | null)[] = [];
+    withReferenceHoldings((reserve) => {
+      const token = reserve(() => "B2");
+      withValuesHeld([5], () => 0);
+      withReferenceHoldings((innerReserve) => {
+        seen.push(committedReference(innerReserve(() => "C3")));
+        return 0;
+      });
+      seen.push(committedReference(token));
+      return 0;
+    });
+    assert.deepEqual(seen, ["C3", "B2"]);
+  });
 });

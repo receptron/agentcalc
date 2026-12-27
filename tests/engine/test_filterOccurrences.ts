@@ -6,13 +6,15 @@ import { filterOccurrences, withSpansWritten } from "../../src/engine/filterOccu
 const found = (formula: string): string[] => filterOccurrences(formula).map(({ start, end }) => formula.slice(start, end));
 
 describe("filterOccurrences", () => {
-  it("finds a FILTER's if_empty that is OFFSET of a written cell by a draw, wherever the FILTER stands", () => {
+  it("finds a FILTER's if_empty that is OFFSET of a written cell by a draw, in a permitted whole formula", () => {
     [
       ["FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))", "OFFSET(A1,RAND(),0)"],
       ["ROWS(FILTER(A1:A2,A1:A2>99,OFFSET(A11,RAND()*2,0)))", "OFFSET(A11,RAND()*2,0)"],
       ["filter($A$1:$A$3,$A$1:$A$3<=2.5,offset($B$1,0,IF(TRUE,RAND()-2)))", "offset($B$1,0,IF(TRUE,RAND()-2))"],
       ["FILTER( A1:A2 , A1:A2 <> 3 , OFFSET( A1 , RANDBETWEEN(0,1) , 1 ) )", "OFFSET( A1 , RANDBETWEEN(0,1) , 1 )"],
       ["FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()<0.5,RAND()))", "OFFSET(A1,RAND()<0.5,RAND())"],
+      ["abs(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))+0)", "OFFSET(A1,RAND(),0)"],
+      [' ROWS(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))&"|"&RAND() ', "OFFSET(A1,RAND(),0)"],
     ].forEach(([formula = "", fallback]) => assert.deepEqual(found(formula), [fallback], formula));
   });
 
@@ -48,6 +50,12 @@ describe("filterOccurrences", () => {
       "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)",
       "MAP({1,2},LAMBDA(v,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))))",
       "LAMBDA(x,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))(1)",
+      "LET(RAND,LAMBDA(1),FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))",
+      "COUNTBLANK(ROWS(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))))",
+      "SUM(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)))",
+      "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))+1",
+      "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)),FILTER(A1:A2,A1:A2>0,OFFSET(A1,1,0)))",
+      'FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))&"|"&RAND()&"|"&RAND()',
     ].forEach((formula) => assert.deepEqual(found(formula), [], formula));
   });
 });
