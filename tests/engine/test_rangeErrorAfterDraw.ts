@@ -29,6 +29,8 @@ const measured = (formula: string): [CellValue, number] => measuredOn(STORED, fo
 
 /** The cell's third draw, as a formula drawing nothing else sees it. */
 const [DRAWN_THIRD] = measured("LET(a,RAND(),b,RAND(),RAND())");
+/** The cell's second draw. */
+const [DRAWN_SECOND] = measured("LET(a,RAND(),RAND())");
 
 describe("a drawing range argument after a scalar draw", () => {
   // Each formula beside the same arguments bound by LET in written order.
@@ -49,12 +51,15 @@ describe("a drawing range argument after a scalar draw", () => {
     ["SUMIFS(S!A1,S!A1,RAND(),RAND(),1)", "LET(a,RAND(),b,RAND(),SUMIFS(S!A1,S!A1,a,b,1))"],
     ["COUNTIFS(S!A1,RAND(),IF(RAND()<2,1,2),1)", "LET(a,RAND(),b,IF(RAND()<2,1,2),COUNTIFS(S!A1,a,b,1))"],
     ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,"x",1),"x")', 'LET(a,RAND(),b,IF(RAND()<2,"x",1),COUNTIFS(S!A1,a,b,"x"))'],
+    [
+      "COUNTIFS(S!A1,RAND(),IFS(AND(RAND()<2,OR(TRUE,FALSE)),SWITCH(1,1,1/0,0),TRUE,1),1)",
+      "LET(a,RAND(),b,IFS(AND(RAND()<2,OR(TRUE,FALSE)),SWITCH(1,1,1/0,0),TRUE,1),COUNTIFS(S!A1,a,b,1))",
+    ],
     ["COUNTIFS(S!A1,RAND(),IFERROR(NA()+0,RAND()),1)", "LET(a,RAND(),b,IFERROR(NA()+0,RAND()),COUNTIFS(S!A1,a,b,1))"],
     // A negative number too small to write plainly in a calculation.
     ["COUNTIFS(S!A1,RAND(),IF(RAND()<2,0-1E-310,1),1)", "LET(a,RAND(),b,IF(RAND()<2,0-1E-310,1),COUNTIFS(S!A1,a,b,1))"],
     ["SUMIFS(S!A1,S!A1,RAND(),IF(RAND()<2,0-1E-310,1),1)", "LET(a,RAND(),b,IF(RAND()<2,0-1E-310,1),SUMIFS(S!A1,S!A1,a,b,1))"],
-    // Inside a called LAMBDA, beside one-element criteria: each call settles its own range.
-    ["LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),v))(1)", "LAMBDA(v,LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,a,b,v)))(1)"],
+    // Beside one-element criteria.
     ["COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),{1})", "LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,a,b,{1}))"],
     ["COUNTIFS(S!A1,{1},S!A1,RAND(),IF(TRUE,1/0,RAND()),1)", "LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,{1},S!A1,a,b,1))"],
     ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,S!A1,1),"<1")', 'LET(a,RAND(),b,IF(RAND()<2,S!A1,1),COUNTIFS(S!A1,a,b,"<1"))'],
@@ -66,11 +71,6 @@ describe("a drawing range argument after a scalar draw", () => {
       PAIRS.map(([, bound]) => measured(bound)),
     );
   });
-
-  it("draws once under a probe that reads the call twice", () => {
-    assert.deepEqual(measured("ISERROR(COUNTIFS(S!A1,RAND(),IF(RAND()<2,1/0,1),1)+0)"), [true, 2]);
-    assert.deepEqual(measured("IFERROR(COUNTIFS(S!A1,RAND(),RAND(),1)+0,RAND())"), [0, 2]);
-  });
 });
 
 describe("a drawing range argument read as before", () => {
@@ -78,6 +78,14 @@ describe("a drawing range argument read as before", () => {
   const AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
     ["COUNTIFS(S!A1,RAND(),S!A1,RAND()+1,IF(TRUE,1/0,RAND()),1)", "#VALUE!", 2],
     ["COUNTIFS(S!A1,RAND(),1/0,1)", "#DIV/0!", 0],
+    // Read as a range, or again, by a call around it, or not the cell's whole formula.
+    ["LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),v))(1)", "#VALUE!", 1],
+    ["ISERROR(COUNTIFS(S!A1,RAND(),IF(RAND()<2,1/0,1),1)+0)", true, 1],
+    ["IFERROR(COUNTIFS(S!A1,RAND(),RAND(),1)+0,RAND())", DRAWN_SECOND, 2],
+    ["COUNTIF(COUNTIFS({1},RAND(),RAND(),1),0)", "#VALUE!", 1],
+    ["MATCH(0,COUNTIFS({1},RAND(),RAND(),1),0)", "#VALUE!", 1],
+    ["COUNTIF(SUMIFS({1},{1},RAND(),RAND(),1),0)", "#VALUE!", 1],
+    ["COUNTIFS(COUNTIFS({1},RAND(),RAND(),1),0)", "#VALUE!", 1],
     ["COUNTIFS(S!A1,RAND(),IFNA(NA()+0,RAND()),1)", "#VALUE!", 1],
     ["SUMIFS(S!A1,S!A1,RAND(),IFNA(NA()+0,RAND()),1)", "#VALUE!", 1],
     ["COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),{1,2})", "#VALUE!", 2],

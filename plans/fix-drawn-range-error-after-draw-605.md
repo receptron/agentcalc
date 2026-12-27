@@ -20,10 +20,12 @@ writes each into `args` as the number it drew, and settles the range as before. 
 The draws are written into `args`, so a range left unsettled after them, and the call itself, read the numbers rather
 than drawing again. A range settled as a value is then written as a one-cell array (`{0.68}`), as the same value bound by
 `LET` reads at a range place; a written value would be `#VALUE!`. XLOOKUP is left out: a probe around it
-(`ISERROR(XLOOKUP(…)+0)`) evaluates the call twice, so its earlier draws would be taken twice. Inside a called `LAMBDA` or
-beside a criterion of one element each call settles its own range, as the `LET` form does. An argument holding a value
-calculated ahead of the call (`LET.VALUE`: a choice among references decided, and drawn, before it, or a `MAP`
-callback's name) keeps main's reading, as does a call lifted over a criterion of more elements.
+(`ISERROR(XLOOKUP(…)+0)`) evaluates the call twice, so its earlier draws would be taken twice. The call must be the
+cell's whole formula (the evaluator's `isWholeCellCall`): a call around it may read it again or read it as a range,
+and a called `LAMBDA`, a probe such as `ISERROR(…+0)` and an enclosing COUNTIF or MATCH all keep main's reading. Beside
+a criterion of one element the call settles its range as the `LET` form does. An argument holding a value calculated
+ahead of the call (`LET.VALUE`: a choice among references decided, and drawn, before it) keeps main's reading, as does
+a call lifted over a criterion of more elements.
 
 ## Scope left open
 
