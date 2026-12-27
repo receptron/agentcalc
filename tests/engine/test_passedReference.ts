@@ -224,7 +224,7 @@ describe("readsBoundNameAsColumn", () => {
     assert.equal(readsBoundNameAsColumn("LET(x,B2,x)", "B2"), false);
     assert.equal(readsBoundNameAsColumn("LET(x,B2,X2:X5)", "X2:X5"), false);
     assert.equal(readsBoundNameAsColumn("LET(x,B2,Y1:Y13)", "Y1:Y13"), false);
-    assert.equal(readsBoundNameAsColumn("LET(x,\"LET(y,1,y)\",B1:B3)", "B1:B3"), false);
+    assert.equal(readsBoundNameAsColumn('LET(x,"LET(y,1,y)",B1:B3)', "B1:B3"), false);
     assert.equal(readsBoundNameAsColumn("IF(TRUE,X1:X3)", "X1:X3"), false);
     assert.equal(readsBoundNameAsColumn("LET(", "X1:X3"), false);
     assert.equal(readsBoundNameAsColumn("", ""), false);

@@ -34,7 +34,10 @@ describe("a LET bound to a choice at a range end", () => {
   });
 
   it("answers the filled cell it names as that cell", () => {
-    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2,A1),x):A5)", "=SUM(A1:LET(x,CHOOSE(2,A1,A3),y,x,y))", "=ROWS(LET(n,2,x,INDEX(A1:A5,n),x):A5)"]), [14, 6, 4]);
+    assert.deepEqual(
+      answers(["=SUM(LET(x,IF(TRUE,A2,A1),x):A5)", "=SUM(A1:LET(x,CHOOSE(2,A1,A3),y,x,y))", "=ROWS(LET(n,2,x,INDEX(A1:A5,n),x):A5)"]),
+      [14, 6, 4],
+    );
   });
 
   it("still reads a LET answering a value, an error deciding it, or a drawn decision as before", () => {
@@ -48,10 +51,21 @@ describe("a LET bound to a choice at a range end", () => {
 
 // References named, binding forms around one, LET shapes around a binding and places for a range end.
 const REFERENCES = ["C1", "C2", "A2", "A4", "A1:A2"];
-const BINDINGS = [(r: string) => `IF(TRUE,${r},A1)`, (r: string) => `CHOOSE(2,A1,${r})`, (r: string) => `IFS(FALSE,A1,TRUE,${r})`, (r: string) => `SWITCH(1,1,${r})`, (r: string) => `IF(A1>0,${r},A3)`];
+const BINDINGS = [
+  (r: string) => `IF(TRUE,${r},A1)`,
+  (r: string) => `CHOOSE(2,A1,${r})`,
+  (r: string) => `IFS(FALSE,A1,TRUE,${r})`,
+  (r: string) => `SWITCH(1,1,${r})`,
+  (r: string) => `IF(A1>0,${r},A3)`,
+];
 const CELL_BINDINGS = [(r: string) => `IFERROR(${r},5)`, (r: string) => `IFNA(${r},5)`];
 const LETS = [(b: string) => `LET(x,${b},x)`, (b: string) => `LET(k,1,x,${b},x)`, (b: string) => `LET(x,${b},y,x,y)`, (b: string) => `LET(x,${b},LET(y,x,y))`];
-const PLACES = [(end: string) => `=SUM(${end}:A5)`, (end: string) => `=SUM(A1:${end})`, (end: string) => `=ROWS(${end}:A5)`, (end: string) => `=SUM(B1:B2,${end}:A5)`];
+const PLACES = [
+  (end: string) => `=SUM(${end}:A5)`,
+  (end: string) => `=SUM(A1:${end})`,
+  (end: string) => `=ROWS(${end}:A5)`,
+  (end: string) => `=SUM(B1:B2,${end}:A5)`,
+];
 
 /** A generated LET range end and the same formula with its reference written in the LET's place. */
 function generatedPair(random: Random): [string, string] {
