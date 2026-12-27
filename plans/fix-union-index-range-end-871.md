@@ -9,12 +9,13 @@ again by the reader rewrite (`soleIndexEnd` refused anything but a reference wri
 
 ## Design (settled with Codex)
 
-- `rangeEndReading`: an end over a reference written alone, or over a bracketed reference or union, is read ahead as
-  the area it picks. A drawing bracketed or union end is read ahead only when nothing else in the formula draws and one
-  of its picks draws; otherwise it is left for its turn rather than read ahead as a cell (which drew out of order).
-  Positions written as arrays are lifted elsewhere and read as one cell, as before.
-- `soleIndexEnd` admits a union or bracketed base whose positions draw once (`positionsDrawOnce`); one answering alike
-  is already read ahead by `resolveIndexRanges`.
+- `picksAreaAtRangeEnd` (permitted form): an end over a reference written alone is read ahead as the area it picks, as
+  before; so is one over a bracketed reference or union naming no sheet, with no array position, whose picks draw
+  nothing, or draw once where nothing else in the formula draws, so the read takes no draw out of turn. Every other end
+  is read as on main.
+- `soleIndexEnd` admits a union or bracketed base whose positions draw once through a choice (`IF`, `CHOOSE`, …): in a
+  formula drawing beside a choice nothing is read ahead (referenceCalls.ts), so the reader reads the end in its turn.
+  One drawing otherwise is left as on main, since the pass ahead may already have drawn it.
 
 ## Verification
 

@@ -612,16 +612,15 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
   return joinedOnSheets(head, reference, tail, own ?? null) ?? head + reference + tail;
 }
 
-/** How an INDEX range end (its arguments `args`) is read ahead: over a reference written alone, or a bracketed reference
- *  or union, as the area it picks; a drawing bracketed or union end only where nothing else in the formula (`around` it)
- *  draws and at most one of its picks draws, else left for its turn (null) so no draw is taken out of order. Positions
- *  written as arrays are lifted elsewhere and read as one cell, as before. */
-function rangeEndReading(around: string, args: readonly string[]): "area" | "cell" | null {
+/** Whether an INDEX range end (its arguments `args`) is read ahead as the area it picks rather than one cell: over a
+ *  reference written alone, or over a bracketed reference or union on this sheet whose picks draw nothing, or draw once
+ *  where nothing else in the formula (`around` it) draws, so the read takes no draw out of turn. */
+function picksAreaAtRangeEnd(around: string, args: readonly string[]): boolean {
   const [base = "", ...picks] = args;
-  if (isCellReferenceArgument(base)) return "area";
-  if (unionPieces(base) === null || picks.some((pick) => pick.includes("{"))) return "cell";
+  if (isCellReferenceArgument(base)) return true;
+  if (unionPieces(base) === null || base.includes("!") || picks.some((pick) => pick.includes("{"))) return false;
   const drawingPicks = picks.filter((pick) => !answersAlikeAhead(pick)).length;
-  return drawingPicks === 0 || (drawingPicks === 1 && answersAlikeAhead(around)) ? "area" : null;
+  return drawingPicks === 0 || (drawingPicks === 1 && answersAlikeAhead(around));
 }
 
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
@@ -639,8 +638,8 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
-    const reading = rangeEndReading(formula.slice(0, match.index) + formula.slice(close + 1), args);
-    const reference = reading === null ? null : indexReference(args, context, reading);
+    const around = formula.slice(0, match.index) + formula.slice(close + 1);
+    const reference = indexReference(args, context, picksAreaAtRangeEnd(around, args) ? "area" : "cell");
     if (reference === null) return text;
     return joinedAtRangeOperator(
       text.slice(0, match.index),

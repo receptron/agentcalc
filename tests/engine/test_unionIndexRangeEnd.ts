@@ -35,13 +35,14 @@ describe("a range ending at an INDEX over a union or a bracketed reference", () 
 
   it("takes no draw out of its turn", () => {
     const drawnEnd = "A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND()))";
-    assert.deepEqual(drawnAnswer(`=SUM(${drawnEnd},RAND())`, LOW_FIRST), { answer: 3.9, draws: 2 });
-    assert.deepEqual(drawnAnswer(`=SUM(${drawnEnd},RAND())`, HIGH_FIRST), { answer: 10.1, draws: 2 });
-    // A draw written before the end leaves it to its turn, answering as before rather than from a draw out of order.
-    const besideOtherDraws = [`=SUM(RAND(),${drawnEnd})`, `=SUM(${drawnEnd},A1:INDEX(A1:A4,1+INT(3*RAND())))`];
+    // Beside another draw the end is read as before (#823), answering an error rather than from a draw out of order.
+    const besideOtherDraws = [
+      `=SUM(RAND(),${drawnEnd})`,
+      `=SUM(${drawnEnd},RAND())`,
+      `=SUM(${drawnEnd},A1:INDEX(A1:A4,1+INT(3*RAND())))`,
+      `=SUM(${drawnEnd},OFFSET(A1,INT(2*RAND()),0))`,
+    ];
     besideOtherDraws.forEach((formula) => [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.equal(drawnAnswer(formula, script).answer, "#VALUE!", formula)));
-    const twoEnds = "=SUM(A1:INDEX((A1:A2,A3:A4),1,1,1+INT(2*RAND())),A1:INDEX((A1:A2,A3:A4),1,1,1+INT(2*RAND())))";
-    [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.deepEqual(drawnAnswer(twoEnds, script), { answer: 7, draws: 2 }));
   });
 
   it("reads a constant end as the area it picks", () => {
