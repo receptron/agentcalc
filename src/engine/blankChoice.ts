@@ -22,9 +22,11 @@ const FALLBACK_ARGUMENTS = 2;
 
 type IsCellEmpty = (ref: string) => boolean;
 
-/** What the reading needs: which cells are empty, and how a LET's names are written in place. */
+/** What the reading needs: which cells are empty, which references name a sheet the workbook lacks, and how a LET's
+ *  names are written in place. */
 interface Cells extends InPlaceWriting {
   isCellEmpty: IsCellEmpty;
+  namesMissingSheet?: (ref: string) => boolean;
 }
 
 type CallParts = NonNullable<ReturnType<typeof callParts>>;
@@ -42,14 +44,16 @@ export function soleCell(text: string): string | null {
   return isSoleReference(inner) && !isSoleRangeReference(inner) ? inner : null;
 }
 
-/** The cell a range written over one cell of one sheet names (`A1:A1` → `A1`, perhaps in brackets); or null. */
-function oneCellRangeStart(text: string): string | null {
+/** The cell a range written over one cell of one sheet the workbook has names (`A1:A1` → `A1`, perhaps in brackets);
+ *  or null. A range on a missing sheet is left to the call's own reading, which reads it only when chosen. */
+function oneCellRangeStart(text: string, cells: Cells): string | null {
   const inner = stripOuterParens(text.trim()).trim();
-  return isSoleRangeReference(inner) && isOneCellOfOneSheet(parseRangeBounds(inner)) ? inner.slice(0, inner.lastIndexOf(":")) : null;
+  const isOneCell = isSoleRangeReference(inner) && isOneCellOfOneSheet(parseRangeBounds(inner)) && cells.namesMissingSheet?.(inner) !== true;
+  return isOneCell ? inner.slice(0, inner.lastIndexOf(":")) : null;
 }
 
 /** The one cell `text` is written as: a cell's reference or a range over that one cell, perhaps in brackets; or null. */
-const writtenCell = (text: string): string | null => soleCell(text) ?? oneCellRangeStart(text);
+const writtenCell = (text: string, cells: Cells): string | null => soleCell(text) ?? oneCellRangeStart(text, cells);
 
 const REFERENCE_CALL = /^(?:INDEX|OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
 
@@ -62,7 +66,7 @@ const isReferenceCall = (text: string): boolean => {
 
 /** The one cell `text` references, written or picked by an INDEX, OFFSET or INDIRECT call; or null. */
 function cellOf(text: string, cells: Cells): string | null {
-  const written = writtenCell(text);
+  const written = writtenCell(text, cells);
   if (written !== null || !isReferenceCall(text)) return written;
   const picked = cells.referenceOf?.(stripOuterParens(text.trim()).trim()) ?? null;
   return picked === null ? null : soleCell(picked);
@@ -73,7 +77,7 @@ function cellOf(text: string, cells: Cells): string | null {
  *  call is evaluated here. */
 function mayAnswerBlank(text: string, cells: Cells): boolean {
   if (isReferenceCall(text)) return cells.referenceOf !== undefined;
-  const cell = writtenCell(text);
+  const cell = writtenCell(text, cells);
   if (cell !== null) return cells.isCellEmpty(cell);
   const call = choosingCall(text);
   if (call === null) return false;

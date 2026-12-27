@@ -71,6 +71,7 @@ describe("blankChosen", () => {
       return text === "TRUE";
     },
     isCellEmpty: (ref: string) => ref.replaceAll("$", "") === "B1",
+    namesMissingSheet: (ref: string) => ref.startsWith("XX!"),
     isBuiltIn: (name: string) => ["IF", "CHOOSE", "SUM", "RAND", "RANDBETWEEN", "TODAY"].includes(name),
     mayAnswerTable: () => false,
   };
@@ -79,6 +80,8 @@ describe("blankChosen", () => {
     assert.equal(blankChosen("IF(TRUE,B1)", reader), "B1");
     assert.equal(blankChosen("(IF(TRUE,(B1)))", reader), "B1");
     assert.equal(blankChosen("IF(FALSE,B1)", reader), null);
+    assert.equal(blankChosen("IF(TRUE,(B1:B1))", reader), "B1");
+    assert.equal(blankChosen("IF(TRUE,(XX!B1:B1))", reader), null);
     assert.equal(blankChosen("SUM(B1)", reader), null);
   });
 
