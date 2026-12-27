@@ -30,6 +30,13 @@ THIRTY_SECOND = HUGE - 2**120
 # Trials fewer than HUGE by a power of two, and the step of μ's on them.
 FEWER = 2**100
 FEWER_STEP = 2**47
+# Trials as large as the doubles allow, beside a group of fewer whose share differs by less than √ of the smallest
+# normal double; and the bits that keep their gain beside log-likelihoods of that size.
+TOP = 2**1022
+FEW = 2**486
+TINY_GAP_BITS = 2400
+# Trials below the smallest normal double's reach once multiplied by a small mean.
+SUBNORMAL_TRIALS = 2.0**-1019
 # Trials that are not a power of two, so a failure share (T − s)/T rounds where the counts do not.
 ODD_HUGE = 5 * 2**123
 # Constant-only fits (no constant column, x = 1) as (name, successes, trials): their maximum likelihood mean, the
@@ -51,6 +58,9 @@ CONSTANT_ONLY_CASES = [
     ("nearZero", [0, 2], [10**17] * 2),
     # A mean so far below one row's share that the residual rounds to the share itself.
     ("tinyMean", [1, 0], [2, 2**60]),
+    # Fractional trials whose fitted counts round below the doubles, with half and all of their successes.
+    ("subnormalTrials", [SUBNORMAL_TRIALS / 2, 0, 1], [SUBNORMAL_TRIALS, 2**55, 2**55]),
+    ("subnormalTrialsAll", [SUBNORMAL_TRIALS, 0, 1], [SUBNORMAL_TRIALS, 2**55, 2**55]),
 ]
 CASES = [
     # #675's rows: #601's, under the log link.
@@ -120,7 +130,17 @@ CASES = [
         "trials": [FEWER] * 4,
         "xs": [0.0, 0.0, 1.0, 1.0],
     },
+    # Two saturated groups whose shares differ by less than √ of the smallest normal double, on trials so many that
+    # their gain is still a fraction of an ulp of 1.
+    {
+        "name": "tinyGap",
+        "successes": [TOP // 2, TOP // 2, FEW],
+        "trials": [TOP, TOP, FEW],
+        "xs": [0.0, 1.0, 1.0],
+    },
 ]
+# Cases whose gain needs more than PRECISION_BITS beside their log-likelihoods.
+PRECISION_BY_NAME = {"tinyGap": TINY_GAP_BITS}
 
 
 def means_at(design, beta):
@@ -191,6 +211,11 @@ def summary(counts, trials, means):
 
 
 def fitted(case) -> dict:
+    with mpmath.workprec(PRECISION_BY_NAME.get(case["name"], PRECISION_BITS)):
+        return fitted_at_precision(case)
+
+
+def fitted_at_precision(case) -> dict:
     counts = [mpmath.mpf(value) for value in case["successes"]]
     trials = [mpmath.mpf(value) for value in case["trials"]]
     design = [[mpmath.mpf(1), mpmath.mpf(x)] for x in case["xs"]]

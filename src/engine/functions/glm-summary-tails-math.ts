@@ -123,13 +123,15 @@ function fixedGroups(data: CountShares, design: readonly (readonly number[])[], 
   return constantFit ? groups.map(({ rows }) => ({ rows, share: pooled })) : null;
 }
 
-/** The likelihood gain per trial of a share at the maximum over the pooled one: their KL divergence, as the two half
- *  deviances between them from their exact difference. */
-function gainPerTrial(share: Rational, pooled: Rational): number {
+/** The likelihood gain of a share at the maximum over the pooled one, as a function of a row's trials: their KL
+ *  divergence times the trials, as the two half deviances between them from their exact difference, weighted before
+ *  a gap too small to square underflows. */
+function gainOver(share: Rational, pooled: Rational): (trials: number) => number {
   const gap = ratio(share.numerator * pooled.denominator - pooled.numerator * share.denominator, share.denominator * pooled.denominator);
   const residual = nearestOf(gap, 0);
   const tails = { observed: complementOf(share), fitted: complementOf(pooled), residual };
-  return tailedHalfDeviances(nearestOf(share, 0), nearestOf(pooled, 0), 1, tails, residual);
+  const [y, mean] = [nearestOf(share, 0), nearestOf(pooled, 0)];
+  return (trials) => tailedHalfDeviances(y, mean, trials, tails, residual);
 }
 
 /** The fit's maximum where the counts fix it (see fixedGroups); null for any other fit or without counts. */
@@ -143,8 +145,8 @@ export function knownFit(data: SummaryShares, design: readonly (readonly number[
   groups.forEach(({ rows, share }) => rows.forEach((row) => (maxima[row] = exactMaximum(successes[row] ?? Number.NaN, weights[row] ?? Number.NaN, share))));
   // Row by row, so trials whose total passes the doubles still give a group without gain 0, not ∞ · 0.
   const gains = groups.flatMap(({ rows, share }) => {
-    const perTrial = gainPerTrial(share, pooled);
-    return rows.map((row) => (weights[row] ?? 0) * perTrial);
+    const gainAt = gainOver(share, pooled);
+    return rows.map((row) => gainAt(weights[row] ?? 0));
   });
   return { maxima, likelihoodGain: gains.reduce((sum, gain) => sum + gain, 0) };
 }

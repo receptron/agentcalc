@@ -78,14 +78,25 @@ export function tailedHalfDeviances(y: number, mean: number, weight: number, tai
 
 // Within this factor of a share, its difference over the share keeps the digits a ratio's logarithm would lose.
 const RATIO_REACH = 2;
+// √ of the smallest normal double: below it a relative gap's square leaves the doubles, and the series' quadratic
+// term is the whole half deviance to the last bit.
+const SQUARE_FLOOR = 2 ** -511;
 
 /** T·x·ln(x/m) − T(x − m) for a share x and its fit m, x − m = `difference`: −T·x·log1pmx(−difference/x) where m is
- *  within a factor of two of x, else the counts' own deviance, which also gives T·m at x = 0. */
+ *  within a factor of two of x, T·|d|·|d/x|/2 where that gap is too small to square; else the counts' own deviance,
+ *  which also gives T·m at x = 0. */
 function halfDevianceFrom(weight: number, share: number, fit: number, difference: number): number {
-  if (RATIO_REACH * fit < share || fit > RATIO_REACH * share) return countHalfDeviance(weight * share, weight * fit);
+  if (RATIO_REACH * fit < share || fit > RATIO_REACH * share) return farHalfDeviance(weight, share, fit);
+  const relative = difference / share;
+  if (Math.abs(relative) < SQUARE_FLOOR) return (weight * Math.abs(difference) * Math.abs(relative)) / 2;
   // At least 0; abs keeps a side of −0 from printing as −0.
-  return Math.abs(-weight * share * log1pmx(-difference / share));
+  return Math.abs(-weight * share * log1pmx(-relative));
 }
+
+/** The counts' deviance T·D(x; m), which scales with T: weighted last where T is below 1, so counts below the doubles
+ *  do not round to 0. */
+const farHalfDeviance = (weight: number, share: number, fit: number): number =>
+  weight < 1 ? weight * countHalfDeviance(share, fit) : countHalfDeviance(weight * share, weight * fit);
 
 /** (y − μ)² / (μ(1 − μ)) for one trial, the residual the tails carry, else from the failure shares above ½, the
  *  variance from both tails. */
