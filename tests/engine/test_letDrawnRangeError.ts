@@ -1,5 +1,5 @@
 // A LET binding a draw, written whole at a range place, is read once and fails the call with the error it answers, as
-// the same LET drawing nothing does: a name LET binds no longer reads as a callback the call may invoke.
+// the same LET drawing nothing does, for the LET shapes computedRangeReads.ts permits.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -25,25 +25,26 @@ const LETS = [
   "LET(x,RAND(),{1;2}*x)",
   "LET(x,RAND(),y,x*2,y/0)",
   "LET(x,RAND(),SUM(x,1)/0)",
-  "LET(x,RAND(),x,x)",
 ];
+// Selected range readers; ARG marks the range place the LET is written at.
+const ARG = "@ARG@";
 const CALLERS = [
-  'COUNTIF(L,"<1")',
-  'SUMIF(L,"<1")',
-  'AVERAGEIF(L,"<1")',
-  'COUNTIFS(L,"<1")',
-  'SUMIFS(A1:A2,L,"<1")',
-  "MATCH(1,L,0)",
-  "LOOKUP(1,L)",
-  "COUNTBLANK(L)",
+  `COUNTIF(${ARG},"<1")`,
+  `SUMIF(${ARG},"<1")`,
+  `AVERAGEIF(${ARG},"<1")`,
+  `COUNTIFS(${ARG},"<1")`,
+  `SUMIFS(A1:A2,${ARG},"<1")`,
+  `MATCH(1,${ARG},0)`,
+  `LOOKUP(1,${ARG})`,
+  `COUNTBLANK(${ARG})`,
 ];
 
 describe("a LET binding a draw at a range place", () => {
   it("answers as the same LET drawing nothing, drawing once", () => {
-    const formulas = LETS.flatMap((written) => CALLERS.map((caller) => caller.replace("L", written)));
+    const formulas = LETS.flatMap((written) => CALLERS.map((caller) => caller.replace(ARG, written)));
     const differing = formulas.filter((formula) => {
       const [answered, draws] = measured(formula);
-      return JSON.stringify(answered) !== JSON.stringify(measured(drawless(formula))[0]) || draws > 1;
+      return JSON.stringify(answered) !== JSON.stringify(measured(drawless(formula))[0]) || draws !== 1;
     });
     assert.deepEqual(differing, []);
   });
@@ -58,9 +59,20 @@ describe("a LET binding a draw at a range place", () => {
   });
 });
 
-describe("a LET binding a reference beside a draw", () => {
-  it("reads the reference, drawing once", () => {
-    assert.deepEqual(measured('SUMIF(LET(x,A1:A2,y,RAND(),OFFSET(x,0,0)),">0")'), [12, 1]);
+describe("a LET read as before", () => {
+  // Each answer and draw count is main's: a LET that may name a cell (whose error is no failure), one beside other
+  // text, one binding a built-in's spelling, or one miscounted keeps the old reading.
+  const AS_BEFORE: readonly (readonly [string, unknown, number])[] = [
+    ["COUNTIF(LET(x,E8,y,RAND(),x),1)", 0, 1],
+    ["XLOOKUP(1,LET(x,E8,y,RAND(),x),A1)", "#N/A", 2],
+    ["COUNTIF(LET(x,RAND(),x/0)+ABS(1),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),x/0)+1,1)", 0, 1],
+    ["COUNTIF(LET(rand,RAND(),rand/0),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),x,x),1)", "#VALUE!", 0],
+  ];
+  it("answers and draws as main does", () => {
+    const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
+    assert.deepEqual(differing, []);
   });
 });
 

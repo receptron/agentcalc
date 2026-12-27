@@ -8,6 +8,7 @@ import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
+import { closingBracket } from "./referenceCalls";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
@@ -167,7 +168,7 @@ const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, at
  *  unless `text`, at a range place, is one LET call binding it. */
 function keepsDrawnNames(text: string, atRangePlace: boolean): boolean {
   const handsDraw = handsDrawOnly(text);
-  const letBound = atRangePlace && WHOLE_LET.test(text.trim()) ? letBoundNames(text) : () => false;
+  const letBound = atRangePlace && isValueLet(text) ? letBoundNames(text) : () => false;
   return writtenNames(text).every(
     (written) =>
       (!isBareName(written) || handsDraw || letBound(written.name.toUpperCase(), written.start)) &&
@@ -175,7 +176,16 @@ function keepsDrawnNames(text: string, atRangePlace: boolean): boolean {
   );
 }
 
-const WHOLE_LET = /^LET\(.*\)$/is;
+const LET_OPEN = /^LET\(/i;
+// A cell, a sheet or a call naming a reference from text: such a LET may answer a cell, whose error is no failure.
+const MAY_NAME_REFERENCE = /\$?[A-Z]{1,3}\$?\d|!|(?:INDIRECT|OFFSET|INDEX)\s*\(/i;
+
+/** Whether `text` is one whole LET call, its bracket closing at its end, that names no reference. */
+function isValueLet(text: string): boolean {
+  const call = text.trim();
+  const blanked = blankedLiterals(call);
+  return LET_OPEN.test(call) && closingBracket(blanked, call.indexOf("(")) === call.length - 1 && !MAY_NAME_REFERENCE.test(blanked);
+}
 
 /** Whether a name at a place in `text` is one a LET in it binds, spelled as no built-in; none where `text` calls LAMBDA,
  *  whose names stand for a callback's arguments. */
