@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { filterOccurrences, withSpansWritten } from "../../src/engine/filterOccurrences.ts";
+import { filterOccurrences, withSpansWritten, writtenAs } from "../../src/engine/filterOccurrences.ts";
 
 /** The texts `filterOccurrences` finds in `formula`. */
 const found = (formula: string): string[] => filterOccurrences(formula).map(({ start, end }) => formula.slice(start, end));
@@ -58,7 +58,25 @@ describe("filterOccurrences", () => {
       'FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))&"|"&RAND()&"|"&RAND()',
       'POWER(F,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))&"|"&RAND()',
       "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)),f)",
+      "POWER(\u0000,FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))",
+      "POWER(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)),\u0000)",
+      'ROW\u017F(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0)))&"|"&RAND()',
+      'AB\u017F(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND()*2,0))+0)&"|"&RAND()',
     ].forEach((formula) => assert.deepEqual(found(formula), [], formula));
+  });
+});
+
+describe("writtenAs", () => {
+  it("is the stored formula, its equals sign and ASCII letter case aside", () => {
+    assert.ok(writtenAs("=rows(filter(a1:a2,a1:a2>0,offset($a$1,rand(),0)))", "ROWS(FILTER(A1:A2,A1:A2>0,OFFSET($A$1,RAND(),0)))"));
+    assert.ok(writtenAs(" =ABS(F+0) ", "ABS(F+0)"));
+  });
+
+  it("is not a formula the engine rewrote, or one equal only under Unicode case folding", () => {
+    assert.ok(!writtenAs("=ROWS(B:B)", "ROWS(B1:B1048576)"));
+    assert.ok(!writtenAs("=ROWS(@A1)", "ROWS(A1)"));
+    assert.ok(!writtenAs("=ROW\u017F(A1)", "ROWS(A1)"));
+    assert.ok(!writtenAs("", "ROWS(A1)"));
   });
 });
 

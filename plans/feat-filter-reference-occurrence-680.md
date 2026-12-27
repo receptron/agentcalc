@@ -21,7 +21,8 @@ drew again for each reader that retried the call, so later draws in the formula 
 
 `FILTER(range,range<op>number,OFFSET(cell,rows,cols))`: range and cell unqualified and on the grid, the include the
 same range compared with an unsigned number, rows and cols each a plain number or a draw of numbers
-(`drawsOnlyNumbers`, alone or as `IF(TRUE,…)`), one at least a draw; and the cell's whole formula, as stored and as evaluated (no rewrite by the engine), one of
+(`drawsOnlyNumbers`, alone or as `IF(TRUE,…)`), one at least a draw; and the cell's whole formula, as evaluated and as stored (equal but for a leading `=` and ASCII letter case,
+`writtenAs`; holding no NUL; ASCII letters upper-cased), one of
 `F`, `ROWS(F)`, `ABS(F+0)` or `POWER(F,F)`, with or without a trailing `&"|"&RAND()` (the consult's starting forms).
 Other readers may read the held error otherwise, and a LET or LAMBDA around the FILTER may rebind its names (review
 round 1), so any other formula reads as on main.

@@ -42,6 +42,12 @@ describe("a fallback FILTER reads is resolved once, in its turn", () => {
     assert.deepEqual(measured(`POWER(${filter(EMPTY, "RAND()*2")},${filter(EMPTY, "RAND()*2")})`), [1, 2]);
   });
 
+  it("holds a fallback whose references are written in lower case", () => {
+    [`FILTER(A1:A2,A1:A2>0,OFFSET(a1,RAND()*2,0))${TRAILING}`, `FILTER($a$1:$a$2,$a$1:$a$2>0,OFFSET(A1,RAND()*2,0))${TRAILING}`].forEach((formula) =>
+      assert.deepEqual(measured(formula), ["1|0.3", 1], formula),
+    );
+  });
+
   it("reads as before where it already drew once", () => {
     assert.deepEqual(measured(filter(EMPTY, "RAND()")), [1, 1]);
     assert.deepEqual(measured(`ROWS(${filter(EMPTY, "RAND()")})${TRAILING}`), ["1|0.8", 2]);

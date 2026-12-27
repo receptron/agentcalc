@@ -31,6 +31,15 @@ const FILTER_PLACE = "\u0000";
 // Other readers may read the held error otherwise, and a LET or LAMBDA around it may rebind its names.
 const ENCLOSING_FORMS = new Set(["@", "ROWS(@)", "ABS(@+0)", "POWER(@,@)"].map((form) => form.replace(/@/g, FILTER_PLACE)));
 const TRAILING_DRAW = /&"\|"&RAND\(\)$/i;
+const LOWER_ASCII = /[a-z]/g;
+const LEADING_EQUALS = /^=/;
+
+/** `text` with its ASCII letters upper-cased and nothing else changed: Unicode folding turns `ſ` into `S`. */
+const asciiUpperCase = (text: string): string => text.replace(LOWER_ASCII, (letter) => letter.toUpperCase());
+
+/** Whether `stored`, a cell's formula as its author wrote it, is `evaluated` but for ASCII letter case. */
+export const writtenAs = (stored: string, evaluated: string): boolean =>
+  asciiUpperCase(stored.trim().replace(LEADING_EQUALS, "").trim()) === asciiUpperCase(evaluated.trim());
 
 /** Whether `text` is written as a cell, or a range when `range`, on the grid, with no sheet. */
 function isGridReference(text: string, range: boolean): boolean {
@@ -39,7 +48,7 @@ function isGridReference(text: string, range: boolean): boolean {
 
 /** Whether `include` is `range` compared with an unsigned number. */
 function comparesRange(include: string, range: string): boolean {
-  if (!include.toUpperCase().startsWith(range.toUpperCase())) return false;
+  if (!asciiUpperCase(include).startsWith(asciiUpperCase(range))) return false;
   const rest = include.slice(range.length).trim();
   const operator = COMPARISON.exec(rest)?.[0];
   return operator !== undefined && PLAIN_NUMBER.test(rest.slice(operator.length).trim());
@@ -77,7 +86,7 @@ function enclosesPermitted(formula: string, calls: readonly Span[]): boolean {
   const shape = withSpansWritten(formula, calls, () => FILTER_PLACE)
     .trim()
     .replace(TRAILING_DRAW, "");
-  return ENCLOSING_FORMS.has(shape.toUpperCase());
+  return !formula.includes(FILTER_PLACE) && ENCLOSING_FORMS.has(asciiUpperCase(shape));
 }
 
 /** The if_empty arguments of `formula`'s permitted FILTER calls, in the order written, where the whole formula is a
