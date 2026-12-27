@@ -270,16 +270,26 @@ const LARGEST_MOVE_POWER = 1022;
 /** Σ covariance·score per coefficient, each term scaled by its score's power after the product; a move past the
  *  doubles is shrunk, all coefficients by one power of two, so halving can still bring it back inside. */
 function movesOf(covariance: readonly (readonly number[])[], scores: ScaledScores): number[] {
-  const powerOf = (column: number): number => scores.exponents[column] ?? 0;
-  const termsOf = (line: readonly number[]): number[] => line.map((entry, column) => entry * (scores.scaled[column] ?? 0));
-  const moves = covariance.map((line) => termsOf(line).reduce((total, term, column) => total + timesPowerOfTwo(term, powerOf(column)), 0));
+  const moves = guardedMoves(covariance, scores, 0, 0);
   if (moves.every(Number.isFinite)) return moves;
-  const top = Math.max(...scores.scaled.map((_, column) => powerOf(column)));
-  const reduced = covariance.map((line) => termsOf(line).reduce((total, term, column) => total + timesPowerOfTwo(term, powerOf(column) - top), 0));
+  const top = Math.max(...scores.scaled.map((_, column) => scores.exponents[column] ?? 0));
+  // A covariance entry near the largest double times a mantissa near 1 can pass the doubles, and so can their sum.
+  const guard = Math.ceil(Math.log2(covariance.length + 1)) + 1;
+  const reduced = guardedMoves(covariance, scores, guard, top);
   const largest = Math.max(...reduced.map((value) => Math.abs(value)));
-  const shrink = largest > 0 ? Math.ceil(Math.log2(largest)) + top - LARGEST_MOVE_POWER : 0;
-  return reduced.map((value) => timesPowerOfTwo(value, top - Math.max(shrink, 0)));
+  const shrink = largest > 0 ? Math.ceil(Math.log2(largest)) + top + guard - LARGEST_MOVE_POWER : 0;
+  return reduced.map((value) => timesPowerOfTwo(value, top + guard - Math.max(shrink, 0)));
 }
+
+/** Σ covariance·score per coefficient divided by 2^(guard + top): each entry divided by 2^guard before its score
+ *  multiplies it, each product then by its score's power less top. */
+const guardedMoves = (covariance: readonly (readonly number[])[], scores: ScaledScores, guard: number, top: number): number[] =>
+  covariance.map((line) =>
+    line.reduce(
+      (total, entry, column) => total + timesPowerOfTwo(timesPowerOfTwo(entry, -guard) * (scores.scaled[column] ?? 0), (scores.exponents[column] ?? 0) - top),
+      0,
+    ),
+  );
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
  *  a mean far below the outcomes, whose own terms then decide the score. Outcomes and means share one power of two,

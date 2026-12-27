@@ -13,11 +13,12 @@ Following Codex's design consult on #630 (Gaussian-only exact-product score path
 
 - `src/engine/functions/glm-exact-score-math.ts`, pure: `exactProductScores` forms each row's x·w·(dμ/dη)·(y − μ)
   as the exact product of its factors (y − μ itself exact), sums each column exactly (BigInt dyadics) and rounds once,
-  as a mantissa brought near 1 with its own power of two, the IRLS weights' common power taken off, so a covariance
-  near the top of the doubles does not overflow multiplying it.
+  as a mantissa brought near 1 with its own power of two, the IRLS weights' common power taken off.
 - `glm-model.ts` gives the Gaussian log and inverse models their dμ/dη as factors: μ, and −μ·μ.
 - `glm-math.ts` takes those scores in IRLS and moves by `movesOf`, as a count fit does. Covariance, damping,
-  settling and identification are unchanged.
+  settling and identification are unchanged. Where `movesOf`'s first sum passes the doubles, its retry divides each
+  covariance entry by a power of two covering the column count before the score multiplies it, so neither a product
+  of an entry near the largest double nor their sum overflows before the scores' powers apply (count fits share it).
 - `dyadic-sum-math.ts`: `dyadicScaled`, the rounding `dyadicScaledSum` already did, exported for an exact total.
 
 ## Verification

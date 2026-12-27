@@ -14,8 +14,7 @@ export type SlopeFactors = (mean: number) => readonly number[];
 const ZERO: Dyadic = { integer: 0n, power: 0 };
 const negated = ({ integer, power }: Dyadic): Dyadic => ({ integer: -integer, power });
 
-/** An exact total rounded once, its mantissa brought exactly near 1 as a count fit's score's is, so the covariance
- *  multiplying it does not overflow before its power of two is applied. */
+/** An exact total rounded once, its mantissa brought exactly near 1 as a count fit's score's is. */
 const nearOne = (total: Dyadic): { mantissa: number; exponent: number } => {
   const { mantissa, exponent } = dyadicScaled(total);
   return mantissa === 0 ? { mantissa, exponent } : scaledOf(mantissa, exponent);

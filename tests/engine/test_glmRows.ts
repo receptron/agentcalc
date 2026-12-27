@@ -133,6 +133,8 @@ const TRIPLE_INVERSE_SLOPE = 0.5;
 const UNRESOLVED_SHARE = 2 ** -50;
 const RESOLVED_SHARE = 2 ** -30;
 const EXACT_MEAN_SHARE = 1e-12;
+// Outcomes whose Gaussian log fit without a constant puts its covariance near the largest double.
+const TINY_OUTCOMES = [2e-147, 8e-155];
 // The group's fitted mean from its slope·s against the base group's mean 4: e^(b·s)·4 for log, 1/(1/4 + b·s) inverse.
 const fittedMean = (link: string, slopeTimesScale: number): number =>
   link === "log" ? BASE_OUTCOME * Math.exp(slopeTimesScale) : 1 / (1 / BASE_OUTCOME + slopeTimesScale);
@@ -403,17 +405,20 @@ describe("GLM's Gaussian log and inverse fits over a nearly cancelling group", (
 });
 
 describe("GLM's Gaussian log fit whose covariance is near the top of the doubles", () => {
-  it("answers ln(3e−147) for the slope·s of tiny outcomes without a constant, in every unit of x", () => {
-    // A score far below 1 against a covariance near 1e292: the score's mantissa must not carry 2^52 into that product.
-    [...SCALES, 1.5].forEach((scale) => {
-      const rows = [
-        [2e-147, 0],
-        [2e-147, scale],
-        [4e-147, scale],
-      ];
-      const slope = slopeRow(`=GLM(A1:A3,B1:B3,"gaussian","log",FALSE)`, rows)[1];
-      assert.ok(isNear(Number(slope) * scale, Math.log(3e-147)), `${scale}: ${slope}`);
-    });
+  it("answers ln(1.5y) for the slope·s of tiny outcomes y, y, 2y without a constant, in every unit of x", () => {
+    // A score far below 1 against a covariance near the largest double: neither its product with the score's mantissa
+    // nor their sum may pass the doubles before the score's power of two is applied.
+    TINY_OUTCOMES.forEach((outcome) =>
+      [...SCALES, 0.5, 1.5].forEach((scale) => {
+        const rows = [
+          [outcome, 0],
+          [outcome, scale],
+          [2 * outcome, scale],
+        ];
+        const slope = slopeRow(`=GLM(A1:A3,B1:B3,"gaussian","log",FALSE)`, rows)[1];
+        assert.ok(isNear(Number(slope) * scale, Math.log(1.5 * outcome)), `${outcome} at ${scale}: ${slope}`);
+      }),
+    );
   });
 });
 
