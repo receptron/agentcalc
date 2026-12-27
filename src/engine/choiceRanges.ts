@@ -35,7 +35,6 @@ import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { calledReferenceOf, passingReader } from "./answeredReferences";
-import { mayIntersect } from "./writtenLetEnd";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
@@ -63,7 +62,8 @@ interface ReadAhead {
   calls: boolean;
   anew: boolean;
   value: boolean;
-  /** Whether a LET's names may be written in place: not where the formula may hold an intersection (writtenLetEnd.ts). */
+  /** Whether a LET's names may be written in place: only where the call ends a range beside one cell, nothing glued to
+   *  it (no intersection, union or chain), as writtenLetEnd.ts asks. */
   lets: boolean;
 }
 
@@ -129,7 +129,7 @@ function readAhead(text: string, blanked: string, start: number, close: number, 
   const permitted = readsCallAhead(text, blanked, start, close);
   const anew = permitted && !/\s\($/.test(opening);
   const value = anew && !standsUnread(blanked, start);
-  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, lets: !mayIntersect(text) };
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, lets: endsBesideOneCell(text, start, close + 1) };
 }
 
 /** Whether `formula` is the cell's whole formula as written, not a piece of it read on its own: a reference call or a

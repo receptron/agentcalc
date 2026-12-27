@@ -8,13 +8,15 @@ so the range read the LET's value: a blank cell's 0 joined to `:A5` read as a ti
 
 ## Fix
 
-- `writtenLetEnd.ts` (pure) states what is permitted, after two review rounds found cases slipping past purity checks:
-  a LET calling only choosing and logical functions (IF, IFS, CHOOSE, SWITCH, IFERROR, IFNA, AND, OR, NOT, LET) over
-  cells, literals and bound names, writing no range and naming no sheet; and a formula holding no intersection
-  (`mayIntersect`), which the splice beside `:` would drop (#842).
+- `writtenLetEnd.ts` (pure) states what is permitted, after review rounds found cases slipping past purity checks:
+  a LET calling only IF, IFS, CHOOSE, SWITCH, IFERROR, IFNA, AND, OR, NOT and LET over cells, logicals, numbers and the
+  names it binds (none spelled as a function), with no text, arithmetic or joining (which may coerce a date against
+  the clock's year), no range and no sheet. `choiceRanges.ts` also requires the call to end a range beside one cell with
+  nothing glued to it (`endsBesideOneCell`: no intersection, union or chain), since the splice beside `:` drops those
+  (#842).
 - `answeredReferences.ts`: `decidedLetReference` writes such a LET's names in place (`letWrittenInPlace`, choices
   decided) and accepts one cell; it is handed to the passing reader as `letReference`, switched off by `choiceRanges.ts`
-  where the formula may intersect.
+  where the call does not end a range beside one cell.
 - `passedReference.ts`: `letPassed` falls back to that cell where the plain form declines, still only when the LET
   answers what the cell does (`answersAgree`).
 

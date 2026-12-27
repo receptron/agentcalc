@@ -71,11 +71,18 @@ describe("a LET at a range end writtenLetEnd.ts does not permit", () => {
     );
   });
 
-  it("is read as on main in a formula that may hold an intersection", () => {
-    assert.deepEqual(
-      answers(["=ROWS(LET(x,IF(TRUE,A2,A1),x):A5 B1:B2)", "=ROWS(A1:B2 LET(x,IF(TRUE,A2,A1),x):A5)", "=ROWS(A1:LET(x,IF(TRUE,A2,A1),x) A2:A3)"]),
-      ["#VALUE!", "#VALUE!", "#VALUE!"],
-    );
+  it("is read as on main where it is glued to an intersection or a chain, or coerces text", () => {
+    const formulas = [
+      "=ROWS(LET(x,IF(TRUE,A2,A1),x):A5 B1:B2)",
+      "=ROWS(A1:B2 LET(x,IF(TRUE,A2,A1),x):A5)",
+      "=ROWS(A1:LET(x,IF(TRUE,A2,A1),x) A2:A3)",
+      "=ROWS(LET(x,IF(TRUE,A2,A1),x):A5 'S'!B1:B2)",
+      "=SUM(A:A:LET(x,IF(TRUE,A2,A1),x))",
+      "=SUM(2:2:LET(x,IF(TRUE,A2,A1),x))",
+      "=SUM(A1:LET(x,IF(TRUE,A2,A1),x):A:A)",
+      '=SUM(LET(x,IF(--"1/2">46200,A2,A3),x):A5)',
+    ];
+    assert.deepEqual(answers(formulas), ["#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!"]);
   });
 
   it("calls back, draws a chart and parses a date once, as on main", () => {

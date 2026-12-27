@@ -1,36 +1,46 @@
 /**
  * Which LET range ends may be read with their names written in place and their choices decided (passedReference.ts).
  * Permitted only where that reading cannot differ from the LET's own: the LET calls nothing but choosing and logical
- * functions, so calculating it again draws, reads the clock and calls back nothing; it writes no range, so no whole
- * column bounded to the used area or bound name read as a column reaches it; it names no sheet, so no missing one is
- * hidden; and the formula holds no intersection, which the splice beside `:` would drop.
+ * functions over cells, logicals, numbers and the names it binds, so calculating it again draws, reads the clock and
+ * calls back nothing; it holds no text or arithmetic, which may coerce a date against the clock's year; and it writes no
+ * range and names no sheet, so no whole column bounded to the used area, bound name read as a column or missing sheet
+ * reaches it. Where the range end stands in the formula is checked by `endsBesideOneCell` (plainDecision.ts).
  * Pure: whether a name is a function's is injected.
  */
 
-import { blankedLiterals } from "./percentOperator";
+import { callParts } from "./unionCalls";
+import { closingBracket } from "./referenceCalls";
 import { isCellReferenceName, isLogicalName } from "./boundNames";
 
-const PERMITTED_CALLS = new Set(["LET", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA", "AND", "OR", "NOT", "TRUE", "FALSE"]);
-const RANGE_OR_SHEET = /[:!]/;
+const PERMITTED_CALLS = new Set(["LET", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA", "AND", "OR", "NOT"]);
+// A range, a sheet, text, and arithmetic or joining that may coerce text to a date.
+const REFUSED_CHARACTERS = /[:!"+\-*/^%&]/;
 const WRITTEN_NAME = /(?<![\w.$])[A-Za-z_\\][\w.]*/g;
+const LET_CALL = /(?<![\w.$])LET\s*\(/gi;
 const OPENS_CALL = /^\s*\(/;
-// An operand's end, whitespace, then an operand's start: the intersection operator.
-const INTERSECTION = /[\w$)}\]]\s+[\w$({]/;
+const ARGUMENTS_PER_BINDING = 2;
 
-/** Whether the name at `start` (`length` long) of `blanked` is permitted: a permitted call, or a bare cell, logical or
- *  name that is no function's (a bound name; a function handed by name may be called back). */
-function isPermittedName(blanked: string, start: number, length: number, isFunctionName: (name: string) => boolean): boolean {
-  const name = blanked.slice(start, start + length).toUpperCase();
-  if (OPENS_CALL.test(blanked.slice(start + length))) return PERMITTED_CALLS.has(name);
-  return isCellReferenceName(name) || isLogicalName(name) || !isFunctionName(name);
+/** Every name a LET call in `text` binds, upper-cased, nested ones included. */
+function namesBoundIn(text: string): Set<string> {
+  const names = [...text.matchAll(LET_CALL)].flatMap((match) => {
+    const call = callParts(text.slice(match.index, closingBracket(text, match.index + match[0].length - 1) + 1));
+    return (call?.args.slice(0, -1) ?? []).filter((_, at) => at % ARGUMENTS_PER_BINDING === 0).map((name) => name.trim().toUpperCase());
+  });
+  return new Set(names);
+}
+
+/** Whether the name at `start` (`length` long) of `text` is permitted: a permitted call, or a bare cell, logical or
+ *  bound name that is no function's (a function handed by name may be called back). */
+function isPermittedName(text: string, start: number, length: number, permits: (name: string) => boolean): boolean {
+  const name = text.slice(start, start + length).toUpperCase();
+  if (OPENS_CALL.test(text.slice(start + length))) return PERMITTED_CALLS.has(name);
+  return isCellReferenceName(name) || isLogicalName(name) || permits(name);
 }
 
 /** Whether the LET `text` may be read with its names written in place, as the header says. */
 export function mayWriteLetInPlace(text: string, isFunctionName: (name: string) => boolean): boolean {
-  const blanked = blankedLiterals(text);
-  if (RANGE_OR_SHEET.test(blanked)) return false;
-  return [...blanked.matchAll(WRITTEN_NAME)].every((match) => isPermittedName(blanked, match.index, match[0].length, isFunctionName));
+  if (REFUSED_CHARACTERS.test(text)) return false;
+  const bound = namesBoundIn(text);
+  const isBoundValue = (name: string): boolean => bound.has(name) && !isFunctionName(name);
+  return [...text.matchAll(WRITTEN_NAME)].every((match) => isPermittedName(text, match.index, match[0].length, isBoundValue));
 }
-
-/** Whether `formula` may hold an intersection: two operands with only whitespace between them, outside literals. */
-export const mayIntersect = (formula: string): boolean => INTERSECTION.test(blankedLiterals(formula));
