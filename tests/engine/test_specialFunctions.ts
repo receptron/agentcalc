@@ -20,6 +20,7 @@ import { exponentialIntegralE1, exponentialIntegralEi } from "../../src/engine/f
 import { BRANCH_POINT, lambertW } from "../../src/engine/functions/lambert-w-math.ts";
 import { ellipticE, ellipticK, legendre } from "../../src/engine/functions/legendre-elliptic-math.ts";
 import { hypergeometric2F1 } from "../../src/engine/functions/hyp2f1-math.ts";
+import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 
 interface SpecialCase {
   function: string;
@@ -76,6 +77,7 @@ describe("the special functions' domains", () => {
       "=ZETA(2, -3)",
       "=POLYGAMMA(-1, 2)",
       "=POLYGAMMA(1.5, 2)",
+      "=POLYGAMMA(2^53, 2^53/EXP(1))",
       "=GAMMAINC(-1, 1)",
       "=GAMMAINC(1, -1)",
       "=GAMMAINC(0, 0)",
@@ -229,6 +231,11 @@ describe("the special functions' domains", () => {
 const SEED = Number(process.env["SPECIAL_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 300;
 const between = (random: Random, low: number, high: number): number => low + random() * (high - low);
+// Orders past the largest finite factorial, and x as a share of n/e where ψ⁽ⁿ⁾ at x, x + ½ and 2x are all normal doubles.
+const HIGH_ORDER_FROM = 171;
+const HIGH_ORDER_SPAN = 830;
+const HIGH_ORDER_X_LOW = 0.6;
+const HIGH_ORDER_X_HIGH = 0.9;
 
 describe(`the special functions' identities over generated arguments (seed ${SEED})`, () => {
   const random = seededRandom(SEED);
@@ -295,5 +302,15 @@ describe(`the special functions' identities over generated arguments (seed ${SEE
       const x = u < 0 ? -(10 ** (-u / 2)) : u / 6.5;
       assert.ok(near(hypergeometric2F1(a, b, b, x), (1 - x) ** -a), `${a}, ${b}, ${x}`);
       assert.ok(x === 0 || near(hypergeometric2F1(1, 1, 2, x), -Math.log1p(-x) / x), `${x}`);
+    }));
+});
+
+describe(`POLYGAMMA past the largest finite factorial over generated orders (seed ${SEED})`, () => {
+  const random = seededRandom(SEED);
+  it("past n = 170, ψ⁽ⁿ⁾(2x) = 2^−(n+1)·(ψ⁽ⁿ⁾(x) + ψ⁽ⁿ⁾(x + ½)) where n! is not a double but the answers are", () =>
+    Array.from({ length: TRIALS }, () => HIGH_ORDER_FROM + Math.floor(random() * HIGH_ORDER_SPAN)).forEach((n) => {
+      const x = (n / Math.E) * between(random, HIGH_ORDER_X_LOW, HIGH_ORDER_X_HIGH);
+      const halves = timesPowerOfTwo(polygamma(n, x) + polygamma(n, x + 0.5), -(n + 1));
+      assert.ok(near(polygamma(n, 2 * x), halves), `${n}, ${x}: ${polygamma(n, 2 * x)} vs ${halves}`);
     }));
 });
