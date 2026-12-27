@@ -70,6 +70,7 @@ describe("withUnionMembersWritten", () => {
 
 const ROWS = [[2], [5], [7]];
 const DEEP_NESTING = 4000;
+const EXCEL_NESTING = 64;
 const answer = (formula: string): unknown => valueBelow(ROWS, `=${formula}`);
 
 describe("a union holding a slice in a sheet", () => {
@@ -201,6 +202,19 @@ describe("a union an OFFSET takes", () => {
       assert.deepEqual(measure(sliced), measure(written), sliced);
     });
   });
+
+  // Main's answers: a sibling or a source OFFSET or INDIRECT resolves is no written reference before the outer OFFSET
+  // takes the union.
+  it("reads a union with a member a reference call resolves as before", () => {
+    [
+      "SUM(OFFSET(INDEX((TAKE(A1:A2,1),OFFSET(A3,0,0)),1,1,2),RAND()*0,0))",
+      'SUM(OFFSET(INDEX((TAKE(A1:A2,1),INDIRECT("A3")),1,1,2),RAND()*0,0))',
+      "SUM(OFFSET(INDEX((TAKE(OFFSET(A1:A2,0,0),1),A3),1,1,2),0,0))",
+    ].forEach((formula) => {
+      const { answer: answered, draws } = withScriptedDraws([0.5], () => answer(formula));
+      assert.deepEqual([answered, draws], ["#VALUE!", 0], formula);
+    });
+  });
 });
 
 describe("member calls inside groups of one piece", () => {
@@ -208,6 +222,13 @@ describe("member calls inside groups of one piece", () => {
 
   it("writes a member wrapped in brackets as its union's piece", () => {
     assert.equal(withUnionMembersWritten("=SUM((((TAKE(A1:A2,1))),A3))", reading), "=SUM((A1,A3))");
+  });
+
+  it("writes nested unions within Excel's nesting and leaves deeper ones as written", () => {
+    const nested = (depth: number): string => Array.from({ length: depth }).reduce<string>((union) => `(TAKE(A1:A2,1),${union})`, "A3");
+    assert.equal(withUnionMembersWritten(`=SUM(${nested(2)})`, reading), "=SUM((A1,(A1,A3)))");
+    const deeper = `=SUM(${nested(EXCEL_NESTING + 1)})`;
+    assert.equal(withUnionMembersWritten(deeper, reading), deeper);
   });
 
   it("leaves deeply nested brackets with no union as written", () => {

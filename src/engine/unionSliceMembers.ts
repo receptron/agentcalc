@@ -5,6 +5,8 @@
  * as written. Pure: the evaluator supplies the reference a member answers and the formula's own cell.
  */
 import { blankedLiterals } from "./percentOperator";
+import { deepestBracket } from "./aggregateDrawnValues";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { closingBrackets } from "./referenceCalls";
 import { characterBeforeSpaces, NAME_CHARACTERS } from "./nameCharacters";
 import { parseFunctionArgs } from "./expressionText";
@@ -131,6 +133,8 @@ const closeNow = (close: number, { opens, grownBy }: Rewrites): number => {
 export function withUnionMembersWritten(formula: string, reading: MemberReading): string {
   const blanked = blankedLiterals(formula);
   if (!MEMBER_CALL.test(blanked) || MEMBER_NAME_BOUND.test(blanked.toUpperCase())) return formula;
+  // Excel nests no deeper; a deeper formula keeps its reading, so the members' reading stays bounded.
+  if (deepestBracket(blanked) > MAX_BRACKET_DEPTH) return formula;
   const closes = closingBrackets(blanked);
   const rewrites: Rewrites = { opens: [], grownBy: [] };
   const scan = { text: formula };
