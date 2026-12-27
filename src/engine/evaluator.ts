@@ -3,7 +3,17 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, keptTableIn, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
+import {
+  drawnArgumentKeys,
+  keepsDrawnArgument,
+  keepsOperand,
+  keptTableIn,
+  readAheadTableIn,
+  operandKeeper,
+  readsAlikeAgain,
+  type RangePlaceReads,
+  withComputedRanges,
+} from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -422,7 +432,8 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
       if (func.maxArgs !== undefined && args.length > func.maxArgs) {
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
-      const reading = rangeReadingOf(context, ranges);
+      const rangePlaceReads: RangePlaceReads = new Map();
+      const reading = rangeReadingOf(context, ranges, rangePlaceReads);
       const earlierError = errorReadOnce(liftKept, ranges);
       // A drawing range argument settled where it is read is written into `args` as what it read as.
       const rangeError = errorAtRangeArgument(
@@ -476,6 +487,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
             getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
             keptTableOf: keptTableIn(ranges, args),
+            readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
             getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
             evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
             evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
