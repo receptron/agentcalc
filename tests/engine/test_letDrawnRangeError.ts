@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6];
@@ -21,6 +22,9 @@ const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(
 // Enough of the stream to find the draw after a sampler read twice, and that draw on main.
 const STREAM_DRAWS_SEEN = 10;
 const SAMPLED_DRAW_AFTER = 2;
+
+// A clock reading, then the next day's.
+const CLOCK_SCRIPT = [45000, 45001];
 
 // Brackets far past the depth permittedValueLet.ts reads.
 const DEEP = 2000;
@@ -149,5 +153,28 @@ describe("a LET whose value calls a sampler", () => {
   it("is read as before", () => {
     assert.deepEqual(streamMeasured("COUNTIF(LET(z,1,x,ABS(IF(z,LHS(1,1),0)+0),IF(x<0.32,NA(),0)),1)"), [0, SAMPLED_DRAW_AFTER]);
     assert.deepEqual(streamMeasured('COUNTIF(LET(z,1,x,ABS(IF(z,RANDOM.DRAW("normal",{0,1},1),0)+0),IF(x<1.24,NA(),0)),1)'), [0, SAMPLED_DRAW_AFTER]);
+  });
+});
+
+/** What `formula` (no `=`) answers while `name` answers `script` in turn, and how many times it was called. */
+function withClock(name: string, script: readonly number[], formula: string): [unknown, number] {
+  const clock = functionRegistry.get(name);
+  assert.ok(clock !== undefined);
+  const queue = [...script];
+  const calls: number[] = [];
+  functionRegistry.register({ ...clock, handler: () => (calls.push(1), queue.shift() ?? 0) });
+  try {
+    return [answer(`=${formula}`), calls.length];
+  } finally {
+    functionRegistry.register(clock);
+  }
+}
+
+describe("a LET whose value reads the clock", () => {
+  // A clock read again may answer the next day; main's answers with the clock turning between the reads.
+  it("is read as before", () => {
+    ["NOW", "TODAY"].forEach((name) =>
+      assert.deepEqual(withClock(name, CLOCK_SCRIPT, `COUNTIF(LET(z,1,x,ABS(IF(z,${name}(),0)+0),IF(x>=${CLOCK_SCRIPT[1]},NA(),0)),1)`)[0], 0, name),
+    );
   });
 });

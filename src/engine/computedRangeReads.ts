@@ -9,7 +9,7 @@ import { stripOuterParens } from "./outerParens";
 import { callParts } from "./unionCalls";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
-import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
+import { answersAnew, callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { blankedWords, holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
@@ -215,8 +215,8 @@ const readsReferences = (name: string): boolean => {
 
 const LET_RULES = {
   // A lookup or reference function may read its argument as a reference (ANCHORARRAY, TRIMRANGE), so none is permitted.
-  // A sampler (SAMPLE, RANDOM.DRAW, LHS) may draw from the stream, which only a whole value of the LET may do.
-  isPermittedCall: (name: string): boolean => keptCall(name) && name !== DRAWS_A_CHART && !readsReferences(name) && !SAMPLERS.has(name),
+  // A sampler (SAMPLE, RANDOM.DRAW, LHS) or a call answering anew (NOW, TODAY) may answer otherwise when read again.
+  isPermittedCall: (name: string): boolean => keptCall(name) && name !== DRAWS_A_CHART && !readsReferences(name) && !SAMPLERS.has(name) && !answersAnew(name),
   isBuiltIn: (name: string): boolean => functionRegistry.isBuiltIn(name),
 };
 
