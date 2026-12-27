@@ -10,7 +10,7 @@
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedRecurrence, boundedStep, exact, isSupportedFactor, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
-import { powerStep } from "./taylor-power-start-math";
+import { powerStep, reducedPowerStart } from "./taylor-power-start-math";
 import { boundedProduct, boundedQuotientSeries, boundedSum, exactSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 import { arcCosine, arcSine, inverseHyperbolicCosine } from "./trigonometry-math";
@@ -49,14 +49,15 @@ const SQUARE_ROOT = 1 / 2;
 
 /** a^m by Miller's recurrence from its bounded start; null where a₀ is not above 0, where a^m may not be analytic. */
 const boundedConstantPower = (a: Series, m: number): readonly Bounded[] | null =>
-  (a[0] ?? 0) > 0 && a.every(Number.isFinite) && Number.isFinite(m) ? boundedRecurrence(a.length, (power, k) => powerStep(a, m, k, power)) : null;
+  (a[0] ?? 0) > 0 && a.every(Number.isFinite) && Number.isFinite(m)
+    ? boundedRecurrence(a.length, (power, k) => powerStep(a, m, k, power, reducedPowerStart))
+    : null;
 
 const isConstant = (series: Series): boolean => series.slice(1).every((c) => c === 0);
 
-/** A varying base to an exponent constant to the order kept; a varying exponent has no bounded route here. */
-// A constant base's power is read as an input double, as before: its start's bound is too wide to keep 2^-1023 exact.
+/** A base to an exponent constant to the order kept; a varying exponent has no bounded route here. */
 const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bounded[] | null =>
-  a === undefined || exponent === undefined || rest.length > 0 || isConstant(a) || !isConstant(exponent) ? null : boundedConstantPower(a, exponent[0] ?? 0);
+  a === undefined || exponent === undefined || rest.length > 0 || !isConstant(exponent) ? null : boundedConstantPower(a, exponent[0] ?? 0);
 
 // Math.atan, Math.tanh and the worksheet's inverse functions are within an ulp or two of the exact value.
 const ELEMENTARY_START_ROUNDING = 4 * Number.EPSILON;

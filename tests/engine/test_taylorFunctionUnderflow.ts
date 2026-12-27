@@ -271,6 +271,18 @@ describe("TAYLOR of a constant power, bounded by Miller's recurrence (#737)", ()
     assert.deepEqual(answerOf("(1+1E-200*x)^-1", 2), [1, -1e-200, 0]);
     assert.deepEqual(answerOf("1*POWER(4+(1E-160*1E-160)*x,-1.5)", 1), [0.125, -4.7e-322]);
   });
+
+  // e^(m·ln f₀) alone passes the doubles here; the start is carried scaled instead, so the lost start is refused.
+  it("refuses a lifted start whose exponential alone would pass the doubles", () =>
+    ["1E300*(1.5+x)^-2000", "1E300*POWER(0.75+x,2800)"].forEach((body) => assert.deepEqual(answerOf(body, 1), NUM, body)));
+
+  it("bounds a constant base's power too, keeping an exact one and refusing a lifted loss", () => {
+    assert.deepEqual(answerOf("1*(2+x)^-1060", 1), [8.095e-320, -4.290229e-317]);
+    assert.deepEqual(answerOf("1*(3+x)^-660", 1), [1.258843915e-315, -2.76945661345e-313]);
+    assert.deepEqual(answerOf("1E300*2^-1060+x", 1), [8.094771541462984e-20, 1]);
+    assert.deepEqual(answerOf("1E300*3^-680", 1), NUM);
+    assert.deepEqual(answerOf("1E300*1.5^-1800+x", 1), NUM);
+  });
 });
 
 describe("TAYLOR of ATAN and ATANH, bounded as the integral of a′/(1 ± a²) (#737)", () => {
@@ -521,7 +533,7 @@ describe("functionView of SQRT", () => {
 });
 
 describe("functionView of POWER", () => {
-  it("takes a varying base and an exponent constant to the order kept, and is null where a₀ is not above 0", () => {
+  it("takes a base, a constant one included, and an exponent constant to the order kept, and is null where a₀ is not above 0", () => {
     const [a, plain] = [
       [1, 1e-200, 0],
       [1, 2.5e-201, 0],
@@ -530,7 +542,7 @@ describe("functionView of POWER", () => {
     assert.equal(functionView("POWER", [a, [0.25, 1, 0]], plain), null);
     assert.equal(functionView("POWER", [a], plain), null);
     assert.equal(functionView("POWER", [a, [0.25, 0, 0], [1, 0, 0]], plain), null);
-    assert.equal(
+    assert.ok(
       functionView(
         "POWER",
         [
@@ -538,8 +550,7 @@ describe("functionView of POWER", () => {
           [-1080, 0, 0],
         ],
         [0, 0, 0],
-      ),
-      null,
+      ) !== null,
     );
     assert.equal(
       functionView(
