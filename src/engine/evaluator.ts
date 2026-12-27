@@ -377,13 +377,17 @@ interface Holders {
 }
 
 /** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read,
- *  and each selector there calculated now, in the order written, and written as its value. */
+ *  each result held uncalculated, to be calculated as written when first read, and each selector there calculated now,
+ *  in the order written; a calculated one written as its value. */
 function withOccurrencesHeld(formula: string, spans: readonly HeldSpan[], holders: Holders, context: EvaluatorContext): string {
   const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);
   const heldText = (text: string, kind: HeldSpan["kind"]): string => {
-    if (kind === "reference") return holders.reserve(() => resolvedHeldReference(text, context));
-    const value = evaluateShaped(text);
-    return writtenValue(value) ?? holders.hold(value, text);
+    const written = (): string => {
+      const value = evaluateShaped(text);
+      return writtenValue(value) ?? holders.hold(value, text);
+    };
+    if (kind === "value") return written();
+    return holders.reserve(kind === "reference" ? () => resolvedHeldReference(text, context) : written);
   };
   const kinds = spans.map(({ kind }) => kind);
   return withSpansWritten(formula, spans, (text) => heldText(text, kinds.shift() ?? "reference"));
@@ -396,7 +400,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
-  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read;
+  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing, or a result calculated from such references,
+  // is held unread, and resolved or calculated once if read;
   // a lookup value or mode that draws is decided first, as LET binds it.
   const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
   if (occurrences.length > 0)
