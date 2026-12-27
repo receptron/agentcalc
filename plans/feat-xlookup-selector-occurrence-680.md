@@ -17,6 +17,9 @@ was evaluated again (`ABS(…+0)`), and a picked fallback was read as a value (`
   written as its literal (`writtenValue`), so the lookup reads it as a written key and nothing calculates it again; the
   fallback stays a reference resolved when a miss reads it. Selectors therefore draw before the fallback whatever the
   argument order, the order #693 settled.
+- `cellOccurrences`: a cell's formula is held where the evaluated text is the stored one, or the stored one read alike
+  (redundant brackets dropped, long numbers cut, as the calculator reads them) and the stored one holds them too; a
+  draw's name inside quoted text is no draw.
 - Selectors are drawn ahead of the whole formula, so a lookup holding one is held only as its formula's one call
   (`SOLE_XLOOKUP_FORMS`, shared with lifted keys: the forms without `POWER(@,@)`).
 

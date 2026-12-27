@@ -45,8 +45,23 @@ describe("a drawing lookup value or mode is decided before the fallback", () => 
     assert.deepEqual(measured(`ABS(XLOOKUP(RANDBETWEEN(1,2)*10-9,${LOOKUP},OFFSET(A1,RAND()*2,0),(RAND()<0.5)*-1)+0)`), [1, 2]);
   });
 
+  it("holds a selector the calculator reads without its redundant brackets or past 15 significant digits", () => {
+    assert.deepEqual(measured("XLOOKUP(1+(RAND()*0.5),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), [11, 2]);
+    assert.deepEqual(measured("XLOOKUP(RAND()*0+1.1234567890123456,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), [11, 2]);
+    assert.deepEqual(measured(`ROW(XLOOKUP(1+(RAND()*0),${LOOKUP},OFFSET(A1,RAND()*2,0)))`), [1, 1]);
+  });
+
   it("shares a drawn mode and the fallback among lifted keys", () => {
     assert.deepEqual(measured(`SUM(XLOOKUP(A2:A3,${LOOKUP},OFFSET(A1,RAND()*2,0),RAND()*0))`), [22, 2]);
+  });
+});
+
+describe("a draw's name written in quoted text", () => {
+  it("is no selector, so two lookups in POWER keep their held fallbacks", () => {
+    const quoted = (key: string): string =>
+      `POWER(XLOOKUP(1,A1:A2,B1:B2,A1:OFFSET(A1,RAND()*2,0)),XLOOKUP(${key},A1:A2,B1:B2,OFFSET(A1,RAND()*2,0)))${TRAILING}`;
+    assert.deepEqual(measured(quoted('"RAND()"'), [0.3, 0.8, 0.6]), ["2|0.8", 2]);
+    assert.deepEqual(measured(quoted('"RAND()"'), [0.3, 0.8, 0.6]), measured(quoted('"RANDO"'), [0.3, 0.8, 0.6]));
   });
 });
 
@@ -55,6 +70,8 @@ describe("a drawing selector outside the held formulas reads as on main", () => 
     [
       [`POWER(XLOOKUP(RAND()*0+99,${LOOKUP},OFFSET(A1,RAND()*2,0)),XLOOKUP(99,${LOOKUP},OFFSET(A1,RAND()*2,0)))`, 11, 3],
       [`IF(TRUE,XLOOKUP(RAND()*0+99,${LOOKUP},OFFSET(A1,RAND()*2,0)))`, 1, 2],
+      ["XLOOKUP(1+((RAND()*0.5)),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))", 1, 2],
+      [`XLOOKUP(99,${LOOKUP},OFFSET(A1,RAND()*2,0),"RAND()")`, "#VALUE!", 1],
     ].forEach(([formula, value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });
 });

@@ -102,7 +102,7 @@ import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
 import { holdsTable, shapedValueOf, withHoldingScope, withReferenceHoldings } from "./functions/let-lambda";
-import { heldOccurrences, withSpansWritten, writtenAs, type HeldSpan } from "./filterOccurrences";
+import { cellOccurrences, withSpansWritten, type HeldSpan } from "./filterOccurrences";
 import { resolvedHeldReference } from "./heldReferenceResolution";
 import type { ReferenceResolver } from "./heldOccurrences";
 import {
@@ -398,7 +398,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read;
   // a lookup value or mode that draws is decided first, as LET binds it.
-  const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
+  const occurrences = isCellFormula(inlined, context) ? cellOccurrences(ownFormula(context), inlined) : [];
   if (occurrences.length > 0)
     return withHoldingScope((hold) =>
       withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),

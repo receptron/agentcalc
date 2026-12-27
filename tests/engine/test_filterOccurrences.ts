@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { filterOccurrences, heldOccurrences, withSpansWritten, writtenAs } from "../../src/engine/filterOccurrences.ts";
+import { cellOccurrences, drawnSelector, filterOccurrences, heldOccurrences, withSpansWritten, writtenAs } from "../../src/engine/filterOccurrences.ts";
 
 /** The texts `filterOccurrences` finds in `formula`. */
 const found = (formula: string): string[] => filterOccurrences(formula).map(({ start, end }) => formula.slice(start, end));
@@ -85,6 +85,7 @@ const XLOOKUP_REFUSED = [
   "XLOOKUP(SUM(RAND()),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP(1+((RAND()>0.5))*98,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP(A1:A2+RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  'XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND(),0),"RAND()")',
   'XLOOKUP("a""b"&RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))',
   "XLOOKUP(RANDARRAY(1),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP(RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0),RAND(1))",
@@ -140,6 +141,8 @@ describe("heldOccurrences", () => {
   it("finds each of two XLOOKUPs written alike, in order, and a FILTER's as before", () => {
     const one = "XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0))";
     assert.deepEqual(held(`POWER(${one},${one})`), ["OFFSET(A1,RAND()*2,0)", "OFFSET(A1,RAND()*2,0)"]);
+    const quoted = 'POWER(XLOOKUP(1,A1:A2,B1:B2,A1:OFFSET(A1,RAND()*2,0)),XLOOKUP("RAND()",A1:A2,B1:B2,OFFSET(A1,RAND()*2,0)))';
+    assert.deepEqual(held(quoted), ["A1:OFFSET(A1,RAND()*2,0)", "OFFSET(A1,RAND()*2,0)"]);
     assert.deepEqual(held("FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0))"), ["OFFSET(A1,RAND(),0)"]);
   });
 
@@ -159,6 +162,35 @@ describe("writtenAs", () => {
     assert.ok(!writtenAs("=ROWS(@A1)", "ROWS(A1)"));
     assert.ok(!writtenAs("=ROW\u017F(A1)", "ROWS(A1)"));
     assert.ok(!writtenAs("", "ROWS(A1)"));
+  });
+});
+
+describe("drawnSelector", () => {
+  it("draws only through a call written outside quoted text", () => {
+    assert.ok(drawnSelector('"a"&RAND()'));
+    assert.ok(!drawnSelector('"RAND()"'));
+    assert.ok(!drawnSelector('"RANDBETWEEN(1,2)"&1'));
+  });
+});
+
+describe("cellOccurrences", () => {
+  const one = "XLOOKUP(1+(RAND()*0.5),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))";
+  const spans = (stored: string, evaluated: string): string[] => cellOccurrences(stored, evaluated).map(({ start, end }) => evaluated.slice(start, end));
+
+  it("finds the held arguments of the formula as stored, or as the calculator reads it alike", () => {
+    assert.deepEqual(spans(`=${one}`, one), ["1+(RAND()*0.5)", "OFFSET(A1,RAND()*2,0)"]);
+    assert.deepEqual(spans(`=${one}`, "XLOOKUP(1+RAND()*0.5,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), ["1+RAND()*0.5", "OFFSET(A1,RAND()*2,0)"]);
+    const long = "XLOOKUP(RAND()*0+1.1234567890123456,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))";
+    assert.deepEqual(spans(`=${long}`, "XLOOKUP(RAND()*0+1.12345678901234,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), [
+      "RAND()*0+1.12345678901234",
+      "OFFSET(A1,RAND()*2,0)",
+    ]);
+  });
+
+  it("finds none where the stored formula holds none, or the engine read it otherwise", () => {
+    assert.deepEqual(spans("=XLOOKUP(1+((RAND()*0.5)),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))", "XLOOKUP(1+RAND()*0.5,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), []);
+    assert.deepEqual(spans(`=${one}`, "XLOOKUP(1+RAND()*0.5,A1:A2,B1:B2,OFFSET(A1,RAND()*2,1))"), []);
+    assert.deepEqual(spans("=ROWS(B:B)", "ROWS(B1:B1048576)"), []);
   });
 });
 
