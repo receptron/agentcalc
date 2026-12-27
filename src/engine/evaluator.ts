@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
+import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, keptTableIn, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -159,6 +159,7 @@ function liftedCall(funcName: string, argsStr: string, formula: string, context:
     evaluate: keepsReadAhead(context.currentCell) ? readAheadOr(funcName, parseFunctionArgs(argsStr), context) : failureAsValue(context.evaluateFormula),
     writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
     onKnownSheets,
+    isPublicBuiltIn: (name) => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true,
   };
 }
 
@@ -455,6 +456,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
             evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
             getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
+            keptTableOf: keptTableIn(ranges, args),
             getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
             evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
             evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
