@@ -107,7 +107,7 @@ function calculatedFallbackPassed(name: string, first: string, second: string, r
 
 /** The error a range end answering `value` fails with: its own error where it is one, #NUM! for a number past the
  *  doubles, else #VALUE!. */
-function endErrorCode(value: FormulaValue | null): string {
+export function endErrorCode(value: FormulaValue | null): string {
   const single = value !== null && cellsOf(value).length === 1 ? scalarOf(value) : VALUE_ERROR;
   const read = typeof single === "number" ? finiteOrNum(single) : single;
   return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;

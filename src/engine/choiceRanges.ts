@@ -24,8 +24,11 @@ import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
+import { isCellArray } from "./cellArray";
+import { isWrittenValue } from "./writtenValue";
+import { wholeCall } from "./heldDecisions";
 import type { Evaluate } from "./unionCalls";
-import { passedThrough, passesDirectly } from "./passedReference";
+import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { calledReferenceOf, passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -35,6 +38,7 @@ import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
 const PLACE_HELD = "A1";
+const DECIDING_CALLS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
 
 /** `evaluate` as the choosing functions read a deciding argument, a failure as its error value. */
@@ -58,13 +62,32 @@ interface ReadAhead {
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
- *  that INDEX or a catcher answers; null when it chooses no single cell. What is read ahead is as `ahead` permits. */
+ *  that INDEX, a catcher or a drawn decision's value answers; null when it chooses no single cell. What is read ahead is
+ *  as `ahead` permits. */
 function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead): string | null {
-  const answer = passedThrough(text, passingReader(context, ahead), evaluate);
+  const reader = passingReader(context, ahead);
+  const answer = passedThrough(text, reader, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
   const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
-  return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
+  return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : decidedValueEnd(text, chosen, reader);
+}
+
+/** For IF, IFS, CHOOSE or SWITCH deciding by a draw in its first argument alone, already decided, whose chosen argument
+ *  is one value: the error the range end then answers, so the decision is never drawn again; else null. */
+function decidedValueEnd(call: string, chosen: string, reader: PassingReader): string | null {
+  if (chosen === "" || !decidesByFirstDrawAlone(call, reader)) return null;
+  if (!isWrittenValue(chosen) && !reader.answersValue(chosen)) return null;
+  const value = reader.evaluateKeepingTables(chosen);
+  return isCellArray(value) ? null : endErrorCode(value);
+}
+
+/** Whether `call` is IF, IFS, CHOOSE or SWITCH whose first argument draws and whose others answer alike: a drawing
+ *  answer is left in its turn. */
+function decidesByFirstDrawAlone(call: string, reader: PassingReader): boolean {
+  const parts = wholeCall(call);
+  if (parts === null || !DECIDING_CALLS.has(parts.name) || reader.answersAlike(parts.args[0] ?? "")) return false;
+  return parts.args.slice(1).every((arg) => reader.answersAlike(arg));
 }
 
 /** The reference a whole OFFSET or INDIRECT call chosen names; null where it names none, an error included, which the
