@@ -21,7 +21,8 @@ written; a helper handing a LAMBDA (`mayHandCallback`) never does, so AGGREGATE 
 `drawnPlan` admits such a helper as a value place (its callback is handed only to it), so it is calculated once
 through `shapedValueOf`, its invocations drawing in order. `mayHandCallback` stays as it is for every other text.
 
-Only the first such helper is admitted, and none beside a callable choice (`callableChoiceOf`); every other argument still passes `drawnPlan`'s checks, so a second helper,
+The helper is admitted only as the call's sole callback: no other argument, the function number and options included,
+may hand one (`mayHandCallback`), and no answer is a callable choice (`callableChoiceOf`). Every other argument still passes `drawnPlan`'s checks, so a second helper,
 another callback, or a sibling they refuse (`LET(x,1,x)`, `SUM(A1:A2)+RAND()`) leaves the whole call as on main. A
 decision held for the formula (heldDecisions.ts) is drawn first, as an outer LET binding it, then the helper.
 

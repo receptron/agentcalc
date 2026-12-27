@@ -99,6 +99,19 @@ describe("AGGREGATE over a value-only MAP or BYROW", () => {
   });
 });
 
+// Each answer and draw count is origin/main's: the helper is admitted only as the call's sole callback.
+describe("AGGREGATE with a callback among its leading arguments", () => {
+  it("reads the call as on main", () => {
+    [
+      ["AGGREGATE(9,MAP({4},LAMBDA(v,v+RAND())),A1:A2,MAP({1;2},LAMBDA(v,RAND())))", 13, 5],
+      ["AGGREGATE(MAP({9},LAMBDA(v,v+RAND())),4,A1:A2,MAP({1;2},LAMBDA(v,RAND())))", 13, 5],
+      ["AGGREGATE(9,MAP({4},LAMBDA(v,v)),A1:A2,MAP({1;2},LAMBDA(v,RAND())))", 12.7, 4],
+    ].forEach(([formula, value, draws]) => {
+      assert.deepEqual(measured(String(formula)), [value, draws], String(formula));
+    });
+  });
+});
+
 describe("isValueOnlyHelper", () => {
   it("permits MAP and BYROW over array constants with a body drawing and reading only its parameters", () => {
     [
