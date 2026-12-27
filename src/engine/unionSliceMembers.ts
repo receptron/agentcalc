@@ -25,6 +25,9 @@ const LITERAL_POSITION = /^[+-]?\d+$/;
 // A bracket opened right after a name, a cell or a closing bracket is a call's, not a grouping.
 const CALLS_BRACKET = new RegExp(`^[${NAME_CHARACTERS}$)\\]]$`, "u");
 const MEMBER_CALL = /(?<![\p{L}\p{N}_.$])(?:TAKE|DROP|INDEX)\s*\(/iu;
+const MEMBER_CALLS_ALL = new RegExp(MEMBER_CALL.source, "giu");
+// An array constant's brackets on the walk: its commas are no union's.
+const IN_ARRAY = -2;
 // A member name neither opening a call nor naming a sheet is one a LET or LAMBDA binds, so a call to it may be the
 // bound function; it is matched on upper-cased text, as names are bound (`ıNDEX` is INDEX).
 const MEMBER_NAME_BOUND = /(?<![\p{L}\p{N}_.$])(?:TAKE|DROP|INDEX)(?![\p{L}\p{N}_.$!]|\s*\()/u;
@@ -64,6 +67,39 @@ function writtenUnion(formula: string, open: number, close: number, reading: Mem
 const groupingOpens = (blanked: string): number[] =>
   [...blanked.matchAll(/\(/g)].map((match) => match.index).filter((at) => !CALLS_BRACKET.test(characterBeforeSpaces(blanked, at)));
 
+/** Each bracket of `blanked` with the bracket it sits in (-1 at the top, IN_ARRAY in an array constant), and the
+ *  brackets holding a comma of their own. */
+function bracketTree(blanked: string): { parentOf: Map<number, number>; commaOwners: Set<number> } {
+  const parentOf = new Map<number, number>();
+  const commaOwners = new Set<number>();
+  const open: number[] = [];
+  blanked.split("").forEach((character, at) => {
+    if (character === "(") parentOf.set(at, open.at(-1) ?? -1);
+    if (character === "(" || character === "{") open.push(character === "(" ? at : IN_ARRAY);
+    if (character === ")" || character === "}") open.pop();
+    const inside = open.at(-1) ?? -1;
+    if (character === "," && inside >= 0) commaOwners.add(inside);
+  });
+  return { parentOf, commaOwners };
+}
+
+/** The groups of `blanked` a member call is a piece of, bracketed or not, right to left: each call walks out through
+ *  the groups wrapping it alone to the first holding a comma, past none walked already, so the formula is walked once. */
+function memberGroups(blanked: string): number[] {
+  const { parentOf, commaOwners } = bracketTree(blanked);
+  const grouping = new Set(groupingOpens(blanked));
+  const [walked, found] = [new Set<number>(), new Set<number>()];
+  [...blanked.matchAll(MEMBER_CALLS_ALL)].forEach((call) => {
+    const at = { group: parentOf.get(call.index + call[0].length - 1) ?? -1 };
+    while (grouping.has(at.group) && !walked.has(at.group) && !commaOwners.has(at.group)) {
+      walked.add(at.group);
+      at.group = parentOf.get(at.group) ?? -1;
+    }
+    if (grouping.has(at.group) && commaOwners.has(at.group)) found.add(at.group);
+  });
+  return [...found].sort((first, second) => second - first);
+}
+
 /** The unions written in place so far, right to left: where each group opened in the formula as received, and the
  *  text's growth from all of them up to each. */
 interface Rewrites {
@@ -98,17 +134,15 @@ export function withUnionMembersWritten(formula: string, reading: MemberReading)
   const closes = closingBrackets(blanked);
   const rewrites: Rewrites = { opens: [], grownBy: [] };
   const scan = { text: formula };
-  groupingOpens(blanked)
-    .toReversed()
-    .forEach((open) => {
-      const close = closes[open] ?? -1;
-      if (close < 0 || !MEMBER_CALL.test(blanked.slice(open, close))) return;
-      const now = closeNow(close, rewrites);
-      const union = writtenUnion(scan.text, open, now, reading);
-      if (union === null) return;
-      scan.text = scan.text.slice(0, open) + union + scan.text.slice(now + 1);
-      rewrites.opens.push(open);
-      rewrites.grownBy.push((rewrites.grownBy.at(-1) ?? 0) + union.length - (now + 1 - open));
-    });
+  memberGroups(blanked).forEach((open) => {
+    const close = closes[open] ?? -1;
+    if (close < 0) return;
+    const now = closeNow(close, rewrites);
+    const union = writtenUnion(scan.text, open, now, reading);
+    if (union === null) return;
+    scan.text = scan.text.slice(0, open) + union + scan.text.slice(now + 1);
+    rewrites.opens.push(open);
+    rewrites.grownBy.push((rewrites.grownBy.at(-1) ?? 0) + union.length - (now + 1 - open));
+  });
   return scan.text;
 }

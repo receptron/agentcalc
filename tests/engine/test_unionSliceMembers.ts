@@ -69,6 +69,7 @@ describe("withUnionMembersWritten", () => {
 });
 
 const ROWS = [[2], [5], [7]];
+const DEEP_NESTING = 4000;
 const answer = (formula: string): unknown => valueBelow(ROWS, `=${formula}`);
 
 describe("a union holding a slice in a sheet", () => {
@@ -114,6 +115,8 @@ describe("a union holding a slice in a sheet", () => {
       ["SUM((INDEX(((A1:A4)),1),A3))", "#VALUE!"],
       ["SUM((INDEX((A:A),1),A3))", "#VALUE!"],
       ["SUM((TAKE((A1:A4),1),A3))", "#REF!"],
+      ["SUM((TAKE((A1:A2),1),A3))", 0],
+      ["SUM((DROP((A1:A2),1),A3))", 0],
       ["SUM((TAKE({2;5},1),A3))", 0],
       ["AREAS((TAKE({2;5},1),A3))", "#VALUE!"],
       ["SUM((TAKE(A1:A2,1)+1,A3))", 0],
@@ -182,5 +185,33 @@ describe("many unions side by side", () => {
     const terms = Array.from({ length: 50 }, () => "SUM((TAKE(A1:A2,1),A3))");
     const reading = { referenceOf: () => "A1", reachesOwnCell: () => false };
     assert.equal(withUnionMembersWritten(`=${terms.join("+")}`, reading), `=${terms.map(() => "SUM((A1,A3))").join("+")}`);
+  });
+});
+
+describe("a union an OFFSET takes", () => {
+  it("reads as the written union, drawing as it does", () => {
+    [
+      ["SUM(OFFSET(INDEX((TAKE(A1:A2,1),A3),1,1,2),RAND()*0,0))", "SUM(OFFSET(INDEX((A1,A3),1,1,2),RAND()*0,0))"],
+      ["SUM(OFFSET(INDEX((DROP(A1:A2,-1),A3),1,1,1),0,0))", "SUM(OFFSET(INDEX((A1,A3),1,1,1),0,0))"],
+    ].forEach(([sliced = "", written = ""]) => {
+      const measure = (formula: string): unknown => {
+        const { answer: answered, draws } = withScriptedDraws([0.5], () => answer(formula));
+        return [answered, draws];
+      };
+      assert.deepEqual(measure(sliced), measure(written), sliced);
+    });
+  });
+});
+
+describe("member calls inside groups of one piece", () => {
+  const reading = { referenceOf: () => "A1", reachesOwnCell: () => false };
+
+  it("writes a member wrapped in brackets as its union's piece", () => {
+    assert.equal(withUnionMembersWritten("=SUM((((TAKE(A1:A2,1))),A3))", reading), "=SUM((A1,A3))");
+  });
+
+  it("leaves deeply nested brackets with no union as written", () => {
+    const deep = `=IF(FALSE,${"(".repeat(DEEP_NESTING)}TAKE(A1:A2,1)${")".repeat(DEEP_NESTING)},9)`;
+    assert.equal(withUnionMembersWritten(deep, reading), deep);
   });
 });

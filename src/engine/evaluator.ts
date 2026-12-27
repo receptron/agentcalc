@@ -14,20 +14,11 @@ import {
   type RangePlaceReads,
   withComputedRanges,
 } from "./computedRangeReads";
-import {
-  type ReadAhead,
-  emptyArgumentError,
-  errorReadOnce,
-  rangeReadingOf,
-  readAheadFirst,
-  refusesLogicalAhead,
-  resolutionRangeRead,
-  settlingTests,
-} from "./argumentReadAhead";
+import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, readAheadFirst, refusesLogicalAhead, settlingTests } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
-import { unionMembersWrittenIn } from "./unionMemberReading";
+import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
+import { withReferenceCallsResolved } from "./unionMemberReading";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
@@ -120,7 +111,7 @@ import {
 } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
-import { isCellFormula, resolveChoiceRanges } from "./choiceRanges";
+import { isCellFormula } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
@@ -417,8 +408,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
-  const chained = resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges));
-  const resolved = unionMembersWrittenIn(withRangeChainsBoundedInEvaluatorForm(chained), context);
+  const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
   const written: WrittenForms = { inlined, resolved, ranges };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));

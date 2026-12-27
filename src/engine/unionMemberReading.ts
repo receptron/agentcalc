@@ -1,8 +1,13 @@
 /**
- * A formula with its unions' member calls written as their references (unionSliceMembers.ts), each member read as
- * `LET` binds it, off the formula's own cell.
+ * A formula with its reference calls resolved and its unions' member calls written as their references
+ * (unionSliceMembers.ts), each member read as `LET` binds it, off the formula's own cell.
  */
-import { boundReferenceOf } from "./answeredReferences";
+import { boundReferenceOf, calledReferenceOf } from "./answeredReferences";
+import { resolutionRangeRead } from "./argumentReadAhead";
+import { resolveChoiceRanges } from "./choiceRanges";
+import { withRangeChainsBoundedInEvaluatorForm } from "./evaluatorFormReading";
+import { resolveReferenceCalls } from "./referenceCalls";
+import type { FormulaValue } from "./types";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { reachesOwnCell } from "./ownCellReach";
 import { namesMissingSheet } from "./rangeArguments";
@@ -19,4 +24,12 @@ const memberReading = (context: EvaluatorContext): MemberReading => ({
 });
 
 /** `formula` with each union holding a literal member call written with its members' references. */
-export const unionMembersWrittenIn = (formula: string, context: EvaluatorContext): string => withUnionMembersWritten(formula, memberReading(context));
+const unionMembersWrittenIn = (formula: string, context: EvaluatorContext): string => withUnionMembersWritten(formula, memberReading(context));
+
+/** `inlined` with its choice ranges and its OFFSET, INDIRECT and other reference calls replaced by the references they
+ *  name (a TRIMRANGE's range read kept in `ranges`), its unions written before those calls take them and again after. */
+export function withReferenceCallsResolved(inlined: string, context: EvaluatorContext, ranges: Map<string, FormulaValue>): string {
+  const unions = unionMembersWrittenIn(inlined, context);
+  const chained = resolveReferenceCalls(resolveChoiceRanges(unions, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges));
+  return unionMembersWrittenIn(withRangeChainsBoundedInEvaluatorForm(chained), context);
+}

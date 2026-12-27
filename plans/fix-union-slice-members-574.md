@@ -14,7 +14,8 @@ by a call) whose comma list holds at least one member call is written as the uni
 every member is
 
 - a written reference or a union, kept as written, or
-- a `TAKE`, `DROP` or `INDEX` of one written reference, bracketed or not, that is no union and does not hold the cell's own cell, with
+- a `TAKE`, `DROP` or `INDEX` of one written reference, bracketed or not (a `TAKE` or `DROP` of a bracketed reference
+  answers no reference, so it reads as before), that is no union and does not hold the cell's own cell, with
   every position a literal signed whole number, answering one reference.
 
 Otherwise the union stays as written. The reference a member answers comes from the evaluator's `boundReferenceOf`, the
@@ -31,8 +32,11 @@ Left as main reads it:
 - a formula where `TAKE`, `DROP` or `INDEX` is written other than as a call, since a `LET` or `LAMBDA` may bind it.
 
 A bracket counts as a grouping unless a name character (any script), `$`, `)` or `]` stands before it. The brackets are
-found once; a union written in place moves only the closes of the groups holding it, found by halving the running
-growth of the unions written so far, so a formula of many groups is read in one pass.
+found once, with each group's parent and whether it holds a comma of its own; each member call walks out through the
+groups wrapping it alone to the union it is a piece of, so only those groups are parsed. A union written in place moves
+only the closes of the groups holding it, found by halving the running growth of the unions written so far. The
+unions are written before OFFSET and INDIRECT take them (`withReferenceCallsResolved`, unionMemberReading.ts) and
+again once the reference calls are resolved.
 
 The members are read before the formula, so a union in a branch the formula does not take is read too. An `INDEX`
 picking a whole line by a `0` position now counts its corners (`resolveIndexSpan`, formulaRefs.ts) rather than listing
