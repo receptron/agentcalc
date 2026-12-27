@@ -9,7 +9,9 @@ import { blankedLiterals } from "./percentOperator";
 import { unionPieces } from "./referenceAreas";
 import { referenceBounds } from "./referenceArithmetic";
 import { argumentSpans, scanBrackets } from "./streamSeedSlot";
-import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, positionsDrawOnce, type CallSpan } from "./indexRangeEnds";
+import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, type CallSpan } from "./indexRangeEnds";
+import { drawsSurelyOnce } from "./drawnAreaGrammar";
+import { isOnExcelGrid } from "./excelGrid";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -20,27 +22,26 @@ const PLAIN_MODE = /^\s*\d*\s*$/;
 const INFO_TYPE = /^\s*"[A-Za-z]+"\s*$/;
 const TRIMRANGE_MOST_ARGUMENTS = 3;
 const CELL_ARGUMENTS = 2;
-// An INDEX position written as a whole number or an array constant of them.
-const PLAIN_POSITION = /^\s*(?:-?\d+|\{[\d\s,;-]*\})\s*$/;
+// An INDEX position written as a whole number, or an array constant of them (`ARRAY_ROW` per row, rows kept even).
+const WHOLE_NUMBER = /^\s*-?\d+\s*$/;
+const ARRAY_ROW = /^\s*-?\d+(?:\s*,\s*-?\d+)*\s*$/;
 // A cell reference a range ending at the INDEX starts from, or one it ends at.
-const RANGE_START = /^\$?[A-Z]{1,3}\$?\d+:/i;
-const RANGE_END = /:\$?[A-Z]{1,3}\$?\d+$/i;
+const RANGE_START = /^(\$?[A-Z]{1,3}\$?\d+):/i;
+const RANGE_END = /^:(\$?[A-Z]{1,3}\$?\d+)$/i;
 const INDEX_OPEN = /^INDEX\(/i;
 const INDEX_NAME_LENGTH = "INDEX".length;
-// An argument left empty, whose value a number cannot stand for.
-const EMPTY_ARGUMENT = /\(\s*,|,\s*[,)]/;
-
 /** A formula with its literals blanked and where each bracket closes, so spans can be read in it. */
 interface ScannedFormula {
   readonly text: string;
+  readonly blanked: string;
   readonly closes: readonly number[];
 }
 
 /** The spans of the arguments, without the spaces around each, of the call whose `(` is at `open` and whose `)` ends
  *  `span`; null when it does not close there. */
 function argumentsOf(formula: ScannedFormula, open: number, span: CallSpan): CallSpan[] | null {
-  if (formula.closes[open] !== span.end - 1) return null;
-  const spans = argumentSpans(blankedLiterals(formula.text), open, formula.closes) ?? [];
+  if (formula.closes[open] !== span.end - 1 || formula.blanked[span.end - 1] !== ")") return null;
+  const spans = argumentSpans(formula.blanked, open, formula.closes) ?? [];
   return spans.map(([start, end]) => trimmedSpan(formula.text, { start, end }));
 }
 
@@ -72,31 +73,44 @@ function trimmedSpan(text: string, span: CallSpan): CallSpan {
 
 /** The span of the INDEX call `span` holds alone or as one end of a range from a cell, or null. */
 function indexCallIn({ text, closes }: ScannedFormula, span: CallSpan): CallSpan | null {
-  const start = span.start + (RANGE_START.exec(text.slice(span.start, span.end))?.[0].length ?? 0);
+  const from = RANGE_START.exec(text.slice(span.start, span.end));
+  if (from !== null && !isOnExcelGrid(from[1] ?? "")) return null;
+  const start = span.start + (from?.[0].length ?? 0);
   const close = INDEX_OPEN.test(text.slice(start, span.end)) ? (closes[start + INDEX_NAME_LENGTH] ?? -1) : -1;
-  if (close === -1 || close >= span.end) return null;
+  if (close === -1 || close >= span.end || text[close] !== ")") return null;
   const after = text.slice(close + 1, span.end);
-  return after === "" || (start === span.start && RANGE_END.test(after) && after.lastIndexOf(":") === 0) ? { start, end: close + 1 } : null;
+  const to = RANGE_END.exec(after);
+  return after === "" || (start === span.start && to !== null && isOnExcelGrid(to[1] ?? "")) ? { start, end: close + 1 } : null;
 }
 
-/** The span of the area of the INDEX call at `call`, when the call picks from a bounded reference or union written in
- *  it at plain positions and its area draws once among scalar functions (`positionsDrawOnce`), written with no text
- *  and no empty argument; null otherwise. */
+/** The span of the area of the INDEX call at `call`, when the call picks from a bounded reference or union on the grid
+ *  at plain positions and its area surely draws once (`drawsSurelyOnce`); null otherwise. */
 function drawnAreaOf(formula: ScannedFormula, call: CallSpan): CallSpan | null {
   const args = argumentsOf(formula, call.start + INDEX_NAME_LENGTH, call);
   const [reference = "", row = "", column = "", area = ""] = args?.map(({ start, end }) => formula.text.slice(start, end)) ?? [];
   const pieces = unionPieces(reference);
-  if (args?.length !== INDEX_MOST_ARGUMENTS || pieces === null || pieces.some((piece) => referenceBounds(piece) === null)) return null;
-  if (![row, column].every((position) => PLAIN_POSITION.test(position))) return null;
-  if (area.includes('"') || EMPTY_ARGUMENT.test(area) || !positionsDrawOnce([area])) return null;
-  return args[INDEX_AREA_ARGUMENT] ?? null;
+  if (args?.length !== INDEX_MOST_ARGUMENTS || pieces === null || !pieces.every(isBoundedOnGrid)) return null;
+  return [row, column].every(isPlainPosition) && drawsSurelyOnce(area) ? (args[INDEX_AREA_ARGUMENT] ?? null) : null;
+}
+
+/** Whether `piece` is a bounded reference whose every corner lies on Excel's grid. */
+const isBoundedOnGrid = (piece: string): boolean => referenceBounds(piece) !== null && piece.split(":").every((corner) => isOnExcelGrid(corner.trim()));
+
+/** Whether `position` is a whole number, or an array constant of whole numbers with as many in every row. */
+function isPlainPosition(position: string): boolean {
+  const inner = /^\s*\{(.*)\}\s*$/.exec(position)?.[1];
+  if (inner === undefined) return WHOLE_NUMBER.test(position);
+  const rows = inner.split(";");
+  const width = rows[0]?.split(",").length;
+  return rows.every((row) => ARRAY_ROW.test(row) && row.split(",").length === width);
 }
 
 /** The span of the drawn area of the one INDEX call `formula` (a cell's formula without its `=`) reads through
  *  permitted readers alone, naming no sheet; null for any other formula, which is calculated as written. */
 export function drawnIndexArea(formula: string): CallSpan | null {
   if (formula.includes("!")) return null;
-  const scanned: ScannedFormula = { text: formula, closes: scanBrackets(blankedLiterals(formula)).closes };
+  const blanked = blankedLiterals(formula);
+  const scanned: ScannedFormula = { text: formula, blanked, closes: scanBrackets(blanked).closes };
   const descend = (span: CallSpan): CallSpan | null => {
     const call = indexCallIn(scanned, span);
     if (call !== null) return drawnAreaOf(scanned, call);
