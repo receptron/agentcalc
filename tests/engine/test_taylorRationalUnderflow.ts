@@ -372,6 +372,8 @@ const QUOTIENT_REFUSED: [string, number][] = [
   ["(2^(-1030)+x+x^3)/(1+x^2)", 3],
   // b₀ = 1 + 0·(1/(2^−100 − 2^−100)) has no bound: that quotient is no number.
   ["x/(1+x*(1/(2^(-100)-2^(-550)*2^(-550)*2^1000)))", 1],
+  // Plain q₀ and b₁ are both 0 but lost (about 1E−400 and 1E200): neither absorbs the other, and q₁ is −1E−200.
+  ["(1E-200*1E-200)/(1+1E-200*1E-200*1E300*1E300*x)", 1],
   // q₀ = 0 does not absorb b₂, whose bound, about e^−1453000, leaves the range the bounds carry: conservative.
   ["x/(1+(x*EXP(-726500+x))^2)", 2],
   // The same inside the grammar: b₂'s uncertainty is infinite, so q₀ = 0 does not absorb it.
@@ -398,5 +400,11 @@ describe("TAYLOR's quotient reads a loss only through the terms of its steps (#8
 
   QUOTIENT_REFUSED.forEach(([body, order]) => {
     it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
+  });
+
+  it("reads a cell and a 64th power as inputs it sees, as the bounded power takes powers to 64", () => {
+    const quotientOver = (power: number): string => `=TAYLOR(LAMBDA(x,(1E-200*1E-200*x+x^2+2*x^4)/(A1^${power}/2+x^2)),0,4)`;
+    assert.deepEqual(spilledColumnBeside(quotientOver(64), [[1]]), [0, 0, 2, 0, 0]);
+    assert.deepEqual(spilledColumnBeside(quotientOver(65), [[1]]), ["#NUM!"]);
   });
 });

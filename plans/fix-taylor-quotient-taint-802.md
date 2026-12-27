@@ -41,10 +41,12 @@ quotient let `EXP(700+…)` read its lost coefficient as 0.
 
 ## Tests
 
-- `tests/engine/test_taylorRationalUnderflow.ts`, #802 block. Answered: the issue's formula, its SIN form, a former
-  refusal whose odd coefficients never read the loss, and main's answers at a subnormal step (alone and through `+0`).
-  Refused: a loss carried across a gap, an untrusted b₀, a b₀ with no bound, a divisor coefficient with no bound,
-  `EXP(700+…)` of the issue's quotient, and a consumer that reads the quotient through #618's bounds.
+- `tests/engine/test_taylorRationalUnderflow.ts`, #802 block. Answered: the issue's formula, alone, under `+0`, and
+  through a product, a power, a negation and a quotient; the former refusal in literal form; main's answers at a
+  subnormal step, alone and through `+0`, in `2^-N` and literal form; a cell and a 64th power. Refused: losses read
+  across a gap, through b₀, through two lost zeros, through unsupported bounds in either direction, under strict readers,
+  hidden in functions, exponents, IFs and powers past 64 or not whole, and the SIN and `2^(-1030)` forms, which the
+  grammar leaves to #618 though their series are exact.
 - Mutations: dropping the earlier-coefficient reading, the numerator reading, the b₀ reading, the absorption, the
   bound condition, #618's bounds in the recurrence or in the view, or the strict reader's refusal each turns the
   suite red. Dropping the cap of checked coefficients to #618's tainted ones does not: it holds by the subset argument.
