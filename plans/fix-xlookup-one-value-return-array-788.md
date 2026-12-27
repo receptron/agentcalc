@@ -14,15 +14,20 @@ is no range, so a return array that is one value and no reference (`XLOOKUP(1,A1
   the argument kept, so the decision is not calculated again (measured with a counting IF, CHOOSE, IFNA and RAND, alone
   and under SUM). The lookup array's exclusion came from XLOOKUP's reference picker calculating ahead under an
   aggregate; the picker leaves a return array that is no reference to ordinary evaluation, so it does not read one.
-- A value naming a Database function or a chart (`DSUM(…)`, `SPARKLINE(…)`) is left as before (`keepsOperand`): the
-  evaluator's read of it keeps no value, so reading it here would calculate it again. The lookup array's reader has
-  the same double calculation on main, filed as #824.
+- Only a value calculating again cannot change is read (`isWrittenValue`): every name in it one the evaluator's
+  read-ahead keeps a value for (`keepsValue`, so no bare callback such as `MAP(A1,B1,RANDBETWEEN)`) and every call in it,
+  a range end's included, answering alike and drawing no chart (`callsOnlyPureFunctions`). A draw, the clock, a
+  callback, a Database call or a chart is left as before. Such a value is read here through
+  `getCalledTableKeepingBlanks`, which would calculate it again where the read-ahead kept nothing (a DSUM, a draw left
+  unsettled behind a sheet-qualified operand); a draw the evaluator settled before the call (`RAND()+5`) reaches the
+  handler as its value and is read. The lookup array's reader has the Database/chart double calculation on main, filed
+  as #824.
 - A return array left out, a reference, a union or a range chain is read as before.
 
 ## Change
 
 - `xlookup.ts`: where the range reader finds no cells in the return array, `oneValueReturned` reads an argument written
-  as a value as the one-cell table it answers (blank elements kept), #N/A past it, unless it names a Database function or a chart.
+  as a value calculating again cannot change as the one-cell table it answers (blank elements kept), #N/A past it.
 
 ## Verification
 

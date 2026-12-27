@@ -66,6 +66,16 @@ describe("a one-value return array XLOOKUP answers from", () => {
     assert.deepEqual(answersOnS(["=XLOOKUP(1,A1,1/0)", "=XLOOKUP(1,A1,NA())", "=XLOOKUP(1,A1,)"]), ["#DIV/0!", "#N/A", "#N/A"]);
   });
 
+  it("calculates a callback once, and does not calculate a draw its read-ahead left unsettled after the modes", () => {
+    ["XLOOKUP(1,A1,SUM(MAP(A1,B1,RANDBETWEEN)))", "COUNTA(XLOOKUP(1,A1,SUM(MAP(A1,B1,RANDBETWEEN))))"].forEach((call) =>
+      assert.equal(callsOf("RANDBETWEEN", `=${call}`), 1, call),
+    );
+    assert.equal(callsOf("ABS", "=XLOOKUP(1,A1,SUM(MAP(A1,LAMBDA(x,ABS(x)))))"), 1);
+    assert.equal(callsOf("RAND", "=XLOOKUP(1,A1,S!A1+RAND(),,0*RAND())"), 1);
+    assert.equal(callsOf("RAND", "=XLOOKUP(1,A1,S!A1+IFERROR(A1:RAND(),5),,0*RAND())"), 1);
+    assert.equal(callsOf("NOW", "=XLOOKUP(1,A1,IFERROR(SUM(A1:NOW()),5),,0*RAND())"), 0);
+  });
+
   it("calculates a Database call or a chart once, which the evaluator's own read of the return array does not keep", () => {
     ["XLOOKUP(1,A1,DSUM(A1:B2,1,A1:A2))", "XLOOKUP(1,A1,IF(TRUE,DSUM(A1:B2,1,A1:A2)))", "COUNTA(XLOOKUP(1,A1,DSUM(A1:B2,1,A1:A2)))"].forEach((call) =>
       assert.equal(callsOf("DSUM", `=${call}`), 1, call),

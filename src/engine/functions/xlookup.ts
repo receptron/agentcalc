@@ -33,7 +33,7 @@ import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
-import { keepsOperand } from "../computedRangeReads";
+import { callsOnlyPureFunctions, keepsValue, keptCall } from "../computedRangeReads";
 import {
   blankKeepingLookupValue,
   exactMatchIndex,
@@ -264,11 +264,14 @@ function oneValueReturned(context: FunctionContext, returnArrayRange: string, ma
   return cells?.[matchIdx] ?? NA_ERROR;
 }
 
-/** Whether an argument is written as a value (not left out, and no reference, union or range chain) whose reading the
- *  evaluator's own read of it keeps: no Database call or chart, which that read calculates and does not keep. */
+/** Whether an argument is written as a value (not left out, and no reference, union or range chain) that calculating
+ *  again cannot change: every name in it one the evaluator's read-ahead keeps a value for (`keepsValue`, so no bare
+ *  callback) and every call in it, a range end's included, answering alike and drawing no chart (`callsOnlyPureFunctions`).
+ *  Only such a value is permitted; a draw, the clock, a callback, a Database call or a chart is left as before. */
 function isWrittenValue(arg: string): boolean {
   const inner = arg.trim();
-  return inner !== "" && !isUnion(inner) && !isSoleReference(inner) && !isRangeWithNonReferenceText(inner) && keepsOperand(inner);
+  const isValue = inner !== "" && !isUnion(inner) && !isSoleReference(inner) && !isRangeWithNonReferenceText(inner);
+  return isValue && keepsValue(inner, keptCall) && callsOnlyPureFunctions(inner);
 }
 
 /** Whether the return array holds a blank at `matchIdx`: a blank element of a call's table, or a blank cell
