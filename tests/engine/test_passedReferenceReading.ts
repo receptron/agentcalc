@@ -1,6 +1,6 @@
 // What reading an IFERROR, IFNA or LET beside `:` evaluates (passedReference.ts): only plain references, a LET whose
 // values are all plain references, and a catcher's first argument that draws or answers a value by its grammar (#712),
-// so a nest costs what it costs on main (#277). Rerun with
+// so a plain nest costs what it costs on main (#277) and a LET-bound one what its IF form costs. Rerun with
 // PASSED_REFERENCE_SEED=<seed>.
 
 import { describe, it } from "node:test";

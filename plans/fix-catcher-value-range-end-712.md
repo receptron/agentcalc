@@ -40,5 +40,5 @@ lift over a table; this lets `LET(d,1,SUM(IFERROR(d/0,A1):A3))` through, and the
 - `tests/engine/test_catcherValueRangeEnd.ts`: the issue's cases, LET-bound names, the range end's error, and forms
   read as on main.
 - `tests/engine/test_valueGrammar.ts`: the permitted forms and the refused ones.
-- `tests/engine/test_passedReference.ts`, `tests/engine/test_passedReferenceReading.ts`: the reader's new form, and
-  the nest counts unchanged at every depth.
+- `tests/engine/test_passedReference.ts`, `tests/engine/test_passedReferenceReading.ts`: the reader's new form, plain
+  nest counts unchanged at every depth, and a LET-bound nest counting as its IF form does.
