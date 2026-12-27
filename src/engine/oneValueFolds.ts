@@ -9,7 +9,8 @@ import { closingBrackets } from "./referenceCalls";
 const REDUCE_CALL = /(?<![\w.$])REDUCE\(/gi;
 const LITERAL_ARGUMENT = /\s*(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|"[^"]*")\s*/iy;
 // A draw answering one value from one-value operands; RANDARRAY answers a table.
-const ONE_VALUE_DRAW_ARGUMENT = /\s*(?:RANDBETWEEN|RAND)\s*/iy;
+// A name in one pair of brackets is that function, as LAMBDA's argument reading takes it.
+const ONE_VALUE_DRAW_ARGUMENT = /\s*(?:RANDBETWEEN|RAND|\(\s*(?:RANDBETWEEN|RAND)\s*\))\s*/iy;
 const ARGUMENTS_OF_A_FOLD = 3;
 
 interface Span {
@@ -64,4 +65,26 @@ export function withoutOneValueFolds(text: string): string {
   const folds = oneValueFoldSpans(text);
   const kept = folds.map(({ end }, at) => text.slice(end, folds[at + 1]?.start ?? text.length));
   return [text.slice(0, folds[0]?.start ?? text.length), ...kept.map((rest) => `0${rest}`)].join("");
+}
+
+/** Whether `text` is one REDUCE call folding a one-value draw from a literal, written whole. */
+export function isOneValueFold(text: string): boolean {
+  const written = text.trim();
+  const [fold, ...more] = oneValueFoldSpans(written);
+  return fold !== undefined && more.length === 0 && fold.start === 0 && fold.end === written.length;
+}
+
+/** `operands` that `call` lifts over, or none where every one is the call's only fold of a one-value draw from a
+ *  literal and nothing else in the call may answer anew (`answersAlike` of the call, folds aside): such a call answers
+ *  no table, so the call is not lifted and reads it once, as `LET` binding it does. Another draw is left lifted, as a
+ *  handler may read it before the fold. */
+export function withoutOnlyOneValueFolds<Operand extends { readonly kind: string; readonly text: string }>(
+  call: string,
+  operands: Operand[],
+  answersAlike: (text: string) => boolean,
+): Operand[] {
+  // A second fold is left lifted: a handler may read it, as another drawing argument, before the first.
+  const onlyFolds =
+    operands.length === 1 && operands.every(({ kind, text }) => kind === "call" && isOneValueFold(text)) && oneValueFoldSpans(call).length === 1;
+  return onlyFolds && answersAlike(withoutOneValueFolds(call)) ? [] : operands;
 }
