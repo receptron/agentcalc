@@ -1,0 +1,129 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["mpmath==1.3.0"]
+# ///
+"""Reference answers for a binomial GLM under the log link whose means lie near 1.
+
+Writes tests/engine/fixtures/glm-binomial-log-reference.json, which tests/engine/test_glmBinomialLogTail.ts compares
+GLM's coefficients, standard errors and summary rows against. Each case's maximum solves the score equations
+Σ T(s/T − μ)/(1 − μ)·x = 0 with μ = e^(x·β) (Fisher scoring, then Newton's method) at enough digits that 1 − μ keeps
+all of its own; its standard errors are the square roots of the inverse Fisher information Σ T·μ/(1 − μ)·x·xᵀ there.
+The deviance, Pearson χ², log-likelihood and Cox–Snell pseudo R² are statsmodels' at that fit.
+Regenerate with:  uv run tests/tools/generate_glm_binomial_log_reference.py, then
+                  npx prettier --write tests/engine/fixtures/glm-binomial-log-reference.json
+"""
+
+import json
+from pathlib import Path
+
+import mpmath
+
+PRECISION_BITS = 400
+SCORING_STEPS = 400
+NEWTON_STEPS = 40
+FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "glm-binomial-log-reference.json"
+BIG = 1e15
+CASES = [
+    # #675's rows: #601's, under the log link.
+    {"name": "issue", "successes": [BIG - 1, 3e14, 4e14], "trials": [BIG] * 3, "xs": [0.0, 1.0, 2.0]},
+    # The same with x in units ten orders of magnitude smaller: the slope scales, nothing else changes.
+    {"name": "scaledX", "successes": [BIG - 1, 3e14, 4e14], "trials": [BIG] * 3, "xs": [0.0, 1e10, 2e10]},
+    # Each row twice, merged before IRLS.
+    {"name": "repeated", "successes": [BIG - 1, BIG - 1, 3e14, 3e14, 4e14, 4e14], "trials": [BIG] * 6, "xs": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0]},
+    # Every mean near 1.
+    {"name": "allNearOne", "successes": [BIG - 1, BIG - 2, BIG - 5], "trials": [BIG] * 3, "xs": [0.0, 1.0, 2.0]},
+    # Ordinary counts, far from either edge.
+    {"name": "ordinary", "successes": [3, 5, 8, 9], "trials": [10, 10, 12, 11], "xs": [0.0, 1.0, 2.0, 3.0]},
+]
+
+
+def means_at(design, beta):
+    return [mpmath.exp(row[0] * beta[0] + row[1] * beta[1]) for row in design]
+
+
+def matrix_of(design, weights) -> mpmath.matrix:
+    return mpmath.matrix([[sum(w * row[j] * row[k] for w, row in zip(weights, design)) for k in (0, 1)] for j in (0, 1)])
+
+
+def score(design, means, counts, trials) -> mpmath.matrix:
+    terms = [(s - n * m) / (1 - m) for s, n, m in zip(counts, trials, means)]
+    return mpmath.matrix([sum(term * row[k] for term, row in zip(terms, design)) for k in (0, 1)])
+
+
+def fisher(design, means, trials) -> mpmath.matrix:
+    return matrix_of(design, [n * m / (1 - m) for n, m in zip(trials, means)])
+
+
+def observed(design, means, counts, trials) -> mpmath.matrix:
+    """Minus the score's derivative: Σ (T − s)·μ/(1 − μ)²·x·xᵀ."""
+    return matrix_of(design, [(n - s) * m / (1 - m) ** 2 for s, n, m in zip(counts, trials, means)])
+
+
+def start(design, counts, trials):
+    """Least squares of ln(share) on x, lowered until every mean is below 1."""
+    logs = [mpmath.log(s / n) for s, n in zip(counts, trials)]
+    normal = matrix_of(design, [1] * len(design))
+    right = mpmath.matrix([sum(value * row[k] for value, row in zip(logs, design)) for k in (0, 1)])
+    beta = mpmath.lu_solve(normal, right)
+    while max(means_at(design, beta)) >= 1:
+        beta[0] -= mpmath.mpf(1) / 1000
+    return beta
+
+
+def inside_step(design, beta, step):
+    """The step halved until every mean stays below 1."""
+    while max(means_at(design, beta + step)) >= 1:
+        step = step / 2
+    return beta + step
+
+
+def fitted_beta(design, counts, trials):
+    beta = start(design, counts, trials)
+    for k in range(SCORING_STEPS + NEWTON_STEPS):
+        means = means_at(design, beta)
+        curvature = fisher(design, means, trials) if k < SCORING_STEPS else observed(design, means, counts, trials)
+        beta = inside_step(design, beta, mpmath.lu_solve(curvature, score(design, means, counts, trials)))
+    return beta
+
+
+def half_deviance(x, m):
+    return m if x == 0 else x * mpmath.log(x / m) + m - x
+
+
+def log_term(s, n, p):
+    return mpmath.loggamma(n + 1) - mpmath.loggamma(s + 1) - mpmath.loggamma(n - s + 1) + s * mpmath.log(p) + (n - s) * mpmath.log(1 - p)
+
+
+def summary(counts, trials, means):
+    deviance = 2 * sum(half_deviance(s, n * m) + half_deviance(n - s, n * (1 - m)) for s, n, m in zip(counts, trials, means))
+    pearson = sum((s - n * m) ** 2 / (n * m * (1 - m)) for s, n, m in zip(counts, trials, means))
+    log_likelihood = sum(log_term(s, n, m) for s, n, m in zip(counts, trials, means))
+    average = sum(counts) / sum(trials)
+    null = sum(log_term(s, n, average) for s, n in zip(counts, trials))
+    pseudo = -mpmath.expm1(2 * (null - log_likelihood) / len(counts))
+    return {"logLikelihood": float(log_likelihood), "deviance": float(deviance), "pearson": float(pearson), "pseudoR2": float(pseudo)}
+
+
+def fitted(case) -> dict:
+    counts = [mpmath.mpf(value) for value in case["successes"]]
+    trials = [mpmath.mpf(value) for value in case["trials"]]
+    design = [[mpmath.mpf(1), mpmath.mpf(x)] for x in case["xs"]]
+    beta = fitted_beta(design, counts, trials)
+    means = means_at(design, beta)
+    covariance = fisher(design, means, trials) ** -1
+    return {
+        **case,
+        "coefficients": [float(beta[k]) for k in (0, 1)],
+        "standardErrors": [float(mpmath.sqrt(covariance[k, k])) for k in (0, 1)],
+        **summary(counts, trials, means),
+    }
+
+
+def main() -> None:
+    mpmath.mp.prec = PRECISION_BITS
+    cases = [fitted(case) for case in CASES]
+    FIXTURE.write_text(json.dumps({"mpmath": mpmath.__version__, "cases": cases}, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
