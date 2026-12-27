@@ -116,3 +116,10 @@ describe("a bracketed callback in a later option", () => {
     assert.deepEqual(drawOrder(letForm), ["RAND", "RANDBETWEEN", "RAND"]);
   });
 });
+
+describe("a refused form at a range place before a later range error", () => {
+  // Skipped as a draw inside LET is there; reading both once, in written order, is #698.
+  it("reads as the same draw written as a call inside LET", () => {
+    assert.deepEqual(scripted("=SUMIF(LET(ABS,RAND,IF(ABS()<2,NA(),1)),1,#REF!)"), scripted("=SUMIF(LET(x,RAND(),IF(x<2,NA(),1)),1,#REF!)"));
+  });
+});

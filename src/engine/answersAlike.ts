@@ -140,7 +140,7 @@ function writesDrawingName(blanked: string): boolean {
  *  placements: the whole value a LET binds (`LET(f,RAND,f())`), or a name alone in brackets (`(RANDBETWEEN)`, an
  *  invocation's `(RAND)` too). Every other placement, a helper's bare callback included, reads as before. A text writing
  *  a structured reference is read whole instead: any drawing name not called counts, as its brackets and escapes may
- *  hide where a name stands (refusing only calculates the text where it stands). */
+ *  hide where a name stands (a refused text is read as a draw is, never ahead). */
 function namesDrawAsValue(text: string, blanked: string): boolean {
   if (blanked.includes("[")) return writesDrawingName(text);
   if (!writesDrawingName(blanked)) return false;

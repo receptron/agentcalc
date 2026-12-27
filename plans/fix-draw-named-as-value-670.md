@@ -15,8 +15,8 @@ missed: the text was read ahead and then calculated again, drawing twice
 sampler is the whole value a LET binds, or stands alone in brackets no function name opens (a grouping, or an
 invocation's argument as in `LAMBDA(ABS,ABS())(RAND)`). A text writing a structured reference (a `[` outside its strings) is read whole instead:
 any drawing name not called counts, as its brackets and escapes may hide where a name stands (so a table named `RAND` is
-refused too, on purpose). A name counts only in an ASCII spelling the evaluator calls. A text it refuses is calculated
-where it stands, as on main for a draw written as a call.
+refused too, on purpose). A name counts only in an ASCII spelling the evaluator calls. A text it refuses is read as a draw is, never ahead: where it stands,
+or, at a range place before a later range error, not at all, as a draw inside a LET or LAMBDA is there on main (#698).
 
 A bare name as a helper's callback (`REDUCE(1,{100},RANDBETWEEN)`) is left as on main, except in a text writing a
 structured reference, which the whole-text reading refuses: `handedDrawStarts`
@@ -38,6 +38,8 @@ draw against the table's.
 - #809: a position that draws loses its cell's blankness in `ISBLANK(INDEX(…))` and the other blank checks
   (`ISBLANK(INDEX(A1:A2,1+0*RAND()))` with A1 blank is FALSE); a form this PR refuses now answers as that call form does, and so does a spelling a LET has bound to a value
   (`ISBLANK(INDEX(A1:A2,SUM(LET(RAND,1,(RAND)))))`), which the rule refuses on purpose.
+- #698: at a range place before a later range error a refused form is skipped, its error and draw lost
+  (`SUMIF(LET(ABS,RAND,IF(ABS()<2,NA(),1)),1,#REF!)` is `#REF!`, no draw), as `SUMIF(LET(x,RAND(),IF(x<2,NA(),1)),1,#REF!)` is on main.
 - In #670: a draw reached through a calculation that answers a function (`LET(ABS,IF(TRUE,RAND,ABS),ABS())`): it draws when
   evaluated and still passes the check.
 - The computed range readers (`computedRangeReads.ts`) and a `LET`-bound function's value (`let-lambda.ts`) read such a
