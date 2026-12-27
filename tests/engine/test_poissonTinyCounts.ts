@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { crossNonzero, inflationBound, positiveRowsSpan, zeroRetryEligible } from "../../src/engine/functions/glm-zero-retry-math.ts";
+import { crossNonzero, inflationBound, positiveRowsSpan, retryCertified, zeroRetryEligible } from "../../src/engine/functions/glm-zero-retry-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 interface TinyTable {
@@ -26,6 +26,8 @@ const TABLES: TinyTable[] =
 const SCALES = [1, 1e-12, 1e12, 3, 0.001, 1e150, 1e-150];
 // x times a scale that is no power of two rounds, which moves the maximum by a few of its own roundings.
 const RELATIVE_TOLERANCE = 1e-12;
+// An inflation bound's room above the exact inflation of a well-conditioned design.
+const INFLATION_ROOM = 1e-12;
 const FORMULAS = ["POISSON.REG(A1:A{n},B1:C{n},FALSE)", 'GLM(A1:A{n},B1:C{n},"poisson","log",FALSE)'];
 
 const cellsOf = (formula: string, rows: number[][]): CellValue[][] => spilledBeside(`=${formula.replaceAll("{n}", String(rows.length))}`, rows);
@@ -33,7 +35,7 @@ const scaledRows = (rows: number[][], scale: number): number[][] => rows.map(([y
 const relativeGap = (value: CellValue | undefined, reference: number): number => Math.abs(Number(value) / reference - 1);
 
 describe("POISSON.REG and GLM over counts far below 1, without a constant", () => {
-  it("has #720's two tables", () => assert.equal(TABLES.length, 2));
+  it("has #720's two tables and review's third", () => assert.equal(TABLES.length, 3));
 
   TABLES.forEach(({ name, rows, coefficients, errors }) => {
     FORMULAS.forEach((formula) => {
@@ -70,26 +72,46 @@ describe("POISSON.REG and GLM over counts far below 1, without a constant", () =
     const deficient = parallel.map(([y = 0, x1 = 0]) => [y, x1, 2 * x1]);
     [parallel, separated, deficient].forEach((rows) => FORMULAS.forEach((formula) => assert.equal(cellsOf(formula, rows)[0]?.[0], "#NUM!", formula)));
   });
+});
 
-  it("does not retry a fit whose positive counts are below the normal doubles", () => {
+const LEAST_NORMAL_COUNT = 2 ** -1022;
+const DECLINED_RETRIES = [
+  {
     // By symmetry u + u² = 2^-1074 with u = e^β: the rounded means settle at a coefficient a quarter off the maximum.
-    const rows = [
+    what: "positive counts below the normal doubles",
+    rows: [
       [Number.MIN_VALUE, 1, 0],
       [Number.MIN_VALUE, 0, 1],
       [0, 1, 1],
-    ];
-    FORMULAS.forEach((formula) => assert.equal(cellsOf(formula, rows)[0]?.[0], "#NUM!", formula));
-  });
-
-  it("answers a retried fit near LOGIT's inflation limit in no unit of x, rather than in some", () => {
-    const rows = [
+    ],
+  },
+  {
+    // The first coefficient's score reads a mean near the least subnormal, which rounding moves by a share of itself.
+    what: "a fit that means rounded below the normal doubles settled off the maximum",
+    rows: [
+      [0, 1, 0],
+      [LEAST_NORMAL_COUNT, 2 ** -52, 2],
+      [LEAST_NORMAL_COUNT, 0, 1],
+      [0, -1, 4],
+    ],
+  },
+  {
+    what: "a fit within its rounding of LOGIT's inflation limit",
+    rows: [
       [0, -0.24, -0.23998101081995998],
       [7e-144, 0.69, 0.6900183874102499],
       [2e-144, 2.08, 2.08000728810079],
-    ];
-    SCALES.forEach((scale) =>
-      FORMULAS.forEach((formula) => assert.equal(cellsOf(formula, scaledRows(rows, scale))[0]?.[0], "#NUM!", `${formula} at ${scale}`)),
-    );
+    ],
+  },
+];
+
+describe("POISSON.REG and GLM decline, in every unit of x, a retry they cannot vouch for", () => {
+  DECLINED_RETRIES.forEach(({ what, rows }) => {
+    it(`answers #NUM! for ${what}`, () => {
+      SCALES.forEach((scale) =>
+        FORMULAS.forEach((formula) => assert.equal(cellsOf(formula, scaledRows(rows, scale))[0]?.[0], "#NUM!", `${formula} at ${scale}`)),
+      );
+    });
   });
 });
 
@@ -195,8 +217,6 @@ describe("crossNonzero and positiveRowsSpan", () => {
 });
 
 describe("inflationBound", () => {
-  const INFLATION_ROOM = 1e-12;
-
   it("bounds the two columns' variance inflation from above, in any units of the columns and weights", () => {
     const orthogonal = inflationBound(
       [
@@ -218,6 +238,18 @@ describe("inflationBound", () => {
       );
       assert.ok(bound >= 2 && bound <= 2 * (1 + INFLATION_ROOM), `${unit}: ${bound}`);
     });
+  });
+
+  it("holds where the information falls below the doubles' floor beside a row with no predictor", () => {
+    // The entries are (w, w, 2w) at w = e^-372.7, whose product underflows unscaled.
+    const bound = inflationBound(
+      [
+        [0, 1, 0],
+        [0, 1, 1],
+      ],
+      [0, -372.7, -372.7],
+    );
+    assert.ok(bound >= 2 && bound <= 2 * (1 + INFLATION_ROOM), String(bound));
   });
 
   it("is Infinity where the columns are parallel, a predictor is not finite or the design has other than two columns", () => {
@@ -263,5 +295,83 @@ describe("inflationBound's margin", () => {
       [0, 0],
     );
     assert.ok(bound > exact * (1 + LEAST_MARGIN) && bound < exact * (1 + MOST_MARGIN), `${bound} beside ${exact}`);
+  });
+});
+
+describe("inflationBound's scaling", () => {
+  it("weighs the rows from the largest mean a row with a predictor carries", () => {
+    // Weighed from the row with none, the others' weights e^-800 would vanish.
+    const bound = inflationBound(
+      [
+        [0, 1, 0],
+        [0, 1, 1],
+      ],
+      [0, -800, -800],
+    );
+    assert.ok(bound >= 2 && bound <= 2 * (1 + INFLATION_ROOM), String(bound));
+  });
+
+  it("holds where the heaviest rows' predictors are far below the columns' largest", () => {
+    // Information 2^-600 on each column, whose product underflows unless the entries are scaled first.
+    const tiny = 2 ** -300;
+    const bound = inflationBound(
+      [
+        [tiny, 0, 1],
+        [0, tiny, 1],
+      ],
+      [0, 0, -1000],
+    );
+    assert.ok(bound >= 1 && bound <= 1 + INFLATION_ROOM, String(bound));
+  });
+
+  it("is Infinity where one column's information is too near the doubles' floor beside the other's", () => {
+    assert.equal(
+      inflationBound(
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        [0, -740],
+      ),
+      Infinity,
+    );
+  });
+});
+
+describe("retryCertified's rounded means", () => {
+  // Every mean is far below the least subnormal, so each may be off by that much, moving the score by it times the
+  // row's x; the information is 2^-600 per column at e^750, so each coefficient may move by about e^421.
+  const tiny = 2 ** -300;
+  const design = [
+    [tiny, 0, 1],
+    [0, tiny, 1],
+  ];
+  const etas = [-750, -750, -2000];
+
+  it("vouches for coefficients that move by under their share", () => {
+    assert.equal(retryCertified(design, etas, [1e200, -1e200]), true);
+  });
+
+  it("gives the same verdicts where a column is in other units", () => {
+    const power = 400;
+    const rescaled = [design[0]?.map((x) => x * 2 ** power) ?? [], design[1] ?? []];
+    assert.equal(retryCertified(rescaled, etas, [1e200 * 2 ** -power, -1e200]), true);
+    assert.equal(retryCertified(rescaled, etas, [1e185 * 2 ** -power, -1e200]), false);
+  });
+
+  it("reads the other column's rounding through their correlation", () => {
+    // Information 2^-600·[[1, 1], [1, 2]]: the first coefficient reaches 3 of the roundings, not the 2 its own column gives.
+    const correlated = [
+      [tiny, 0, 1],
+      [tiny, tiny, 1],
+    ];
+    const betweenReaches = 2.6e196;
+    assert.equal(retryCertified(correlated, etas, [betweenReaches, 1e250]), false);
+    assert.equal(retryCertified(correlated, etas, [1e198, 1e250]), true);
+  });
+
+  it("does not vouch for coefficients that move by more", () => {
+    assert.equal(retryCertified(design, etas, [1e185, -1e200]), false);
+    assert.equal(retryCertified(design, etas, [1e200, 0]), false);
   });
 });

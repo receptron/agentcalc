@@ -22,7 +22,12 @@ This is the first, bounded part of #720, scoped with Codex in a consult on the i
   found that subnormal counts settle off the maximum, since a mean's rounding there is as large as the count.
 - A retried fit is answered only where `inflationBound`, an upper bound on the coefficients' variance inflation
   ac/(ac − b²) at weights e^η less every rounding its entries and determinant carry, is below LOGIT's limit. Review 1
-  found a fit within rounding of that limit answered in some units of x only.
+  found a fit within rounding of that limit answered in some units of x only. Review 2 found the information underflowing beside a
+  row with no predictor: the weights are now taken from the rows with a predictor and the entries scaled by a power
+  of two before their product.
+- A retried fit is answered only where means rounded below the normal doubles move no coefficient by more than a
+  small share of itself: each such mean is off by at most the least subnormal, and the inverse information carries
+  that into the coefficients. Review 2 found a normal count whose fit settled off its maximum this way.
 - The log-likelihood of counts far below 1 is 0 on main already (#882); the retried fits inherit it.
 - Left for later parts of #720: more columns, counts not lost beside 1, a solve that keeps small weights' digits,
   and the round-16 example whose small-weight information common scaling loses.
