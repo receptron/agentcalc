@@ -43,7 +43,7 @@ function isWrittenPlainly(blanked: string): boolean {
 
 /** `text` with its string literals blanked and its error literals as spaces of their length: an error's `!` is no sheet
  *  qualifier, and a name after its `/` (`#N/A/B1`) is read on its own. */
-const blankedWords = (text: string): string =>
+export const blankedWords = (text: string): string =>
   formulaTokens(blankedLiterals(text), SPREADSHEET_ERRORS)
     .map(({ kind, text: piece }) => (kind === "error" ? " ".repeat(piece.length) : piece))
     .join("")

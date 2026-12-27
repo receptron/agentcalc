@@ -213,3 +213,75 @@ export function exactPowerSeries(a: readonly number[], r: number): number[] {
   const first = powerOfStart(start, a[0] ?? 1, r);
   return numerators.map((numerator, k) => nearest(times(first.numerator, numerator), times(first.denominator, denominatorAt(k))));
 }
+
+// Past this a start's power of two is beyond any scaled value the bounded routes carry.
+const LARGEST_EXACT_START_POWER = 2 ** 20;
+
+/** 2^(e·r) for a power-of-two start 2^e where e·r is whole and within the carried powers; null otherwise. */
+function powerOfTwoPower(start: Dyadic, r: number): Quotient | null {
+  const exponent = dyadicOf(r);
+  if (start.integer !== 1n) return null;
+  const product = BigInt(start.power) * exponent.integer;
+  const divisor = exponent.power < 0 ? 1n << BigInt(-exponent.power) : 1n;
+  if (product % divisor !== 0n) return null;
+  const power = Number(exponent.power < 0 ? product / divisor : product << BigInt(exponent.power));
+  return Math.abs(power) < LARGEST_EXACT_START_POWER ? { numerator: { integer: 1n, power }, denominator: ONE } : null;
+}
+
+/** A coefficient as nearest·2^power, nearest the double nearest to its scaled value, in [1, 2) in size (or 0); exact
+ *  where nearest·2^power is the coefficient itself. */
+export interface ScaledCoefficient {
+  readonly nearest: number;
+  readonly power: number;
+  readonly exact: boolean;
+}
+
+const EXACT_ZERO: ScaledCoefficient = { nearest: 0, power: 0, exact: true };
+const MINUS_ONE = whole(-1);
+const isZeroDifference = (a: Dyadic, b: Dyadic): boolean => plus(a, times(MINUS_ONE, b)).integer === 0n;
+const sizeOf = (value: Dyadic): number => bitLength(value.integer) + value.power;
+const shifted = (value: Dyadic, power: number): Dyadic => ({ integer: value.integer, power: value.power - power });
+
+/** A rounded value near 1 moved into [1, 2) by a power of two, which keeps it the nearest double at its new size. */
+function normalised(nearestValue: number, power: number, exact: boolean): ScaledCoefficient {
+  const exponent = sizeOf(dyadicOf(nearestValue)) - 1;
+  return { nearest: nearestValue / 2 ** exponent, power: power + exponent, exact };
+}
+
+/** numerator / denominator, rounded once at its own scale. */
+function scaledQuotient(numerator: Dyadic, denominator: Dyadic): ScaledCoefficient {
+  if (numerator.integer === 0n) return EXACT_ZERO;
+  const power = sizeOf(numerator) - sizeOf(denominator);
+  const nearestValue = nearest(shifted(numerator, power), denominator);
+  return normalised(nearestValue, power, isZeroDifference(times(dyadicOf(nearestValue), denominator), shifted(numerator, power)));
+}
+
+/** sign(s)·√(s²·numerator / denominator), rounded once at its own scale. */
+function scaledRoot(s: Dyadic, square: Quotient): ScaledCoefficient {
+  if (s.integer === 0n) return EXACT_ZERO;
+  const power = Math.floor((2 * sizeOf(s) + sizeOf(square.numerator) - sizeOf(square.denominator)) / 2);
+  const scaledS = shifted(s, power);
+  const nearestValue = nearestSignedRoot(scaledS, square);
+  const nearestSquare = raised(dyadicOf(nearestValue), 2);
+  return normalised(nearestValue, power, isZeroDifference(times(nearestSquare, square.denominator), times(raised(scaledS, 2), square.numerator)));
+}
+
+/** a^r's coefficients from exact rationals, each rounded once, for a positive a_0 whose power is an exact quotient (a
+ *  power of two to a whole power, a whole r up to the limit, an exact dyadic root raised so) or whose square is one
+ *  (2r whole); null elsewhere. */
+export function certifiedPowerSeries(a: readonly number[], r: number): (ScaledCoefficient | null)[] {
+  const terms = a.map(dyadicOf);
+  const start = terms[0] ?? ONE;
+  if (!a.every(Number.isFinite) || !Number.isFinite(r) || start.integer <= 0n) return a.map(() => null);
+  const first = powerOfTwoPower(start, r) ?? (isWholeWithinLimit(r) ? wholePower(start, r) : exactRootPower(start, r));
+  const square = first === null && isWholeWithinLimit(2 * r) ? wholePower(start, 2 * r) : null;
+  if (first === null && square === null) return a.map(() => null);
+  const factorials = factorialsUpTo(a.length);
+  const startPowers = powersOf(start, a.length);
+  const denominatorAt = (k: number): Dyadic => times(whole(factorials[k] ?? 1n), startPowers[k] ?? ONE);
+  return numeratorsOf(terms, dyadicOf(r), factorials, startPowers).map((numerator, k) =>
+    first !== null
+      ? scaledQuotient(times(first.numerator, numerator), times(first.denominator, denominatorAt(k)))
+      : scaledRoot(numerator, { numerator: square?.numerator ?? ONE, denominator: times(square?.denominator ?? ONE, raised(denominatorAt(k), 2)) }),
+  );
+}

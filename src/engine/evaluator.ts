@@ -3,8 +3,13 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
+import { isCellPart, topLevelCalls, type WrittenCall } from "./topLevelCalls";
+import { cellStanding, type WrittenForms } from "./cellRewrite";
 import {
   drawnArgumentKeys,
+  isCellCall,
+  isSoleRangeLetCall,
+  keepsDrawingArguments,
   keepsDrawnArgument,
   keepsOperand,
   keptTableIn,
@@ -17,6 +22,7 @@ import {
 import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, readAheadFirst, refusesLogicalAhead, settlingTests } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
+import { liftedOnce } from "./liftedOnce";
 import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
@@ -29,7 +35,6 @@ import {
   handedArguments,
   isCallableName,
   isFunctionValueName,
-  liftedOperands,
   answersChosenArgument,
   tooFewArgumentsError,
   type FunctionDefinition,
@@ -83,7 +88,6 @@ import {
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
-import { writtenValue } from "./aggregateCalculated";
 import { READS_INDEX_ENDS, readsRangeAt, soleIndexEnd, standsBesideReadEnds, writesLogical } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { isBareFunctionName } from "./functionValues";
@@ -97,9 +101,8 @@ import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
 import { holdsTable, shapedValueOf, withHoldingScope, withReferenceHoldings } from "./functions/let-lambda";
-import { heldOccurrences, withSpansWritten, writtenAs, type HeldSpan } from "./filterOccurrences";
-import { resolvedHeldReference } from "./heldReferenceResolution";
-import type { ReferenceResolver } from "./heldOccurrences";
+import { heldOccurrences, writtenAs } from "./filterOccurrences";
+import { withOccurrencesHeld } from "./occurrencesHeld";
 import {
   computedRangeError,
   drawnTableReading,
@@ -335,12 +338,6 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 
-/** `evaluateKeepingBlanks` in `context`. */
-const keepingBlanksIn =
-  (context: EvaluatorContext) =>
-  (formula: string): FormulaValue =>
-    evaluateKeepingBlanks(formula, context);
-
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 /** How `liftedSpreadingDraws` scans the call `name` (`func`) written with `argsStr`, its arguments parsed once, when asked. */
 function spreadScan(name: string, func: FunctionDefinition, argsStr: string): SpreadScan {
@@ -360,30 +357,12 @@ const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: rea
   refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
   takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
 
-/** How `withOccurrencesHeld` holds a value it calculated, and a reference unread. */
-interface Holders {
-  hold: (value: FormulaValue, written?: string) => string;
-  reserve: (resolve: ReferenceResolver) => string;
-}
-
-/** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read,
- *  and each selector there calculated now, in the order written, and written as its value. */
-function withOccurrencesHeld(formula: string, spans: readonly HeldSpan[], holders: Holders, context: EvaluatorContext): string {
-  const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);
-  const heldText = (text: string, kind: HeldSpan["kind"]): string => {
-    if (kind === "reference") return holders.reserve(() => resolvedHeldReference(text, context));
-    const value = evaluateShaped(text);
-    return writtenValue(value) ?? holders.hold(value, text);
-  };
-  const kinds = spans.map(({ kind }) => kind);
-  return withSpansWritten(formula, spans, (text) => heldText(text, kinds.shift() ?? "reference"));
-}
-
 /** The answer `inlined` has before anything reads it, or null when it is read on. */
 function answeredEarly(inlined: string, context: EvaluatorContext): FormulaValue | null {
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
-  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read;
+  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing, or a result calculated from such references,
+  // is held unread, and resolved or calculated once if read;
   // a lookup value or mode that draws is decided first, as LET binds it.
   const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
   if (occurrences.length === 0) return null;
@@ -401,35 +380,32 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   const unions = unionMembersWrittenIn(firstRead, givenContext);
   const rewritesRoot = unions !== firstRead && givenContext.rootFormula?.trim() === firstRead.trim();
   const context = rewritesRoot ? { ...givenContext, rootFormula: unions } : givenContext;
-  const inlined = unions === firstRead ? firstRead : namedFormRead(unions, context);
+  const [read, inlined] = unions === firstRead ? [writtenFormula, firstRead] : [unions, namedFormRead(unions, context)];
   const again = unions === firstRead ? null : answeredEarly(inlined, context);
   if (again !== null) return again;
   // A reading nested in the cell looks back at its formula as read here (ownFormulaRead.ts).
   noteOwnFormulaRead(inlined, context);
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
-  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
+  const held = evaluatedWithDecisionsHeld(inlined, context, standingFor(isCellPart(read, context), context));
   if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
   const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  const written: WrittenForms = { inlined, resolved, ranges };
+  const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(read, context) };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
-/** The formula as `evaluateNamed` reads it on the way to `referenced`, for the readings that look back at it. */
-interface WrittenForms {
-  inlined: string;
-  resolved: string;
-  ranges: Map<string, FormulaValue>;
-}
+const standingFor = cellStanding(evaluateKeepingBlanks);
 
 /** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
 function evaluateReferenced(referenced: string, written: WrittenForms, context: EvaluatorContext): FormulaValue {
-  const { inlined, resolved, ranges } = written;
+  const { inlined, resolved, ranges, isCellPart } = written;
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
+  // Read as the calls are, after the rewrites above.
+  const cellCalls = (): readonly WrittenCall[] => (isCellPart() ? topLevelCalls(formula) : []);
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();
@@ -455,6 +431,8 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
 
   // Check if it's a SIMPLE function call (not a complex expression)
   // We need to ensure the formula is JUST a function, not "FUNC(...) + something"
+  // A sole call padded with spaces writing a LET it may keep is that call, read as the cell's own where the formula is.
+  if (trimmed !== formula && isSoleRangeLetCall(trimmed)) return standingFor(isCellPart(), context)(trimmed);
   const [, funcName, argsText] = formula.match(SIMPLE_CALL) ?? [];
   if (funcName !== undefined && argsText !== undefined && isCallableName(funcName)) {
     const isValidFunction = !closesBeforeEnd(argsText);
@@ -467,14 +445,14 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
       // An argument ending its range at an INDEX call is read as the reference it picks, in turn, before anything reads it.
       const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOperands(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
+      const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
       const withReferences = referencedOperands(call, lifted, context);
       if (withReferences !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));
-        return evaluateKeepingBlanks(withReferences, context);
+        return standingFor(isCellPart(), context)(withReferences);
       }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
-      if (rewrittenOverArray !== null) return evaluateKeepingBlanks(rewrittenOverArray, context);
+      if (rewrittenOverArray !== null) return standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray);
       const liftedValue =
         lifted.length > 0
           ? evaluateCallOverArrays(
@@ -536,7 +514,7 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args);
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls), handedArgs);
       const readers = withComputedRanges(context, ranges, drawnKeys);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
