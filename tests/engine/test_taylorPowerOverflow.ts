@@ -95,8 +95,12 @@ describe("the exact route of a power's recurrence", () => {
     });
   });
 
-  it("leaves the plain answer where the exact route is not taken: a start whose power is subnormal and not formed exactly", () => {
-    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.75+x)^2500),0,2)", [[0]]), [4.4994401489e-313, 1.49981338296874e-309, 2.4986890960259178e-306]);
+  it("takes the exact route past a start whose power is subnormal, kept to few digits, and not formed exactly", () => {
+    // generate_taylor_power_underflow_reference.py; main scaled the subnormal p₀'s rounding into x and x².
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.75+x)^2500),0,2)", [[0]]), [4.4994401489e-313, 1.49981338297116e-309, 2.4986890960299544e-306]);
+  });
+
+  it("leaves the plain answer where the exact route is not taken", () => {
     // Their radicand's x overflows; the inverse function's exact route answers ln(2E154) + ln(1 + x).
     ["ACOSH", "ASINH"].forEach((name) =>
       assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x, ${name}(1E154+1E154*x)), 0, 2)`, [[0]]), [355.291251501643, 1, -0.5]),
@@ -272,14 +276,32 @@ describe("a start whose power is below the normal numbers (#503)", () => {
     assert.deepEqual(powerSeries([1e308, 2.4e307], -1), [1e-308, -2.4e-309]);
   });
 
-  // A subnormal a_0^r carried as a pair could round a coefficient the plain series had right, near a tie.
+  // A subnormal a_0^r carried as a pair could round a coefficient the plain series had right, near a tie, so a plain
+  // coefficient before the first lost step stands where it is within the limit of the exact one.
   const PLAIN_LINEAR = 2.154199736365079e-46;
   const PLATFORM_ULPS = 4;
-  it("leaves the plain series where the start's power is subnormal and not formed exactly", () => {
-    assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -0]);
+  it("keeps the plain series before its first lost step where the start's power is subnormal and not formed exactly", () => {
+    // generate_taylor_power_underflow_reference.py; main answered -0 for x², as the denominator 2·a_0 overflowed.
+    assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -4.9996459144337e-309]);
     // The plain route rests on Math.pow, whose last digit differs between platforms' math libraries.
-    const linear = powerSeries([4.469444793151709e-247, 6665190414856574, 1e-300], 1.25)?.[1] ?? NaN;
-    assert.ok(Math.abs(linear - PLAIN_LINEAR) <= PLATFORM_ULPS * Number.EPSILON * PLAIN_LINEAR, String(linear));
+    const start = 4.469444793151709e-247;
+    const [power, linear] = powerSeries([start, 6665190414856574, 1e-300], 1.25) ?? [];
+    // Its x² step loses bits. Before it, the plain start's power and x stand: the pair would round x the wrong way at a
+    // near tie, though it rounds the start's power to mpmath's 1.155625114462735e-308, a grid step from Math.pow's.
+    assert.equal(power, start ** 1.25);
+    assert.equal(linear, (1.25 * 6665190414856574 * start ** 1.25) / start);
+    assert.ok(linear !== undefined && Math.abs(linear - PLAIN_LINEAR) <= PLATFORM_ULPS * Number.EPSILON * PLAIN_LINEAR, String(linear));
+  });
+
+  // A weight that loses precision before a later product leaves the range is the first loss, so a longer truncation
+  // answers the shorter one's coefficients.
+  it("takes the first lost step whichever kind of loss comes later", () => {
+    const shorter = powerSeries([1.04e-104, 1e5, 0, 0, 0], 3.0004000000000004);
+    const longer = powerSeries([1.04e-104, 1e5, 0, 0, 0, 1e-200], 3.0004000000000004);
+    // generate_taylor_power_underflow_reference.py: x⁴ of both.
+    const fourth = 8.743632775917276e119;
+    [shorter, longer].forEach((series) => assert.equal(series?.[4], fourth, JSON.stringify(series)));
+    assert.deepEqual(longer?.slice(0, 5), shorter);
   });
 
   // Exact ties, worked by hand: a pair's approximation of a_0^r would round them away from even.
@@ -291,6 +313,18 @@ describe("a start whose power is below the normal numbers (#503)", () => {
     assert.deepEqual(powerSeries([(5 * 2 ** -215) ** 4, 1], 1.25), [1562 * Number.MIN_VALUE, 6.25 * 2 ** -215]);
     // (2^640)^(-205/128) = 2^-1025 by a 128th root; x's coefficient is -205/128·2^-1025·2^-43 = -102.5 units.
     assert.deepEqual(powerSeries([2 ** 640, 2 ** 597, 2 ** 1023], -205 / 128), [2 ** -1025, -102 * Number.MIN_VALUE, (-205 / 128) * 2 ** -642]);
+  });
+
+  // generate_taylor_power_underflow_reference.py; main answered 0 past the start, as the first step's product underflowed.
+  it("answers the coefficients past a subnormal fractional start power lost to underflow (#740)", () => {
+    const formula = "=TAYLOR(LAMBDA(x,(4.13722994627155E-142-7.82733916584157E-109*x+4.78383472955613E-73*x^2)^2.25),0,2)";
+    assert.deepEqual(spilledColumnBeside(formula, [[0]]), [7.71963e-319, -3.28612247078987e-285, 2.0122650991047196e-249]);
+  });
+
+  // generate_taylor_power_underflow_reference.py; p₀ keeps a few digits, so main's x² before the lost x³ was off.
+  it("takes the exact coefficient before the first lost step where a subnormal start power scaled it past the limit", () => {
+    const series = [1.2908905299846084e-142, 0, -1.017459482420236e100, -6.383859042543917e-51, 0];
+    assert.deepEqual(powerSeries(series, 2.25), [5.617e-320, 0, -9.961194274071872e-78, -6.249964862463762e-228, 4.90703478285327e164]);
   });
 
   it("works a subnormal start power of a whole number of halves through its exact square", () => {
