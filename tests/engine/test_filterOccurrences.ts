@@ -15,7 +15,7 @@ const REFUSED_SHAPES = [
   "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0,1))",
   "FILTER(A1:A2,A1:A2>0,OFFSET(Sheet2!A1,RAND(),0))",
   "FILTER(A1:A2,A1:A2>0,OFFSET(XFE1,RAND(),0))",
-  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)+1)",
+  "FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)^2)",
   "FILTER(A1:A2,A1:A2>0,INDIRECT(RAND()))",
   "FILTER(A1:A2,B1:B2>0,OFFSET(A1,RAND(),0))",
   "FILTER(A1:A2,A1:A2>A3,OFFSET(A1,RAND(),0))",
@@ -136,6 +136,25 @@ describe("heldOccurrences", () => {
       ['ISREF(XLOOKUP("a"&RANDBETWEEN(1,2),A1:A2,A1:A2,OFFSET(A1,RAND(),0),0,-1))', ['"a"&RANDBETWEEN(1,2)', "OFFSET(A1,RAND(),0)"]],
       ["SUM(XLOOKUP(A2:A3,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0),-RAND()*0))", ["OFFSET(A1,RAND()*2,0)", "-RAND()*0"]],
     ].forEach(([formula, spans]) => assert.deepEqual(held(String(formula)), spans, String(formula)));
+  });
+
+  it("finds a fallback calculated from drawing references, whole, in the range forms", () => {
+    [
+      ["ROWS(FILTER(A1:A2,A1:A2>0,SUM(OFFSET(A1,RAND(),0))))", "SUM(OFFSET(A1,RAND(),0))"],
+      ["ABS(FILTER(A1:A2,A1:A2>0,OFFSET(A1,RAND(),0)*2)+0)", "OFFSET(A1,RAND(),0)*2"],
+      ['XLOOKUP(1,A1:A2,A1:A2,MIN(A1:OFFSET(A1,RAND(),0),3))&"|"&RAND()', "MIN(A1:OFFSET(A1,RAND(),0),3)"],
+      ["ISREF(XLOOKUP(1,A1:A2,A1:A2,10-OFFSET(A1,RAND(),0)))", "10-OFFSET(A1,RAND(),0)"],
+    ].forEach(([formula = "", fallback]) => assert.deepEqual(held(formula), [fallback], formula));
+  });
+
+  it("finds no calculated fallback outside its call's range forms, or past the grammar", () => {
+    [
+      'FILTER(A1:A2,A1:A2>0,SUM(OFFSET(A1,RAND(),0)))&"|"&RAND()',
+      "POWER(FILTER(A1:A2,A1:A2>0,SUM(OFFSET(A1,RAND(),0))),FILTER(A1:A2,A1:A2>0,SUM(OFFSET(A1,RAND(),0))))",
+      "XLOOKUP(1,A1:A2,A1:A2,SUM(OFFSET(A1,RAND(),0),RAND()))",
+      'XLOOKUP(1,A1:A2,A1:A2,SUMIF(OFFSET(A1,RAND(),0),">0"))',
+      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)+OFFSET(A1,RAND(),0))",
+    ].forEach((formula) => assert.deepEqual(held(formula), [], formula));
   });
 
   it("finds each of two XLOOKUPs written alike, in order, and a FILTER's as before", () => {
