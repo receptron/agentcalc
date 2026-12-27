@@ -104,7 +104,8 @@ describe("a LET binding a draw at a range place", () => {
     [`SUMIF(${L},IF(NOW()>0,A1,A2))`, `COUNTIF(${L},IF(NOW()>0,A1,A2))`, `SUMIF(${L},IF(TODAY()>0,A1,A2))`, `SUMIF(${L},1,IF(NOW()>0,A1,A2))`].forEach(
       (formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula),
     );
-    assert.deepEqual(measured(`SUMIF(${L},IF(RAND(),A1,A2))`), ["#DIV/0!", 2]);
+    // The held decision draws first, so the LET's x is the second draw (0.8): reversed, it would answer a sum.
+    assert.deepEqual(measured("SUMIF(LET(x,RAND(),IF(x>0.5,NA(),1)),IF(RAND(),A1,A2))"), ["#N/A", 2]);
     assert.deepEqual(measured(`SUMIF(${L},CHOOSE(RANDBETWEEN(1,2),A1,A2))`), ["#DIV/0!", 2]);
   });
 
@@ -156,8 +157,8 @@ describe("a padded call", () => {
 
   // A choice the cell decides ahead by a draw is held before any argument is read, so the LET stays its first draw.
   it("answers the LET's error after a held drawn decision, padded or not, drawing as main does", () => {
-    const formula = "COUNTIFS(A1,IF(RAND(),A1,A2),LET(x,RAND(),x/0),1)";
-    [formula, ` ${formula}`, `${formula} `].forEach((written) => assert.deepEqual(measured(written), ["#DIV/0!", 2], JSON.stringify(written)));
+    const formula = "COUNTIFS(A1,IF(RAND(),A1,A2),LET(x,RAND(),IF(x>0.5,NA(),1)),1)";
+    [formula, ` ${formula}`, `${formula} `].forEach((written) => assert.deepEqual(measured(written), ["#N/A", 2], JSON.stringify(written)));
   });
 
   // Only a padded call writing a LET it may keep is read unpadded: any other keeps main's padded reading.
