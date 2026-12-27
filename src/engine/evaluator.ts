@@ -319,6 +319,12 @@ interface WrittenForms {
   isCellPart: () => boolean;
 }
 
+/** Whether `text` is one call written whole, nothing outside its brackets. */
+function isSoleCall(text: string): boolean {
+  const [, , argsStr] = text.match(SIMPLE_CALL) ?? [];
+  return argsStr !== undefined && !closesBeforeEnd(argsStr);
+}
+
 /** Evaluates a text rewritten whole from a formula, standing for it: for the cell's formula (or a part `isCellPart`
  *  accepts) as `cellRewrite`. */
 const standingFor =
@@ -366,6 +372,8 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
 
   // Check if it's a SIMPLE function call (not a complex expression)
   // We need to ensure the formula is JUST a function, not "FUNC(...) + something"
+  // A sole call padded with spaces is that call, read as the cell's own where the formula is.
+  if (trimmed !== formula && isSoleCall(trimmed)) return standingFor(isCellPart(), context)(trimmed);
   const [, funcName, argsStr] = formula.match(SIMPLE_CALL) ?? [];
   if (funcName !== undefined && argsStr !== undefined && isCallableName(funcName)) {
     const isValidFunction = !closesBeforeEnd(argsStr);

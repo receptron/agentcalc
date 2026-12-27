@@ -111,6 +111,12 @@ describe("a LET binding a draw at a range place", () => {
     assert.deepEqual(measured("COUNTIF(LET(x,RAND(),LET(x,x+1,IF(x>1,NA(),0))),1)"), ["#N/A", 1]);
   });
 
+  it("fails the call padded with spaces as written alone", () => {
+    ["SUMIF(LET(x,RAND(),x/0),1) ", " COUNTIF(LET(x,RAND(),x/0),1)", "COUNTIF(LET(x,RAND(),x/0),1) ", "MATCH({1},LET(x,RAND(),x/0),ABS(0)) "].forEach(
+      (formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], JSON.stringify(formula)),
+    );
+  });
+
   it("fails the call before a later argument draws", () => {
     assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),RAND())"), ["#DIV/0!", 1]);
   });

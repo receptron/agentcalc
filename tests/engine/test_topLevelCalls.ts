@@ -13,14 +13,10 @@ describe("topLevelCalls", () => {
   });
 
   it("finds none inside another call or bracket, written twice, or not a call", () => {
-    ["=AGGREGATE(9,6,COUNTIF(A1,1))", "=(COUNTIF(A1,1))", "=COUNTIF(A1,1)+COUNTIF(A1,1)", "=COUNTIF(A1,1)&AGGREGATE(9,6,COUNTIF(A1,1))"]
-      .concat(["=S!A1", "=A1:B2", "=$A1(1)", "=COUNTIF(A1,1", '="COUNTIF(A1,1)"', ""])
-      .forEach((formula) =>
-        assert.deepEqual(
-          named(formula).filter((call) => call.startsWith("COUNTIF")),
-          [],
-          formula,
-        ),
-      );
+    ["=(COUNTIF(A1,1))", "=COUNTIF(A1,1)+COUNTIF(A1,1)", "=S!A1", "=A1:B2", "=$A1(1)", "=COUNTIF(A1,1", '="COUNTIF(A1,1)"', ""].forEach((formula) =>
+      assert.deepEqual(named(formula), [], formula),
+    );
+    assert.deepEqual(named("=AGGREGATE(9,6,COUNTIF(A1,1))"), ["AGGREGATE:9|6|COUNTIF(A1,1)"]);
+    assert.deepEqual(named("=COUNTIF(A1,1)&AGGREGATE(9,6,COUNTIF(A1,1))"), ["AGGREGATE:9|6|COUNTIF(A1,1)"]);
   });
 });
