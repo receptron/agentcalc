@@ -51,6 +51,9 @@ start module now, so the two cannot drift apart.
 - Codex's nine designs that the existing program fitted and earlier revisions of this change did not, against the
   generator's references;
 - `positiveStart` on a tall design: every program within the tableau's cap, and null where its last rows conflict;
+- `positiveStart`'s order: the free program's start taken bit for bit with the oriented program refused; the free
+  program run once and then the oriented one where it finds nothing; the free program run up to its tableau's cap
+  and not past it;
 - `orientedStart`: one work budget across its search's programs; the raise keeping a column from underflowing; the
   found point taken where raising would overflow or round a mean past the margin; and the margin reached where the
   last gain is below the simplex's tolerance in t's own units.

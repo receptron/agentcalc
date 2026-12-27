@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { orientedStart, positiveStart, type ProgramSolver, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
+import { type FreeSolver, orientedStart, positiveStart, type ProgramSolver, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
 import { LINEAR_WORK_BUDGET } from "../../src/engine/functions/linear-program-math.ts";
 import { solveLinear, type LinearProgram } from "../../src/engine/functions/simplex-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -329,6 +329,23 @@ describe("GLM's start without a constant column beside a row of tiny terms", () 
   });
 });
 
+// A small mixed-sign design both programs clear, and the free program's start for it, bit for bit.
+const BOTH_CLEAR_DESIGN = [
+  [1, 0, 1, 0],
+  [0, 1, -1, 1],
+];
+const FREE_START = [0.5, 0.24999999999999994];
+// The most rows of `mixed` whose free tableau fits its cap; one more passes it.
+const FREE_CAP_ROWS = 720;
+const refusing: ProgramSolver = () => {
+  throw new Error("the oriented program ran");
+};
+const infeasible: ProgramSolver = () => ({ kind: "infeasible" });
+/** A free solver that counts its calls and finds nothing, so each design falls through to the oriented one. */
+const countingFree = (): { solveFree: FreeSolver; calls: number[] } => {
+  const calls: number[] = [];
+  return { solveFree: (rows) => (calls.push(rows.length), null), calls };
+};
 const mixed = (rows: number): number[][] => Array.from({ length: 2 }, (_, j) => Array.from({ length: rows }, (_, row) => (row % 2 === j ? 1 : -1 / 2)));
 
 describe("positiveStart", () => {
@@ -409,6 +426,25 @@ describe("orientedStart, the search where the free program's start does not clea
   it("reaches a start clearing the margin where its last gain is below the simplex's tolerance in t's own units", () => {
     const start = orientedStart(BELOW_TOLERANCE_DESIGN, 1 / 2);
     assert.ok(start !== null && clearsMargin(BELOW_TOLERANCE_DESIGN, start), JSON.stringify(start));
+  });
+});
+
+describe("positiveStart's order: the free program, then the oriented one", () => {
+  it("takes the free program's start where it clears, without running the oriented program", () => {
+    assert.deepEqual(positiveStart(BOTH_CLEAR_DESIGN, 1 / 2, refusing), FREE_START);
+  });
+
+  it("runs the free program once, then the oriented program where the free one finds nothing", () => {
+    const { solveFree, calls } = countingFree();
+    const start = positiveStart(BOTH_CLEAR_DESIGN, 1 / 2, solveLinear, solveFree);
+    assert.deepEqual(calls, [BOTH_CLEAR_DESIGN[0].length]);
+    assert.ok(start !== null && clearsMargin(BOTH_CLEAR_DESIGN, start), JSON.stringify(start));
+  });
+
+  it("runs the free program up to its tableau's cap and not past it", () => {
+    const { solveFree, calls } = countingFree();
+    [FREE_CAP_ROWS, FREE_CAP_ROWS + 1].forEach((rows) => positiveStart(mixed(rows), 1 / 2, infeasible, solveFree));
+    assert.deepEqual(calls, [FREE_CAP_ROWS]);
   });
 });
 

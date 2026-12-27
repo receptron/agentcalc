@@ -16,6 +16,7 @@ import { solveLinear, type LinearProgram, type LinearResult, type LinearRow } fr
 /** The simplex the start is found with, stopped when `stopped` says so. Its point is taken as it is: the start is
  *  judged over the whole design, not by how closely the point meets the program's rows. */
 export type ProgramSolver = (program: LinearProgram, stopped: () => boolean) => LinearResult;
+export type FreeSolver = typeof freeMarginPoint;
 
 // The simplex's dense tableau is allocated before its work budget is checked; no program it is given passes this.
 const MOST_TABLEAU_CELLS = 2 ** 22;
@@ -250,10 +251,15 @@ export const orientedStart = (design: readonly (readonly number[])[], largestMea
  *  point comes first, where its tableau fits the cap; only where it does not clear GLM's margin does the oriented
  *  program's search run, its point raised and then as found, within its own budget. The first to clear the margin
  *  is taken, else the first with every mean positive and finite coefficients; null where there is none. */
-export function positiveStart(design: readonly (readonly number[])[], largestMean: number, solve: ProgramSolver = solveLinear): number[] | null {
+export function positiveStart(
+  design: readonly (readonly number[])[],
+  largestMean: number,
+  solve: ProgramSolver = solveLinear,
+  solveFree: FreeSolver = freeMarginPoint,
+): number[] | null {
   const units = unitDesign(design, largestMean);
   const n = units.largest.length;
   const free = (): (number[] | null)[] =>
-    freeTableauCells(units.rows.length, n) <= MOST_TABLEAU_CELLS ? [units.mapped(freeMarginPoint(units.rows, n, LINEAR_WORK_BUDGET))] : [];
+    freeTableauCells(units.rows.length, n) <= MOST_TABLEAU_CELLS ? [units.mapped(solveFree(units.rows, n, LINEAR_WORK_BUDGET))] : [];
   return firstClearing(design, [free, () => searchedStarts(design, units, solve)]);
 }
