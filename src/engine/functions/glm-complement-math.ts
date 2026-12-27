@@ -53,10 +53,13 @@ export function failureSide(
   return smallestAbove0(side.failures) < nearestNone ? side : null;
 }
 
-/** Whether fitted means sit nearer 1 than 0 somewhere: the smallest 1 − μ below the smallest μ, so the other side's
- *  fit resolves them better. */
-export const nearerFarEdge = (means: readonly number[]): boolean =>
-  means.reduce((least, mean) => Math.min(least, 1 - mean), Infinity) < means.reduce((least, mean) => Math.min(least, mean), Infinity);
+// A fitted mean's rounding is a share of 1 − μ at most this large where its upper tail counts as resolved: half its
+// digits kept, so the standard error and Pearson's χ² built on 1 − μ keep at least as many.
+const RESOLVED_TAIL_SHARE = Math.sqrt(Number.EPSILON);
+
+/** Whether every fitted mean's upper tail 1 − μ keeps its digits: the mean's rounding, ε, is within
+ *  RESOLVED_TAIL_SHARE of 1 − μ. A mean at or below ½ always does. */
+export const tailResolved = (means: readonly number[]): boolean => means.every((mean) => Number.EPSILON <= RESOLVED_TAIL_SHARE * (1 - mean));
 
 /** The successes' coefficients from the failures': 1 − Σ xⱼβ′ⱼ with 1 = entry · (1/entry) on the constant column. */
 export const successCoefficients = (failureCoefficients: readonly number[], { column, entry }: ConstantColumn): number[] =>

@@ -1,9 +1,9 @@
-// GLM's binomial identity fit retried on its other side where its fitted means sit nearer their far edge: a row with
-// no successes keeps the fit on the successes, though every fitted mean is within one failure of 1.
+// GLM's binomial identity fit answered only from a side whose upper tail 1 − μ is resolved: a row with no successes
+// keeps the first fit on the successes, though every fitted mean there is within one failure of 1.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { complementedSide, nearerFarEdge } from "../../src/engine/functions/glm-complement-math.ts";
+import { complementedSide, tailResolved } from "../../src/engine/functions/glm-complement-math.ts";
 import { nearestOf, ratio } from "../../src/engine/functions/exactRational.ts";
 
 const FORMULA = '=GLM(A1:A3,B1:B3,"binomial","identity",FALSE,,,C1:C3)';
@@ -44,16 +44,41 @@ describe("GLM's binomial identity fit whose fitted means sit near 1 beside a row
   });
 });
 
-describe("nearerFarEdge", () => {
-  it("is true only where the smallest distance to 1 is below the smallest mean", () => {
-    assert.equal(nearerFarEdge([0.5, 1 - 2 ** -40]), true);
-    assert.equal(nearerFarEdge([2 ** -40, 1 - 2 ** -40]), false);
-    assert.equal(nearerFarEdge([0.25, 0.75]), false);
-    assert.equal(nearerFarEdge([0.5]), false);
+// Codex's rows (successes, x, trials): a group near each edge on either side, so neither side resolves 1 − μ.
+const BOTH_EDGES_TRIALS = [1e14, 8e14];
+const bothEdgesRows = (trials: number): number[][] => [
+  [0, 0, trials],
+  [1, 0, 1],
+  [0, 1, 1],
+  [trials, 1, trials],
+];
+// Codex's rows: the failure side is chosen and its means are far from both edges, so #692's exact constant stands.
+const RESOLVED_FAILURE_ROWS = [[9, 3, 10], ...[0, 1, 2, 3].map(() => [2, 3, 10])];
+const EXACT_CONSTANT = nearestOf(ratio(17n, 150n), 0);
+
+describe("GLM's binomial identity fit where neither side resolves its upper tail", () => {
+  BOTH_EDGES_TRIALS.forEach((trials) => {
+    it(`is #NUM! with groups near both edges of ${trials} trials`, () => {
+      assert.equal(spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', bothEdgesRows(trials))[0]?.[0], "#NUM!");
+    });
   });
 
-  it("is false without means", () => {
-    assert.equal(nearerFarEdge([]), false);
+  it("keeps a resolved failure side and its exact constant", () => {
+    const table = spilledBeside('=GLM(A1:A5,B1:B5,"binomial","identity",FALSE,,,C1:C5)', RESOLVED_FAILURE_ROWS);
+    assert.equal(table[COEFFICIENT_ROW]?.[1], EXACT_CONSTANT);
+  });
+});
+
+describe("tailResolved", () => {
+  it("holds where every mean's rounding is within √ε of its upper tail", () => {
+    assert.equal(tailResolved([0.5, 1 - 2 ** -20]), true);
+    assert.equal(tailResolved([2 ** -60, 0.25]), true);
+    assert.equal(tailResolved([0.5, 1 - 2 ** -30]), false);
+    assert.equal(tailResolved([1]), false);
+  });
+
+  it("holds without means", () => {
+    assert.equal(tailResolved([]), true);
   });
 });
 

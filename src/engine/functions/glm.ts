@@ -11,7 +11,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
-import { complementedSide, type ConstantColumn, constantOnlyShare, failureSide, nearerFarEdge, successCoefficients } from "./glm-complement-math";
+import { complementedSide, type ConstantColumn, constantOnlyShare, failureSide, successCoefficients, tailResolved } from "./glm-complement-math";
 import { nearestOf, type Rational } from "./exactRational";
 import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
@@ -99,13 +99,14 @@ function sideFit(model: GlmModel, glmData: GlmData, successes: readonly number[]
   return isSpreadsheetErrorValue(fit) ? fit : { fit, rows: glmRows(model, fitted, fit), reflected };
 }
 
-/** The other side's fit where the first one's means sit nearer their far edge and the other's do not; else the first. */
-function betterSide(first: SideFit, model: GlmModel, glmData: GlmData, successes: readonly number[], frame: SaturationFrame): SideFit {
-  if (!nearerFarEdge(first.fit.means)) return first;
+/** The first side's fit where its upper tail is resolved; else the other side's where that one is, #NUM! where it
+ *  is not, and the first as before where the design has no other side. */
+function resolvedSide(first: SideFit, model: GlmModel, glmData: GlmData, successes: readonly number[], frame: SaturationFrame): Read<SideFit> {
+  if (tailResolved(first.fit.means)) return first;
   const other = first.reflected === null ? complementedSide(successes, glmData.weights, glmData.design) : null;
   if (first.reflected === null && other === null) return first;
   const second = sideFit(model, glmData, successes, frame, other);
-  return isSpreadsheetErrorValue(second) || nearerFarEdge(second.fit.means) ? first : second;
+  return !isSpreadsheetErrorValue(second) && tailResolved(second.fit.means) ? second : NUM_ERROR;
 }
 
 /** The fit and its summary rows, a binomial identity fit near all its trials taken on its failures and its
@@ -123,7 +124,9 @@ function orientedFit(
   }
   const first = sideFit(model, glmData, successes, frame, failureSide(successes, glmData.weights, glmData.design));
   if (isSpreadsheetErrorValue(first)) return first;
-  const { fit, rows, reflected } = betterSide(first, model, glmData, successes, frame);
+  const chosen = resolvedSide(first, model, glmData, successes, frame);
+  if (isSpreadsheetErrorValue(chosen)) return chosen;
+  const { fit, rows, reflected } = chosen;
   if (reflected === null) return { fit, rows, exactCoefficients: [] };
   const exact = exactConstant(fit.coefficients, reflected.constant, successes, glmData.weights);
   return { fit: { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, exact) }, rows, exactCoefficients: exact };

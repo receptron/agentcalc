@@ -12,25 +12,24 @@ forms √((N + 1)/(N + 2))/(N + 2) and N + 2, which the complemented input does 
 
 ## Fix
 
+Stated as what is permitted: a binomial identity fit is answered only from a side whose upper tail is resolved, that
+is, every fitted mean's rounding ε is within √ε of its 1 − μ (`tailResolved`).
+
 - `glm-complement-math.ts`:
   - `complementedSide` gives the failures and the constant column wherever every row's trials less successes is
     exact and the design has a constant column. It allows rows without successes.
   - `failureSide` keeps its rule, now written as "some row has successes", then `complementedSide`, then the
     smallest-share rule. A differential run of the old and new `failureSide` over generated inputs gave no diffs.
-  - `nearerFarEdge(means)`: the smallest 1 − μ is below the smallest μ.
-- `glm.ts`:
-  - `sideFit` fits one side.
-  - `betterSide` fits the other side only where the first side's fitted means sit nearer their far edge, and takes it
-    only where it fits and its own means do not. Otherwise the first fit stands, so every fit whose means are nearer
-    0 keeps its answer.
-  - Models other than binomial identity fit as before.
+  - `tailResolved(means)`.
+- `glm.ts`: `resolvedSide` takes the first side's fit where its tail is resolved, and the other side's where that
+  one's is. It answers `#NUM!` where neither is, as #677 asks. Where the design has no other side (no constant column,
+  or failures not exact), the first fit stands as before. Models other than binomial identity fit as before.
 
 ## Scope
 
 - Only binomial identity GLM. `LOGIT` and `POISSON.REG` keep their paths.
-- The retry is decided from fitted means, not from standard errors (the issue asks not to pick by SE).
-- Where neither side's means sit nearer 0, the first fit stands, as before. The issue's "#NUM! where neither side
-  resolves it" is not added: the first fit's answer is kept rather than turned into an error.
+- The side is chosen by the resolution of 1 − μ, never by standard errors.
+- The threshold leaves every existing GLM suite unchanged, including the near-edge and calendar-year cases.
 
 ## Tests
 
@@ -39,6 +38,8 @@ forms √((N + 1)/(N + 2))/(N + 2) and N + 2, which the complemented input does 
 - the coefficient rounded once from the counts;
 - SE and Pearson χ² within a tight relative tolerance of the closed forms;
 - equal to the complemented input;
-- `nearerFarEdge` and `complementedSide` unit cases.
+- `#NUM!` for Codex's rows with groups near both edges (1E14 and 8E14 trials);
+- the exact constant kept on a resolved failure side;
+- `tailResolved` and `complementedSide` unit cases.
 
 Two of these fail on main.
