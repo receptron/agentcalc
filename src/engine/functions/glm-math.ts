@@ -32,6 +32,7 @@ import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pai
 import { dot } from "./projection";
 import { exactDot, exactSum } from "./exact-residual-math";
 import { countScores, type ScaledScores } from "./glm-count-score-math";
+import { exactProductScores, type SlopeFactors } from "./glm-exact-score-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { SMALLEST_NORMAL } from "./survreg-scaling";
 import { countRows, countsSeparate, mergedRows, type MergedRows } from "./glm-rows-math";
@@ -78,6 +79,9 @@ export interface GlmModel {
   /** Poisson's log link, whose IRLS weight is μ itself: formed and divided by μ, with the steps, weight shifts and
    *  start that counts near either end of the doubles need. */
   countRange?: boolean;
+  /** dμ/dη/V(μ) as factors whose exact product the score takes (Gaussian log and inverse), so a cancelling group's
+   *  score is not lost to its terms' rounding. */
+  slopeFactors?: SlopeFactors;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -224,11 +228,8 @@ function irlsStepIn(
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
-  const scores: ScaledScores =
-    model.countRange === true
-      ? countScores(data, means, weighted.exponent)
-      : plainScores(splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means])));
-  const move = model.countRange === true ? movesOf(covariance, scores) : covariance.map((line) => dot(line, scores.scaled));
+  const scores = scoresIn(scaling, data, model, { weights, exponent: weighted.exponent }, beta, means);
+  const move = model.countRange === true || model.slopeFactors !== undefined ? movesOf(covariance, scores) : covariance.map((line) => dot(line, scores.scaled));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
   const deviations = residuals.map((residual, row) => Math.abs(residual) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits));
@@ -236,6 +237,20 @@ function irlsStepIn(
   // its share of 1 or of a predictor that cannot vanish, and an allowance there reads a steady escape as rounding.
   const rounding = (row: number): number => (model.link.reachesZeroMean ? hatRounding(data.design, covariance, weights, deviations, row) : 0);
   return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding };
+}
+
+/** The step's scores: a count fit's and a Gaussian log or inverse fit's exactly, each with its own power of two. */
+function scoresIn(
+  scaling: Scaling,
+  data: GlmData,
+  model: GlmModel,
+  weighted: { weights: readonly number[]; exponent: number },
+  beta: readonly number[],
+  means: readonly number[],
+): ScaledScores {
+  if (model.countRange === true) return countScores(data, means, weighted.exponent);
+  if (model.slopeFactors !== undefined) return exactProductScores(data, means, model.slopeFactors, weighted.exponent);
+  return plainScores(splitScores(data, model, weighted.weights, beta, means, valuesIn(scaling, [...data.ys, ...means])));
 }
 
 // Above this mean a share's upper tail 1 − μ is the smaller, and the one rounding would lose.
