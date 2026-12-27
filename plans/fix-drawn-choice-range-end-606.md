@@ -15,17 +15,19 @@ that value is calculated once and the call is replaced by the error the range en
 catcher's calculated first argument already is in passedReference.ts). The decision is then never drawn again, and the
 answer is the one the same decision bound by `LET` gives.
 
-The rule says what is PERMITTED (`plainDecision.ts`): IF, IFS (in pairs), CHOOSE or SWITCH with no array constant or
-range in it, every call in it given an argument count it takes, naming no missing sheet, where the text read around the
-call draws nothing and miscounts no call. Anything else is left as before; this deliberately refuses some safe forms
-(a decision beside another draw, a nested lift that would not lift).
+The rule says what is PERMITTED (`plainDecision.ts`), and anything else is left as before; it deliberately refuses
+some safe forms. Permitted: IF, IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and
+whose other arguments are each a written value or one cell, with no array constant, range, sheet mark, percent or
+spaced bracket in it; the range's other end one cell touching the operator, with no percent after the range; the text
+read around the call drawing nothing and miscounting no call; and no missing sheet named in the call.
 
 ## Tests
 
-`tests/engine/test_drawnChoiceValueRangeEnd.ts`: generated IF, CHOOSE, IFS and SWITCH choices of values and cells, at
-either end of a range, under callers drawing nowhere else, each against the same decision bound by `LET` (answer and
+`tests/engine/test_drawnChoiceValueRangeEnd.ts`: generated IF, CHOOSE, IFS and SWITCH choices of written values and
+cells, at either end of a range, under callers drawing nowhere else, each against the same decision bound by `LET` (answer and
 draws); one left in an argument never read draws nothing; forms outside the permitted shape answer and draw as main
-does; a drawing answer is left as before; two choices at both ends answer as their LET form.
+does; a drawing answer is left as before; two choices at both ends answer as their LET form; the permitted shapes in
+both directions.
 
 ## Left open
 

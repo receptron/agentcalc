@@ -28,7 +28,7 @@ import { isCellArray } from "./cellArray";
 import { isWrittenValue } from "./writtenValue";
 import { wholeCall } from "./heldDecisions";
 import { mentionsMissingSheet } from "./sheetMentions";
-import { callsTakeTheirCounts, isPlainDecision } from "./plainDecision";
+import { callsTakeTheirCounts, endsBesideOneCell, isPlainDecision } from "./plainDecision";
 import { functionRegistry } from "./registry";
 import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
@@ -67,34 +67,35 @@ interface ReadAhead {
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
  *  that INDEX, a catcher or a drawn decision's value answers; null when it chooses no single cell. What is read ahead is
  *  as `ahead` permits. */
-function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead, around: string): string | null {
+function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead, around: string | null): string | null {
   const reader = passingReader(context, ahead);
   const answer = passedThrough(text, reader, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
   const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
   if (isSpreadsheetError(cell) || isSoleReference(cell)) return cell;
-  const settled = reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
+  const settled =
+    around !== null && reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
   return settled ? decidedValueEnd(text, chosen, reader) : null;
 }
 
 /** For a plain decision (`isPlainDecision`) already decided, whose chosen argument is one value: the error the range
- *  end then answers, so the decision is never drawn again; else null. Reached only where the text read around the call
- *  draws nothing, miscounts no call and the call names no missing sheet. */
+ *  end then answers, so the decision is never drawn again; else null. Reached only where the range's other end is one
+ *  cell, the text read around the call draws nothing and miscounts no call, and the call names no missing sheet. */
 function decidedValueEnd(call: string, chosen: string, reader: PassingReader): string | null {
   if (chosen === "" || !decidesByFirstDrawAlone(call, reader)) return null;
-  if (!isWrittenValue(chosen) && !reader.answersValue(chosen)) return null;
+  if (!isWrittenValue(chosen)) return null;
   const value = reader.evaluateKeepingTables(chosen);
   return isCellArray(value) ? null : endErrorCode(value);
 }
 
-/** Whether `call` is a plain decision, every call in it given a count it takes, whose first argument draws and whose
- *  others answer alike: a drawing answer is left in its turn. */
+/** Whether `call` is a plain decision (plainDecision.ts), every call in it given a count it takes, whose first argument
+ *  draws. */
 function decidesByFirstDrawAlone(call: string, reader: PassingReader): boolean {
   const parts = wholeCall(call);
-  if (parts === null || !isPlainDecision(parts, blankedLiterals(call))) return false;
+  if (parts === null || !isPlainDecision(parts, call)) return false;
   if (reader.answersAlike(parts.args[0] ?? "")) return false;
-  return callsTakeTheirCounts(call, takesArgumentCount) && parts.args.slice(1).every((arg) => reader.answersAlike(arg));
+  return callsTakeTheirCounts(call, takesArgumentCount);
 }
 
 /** `name`'s arguments counted as it takes them. */
@@ -137,7 +138,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const around = `${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`.replace(/^=/, "");
+  const around = endsBesideOneCell(text, start, close + 1) ? `${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`.replace(/^=/, "") : null;
   const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]), around);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
