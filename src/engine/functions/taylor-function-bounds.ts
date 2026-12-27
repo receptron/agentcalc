@@ -8,21 +8,69 @@
  */
 
 import { scaledSum, type Piece } from "./exact-residual-math";
-import { exact, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
+import { boundedRecurrence, exact, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
-import type { SeriesView } from "./taylor-rational-bounds";
-import { boundedExpSeries, boundedLnSeries, boundedSineCosine, type Series } from "./taylor-series-math";
+import { powerStep } from "./taylor-power-start-math";
+import { boundedQuotientSeries, type SeriesView } from "./taylor-rational-bounds";
+import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 
-type BoundedRule = (a: Series) => readonly Bounded[] | null;
+type BoundedRule = (args: readonly Series[]) => readonly Bounded[] | null;
+
+/** A rule of one argument; null for a call of any other arity. */
+const unary =
+  (rule: (a: Series) => readonly Bounded[] | null): BoundedRule =>
+  (args) => {
+    const [a] = args;
+    return args.length === 1 && a !== undefined ? rule(a) : null;
+  };
+
+/** LN(a)/LN(base), each logarithm bounded from its rounded start, and the quotient worked on those bounds. */
+function boundedLogarithm(a: Series, base: Series): readonly Bounded[] | null {
+  const [lnA, lnBase] = [boundedLnSeries(a), boundedLnSeries(base)];
+  return lnA === null || lnBase === null ? null : boundedQuotientSeries(lnA, lnBase);
+}
+
+const DEFAULT_LOG_BASE = 10;
+const commonLogarithm = (a: Series): readonly Bounded[] | null => boundedLogarithm(a, constantSeries(DEFAULT_LOG_BASE, a.length));
+
+type QuotientOfPair = (pair: { sine: Bounded[]; cosine: Bounded[] }, one: readonly Bounded[]) => [readonly Bounded[], readonly Bounded[]];
+
+/** TAN, COT, SEC or CSC: a quotient of the circular sine and cosine, worked on their bounds. */
+const circularQuotient = (pick: QuotientOfPair): BoundedRule =>
+  unary((a) => {
+    const pair = boundedSineCosine(a, false);
+    const one = a.map((_, k) => exact(k === 0 ? 1 : 0));
+    return pair === null ? null : boundedQuotientSeries(...pick(pair, one));
+  });
+
+const SQUARE_ROOT = 1 / 2;
+
+/** SQRT(a) by Miller's recurrence from its bounded start; null where a₀ is not above 0, whose root is not analytic. */
+const boundedSquareRoot = (a: Series): readonly Bounded[] | null =>
+  (a[0] ?? 0) > 0 && a.every(Number.isFinite) ? boundedRecurrence(a.length, (power, k) => powerStep(a, SQUARE_ROOT, k, power)) : null;
 
 const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
-  EXP: boundedExpSeries,
-  LN: boundedLnSeries,
-  SIN: (a) => boundedSineCosine(a, false)?.sine ?? null,
-  COS: (a) => boundedSineCosine(a, false)?.cosine ?? null,
-  SINH: (a) => boundedSineCosine(a, true)?.sine ?? null,
-  COSH: (a) => boundedSineCosine(a, true)?.cosine ?? null,
+  EXP: unary(boundedExpSeries),
+  LN: unary(boundedLnSeries),
+  SIN: unary((a) => boundedSineCosine(a, false)?.sine ?? null),
+  COS: unary((a) => boundedSineCosine(a, false)?.cosine ?? null),
+  SINH: unary((a) => boundedSineCosine(a, true)?.sine ?? null),
+  COSH: unary((a) => boundedSineCosine(a, true)?.cosine ?? null),
+  LOG: ([a, base, ...rest]) => (a === undefined || rest.length > 0 ? null : base === undefined ? commonLogarithm(a) : boundedLogarithm(a, base)),
+  LOG10: unary(commonLogarithm),
+  TAN: circularQuotient(({ sine, cosine }) => [sine, cosine]),
+  COT: circularQuotient(({ sine, cosine }) => [cosine, sine]),
+  SEC: circularQuotient(({ cosine }, one) => [one, cosine]),
+  CSC: circularQuotient(({ sine }, one) => [one, sine]),
+  SQRT: unary(boundedSquareRoot),
 };
+
+/** The rules with a bounded route, in the order they were given one. A route's bound can vouch for a lift an earlier
+ *  route's refused, so each generation (below) is read on its own and every refusal any of them makes stands. */
+const FIRST_ROUTES = ["EXP", "LN", "SIN", "COS", "SINH", "COSH"];
+const SECOND_ROUTES = [...FIRST_ROUTES, "LOG", "LOG10"];
+const THIRD_ROUTES = [...SECOND_ROUTES, "TAN", "COT", "SEC", "CSC"];
+export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [FIRST_ROUTES, SECOND_ROUTES, THIRD_ROUTES, [...THIRD_ROUTES, "SQRT"]];
 
 /** Whether `name`'s rule has a bounded route here. */
 export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_RULES, name);
@@ -45,10 +93,9 @@ const standsAsExact = (value: number, bound: Bounded): boolean => !mayHaveLost(v
 /** The view of a call to `name` on `args` that answered `plain`; null where its rule has no bounded route here, or none of
  *  its coefficients is 0 or below the normal doubles, or the route takes no part: the plain coefficients stand as exact. */
 export function functionView(name: string, args: readonly Series[], plain: Series): SeriesView | null {
-  const [a] = args;
   const rule = hasBoundedRoute(name) ? BOUNDED_RULES[name] : undefined;
-  if (rule === undefined || a === undefined || args.length !== 1 || !plain.some(mayHaveLost)) return null;
-  const bounded = rule(a);
+  if (rule === undefined || !plain.some(mayHaveLost)) return null;
+  const bounded = rule(args);
   if (bounded === null) return null;
   const boundAt = (k: number): Bounded => bounded[k] ?? UNBOUNDED;
   const trusted = plain.map((value, k) => standsAsExact(value, boundAt(k)));

@@ -72,12 +72,17 @@ export function exactMatchIndex(lookupValue: LookupCell, cells: readonly LookupC
 export const isOneValueLookupArray = (range: string): boolean =>
   range.trim() !== "" && !isUnion(range.trim()) && isOneValueArgument(range) && !isRangeWithNonReferenceText(range) && !mayNameReference(range);
 
+/** The table the call `range` answers; a one value the evaluator read ahead for its error stands for it, as reading it
+ *  again would calculate it again, a Database call's draws or a chart included, which the evaluator keeps no value for. */
+const calledGrid = (context: FunctionContext, range: string, read: (call: string) => CellValue[][]): CellValue[][] =>
+  (isOneValueLookupArray(range) ? context.readAheadTableOf?.(range) : undefined) ?? read(range);
+
 /** Each cell of a range as the lookups read it: a blank cell as null (it matches no 0 and no empty
  *  text), the rest as the raw reader gives them. A table a call answers, or one value as a 1×1 table, has a
  *  blank element as its blank cell. */
 export function lookupCells(context: FunctionContext, range: string): readonly LookupCell[] {
   const isCalled = answersTable(range) || isOneValueLookupArray(range);
-  if (isCalled && context.getCalledTableKeepingBlanks) return lookupRowsOf(context.getCalledTableKeepingBlanks(range)).flat();
+  if (isCalled && context.getCalledTableKeepingBlanks) return lookupRowsOf(calledGrid(context, range, context.getCalledTableKeepingBlanks)).flat();
   const stored = context.valueOnlyRange?.(range)?.values;
   if (stored) return stored;
   const raw = rawRangeReader(context)(range);

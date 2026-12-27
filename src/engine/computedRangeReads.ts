@@ -271,6 +271,19 @@ export const keptTableIn =
     const value = writtenOnce(args, key) ? values.get(key) : undefined;
     return value === undefined ? undefined : grid(value);
   };
+/** Each value a call's range places read ahead anew, by the text read. */
+export type RangePlaceReads = Map<string, FormulaValue[]>;
+
+/** The table read ahead for an argument, blank elements kept: only where that text was read once for the call and no
+ *  other argument of the call is written alike, so the value is that argument's own reading. */
+export const readAheadTableIn =
+  (reads: ReadonlyMap<string, readonly FormulaValue[]>, args: readonly string[]) =>
+  (arg: string): CellArray | undefined => {
+    const key = keptKey(arg);
+    const [value, ...more] = reads.get(key) ?? [];
+    const alone = args.filter((written) => keptKey(written) === key).length === 1;
+    return value === undefined || more.length > 0 || !alone ? undefined : grid(value);
+  };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });
 const filledCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: false, skipBlanks: true });
