@@ -11,7 +11,7 @@ import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedStep, exact, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
 import { recoveryPowerSeries, viewPowerSeries } from "./taylor-power-start-math";
-import { boundedProduct, boundedQuotientSeries, boundedSum, exactSeries, type SeriesView } from "./taylor-rational-bounds";
+import { boundedQuotientSeries, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 
 type BoundedRule = (args: readonly Series[]) => readonly Bounded[] | null;
@@ -61,12 +61,21 @@ const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bound
 // Math.atan and the worksheet's ATANH are within an ulp or two of the exact value.
 const INVERSE_START_ROUNDING = 4 * Number.EPSILON;
 
+/** 1 + sign·a², each coefficient summed from the input's own doubles and rounded once, so 1 − a₀² next to ±1 keeps its
+ *  size rather than a rounding of a₀² cancelling it away. */
+const unitPlusSquare = (a: Series, sign: number): Bounded[] =>
+  a.map((_, k) =>
+    boundedStep({
+      products: [[exact(k === 0 ? 1 : 0)], ...Array.from({ length: k + 1 }, (_, j) => [exact(sign * (a[j] ?? 0)), exact(a[k - j] ?? 0)])],
+      divisors: [],
+    }),
+  );
+
 /** ATAN (sign 1) or ATANH (sign −1): f₀ from the worksheet's start, then f_k = (1/k)·Σ j·a_j·g_{k−j} over the bounded
  *  g = 1/(1 + sign·a²); null where the start is no finite number or g's divisor bound reaches 0. */
 function boundedInverseTangent(a: Series, sign: number, start: number): readonly Bounded[] | null {
-  const exactA = exactSeries(a);
   const one = a.map((_, k) => exact(k === 0 ? 1 : 0));
-  const g = Number.isFinite(start) && a.every(Number.isFinite) ? boundedQuotientSeries(one, boundedSum(one, boundedProduct(exactA, exactA), sign)) : null;
+  const g = Number.isFinite(start) && a.every(Number.isFinite) ? boundedQuotientSeries(one, unitPlusSquare(a, sign)) : null;
   if (g === null) return null;
   const tail = (k: number): Bounded =>
     boundedStep({ products: Array.from({ length: k }, (_, i) => [exact(i + 1), exact(a[i + 1] ?? 0), g[k - i - 1] ?? UNBOUNDED]), divisors: [k] });
