@@ -23,7 +23,16 @@ import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
-import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
+import {
+  blankKeepingLookupValue,
+  exactMatchIndex,
+  inclusiveRange,
+  indexedPosition,
+  isOneValueLookupArray,
+  lookupCells,
+  lookupTable,
+  type LookupTable,
+} from "./lookupReading";
 
 /** The match and search modes XLOOKUP and XMATCH have. */
 const XMATCH_MODES = new Set([-1, 0, 1, 2, 3]);
@@ -181,7 +190,7 @@ function pickedArgument(args: string[], once: FunctionContext, returnBounds: Ran
   const fallback = args[3]?.trim() ?? "";
   if (isSpreadsheetErrorValue(matchIdx) || (matchIdx === -1 && fallback === "") || calculatesToError(lookupArray, once)) return null;
   if (matchIdx === -1) return fallback;
-  const lookupBounds = lookupTable(lookupArray, once)?.bounds;
+  const lookupBounds = lookupArrayBounds(lookupArray, once);
   const found = lookupBounds === undefined ? null : lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
   return found === null ? null : referenceText(found);
 }
@@ -209,6 +218,13 @@ function loneLookupValue(arg: string, context: FunctionContext): LookupCell | Fo
   return cells.length === 1 ? cells[0] : undefined;
 }
 
+// One value searched as one cell runs down a column, as a single cell does.
+const ONE_CELL_BOUNDS: RangeBounds = { sheetPrefix: "", startRow: 1, startCol: 0, endRow: 1, endCol: 0 };
+
+/** A lookup array's bounds, read without calculating it: a reference's or a table's, one value's as one cell. */
+const lookupArrayBounds = (arg: string, context: FunctionContext): RangeBounds | undefined =>
+  lookupTable(arg, context)?.bounds ?? (isOneValueLookupArray(arg) ? ONE_CELL_BOUNDS : undefined);
+
 /** The bounds of an argument written as one reference (not a union), or null. */
 function writtenBounds(arg: string): RangeBounds | null {
   const reference = arg.trim();
@@ -219,9 +235,9 @@ function writtenBounds(arg: string): RangeBounds | null {
  *  of both, else the return array's cell there (#N/A past its end). */
 function returnedAt(context: FunctionContext, lookupArrayRange: string, returnArrayRange: string, matchIdx: number): FormulaValue {
   const returnTable = lookupTable(returnArrayRange, context);
-  const lookupTableShape = lookupTable(lookupArrayRange, context);
-  if (returnTable && lookupTableShape && isTwoDimensional(returnTable.bounds)) {
-    return matchedLine(returnTable, isRowRange(lookupTableShape.bounds), matchIdx);
+  const lookupBounds = lookupArrayBounds(lookupArrayRange, context);
+  if (returnTable && lookupBounds && isTwoDimensional(returnTable.bounds)) {
+    return matchedLine(returnTable, isRowRange(lookupBounds), matchIdx);
   }
   const returnArray = context.valueOnlyRange?.(returnArrayRange)?.values ?? rawRangeReader(context)(returnArrayRange);
   const answer = returnArray[matchIdx];
