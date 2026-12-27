@@ -10,7 +10,7 @@ later decision could choose another argument.
 ## Fix
 
 Where the call is IF, IFS, CHOOSE or SWITCH, its first argument draws and its other arguments answer alike, and the
-decision just taken chooses one value (written out, `writtenValue.ts`, or a value by its grammar, `valueGrammar.ts`),
+decision just taken chooses one value written out (`writtenValue.ts`),
 that value is calculated once and the call is replaced by the error the range end then answers (`endErrorCode`, as a
 catcher's calculated first argument already is in passedReference.ts). The decision is then never drawn again, and the
 answer is the one the same decision bound by `LET` gives.
@@ -18,7 +18,8 @@ answer is the one the same decision bound by `LET` gives.
 The rule says what is PERMITTED (`plainDecision.ts`), and anything else is left as before; it deliberately refuses
 some safe forms. Permitted: IF, IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and
 whose other arguments are each a written value or one cell, with no array constant, range, sheet mark, percent or
-spaced bracket in it; the range's other end one cell touching the operator, with no percent after the range; the text
+spaced bracket in it; the range's other end one cell touching the operator, the range standing alone as an argument (only a bracket, a
+comma or the formula's edge on either side); the text
 read around the call drawing nothing and miscounting no call; and no missing sheet named in the call.
 
 ## Tests

@@ -76,6 +76,12 @@ describe("a choice read as before", () => {
     ["ERROR.TYPE(SUM(foo:IF(RAND()<2,2,A1)))", 5, 5],
     ["IFERROR(ROWS((A1,A2):IF(RAND()<2,2,A1)),99)", 1, 4],
     ["SUM(IF(RAND()<2,2,A1):OFFSET(A1))", "#VALUE!", 4],
+    ["IFNA(SUM(NA() IF(RAND()<2,2,A1):A3),42)", 42, 2],
+    ["IFNA(SUM(NA() A1:IF(RAND()<2,2,A1)),42)", 42, 2],
+    ["ERROR.TYPE(SUM(INDEX(A1,2) A1:IF(RAND()<2,2,A1)))", 4, 3],
+    ["ERROR.TYPE(SUM(foo:IF(RAND()<2,2,A1):A3))", 5, 5],
+    ["ERROR.TYPE(SUM(名A1:IF(RAND()<2,2,A1)))", 5, 5],
+    ["ERROR.TYPE(SUM(IF(RAND()<2,2,A1):A1 %))", 3, 5],
   ];
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
@@ -142,9 +148,22 @@ describe("isPlainDecision and endsBesideOneCell", () => {
   });
   it("permit only one cell, touching the operator, as the range's other end", () => {
     const at = (text: string): boolean => endsBesideOneCell(text, text.indexOf("IF("), text.indexOf(")") + 1);
-    ["IF(x):A3", "SUM(IF(x):$A$3)", "A1:IF(x)", "SUM(B2:IF(x))"].forEach((text) => assert.equal(at(text), true, text));
-    ["IF(x):A3%", "IF(x):A1:A3", "IF(x):foo", "foo:IF(x)", "(A1,A2):IF(x)", "A1:IF(x)%", "IF(x) :A3", "IF(x):OFFSET(A1)", "IF(x)"].forEach((text) =>
-      assert.equal(at(text), false, text),
-    );
+    ["IF(x):A3", "SUM(IF(x):$A$3)", "A1:IF(x)", "SUM(B2:IF(x))", "SUM(1,A1:IF(x))", "=IF(x):A3"].forEach((text) => assert.equal(at(text), true, text));
+    [
+      "IF(x):A3%",
+      "IF(x):A1:A3",
+      "IF(x):foo",
+      "foo:IF(x)",
+      "(A1,A2):IF(x)",
+      "A1:IF(x)%",
+      "IF(x) :A3",
+      "IF(x):OFFSET(A1)",
+      "IF(x)",
+      "NA() IF(x):A3",
+      "B1 A1:IF(x)",
+      "foo:IF(x):A3",
+      "名A1:IF(x)",
+      "IF(x):A1 %",
+    ].forEach((text) => assert.equal(at(text), false, text));
   });
 });

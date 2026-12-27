@@ -3,7 +3,7 @@
  * permitted is listed, and anything else is left to the range's own reading, so some safe forms are refused too: IF,
  * IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and whose other arguments are each
  * a written value or a cell, with no array constant, range or spaced bracket in it; and the range's other end one cell,
- * with no percent after the range.
+ * the range standing alone as an argument.
  */
 
 import { takesOwnCount } from "./heldDecisions";
@@ -17,8 +17,10 @@ const DECIDING_CALLS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWI
 const DRAWING_CALLS: ReadonlySet<string> = new Set(["RAND", "RANDBETWEEN"]);
 const UNPLAIN_MARKS = /[{:!%]|[\w.]\s+\(/;
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
-const CELL_BEFORE = /(?:^|[^\w.$!:'"\])])(\$?[A-Z]{1,3}\$?\d+)$/i;
-const CELL_AFTER = /^(\$?[A-Z]{1,3}\$?\d+)(?![\w.$!:(%])/i;
+const CELL_BEFORE = /\$?[A-Z]{1,3}\$?\d+$/i;
+const CELL_AFTER = /^\$?[A-Z]{1,3}\$?\d+/i;
+const OPENS = ["", "(", ",", "="];
+const CLOSES = ["", ")", ","];
 
 /** Whether `arg` is a written value or one cell. */
 const isPlainArm = (arg: string): boolean => isWrittenValue(arg) || CELL.test(arg.trim());
@@ -36,11 +38,19 @@ export function isPlainDecision(parts: { name: string; args: readonly string[] }
 }
 
 /** Whether the call at `start` to `end` (exclusive) of `text` ends a range whose other end is one cell, the operator
- *  touching both, and no percent follows the range. */
+ *  touching both, and the range stands alone as an argument: nothing but a bracket, a comma or the formula's edge on
+ *  either side, so no intersection, chain, percent or name glued to it. */
 export function endsBesideOneCell(text: string, start: number, end: number): boolean {
-  if (text[end] === ":") return CELL_AFTER.test(text.slice(end + 1));
-  return text[start - 1] === ":" && CELL_BEFORE.test(text.slice(0, start - 1)) && text[end] !== "%";
+  if (text[end] === ":") {
+    const cell = CELL_AFTER.exec(text.slice(end + 1))?.[0];
+    return cell !== undefined && standsAlone(text, start, end + 1 + cell.length);
+  }
+  const cell = text[start - 1] === ":" ? CELL_BEFORE.exec(text.slice(0, start - 1))?.[0] : undefined;
+  return cell !== undefined && standsAlone(text, start - 1 - cell.length, end);
 }
+
+/** Whether `text` from `start` to `end` (exclusive) has only a bracket, a comma or the edge on either side. */
+const standsAlone = (text: string, start: number, end: number): boolean => OPENS.includes(text[start - 1] ?? "") && CLOSES.includes(text[end] ?? "");
 
 /** Whether every call written in `text` is given an argument count it takes (`takesArguments`): a miscounted one fails
  *  the whole formula, which a decision taken out of it must not turn into a later error. */
