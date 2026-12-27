@@ -3,8 +3,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { positiveStart, type ProgramSolver, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
-import { solveLinearProgram } from "../../src/engine/functions/linear-program-math.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { type FreeSolver, orientedStart, positiveStart, type ProgramSolver, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
+import { LINEAR_WORK_BUDGET } from "../../src/engine/functions/linear-program-math.ts";
+import { solveLinear, type LinearProgram } from "../../src/engine/functions/simplex-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 const COEFFICIENT_COLUMN = 1;
@@ -103,8 +105,26 @@ const wideRows = (): number[][] => {
   const unitRows = Array.from({ length: further }, (_, k) => [1, 0].map((y) => [y, 0, 0, ...Array.from({ length: further }, (_, j) => (j === k ? 1 : 0))]));
   return [...padded, ...unitRows.flat()];
 };
-// Rows enough that the program's tableau passes its cap.
+// Rows enough that the whole program's tableau passes its cap.
 const TALL_ROWS = 2000;
+// The simplex's tableau cap the start's programs keep within.
+const MOST_TABLEAU_CELLS = 2 ** 22;
+// Codex's design whose programs together would spend past one budget, each solve's own budget being fresh.
+const BUDGET_COLUMNS = 256;
+const BUDGET_ROWS = 800;
+// Codex's designs whose oriented program's rounded point leaves a mean at or below the margin.
+const ROUNDED_POINT_CASES = 7;
+// Codex's design whose raised point maps back finite but rounds its first mean past the margin, the found point not.
+const RAISE_ROUNDING_DESIGN = [
+  [1e308, 0, 0],
+  [0, 1, 1.490116119384766e-8],
+];
+const RAISE_ROUNDING_MEAN = 1e-5;
+// Codex's design whose decisive gain in t's own units is about 5e-10, below the simplex's tolerance of 1e-9.
+const BELOW_TOLERANCE_DESIGN = [
+  [1.46e-8, 1, 0, 0.5],
+  [5e-10, 0, 1, -0.1],
+];
 // #681's rows with counts far past 1: the Poisson start must sit at the counts' scale, not at a mean of a half.
 const LARGE_COUNT = 2 ** 80;
 const OPPOSITE_ROWS = [
@@ -154,6 +174,26 @@ const numberAt = (table: CellValue[][], row: number, column: number): number => 
   return Number(value);
 };
 const isNear = (value: number, reference: number, tolerance = RELATIVE_TOLERANCE): boolean => Math.abs(value - reference) <= tolerance * Math.abs(reference);
+const meansOf = (design: readonly (readonly number[])[], beta: readonly number[]): number[] =>
+  (design[0] ?? []).map((_, row) => design.reduce((total, column, j) => total + (column[row] ?? 0) * (beta[j] ?? 0), 0));
+/** The cells of the simplex's tableau for a program, as the start counts them. */
+const cellsOf = (program: LinearProgram): number => (program.rows.length + 1) * (program.objective.length + 2 * program.rows.length + 1);
+/** A solver that records each program's cells and counts each pivot as them. */
+const tracking = (): { solve: ProgramSolver; cells: number[]; spent: { steps: number } } => {
+  const cells: number[] = [];
+  const spent = { steps: 0 };
+  const solve: ProgramSolver = (program, stopped) => {
+    cells.push(cellsOf(program));
+    return solveLinear(program, () => ((spent.steps += cellsOf(program)), stopped()));
+  };
+  return { solve, cells, spent };
+};
+/** Whether every mean at beta clears GLM's start margin, √ε of the largest row's terms, on both sides of (0, 1). */
+const clearsMargin = (design: readonly (readonly number[])[], beta: readonly number[]): boolean => {
+  const terms = (design[0] ?? []).map((_, row) => design.reduce((total, column, j) => total + Math.abs((column[row] ?? 0) * (beta[j] ?? 0)), 0));
+  const margin = Math.sqrt(Number.EPSILON) * Math.max(...terms);
+  return meansOf(design, beta).every((mean) => mean > margin && 1 - mean > margin);
+};
 
 describe("GLM's start without a constant column, where it fits", () => {
   it("starts a binomial identity fit without a constant inside the range, so it fits in any units", () => {
@@ -289,10 +329,26 @@ describe("GLM's start without a constant column beside a row of tiny terms", () 
   });
 });
 
-describe("positiveStart", () => {
-  const meansOf = (design: number[][], beta: readonly number[]): number[] =>
-    (design[0] ?? []).map((_, row) => design.reduce((total, column, j) => total + (column[row] ?? 0) * (beta[j] ?? 0), 0));
+// A small mixed-sign design both programs clear, and the free program's start for it, bit for bit.
+const BOTH_CLEAR_DESIGN = [
+  [1, 0, 1, 0],
+  [0, 1, -1, 1],
+];
+const FREE_START = [0.5, 0.24999999999999994];
+// The most rows of `mixed` whose free tableau fits its cap; one more passes it.
+const FREE_CAP_ROWS = 720;
+const refusing: ProgramSolver = () => {
+  throw new Error("the oriented program ran");
+};
+const infeasible: ProgramSolver = () => ({ kind: "infeasible" });
+/** A free solver that counts its calls and finds nothing, so each design falls through to the oriented one. */
+const countingFree = (): { solveFree: FreeSolver; calls: number[] } => {
+  const calls: number[] = [];
+  return { solveFree: (rows) => (calls.push(rows.length), null), calls };
+};
+const mixed = (rows: number): number[][] => Array.from({ length: 2 }, (_, j) => Array.from({ length: rows }, (_, row) => (row % 2 === j ? 1 : -1 / 2)));
 
+describe("positiveStart", () => {
   it("makes every mean positive with the largest a half, in any column units", () => {
     [1, 1e-300, 1e300, -3].forEach((scale) => {
       const design = [NO_CONSTANT_X.map((x) => x * scale), ON_EDGE_OTHER];
@@ -337,22 +393,80 @@ describe("positiveStart", () => {
     assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
   });
 
-  it("never builds the program where its tableau would pass its cap, and builds it below", () => {
-    const calls: number[] = [];
-    const counting: ProgramSolver = (spec) => {
-      calls.push(spec.inequalities.coefficients.length);
-      return solveLinearProgram(spec);
-    };
-    const mixed = (rows: number): number[][] => Array.from({ length: 2 }, (_, j) => Array.from({ length: rows }, (_, row) => (row % 2 === j ? 1 : -1 / 2)));
-    assert.equal(positiveStart(mixed(TALL_ROWS), 1 / 2, counting), null);
-    assert.deepEqual(calls, []);
-    assert.ok(positiveStart(mixed(2), 1 / 2, counting) !== null);
-    assert.equal(calls.length, 1);
-  });
-
   it("is null without rows or columns", () => {
     assert.equal(positiveStart([], 1 / 2), null);
     assert.equal(positiveStart([[]], 1 / 2), null);
+  });
+});
+
+describe("orientedStart, the search where the free program's start does not clear the margin", () => {
+  it("raises a column the margin does not need, so its coefficient does not underflow", () => {
+    const design = [
+      [1e308, 0, 0],
+      [0, 1, 1e-6],
+    ];
+    const start = orientedStart(design, 1e-12);
+    assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
+  });
+
+  it("keeps the found point where raising a column far below its largest entry would map back past the doubles", () => {
+    const design = [
+      [1e-309, 0, 0],
+      [0, 1, 1e-6],
+    ];
+    const start = orientedStart(design, 1 / 2);
+    assert.ok(start !== null && start.every(Number.isFinite) && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
+  });
+
+  it("takes the found point where only it clears the margin once mapped back", () => {
+    const start = orientedStart(RAISE_ROUNDING_DESIGN, RAISE_ROUNDING_MEAN);
+    assert.ok(start !== null && clearsMargin(RAISE_ROUNDING_DESIGN, start), JSON.stringify(start));
+  });
+
+  it("reaches a start clearing the margin where its last gain is below the simplex's tolerance in t's own units", () => {
+    const start = orientedStart(BELOW_TOLERANCE_DESIGN, 1 / 2);
+    assert.ok(start !== null && clearsMargin(BELOW_TOLERANCE_DESIGN, start), JSON.stringify(start));
+  });
+});
+
+describe("positiveStart's order: the free program, then the oriented one", () => {
+  it("takes the free program's start where it clears, without running the oriented program", () => {
+    assert.deepEqual(positiveStart(BOTH_CLEAR_DESIGN, 1 / 2, refusing), FREE_START);
+  });
+
+  it("runs the free program once, then the oriented program where the free one finds nothing", () => {
+    const { solveFree, calls } = countingFree();
+    const start = positiveStart(BOTH_CLEAR_DESIGN, 1 / 2, solveLinear, solveFree);
+    assert.deepEqual(calls, [BOTH_CLEAR_DESIGN[0].length]);
+    assert.ok(start !== null && clearsMargin(BOTH_CLEAR_DESIGN, start), JSON.stringify(start));
+  });
+
+  it("runs the free program up to its tableau's cap and not past it", () => {
+    const { solveFree, calls } = countingFree();
+    [FREE_CAP_ROWS, FREE_CAP_ROWS + 1].forEach((rows) => positiveStart(mixed(rows), 1 / 2, infeasible, solveFree));
+    assert.deepEqual(calls, [FREE_CAP_ROWS]);
+  });
+});
+
+describe("positiveStart on a design too tall for one program", () => {
+  it("never builds a program whose tableau passes its cap, and still finds a start for a tall design", () => {
+    const { solve, cells } = tracking();
+    const design = mixed(TALL_ROWS);
+    const start = orientedStart(design, 1 / 2, solve);
+    assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
+    assert.ok(cells.length > 0 && cells.every((count) => count <= MOST_TABLEAU_CELLS), JSON.stringify(cells));
+  });
+
+  it("spends at most one budget across its search's programs, a pivot past it at most", () => {
+    const { solve, cells, spent } = tracking();
+    const design = Array.from({ length: BUDGET_COLUMNS }, (_, j) => Array.from({ length: BUDGET_ROWS }, (_, row) => Number(row % BUDGET_COLUMNS === j)));
+    orientedStart(design, 1 / 2, solve);
+    assert.ok(cells.length > 1 && spent.steps <= LINEAR_WORK_BUDGET + Math.max(...cells), `${spent.steps} over ${cells.length} programs`);
+  });
+
+  it("is null for a tall design whose last rows no coefficients keep positive together", () => {
+    const design = mixed(TALL_ROWS).map((column, j) => [...column, j === 0 ? 1 : 0, j === 0 ? -1 : 0]);
+    assert.equal(positiveStart(design, 1 / 2), null);
   });
 });
 
@@ -367,5 +481,108 @@ describe("signedStart", () => {
     );
     assert.ok(start !== null && (start[0] ?? 0) < 0 && (start[1] ?? 0) > 0);
     assert.equal(signedStart([[1, -1, 0]], 1 / 2), null);
+  });
+});
+
+// Binomial identity fits without a constant whose only starts are narrow (tests/tools/generate_glm_identity_start_reference.py):
+// rows (successes, x, z, trials).
+interface StartCase {
+  name: string;
+  rows: number[][];
+  coefficients: number[];
+  standardErrors: number[];
+}
+const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
+const isStartCase = (value: unknown): value is StartCase =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "name") === "string" &&
+  ["coefficients", "standardErrors"].every((key) => isNumberList(Reflect.get(value, key))) &&
+  Array.isArray(Reflect.get(value, "rows"));
+const startCase = (name: string): StartCase => {
+  const found = referenceCases("glm-identity-start-reference.json", isStartCase).find((entry) => entry.name === name);
+  assert.ok(found !== undefined, name);
+  return found;
+};
+// The generator's start: its means clear GLM's margin, √ε of the largest row's terms, by far more than rounding.
+const WITNESS = [1 / 2, 1 / 10];
+// (x, z) unit pairs the narrow fit is answered in.
+const START_SCALES = [
+  [1, 1],
+  [1e-6, 1],
+  [1, 1e6],
+  [-2, 3],
+  [1e150, 1e-150],
+];
+// Each narrow fit settles to its maximum; its third row's terms leave a few digits to IRLS's stopping rule.
+const START_TOLERANCE = 1e-9;
+// Columns beside the narrow rows' two, each with five successes in ten trials on its own row, so each coefficient is ½.
+const FURTHER_COLUMNS = 98;
+// Cell updates the wide design's start may spend: its program fits in about a tenth of the solver's budget.
+const WIDE_START_STEPS = 25_000_000;
+const designOf = (rows: readonly (readonly number[])[], width: number): number[][] =>
+  Array.from({ length: width }, (_, j) => rows.map((row) => row[j + 1] ?? 0));
+const columnName = (index: number): string => (index >= 26 ? columnName(Math.floor(index / 26) - 1) : "") + String.fromCharCode(65 + (index % 26));
+const glmOver = (rows: readonly number[][], width: number): CellValue[][] => {
+  const [last, trials, count] = [columnName(width), columnName(width + 1), rows.length];
+  return spilledBeside(
+    `=GLM(A1:A${count},B1:${last}${count},"binomial","identity",FALSE,,,${trials}1:${trials}${count})`,
+    rows.map((row) => [...row]),
+  );
+};
+const scaledRows = (rows: readonly number[][], [sx = 1, sz = 1]: readonly number[]): number[][] =>
+  rows.map(([s = 0, x = 0, z = 0, trials = 0]) => [s, x * sx, z * sz, trials]);
+
+describe("GLM's identity start where only a narrow start clears the margin", () => {
+  it("has a start clearing the margin in every case, so #NUM! there would be the start's miss", () => {
+    ["narrow", "tall"].forEach((name) => assert.ok(clearsMargin(designOf(startCase(name).rows, 2), WITNESS), name));
+  });
+
+  it("fits the narrow rows as mpmath does, in any units", () => {
+    const { rows, coefficients, standardErrors } = startCase("narrow");
+    START_SCALES.forEach((scales) => {
+      const table = glmOver(scaledRows(rows, scales), 2);
+      [0, 1].forEach((k) => {
+        const unit = scales[k] ?? 1;
+        assertNear(numberAt(table, k + 1, COEFFICIENT_COLUMN) * unit, coefficients[k] ?? Number.NaN, START_TOLERANCE, `coef ${k} at ${scales}`);
+        assertNear(numberAt(table, k + 1, SE_COLUMN) * Math.abs(unit), standardErrors[k] ?? Number.NaN, START_TOLERANCE, `se ${k} at ${scales}`);
+      });
+    });
+  });
+
+  it("fits the narrow rows beside many further columns, the start within a bounded work", () => {
+    const { rows, coefficients } = startCase("narrow");
+    const padded = rows.map(([s = 0, x = 0, z = 0, trials = 0]) => [s, x, z, ...Array.from({ length: FURTHER_COLUMNS }, () => 0), trials]);
+    const own = Array.from({ length: FURTHER_COLUMNS }, (_, k) => [5, 0, 0, ...Array.from({ length: FURTHER_COLUMNS }, (_, j) => (j === k ? 1 : 0)), 10]);
+    const wide = [...padded, ...own];
+    const width = 2 + FURTHER_COLUMNS;
+    const table = glmOver(wide, width);
+    const expected = [...coefficients, ...Array.from({ length: FURTHER_COLUMNS }, () => 1 / 2)];
+    expected.forEach((value, k) => assertNear(numberAt(table, k + 1, COEFFICIENT_COLUMN), value, START_TOLERANCE, `column ${k}`));
+    const { solve, spent } = tracking();
+    assert.ok(orientedStart(designOf(wide, width), 1 / 2, solve) !== null);
+    assert.ok(spent.steps > 0 && spent.steps <= WIDE_START_STEPS, String(spent.steps));
+  });
+
+  it("fits Codex's rows whose oriented program's rounded point misses the margin, as main did", () => {
+    ["missed-tolerance-1", "missed-tolerance-2", ...Array.from({ length: ROUNDED_POINT_CASES }, (_, k) => `rounded-point-${k + 1}`)].forEach((name) => {
+      const { rows, coefficients, standardErrors } = startCase(name);
+      const table = glmOver(rows, 2);
+      [0, 1].forEach((k) => {
+        assertNear(numberAt(table, k + 1, COEFFICIENT_COLUMN), coefficients[k] ?? Number.NaN, START_TOLERANCE, `${name} coef ${k}`);
+        assertNear(numberAt(table, k + 1, SE_COLUMN), standardErrors[k] ?? Number.NaN, START_TOLERANCE, `${name} se ${k}`);
+      });
+    });
+  });
+
+  it("fits a design too tall for one program, its narrow row first or last", () => {
+    const { rows, coefficients, standardErrors } = startCase("tall");
+    [rows, [...rows].reverse()].forEach((ordered, at) => {
+      const table = glmOver(ordered, 2);
+      [0, 1].forEach((k) => {
+        assertNear(numberAt(table, k + 1, COEFFICIENT_COLUMN), coefficients[k] ?? Number.NaN, START_TOLERANCE, `coef ${k}, order ${at}`);
+        assertNear(numberAt(table, k + 1, SE_COLUMN), standardErrors[k] ?? Number.NaN, START_TOLERANCE, `se ${k}, order ${at}`);
+      });
+    });
   });
 });
