@@ -80,7 +80,7 @@ NEAR_HALF_CASES = 40
 # value just past the largest double beside a pole.
 POLYGAMMA_FIXED = [[164.0, -1.5], [158.0, -0.5], [166.0, -20.5], [150.0, -3.4999], [101.0, -0.0351779624560461]]
 # Orders and x where ζ(n + 1, x) falls below the doubles but n!·ζ does not, at either sign of x, past LARGE_Q among them.
-POLYGAMMA_UNDERFLOW_FIXED = [[140.0, 201.5], [100.0, 2000.0], [140.0, -200.5], [60.0, 1000000.0], [170.0, 300.25], [150.0, -250.5], [40.0, 100000001.0]]
+POLYGAMMA_UNDERFLOW_FIXED = [[140.0, 201.5], [100.0, 2000.0], [140.0, -200.5], [60.0, 1000000.0], [170.0, 300.25], [150.0, -250.5], [40.0, 100000001.0], [39.0, 70426013.34300704]]
 
 
 def polygamma_near_half_args():

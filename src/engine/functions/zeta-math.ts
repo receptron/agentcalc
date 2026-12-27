@@ -153,6 +153,8 @@ export function digammaReal(x: number): number {
 const LARGEST_FINITE_FACTORIAL = 170;
 
 const SMALLEST_NORMAL = 2 ** -1022;
+// Below this a ζ's last digits come from terms that may be subnormal, so its sum is taken scaled.
+const SCALED_BELOW = SMALLEST_NORMAL / Number.EPSILON;
 
 /** n!·h·(ζ(n + 1, x)·xⁿ⁺¹)·h with h = x^(−(n + 1)/2), for x > 0: no premature underflow to zero where the answer is a normal double. */
 function scaledFactorialZeta(n: number, x: number, factorial: number): number {
@@ -160,11 +162,11 @@ function scaledFactorialZeta(n: number, x: number, factorial: number): number {
   return factorial * halfPower * scaledHurwitz(n + 1, x) * halfPower;
 }
 
-/** (−1)ⁿ⁺¹ n! ζ(n + 1, x), the polygamma as scipy sums it, scaled where ζ falls below the normal doubles but n!·ζ need not. */
+/** (−1)ⁿ⁺¹ n! ζ(n + 1, x), the polygamma as scipy sums it, scaled where ζ nears the subnormal doubles but n!·ζ need not. */
 function polygammaBySum(n: number, x: number): number {
   const factorial = gammaAccurate(n + 1);
   const zeta = hurwitzZeta(n + 1, x);
-  const size = x > 0 && zeta < SMALLEST_NORMAL && Number.isFinite(factorial) ? scaledFactorialZeta(n, x, factorial) : factorial * zeta;
+  const size = x > 0 && zeta < SCALED_BELOW && Number.isFinite(factorial) ? scaledFactorialZeta(n, x, factorial) : factorial * zeta;
   return (n % 2 === 0 ? -1 : 1) * size;
 }
 
