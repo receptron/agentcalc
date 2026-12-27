@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { isLiteralMemberCall, withUnionMembersWritten, type MemberReading } from "../../src/engine/unionSliceMembers.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { cellAt } from "./cellAccess.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const READING: MemberReading = {
@@ -54,6 +56,9 @@ describe("withUnionMembersWritten", () => {
       "=LET(TAKE,LAMBDA(x,y,1),SUM((TAKE(A1:A2,1),A3)))",
       "=MAP({1},LAMBDA(INDEX,SUM((INDEX(A1:A2,1),A3))))",
       "=LET(drop,LAMBDA(x,y,1),SUM((DROP(A1:A2,1),A3)))",
+      "=LET(ıNDEX,LAMBDA(x,y,1),SUM((INDEX(A1:A2,1),A3)))",
+      "=SUM((TAKE(XFE1,1),A3))",
+      "=SUM((TAKE(A1:A2,1),XFE1))",
       "=SUM(TAKE(A1:A2,1),A3)",
       "=(TAKE(A1:A2,1))",
       "=SUM((TAKE(A1:A2,1)))",
@@ -126,9 +131,50 @@ describe("a member name bound or beside a call in another script", () => {
       ["LET(DROP,LAMBDA(x,y,3),SUM((DROP(A1:A2,1),A3)))", "#VALUE!", 0],
       ["LET(INDEX,LAMBDA(x,y,3),SUM((INDEX(A1:A2,1),A3)))", "#VALUE!", 0],
       ["LET(計,LAMBDA(x,y,x+y),TAKE,LAMBDA(x,y,RAND()),計(TAKE(A1:A2,1),A3))", 7.5, 1],
+      ["LET(ıNDEX,LAMBDA(x,y,RAND()),SUM((INDEX(A1:A2,1),A3)))", "#VALUE!", 1],
+      ["LET(計,LAMBDA(x,y,x+y),計(TAKE(A1:A2,1),A3))", 9, 0],
+      ["AREAS((INDEX(Missing!A1:A2,1),A3))", "#REF!", 0],
+      ["COUNTA((INDEX(Missing!A1:A2,1),A3))", 1, 0],
     ].forEach(([formula = "", expected, draws]) => {
       const run = withScriptedDraws([0.5], () => answer(String(formula)));
       assert.deepEqual([run.answer, run.draws], [expected, draws], String(formula));
     });
+  });
+});
+
+describe("a slice of a name shaped like a cell past the grid", () => {
+  it("reads as the slice of the name it binds", () => {
+    ["TAKE", "INDEX"].forEach((name) =>
+      assert.deepEqual(answer(`LET(XFE1,A1:A2,SUM((${name}(XFE1,1),A3)))`), answer(`LET(x,A1:A2,SUM((${name}(x,1),A3)))`), name),
+    );
+  });
+});
+
+/** What `formula` answers on another sheet, beside a sheet named `sheet` holding ROWS. */
+function answerBesideSheet(sheet: string, formula: string): unknown {
+  const [, own] = new SpreadsheetEngine().calculateWorkbook([
+    { name: sheet, data: ROWS.map((row) => row.map((v) => ({ v }))) },
+    { name: "Own", data: [[{ v: formula }]] },
+  ]);
+  return own === undefined ? undefined : cellAt(own.data, 0, 0);
+}
+
+describe("a slice of a sheet named as a member function", () => {
+  it("reads as the written union", () => {
+    ["TAKE", "DROP", "INDEX"].forEach((sheet) =>
+      assert.deepEqual(
+        answerBesideSheet(sheet, `=SUM((TAKE(${sheet}!A1:A2,1),${sheet}!A3))`),
+        answerBesideSheet(sheet, `=SUM((${sheet}!A1,${sheet}!A3))`),
+        sheet,
+      ),
+    );
+  });
+});
+
+describe("many unions side by side", () => {
+  it("writes every one", () => {
+    const terms = Array.from({ length: 50 }, () => "SUM((TAKE(A1:A2,1),A3))");
+    const reading = { referenceOf: () => "A1", reachesOwnCell: () => false };
+    assert.equal(withUnionMembersWritten(`=${terms.join("+")}`, reading), `=${terms.map(() => "SUM((A1,A3))").join("+")}`);
   });
 });

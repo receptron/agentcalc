@@ -406,7 +406,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
 /** How a union's member call is written as its reference (unionSliceMembers.ts): read as LET binds it, off the own cell. */
 const memberReading = (context: EvaluatorContext): MemberReading => ({
-  referenceOf: boundReferenceOf(context),
+  // A member on a sheet the workbook lacks keeps its error, as the call alone answers it.
+  referenceOf: (call) => {
+    const reference = boundReferenceOf(context)(call);
+    return reference === null || namesMissingSheet(reference, context.sheetNames) ? null : reference;
+  },
   reachesOwnCell: (reference) => reachesOwnCell(reference, { cell: context.currentCell, sheet: context.currentSheet }),
 });
 
