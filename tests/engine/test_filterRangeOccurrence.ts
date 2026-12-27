@@ -29,7 +29,8 @@ const namedAnswer = (formula: string): CellValue => {
     { name: "S", data, names: NAMES },
     { name: "Sheet2", data: [[{ v: 5 }]] },
   ]);
-  return sheet === undefined ? null : cellAt(sheet.data, ROWS, 0);
+  assert.ok(sheet, "the sheet is calculated");
+  return cellAt(sheet.data, ROWS, 0);
 };
 const measuredNamed = (formula: string): [unknown, number] => {
   const { answer: value, draws } = withScriptedDraws(SCRIPT, () => namedAnswer(formula));
