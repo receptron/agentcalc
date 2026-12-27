@@ -10,6 +10,7 @@
 import { log1pmx } from "./log1pmx";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import { logGamma, stirlingCorrection } from "./special-functions";
+import { logGammaOnePlusOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
 
 const HALF = 0.5;
 const LN_2PI = Math.log(2 * Math.PI);
@@ -113,6 +114,14 @@ export function binomialLogTerm(x: number, n: number, p: number, q: number, fail
  *  accurately than from np and nq. */
 export const binomialLogTermOfDeviances = (x: number, rest: number, n: number, deviances: number): number =>
   saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
+
+/** ln Γ(1 + b)/b for b > 0, through its series where b is small, so a tiny count keeps its digits. */
+const logGammaOnePlusRatio = (b: number): number => (b <= SMALL_SHAPE ? logGammaOnePlusOverB(b) : logGamma(1 + b) / b);
+
+/** ln(C(n, x) pˣ q^rest) for 0 < x, rest and n = x + rest below one trial, from the log-gammas near 1 and the two
+ *  weighted log probabilities: there the Stirling remainders grow like −½ ln n and cancel to the term's size. */
+export const smallTrialsLogTerm = (x: number, rest: number, n: number, p: number, q: number): number =>
+  n * logGammaOnePlusRatio(n) - x * logGammaOnePlusRatio(x) - rest * logGammaOnePlusRatio(rest) + x * Math.log(p) + rest * Math.log(q);
 
 /** C(n, x) pˣ qⁿ⁻ˣ, as binomialLogTerm. */
 export const binomialTerm = (x: number, n: number, p: number, q: number): number => Math.exp(binomialLogTerm(x, n, p, q));

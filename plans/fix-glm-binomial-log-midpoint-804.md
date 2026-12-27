@@ -10,7 +10,7 @@ residual rounds to 0 and the other's to a whole step, and the summary is about t
 
 ## Change
 
-Settled with Codex in a design consult on the issue, and reshaped after review rounds 1 to 5. The summary decisions
+Settled with Codex in a design consult on the issue, and reshaped after review rounds 1 to 6. The summary decisions
 live in `glm-summary-tails-math.ts` (pure).
 
 - **Where the counts fix the maximum**: the rows are grouped by their design row. The fit's maximum is known from the
@@ -31,7 +31,11 @@ live in `glm-summary-tails-math.ts` (pure).
   error, so only fits whose maximum the counts fix change.
 - Where a row carries an exact residual, the deviance and the log-likelihood take both half
   deviances from d = q − f = y − μ. Each side x against its fit m is −T·x·log1pmx(−(x − m)/x) where m is within a
-  factor of two of x, T·|d|·|d/x|/2 where d/x is too small to square, and otherwise the counts' own deviance, which reads m itself and gives T·m at x = 0. That deviance is evaluated on the shares and weighted last where T is below 1, so fitted counts below the doubles do not round to 0. Pearson's part takes the
+  factor of two of x, T·|d|·|d/x|/2 where d/x is too small to square, and otherwise T·D(x; m), the counts' own deviance on the shares, weighted last, which reads m itself and gives
+  T·m at x = 0. D is homogeneous in T, so neither a fitted count below the doubles nor a count product past them is
+  formed. Below one trial the log-likelihood takes the log-gammas near 1 and the two weighted log probabilities
+  directly, as the saddle point's Stirling remainders cancel there. Summaries below the smallest normal double are not
+  guaranteed: each side rounds before it is summed. Pearson's part takes the
   same residual. `binomialTerm.ts` exposes the saddle-point term from given half deviances.
 - The fit carries its summary tails, so the grouping runs once per fit, and only where the counts are given.
 
@@ -49,12 +53,14 @@ live in `glm-summary-tails-math.ts` (pure).
   - a mean far below one row's share;
   - fractional trials whose fitted counts fall below the doubles;
   - trials as large as the doubles allow, beside a group whose share differs by less than √ of the smallest normal
-    double (at 2400 bits).
+    double (at 2400 bits);
+  - two rows of far fewer than one trial.
 - An exact two-group fit whose slope cancels most of the constant: deviance and Pearson 0, and main's log-likelihood.
 - An exact geometric fit outside the known maxima: deviance and Pearson 0, as on main.
 - `tests/engine/test_glmSummaryTails.ts`:
   - the exact shares and residuals, either side of a rounded mean and with trials that are not a power of two;
   - when the counts fix the maximum (vanishing scores included), and when they do not, with the likelihood gain;
-  - a row without successes.
+  - a row without successes;
+  - a gain whose count products would pass the doubles.
 - #798's exact-fit and near-perfect tests are unchanged, except its means near 0: those now match the reference to
   the last bit, one ulp from main.

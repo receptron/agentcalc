@@ -43,8 +43,12 @@ const assertNear = (value: unknown, reference: number, label: string, tolerance 
     `${label}: ${String(value)} vs ${reference}`,
   );
 
-// A slope of 0 is solved beside the constant, so it is known only to the constant's last digit.
-const coefficientFloor = (coefficients: readonly number[]): number => Number.EPSILON * Math.max(...coefficients.map(Math.abs));
+// A slope of 0 is solved beside the constant, so it is known only to the constant's last digit; any larger
+// coefficient keeps the relative tolerance.
+function coefficientFloor(coefficients: readonly number[], value: number): number {
+  const floor = Number.EPSILON * Math.max(...coefficients.map(Math.abs));
+  return Math.abs(value) <= floor ? floor : 0;
+}
 
 const tableOf = ({ successes, trials, xs }: ReferenceCase): unknown[][] => {
   const n = xs.length;
@@ -57,7 +61,7 @@ describe("GLM's binomial log-link fit with means near 1, against high-precision 
     const table = tableOf(reference);
     it(`${reference.name}: coefficients and standard errors`, () => {
       reference.coefficients.forEach((value, j) =>
-        assertNear(table[j + 1]?.[COEFFICIENT_COLUMN], value, `coefficient ${j}`, RELATIVE_TOLERANCE, coefficientFloor(reference.coefficients)),
+        assertNear(table[j + 1]?.[COEFFICIENT_COLUMN], value, `coefficient ${j}`, RELATIVE_TOLERANCE, coefficientFloor(reference.coefficients, value)),
       );
       reference.standardErrors.forEach((value, j) => assertNear(table[j + 1]?.[ERROR_COLUMN], value, `standard error ${j}`));
     });

@@ -37,6 +37,8 @@ FEW = 2**486
 TINY_GAP_BITS = 2400
 # Trials below the smallest normal double's reach once multiplied by a small mean.
 SUBNORMAL_TRIALS = 2.0**-1019
+# The unit of trials far below one.
+TINY_UNIT = 2.0**-55
 # Trials that are not a power of two, so a failure share (T − s)/T rounds where the counts do not.
 ODD_HUGE = 5 * 2**123
 # Constant-only fits (no constant column, x = 1) as (name, successes, trials): their maximum likelihood mean, the
@@ -61,6 +63,9 @@ CONSTANT_ONLY_CASES = [
     # Fractional trials whose fitted counts round below the doubles, with half and all of their successes.
     ("subnormalTrials", [SUBNORMAL_TRIALS / 2, 0, 1], [SUBNORMAL_TRIALS, 2**55, 2**55]),
     ("subnormalTrialsAll", [SUBNORMAL_TRIALS, 0, 1], [SUBNORMAL_TRIALS, 2**55, 2**55]),
+    # Two rows of far fewer than one trial, whose log-likelihood is a fraction of an ulp of its Stirling terms; their
+    # shares differ, so the deviance is not 0 to the reference's own rounding.
+    ("tinyTrials", [253 * TINY_UNIT, 254 * TINY_UNIT], [351 * TINY_UNIT] * 2),
 ]
 CASES = [
     # #675's rows: #601's, under the log link.

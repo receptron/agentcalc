@@ -5,6 +5,12 @@ import assert from "node:assert/strict";
 import { exactMaximum, knownFit, pooledShare } from "../../src/engine/functions/glm-summary-tails-math.ts";
 import { tailedHalfDeviances } from "../../src/engine/functions/glm-tail-math.ts";
 
+// Trials whose count products, times a share's log ratio, pass the doubles though the gain does not; and the rows
+// beside the first that bring the pooled share to 5/16.
+const TOP_TRIALS = 63 * 2 ** 1018;
+const BACK_ROWS = 16;
+// The divergences in doubles, against the gain from the exact shares.
+const GAIN_TOLERANCE = 1e-13;
 // Half a share's step at μ near ½.
 const HALF_STEP = 2 ** -54;
 
@@ -76,6 +82,23 @@ describe("knownFit", () => {
     assert.equal(knownFit(data, design, 2), null);
     assert.equal(knownFit({ ys: data.ys, weights: data.weights }, [[1, 1, 1, 1]], 1), null);
     assert.equal(knownFit({ ys: [1], weights: [HUGE], successes: [HUGE] }, [[1]], 1), null);
+  });
+
+  it("keeps a gain within the doubles whose count products would pass them", () => {
+    const [front, back, pooled] = [15 / 16, 35 / 128, 5 / 16];
+    const shares = [front, ...Array.from({ length: BACK_ROWS }, () => back)];
+    const weights = shares.map(() => TOP_TRIALS);
+    const fit = knownFit(
+      { ys: shares, weights, successes: shares.map((share) => share * TOP_TRIALS) },
+      [shares.map(() => 1), shares.map((_, row) => Math.min(row, 1))],
+      2,
+    );
+    const divergence = (share: number): number => share * Math.log(share / pooled) + (1 - share) * Math.log((1 - share) / (1 - pooled));
+    const gain = TOP_TRIALS * (divergence(front) + BACK_ROWS * divergence(back));
+    assert.ok(
+      Number.isFinite(gain) && Math.abs((fit?.likelihoodGain ?? Number.NaN) - gain) <= GAIN_TOLERANCE * gain,
+      `${String(fit?.likelihoodGain)} vs ${gain}`,
+    );
   });
 });
 
