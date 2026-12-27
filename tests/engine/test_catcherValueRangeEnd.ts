@@ -18,6 +18,12 @@ const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer)
 const expectAnswers = (cases: readonly (readonly [string, CellValue])[]): void =>
   cases.forEach(([formula, expected]) => assert.deepEqual(shown(valueBelow(ROWS, formula)), expected, formula));
 
+// A draw beside a LET name's value, and the same formula with the value written in place.
+const NAMED_BESIDE_DRAW: readonly (readonly [string, string])[] = [
+  ["=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/d,A3))),RAND())", "=IFERROR(NA()+SUM(A1:IFERROR(RAND()/1,A3)),RAND())"],
+  ["=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/d,A3),0)),RAND())", "=IFERROR(OFFSET(1,A1:IFERROR(RAND()/1,A3),0),RAND())"],
+];
+
 describe("a catcher beside `:` whose first argument answers a value", () => {
   it("passes its fallback reference where it catches that value, on either side of `:`", () => {
     expectAnswers([
@@ -67,14 +73,14 @@ describe("a catcher beside `:` whose first argument answers a value", () => {
     );
   });
 
-  // A draw beside a LET name's held value is held back as on main, so a skipped one leaves the stream to the fallback.
-  it("holds back a drawing first beside a LET name's value, as main does", () => {
+  // A LET name's value reads as its text written in place, so a draw beside it draws as `RAND()/1` does.
+  it("draws a drawing first beside a LET name's value as with the value written in place", () => {
     const counted: StoredCellValue[][] = [[1], [2], [3]];
-    ["=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/d,A3))),RAND())", "=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/d,A3),0)),RAND())"].forEach((formula) =>
+    NAMED_BESIDE_DRAW.forEach(([named, inPlace]) =>
       assert.deepEqual(
-        withScriptedDraws([0.3, 0.8], () => valueBelow(counted, formula)),
-        { answer: 0.3, draws: 1 },
-        formula,
+        withScriptedDraws([0.3, 0.8], () => valueBelow(counted, named)),
+        withScriptedDraws([0.3, 0.8], () => valueBelow(counted, inPlace)),
+        named,
       ),
     );
   });
