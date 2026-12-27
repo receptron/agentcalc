@@ -39,6 +39,8 @@ export interface LiftedCall {
   onKnownSheets: (text: string) => boolean;
   /** Whether `name` is a built-in function a formula may write, for telling a match type that answers only values. */
   isPublicBuiltIn: (name: string) => boolean;
+  /** Whether the call is evaluated for an element of another call taken element by element (elementCalls.ts). */
+  withinElements: boolean;
 }
 
 /** The MATCH call with its match type written as calculated (`writtenMatchType`), when its lookup value is an
