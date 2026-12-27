@@ -9,16 +9,19 @@ vouch for a normal-sized cancellation, so `(1+x^2-0.5*x^4+1E-200*1E-200*x^3)^2` 
 ## Design (Codex consultation on #802; products came first in #849)
 
 - A coefficient is checked where it lost a value itself (#618's own flags: below the normal doubles, or Miller's quotient
-  rounded below them), or where it reads a loss through the polynomial every route of the power evaluates: the products of
-  `wholePower`'s repeated squaring, each worked with the product rule (`termReadsLoss`) and its own underflowed terms.
+  rounded below them), or where it reads a loss through a route of the power: the products of `wholePower`'s repeated
+  squaring, each worked with the product rule (`termReadsLoss`) and its own underflowed terms; and, from a nonzero start,
+  Miller's steps, whose quotient by a₀ carries an earlier coefficient's loss (a subnormal p₀ included) where no product of
+  the polynomial reads it (`millerReadsLoss`). Miller's result stands within 2^−40 of the exact power, but a consumer's
+  cancellation can lift what that tolerance leaves.
 - An exact 0 among the power's own products is one every term of which has an exact 0 factor: a 0 a cancellation formed
   takes nothing as exact. A base coefficient's exact 0 is #835's (vouched, plain 0). A lost factor with no bound is never
   absorbed, from the base or from a product along the way.
-- Miller's recurrence is not analysed separately: `powerFromNonzero` answers Miller's coefficients only where they are
-  within 2^−40 of the exact series of the plain base (`keptOrExact`), or that series, so the polynomial decides what a
-  coefficient reads.
-- Everything else is #835's: `trusted` chooses the bounds, checks are capped to #618's taint and to #835's vouched prefix (so the relaxed mask only shrinks), strict readers and formulas
-  outside the grammar keep #618's refusals; #618's prefix squaring losses stay in the strict reading only.
+- Narrowing may only remove checks, stated as what is permitted: the narrowed reading checks #835's vouched-prefix checks
+  that also read a loss, over the same bounds, and vouches for every coefficient that it, the full prefix reading or
+  #618's strict reading vouches for (`vouchingAlsoFor`). Each of those readings' exact claims holds on its own.
+- Everything else is #835's: `trusted` chooses the bounds, strict readers and formulas outside the grammar keep #618's
+  refusals; #618's prefix squaring losses stay in the strict reading only.
 
 ## Tests
 

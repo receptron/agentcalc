@@ -465,6 +465,7 @@ describe("TAYLOR's product reads a loss only through the terms of its steps (#80
 
 // Each body at 0 to its order: a whole power's coefficient whose terms read no lost coefficient keeps its plain value;
 // the true series in the comment.
+const NESTED_SQUARE = [1, 0, 0, 0.20000000000000004, 0, 0.6, 0.010000000000000004, 0, 0.06000000000000001, 0, 0.09, 0, 2, 0];
 const POWER_ANSWERED: [string, number, number[]][] = [
   // 1 − 0.5·2 + … at x⁴ reads the lost x³ only through 2·a₁·a₃, and a₁ = 0.
   ["(1+x^2-0.5*x^4+1E-200*1E-200*x^3)^2", 4, [1, 0, 2, 0, 0]],
@@ -484,6 +485,11 @@ const POWER_ANSWERED: [string, number, number[]][] = [
   // The square's x⁵ is proved 0 by the check the narrowed reading skips; the sum must still read it as exact.
   ["(1E30+1E-170*x+x^3)^2+((1E-200*1E-200+x)*2*x^4-2*x^5)", 5, [1.0000000000000001e60, 2e-140, 0, 2e30, 2e-170, 0]],
   ["POWER(1E30+1E-170*x+x^3,2)+((1E-200*1E-200+x)*2*x^4-2*x^5)", 5, [1.0000000000000001e60, 2e-140, 0, 2e30, 2e-170, 0]],
+  // The inner cube vouches for x¹² anew, so both of the square's readings skip x¹³; #618's reading still proves it 0.
+  ["(1+0.1*x^3+0.3*x^5+(x^4+1E-160*x^6)^3)^2+((1E-200*1E-200+x)*2*x^12-2*x^13)", 13, NESTED_SQUARE],
+  ["POWER(1+0.1*x^3+0.3*x^5+POWER(x^4+1E-160*x^6,3),2)+((1E-200*1E-200+x)*2*x^12-2*x^13)", 13, NESTED_SQUARE],
+  // Miller's slope reads the subnormal p₀ and stands within 2^−40, but only through its bound.
+  ["(2E-156+x)^2", 1, [4e-312, 3.999999999998802e-156]],
 ];
 
 // Each body at 0 to its order: a step reading a lost coefficient through a term, or losing a value itself, stays refused.
@@ -505,6 +511,9 @@ const POWER_REFUSED: [string, number][] = [
   ["(1+(0.5^51)^10*x-(0.5^64)^15*0.5^61*(1+0.5^50)*x^2)^2", 2],
   // The first square's x⁴ cancels to 0 and its x⁸ loses (1E−200)²: a cancelled 0 does not absorb it at x¹².
   ["(x+x^2-0.5*x^3+1E-200*x^4)^4-0.0625*x^12", 12],
+  // Miller's slope, 2·(a₀²)·a₁/a₀ with a₀² subnormal, is off 2·a₀ by far more than its rounding; the difference lifts it.
+  ["((2E-156+x)^2-2*2E-156*x)*1E168", 1],
+  ["(POWER(2E-156+x,2)-2*2E-156*x)*1E168", 1],
   // Outside the grammar, so read with #618's refusals: conservative, both series are exact (#802's examples).
   ["(1+x^2-0.5*x^4+SIN(2^-1023*x^3))^2", 4],
   ["(x+x^3-0.5*x^5+SIN(2^-1023*x^4))^2", 6],
