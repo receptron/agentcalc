@@ -1,5 +1,6 @@
-// A choosing call whose deciding argument writes a range over one cell (`A1:A1`) decides once on that cell's value, as
-// the cell written `A1` does, and does not lift over its other arguments. A range over several cells still lifts.
+// A choosing call whose deciding argument is a range over one cell (`A1:A1`) decides once on that cell's value, as the
+// cell written `A1` does, and does not lift over its other arguments. Inside an operation (`A1:A1=1`) the range still
+// answers an array, and a range over several cells still lifts.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +22,7 @@ function answersOnS(formulas: readonly string[]): CellValue[] {
 }
 
 // Each one-cell range beside the cell reference naming the same cell.
-const ONE_CELL_RANGES: ReadonlyArray<readonly [string, string]> = [
+const ONE_CELL_RANGES: (readonly [string, string])[] = [
   ["A1:A1", "A1"],
   ["$A$1:$A$1", "$A$1"],
   ["S!A1:A1", "S!A1"],
@@ -29,17 +30,16 @@ const ONE_CELL_RANGES: ReadonlyArray<readonly [string, string]> = [
   ["A3:A3", "A3"],
 ];
 
-// Choosing calls with `<r>` in a deciding argument and `<f>` an array or range among the others.
+// Choosing calls with `<r>` the whole of a deciding argument and `<f>` an array or range among the others.
 const CHOICES = [
   "IFNA(<r>,<f>)",
   "IFERROR(<r>,<f>)",
-  "IF(<r>=1,<f>,0)",
-  "IF(<r>>1,0,<f>)",
+  "IFNA( (<r>) ,<f>)",
+  "IF(<r>,<f>,0)",
   "CHOOSE(<r>,<f>,5)",
   "SWITCH(<r>,1,<f>,2)",
   "SWITCH(1,<r>,<f>)",
-  "IFS(<r>=1,<f>,TRUE,0)",
-  "IFERROR(1/<r>,<f>)",
+  "IFS(<r>,<f>,TRUE,0)",
 ];
 const FALLBACKS = ["{1,2}", "{1;2}", "B1:B2", "0"];
 const READERS = ["SUM", "COUNTA", "ROWS", "COLUMNS", "ISREF"];
@@ -63,7 +63,14 @@ describe("a one-cell range in a choosing call's deciding argument", () => {
   });
 
   it("keeps a choice that picks a reference a reference", () => {
-    assert.deepEqual(answersOnS(["=ISREF(IF(A1:A1=1,B1,0))", "=ISREF(IF(A1=1,B1,0))"]), [true, true]);
+    assert.deepEqual(answersOnS(["=ISREF(IF(A1:A1,B1,0))", "=ISREF(CHOOSE(A1:A1,B1,0))"]), [true, true]);
+  });
+});
+
+describe("a one-cell range inside an operation in a deciding argument", () => {
+  it("still answers an array, so the choice lifts and answers no reference", () => {
+    const formulas = ["=SUM(IF(A1:A1=1,{1,2},0))", "=ISREF(IF(A1:A1=1,B1,0))", "=COLUMN(IF(B2:B2<>0,B2:B2))", "=SUM(IFERROR(1/A1:A1,{1,2}))"];
+    assert.deepEqual(answersOnS(formulas), [3, false, "#VALUE!", 2]);
   });
 });
 

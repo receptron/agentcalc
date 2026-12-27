@@ -323,10 +323,22 @@ function isOneCellRange({ kind, text }: ArrayOperand): boolean {
   return bounds !== null && !bounds.sheetPrefix.includes(":") && bounds.startRow === bounds.endRow && bounds.startCol === bounds.endCol;
 }
 
-/** The array operands written in the arguments that decide a choosing function's `call`: a range over one cell
- *  decides once on that cell's value, as the cell's own reference does. */
+const countOf = (text: string, char: string): number => text.split(char).length - 1;
+
+/** Whether `operand` is the whole of its argument in `call`: only spaces and brackets around it up to a comma or the call's own brackets. */
+function isWholeArgument(call: string, { start, end }: ArrayOperand): boolean {
+  const before = call.slice(call.indexOf("(") + 1, start);
+  const after = call.slice(end, call.lastIndexOf(")"));
+  const leading = before.slice(before.lastIndexOf(",") + 1);
+  const trailing = after.includes(",") ? after.slice(0, after.indexOf(",")) : after;
+  return /^[\s(]*$/.test(leading) && /^[\s)]*$/.test(trailing) && countOf(leading, "(") === countOf(trailing, ")");
+}
+
+/** The array operands written in the arguments that decide a choosing function's `call`. A deciding argument that is
+ *  a range over one cell is a reference to that cell, decided once on its value as `A1` is; inside an operation
+ *  (`A1:A1<>"zz"`) the range still answers an array. */
 export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
-  argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !isOneCellRange(operand));
+  argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !(isOneCellRange(operand) && isWholeArgument(call, operand)));
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
