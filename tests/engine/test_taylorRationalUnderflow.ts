@@ -349,6 +349,8 @@ const QUOTIENT_ANSWERED: [string, number, number[]][] = [
 const QUOTIENT_REFUSED: [string, number][] = [
   // q₃ reads the lost q₁ through 1E300·x², which lifts it to about 1E−100.
   ["(1E-200*1E-200*x)/(1+1E300*x^2)", 3],
+  // q₀'s loss reaches q₂ through q₁ (about −1E−450, plain 0), which 1E150 lifts to about 1E−300.
+  ["(1E-300*1E-300)/(1+1E150*x)", 2],
   // b₀, 1 plain but 2 in its bound, is read by every step: q₁ is checked though q₀ = 0.
   ["x/(1+2^-550*2^-550*2^1000*2^100)", 1],
   ["x/(1+2.7133285516175262E-166*2.7133285516175262E-166*1.0715086071862673E+301*1.2676506002282294E+30)", 1],
@@ -362,6 +364,8 @@ const QUOTIENT_REFUSED: [string, number][] = [
   ["(1+x+2^-1030*x^2+x^3)/POWER(1+x^3,IF(2^-550*2^-550,2,1))", 3],
   ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+SIN(2^-550*2^-550*x^3)*(2^-550*2^-550)*2^1000*2^200)", 3],
   ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+(ATAN(2^-400*x)-2^-400*x)*2^200)", 3],
+  // A comparison is outside the grammar, so a formula holding one reads #618's refusals.
+  ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)+(1E-200*1E-200=0)", 4],
   // A power past the bounded ones, and a formula that is an IF or a computed power, read with #618's refusals.
   ["(1+x+8.691694759794E-311*x^2+x^3)/(1+x^2+(1E-6)^65*1E200*1E190*x^3)", 3],
   ["(1+x+8.691694759794E-311*x^2+x^3)/(1+x^2+POWER(1E-6,65)*1E200*1E190*x^3)", 3],
