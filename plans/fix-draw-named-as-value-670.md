@@ -25,3 +25,11 @@ read as a draw too, which only defers a calculation.
 
 `tests/engine/test_drawNamedAsValue.ts`: the rule both ways (refused forms; literals, sheet names, longer names
 accepted), and the issue's rows answering and drawing as their LET forms do under scripted draws.
+
+## Left open
+
+A differential over generated lookups and conditional sums whose table choice holds such a draw
+(`SUMIF(IF(REDUCE(1,{100},(RANDBETWEEN))>0.4,{1;2},{2;1}),1)`, `XLOOKUP(1,CHOOSE(1+(LET(ABS,RAND,ABS())>0.4),…),…)`)
+finds them drawing fewer times than on main but still more often than the same formula with the draw written as a call:
+the computed range readers (`computedRangeReads.ts`) and a `LET`-bound function's value (`let-lambda.ts`) read it
+again. Those readers are a separate change; this PR is part of #670.
