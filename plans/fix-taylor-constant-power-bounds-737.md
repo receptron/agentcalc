@@ -12,9 +12,13 @@ exact: `1E300*(1+1E-200*x)^-1` to order 2 answers 0 at x², where the true coeff
   exponent (the next family) leaves the plain series.
 - The view reads its own power route (`VIEW_POWER_ROUTE`). Its start, `reducedPowerStart`, puts the mantissa in
   [√½, √2) so a base near 1 keeps its size in t, carries e^t scaled (t less whole multiples of ln 2) so a large |m|
-  keeps a bound where e^t alone passes the doubles, and rounds by |t| rather than |m|. Its weights carry their exact
-  errors, so a small fractional exponent keeps an exact derivative. The root recovery and `SQRT` keep the recovery
-  route, so their answers and refusals are unchanged.
+  keeps a bound where e^t alone passes the doubles, and rounds by |t| rather than |m|. Its weights are summed exactly
+  and rounded once, scaled, so a small fractional exponent keeps an exact derivative and a huge one does not overflow.
+  Where a₀ is a power of two whose power is whole, the start, and the first derivative where m·a₁ is a single double,
+  are kept exact past the recurrence's own rounding. The root recovery and `SQRT` keep the recovery route, so their
+  answers and refusals are unchanged.
+- The power view fails closed: a coefficient that may have lost digits stands only on a finite bound, so one past the
+  carried exponents is refused even where its plain value is right. Every other rule keeps main's convention.
 - A constant base's power stays read as an input double, as on main: its own underflow is #852's scope, and an exact
   subnormal power such as `2^-1060` stays exact.
 - `taylor-mode.ts`: `calledView` reads a power written either way (`^` or `POWER`) under the name `POWER`. A whole power
@@ -26,4 +30,4 @@ exact: `1E300*(1+1E-200*x)^-1` to order 2 answers 0 at x², where the true coeff
 
 `tests/engine/test_taylorFunctionUnderflow.ts`: a lifted lost coefficient written both ways, for fractional, negative and
 larger exponents; a structural zero; an equal-power cancellation; the unlifted power; a subnormal its bound holds;
-`functionView`'s varying exponent, arity and start nulls; a lifted start past the doubles or of a base near 1; a large power, an exact power of two and a small exponent kept; a constant base left as before; `SQRT` on the recovery route, with its older refusal; and the generations.
+`functionView`'s varying exponent, arity and start nulls; a lifted start past the doubles or of a base near 1; a huge exponent's lifted loss; the fail-closed refusals; exact starts and first derivatives kept; a large power, an exact power of two and a small exponent kept; a constant base left as before; `SQRT` on the recovery route, with its older refusal; and the generations.
