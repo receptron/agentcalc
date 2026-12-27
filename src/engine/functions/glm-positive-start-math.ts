@@ -3,24 +3,26 @@
  * the coefficients whose smallest mean is the largest share of the largest row's terms, the margin GLM's start must
  * clear. With A the design, each column in units of its largest entry, each column with entries of one sign turned to
  * that sign and each column of mixed signs split into its two signs, that is the linear program "maximise t over
- * (v, t) ≥ 0 with every row's mean Bᵢv at least t and every row's terms |Bᵢ|v at most 1", solved by LINPROG's simplex
+ * (v, t) ≥ 0 with every row's mean Bᵢv at least t and every row's terms |Bᵢ|v at most 1", solved by the simplex
  * over a working set of rows that grows by the rows the last solution misses most; d is then scaled so the largest
  * mean is the one asked for. Where every column's entries share a sign, signedStart is a quick start to try first. Pure.
  */
 
-import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import type { WorkMeter } from "../workMeter";
-import { LINEAR_WORK_BUDGET, solveLinearProgram, type LinearOptimum, type LinearProgramSpec, type LinearRows } from "./linear-program-math";
-import type { SpreadsheetError } from "../spreadsheet-errors";
+import { LINEAR_WORK_BUDGET } from "./linear-program-math";
+import { solveLinear, type LinearProgram, type LinearResult, type LinearRow } from "./simplex-math";
 
-/** The linear program solver the start is found with. */
-export type ProgramSolver = (spec: LinearProgramSpec, meter: WorkMeter) => LinearOptimum | SpreadsheetError;
+/** The simplex the start is found with, stopped when `stopped` says so. Its point is taken as it is: the start is
+ *  judged over the whole design, not by how closely the point meets the program's rows. */
+export type ProgramSolver = (program: LinearProgram, stopped: () => boolean) => LinearResult;
 
 // The simplex's dense tableau is allocated before its work budget is checked; no program it is given passes this.
 const MOST_TABLEAU_CELLS = 2 ** 22;
 // Programs a start may solve, and the rows of each kind the working set takes from each solution's misses.
 const MOST_SOLVES = 16;
 const ROWS_PER_MISS = 32;
+// The objective counts t in units of GLM's start margin, √ε of the terms: a gain the margin needs can be below the
+// simplex's tolerance in t's own units.
+const MARGIN_SCALE = 1 / Math.sqrt(Number.EPSILON);
 
 /** One of the program's variables: a column of the design, turned to one sign. */
 interface Orientation {
@@ -60,15 +62,14 @@ const orientedRow = (rows: readonly number[][], orientations: readonly Orientati
 /** The cells of the simplex's tableau for `programRows` ≤ rows over `variables` columns, each starting at 0. */
 const tableauCells = (programRows: number, variables: number): number => (programRows + 1) * (variables + 2 * programRows + 1);
 
-/** The program over the working set's rows: every mean at least t, every row's terms at most 1. */
-function programOver(oriented: readonly number[][], working: readonly number[]): LinearProgramSpec {
+/** The program over the working set's rows, maximising t over (v, t) ≥ 0: every mean at least t, every row's terms
+ *  at most 1. */
+function programOver(oriented: readonly number[][], working: readonly number[]): LinearProgram {
   const width = oriented[0]?.length ?? 0;
-  const meanAtLeastT = working.map((row) => [...(oriented[row] ?? []).map((entry) => -entry), 1]);
-  const termsAtMostOne = working.map((row) => [...(oriented[row] ?? []).map(Math.abs), 0]);
-  const inequalities: LinearRows = { coefficients: [...meanAtLeastT, ...termsAtMostOne], rhs: [...working.map(() => 0), ...working.map(() => 1)] };
-  const bounds = Array.from({ length: width + 1 }, () => ({ lower: 0, upper: Infinity }));
-  const c = [...Array.from({ length: width }, () => 0), -1];
-  return { c, inequalities, equalities: { coefficients: [], rhs: [] }, bounds, whole: bounds.map(() => false) };
+  const atMost = (coefficients: number[], rhs: number): LinearRow => ({ coefficients, op: "<=", rhs });
+  const meanAtLeastT = working.map((row) => atMost([...(oriented[row] ?? []).map((entry) => -entry), 1], 0));
+  const termsAtMostOne = working.map((row) => atMost([...(oriented[row] ?? []).map(Math.abs), 0], 1));
+  return { objective: [...Array.from({ length: width }, () => 0), MARGIN_SCALE], rows: [...meanAtLeastT, ...termsAtMostOne] };
 }
 
 const dotOf = (row: readonly number[], v: readonly number[]): number => row.reduce((total, entry, k) => total + entry * (v[k] ?? 0), 0);
@@ -111,11 +112,13 @@ interface Search {
   spent: { steps: number };
 }
 
-/** The working set's program solved, or null where it fails, would pass the tableau's cap, or the work is spent. */
+/** The working set's program solved, each pivot counted as its tableau's cells against one budget for every solve;
+ *  null where it fails, would pass the tableau's cap, or the budget is spent. */
 function solveOver(oriented: readonly number[][], search: Search, solve: ProgramSolver): number[] | null {
-  if (tableauCells(2 * search.working.length, (oriented[0]?.length ?? 0) + 1) > MOST_TABLEAU_CELLS || search.spent.steps > LINEAR_WORK_BUDGET) return null;
-  const optimum = solve(programOver(oriented, search.working), (steps) => (search.spent.steps += steps));
-  return isSpreadsheetErrorValue(optimum) || !(-optimum.fun > 0) ? null : optimum.x.slice(0, -1);
+  const cells = tableauCells(2 * search.working.length, (oriented[0]?.length ?? 0) + 1);
+  if (cells > MOST_TABLEAU_CELLS) return null;
+  const result = solve(programOver(oriented, search.working), () => (search.spent.steps += cells) > LINEAR_WORK_BUDGET);
+  return result.kind === "optimal" && (result.x.at(-1) ?? 0) > 0 ? result.x.slice(0, -1) : null;
 }
 
 /** The working set's solutions until one keeps its margin over every row, the solves run out, or a solve fails,
@@ -179,6 +182,10 @@ export function signedStart(design: readonly (readonly number[])[], largestMean:
   return mappedBack(design, rows, largest, signs, largestMean);
 }
 
+/** d from v: each column's variables, each with its sign. */
+const coefficientsOf = (design: readonly (readonly number[])[], orientations: readonly Orientation[], v: readonly number[]): number[] =>
+  design.map((_, j) => orientations.reduce((total, { column, sign }, k) => total + (column === j ? sign * (v[k] ?? 0) : 0), 0));
+
 /** The first working set: every row where the whole program fits the tableau's cap, else the rows the point with
  *  every variable 1 misses most. */
 function firstWorking(oriented: readonly number[][]): number[] {
@@ -194,14 +201,14 @@ function firstWorking(oriented: readonly number[][]): number[] {
 /** The largest-margin coefficients, with the largest mean `largestMean`, in the design's own units; null where no
  *  coefficients make every mean positive, they do not map back to finite ones with every mean positive, or the
  *  working set's programs find none before their solves or work run out. */
-export function positiveStart(design: readonly (readonly number[])[], largestMean: number, solve: ProgramSolver = solveLinearProgram): number[] | null {
+export function positiveStart(design: readonly (readonly number[])[], largestMean: number, solve: ProgramSolver = solveLinear): number[] | null {
   const largest = columnLargest(design);
   const rows = Array.from({ length: design[0]?.length ?? 0 }, (_, row) => unitRow(design, largest, row));
   const orientations = orientationsOf(design);
   const oriented = rows.map((_, row) => orientedRow(rows, orientations, row));
   const found = largestMargin(oriented, firstWorking(oriented), solve);
   if (found === null) return null;
-  const v = raisedOneSigned(oriented, orientations, found);
-  const d = design.map((_, j) => orientations.reduce((total, { column, sign }, k) => total + (column === j ? sign * (v[k] ?? 0) : 0), 0));
-  return mappedBack(design, rows, largest, d, largestMean);
+  const mapped = (v: readonly number[]): number[] | null => mappedBack(design, rows, largest, coefficientsOf(design, orientations, v), largestMean);
+  // Raising can push a column far below its largest entry past the doubles once mapped back; the found point may not.
+  return mapped(raisedOneSigned(oriented, orientations, found)) ?? mapped(found);
 }

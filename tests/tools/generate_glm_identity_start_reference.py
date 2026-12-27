@@ -6,7 +6,7 @@
 
 Writes tests/engine/fixtures/glm-identity-start-reference.json, which tests/engine/test_glmNoConstantStart.ts compares
 GLM's coefficients and standard errors against. Each case's rows are (successes, x, z, trials); its maximum solves the
-score equations Σ T(s/T − μ)/(μ(1 − μ))·(x, z) = 0, from the start (1/2, 1/10) by Fisher scoring, each step halved
+score equations Σ T(s/T − μ)/(μ(1 − μ))·(x, z) = 0, from a start with every mean inside by Fisher scoring, each step halved
 until every mean is inside (0, 1), then Newton's method, and its standard errors are the square roots of the inverse
 Fisher information Σ T·(x, z)(x, z)ᵀ/(μ(1 − μ)) there.
 Regenerate with:  uv run tests/tools/generate_glm_identity_start_reference.py, then npx prettier --write on the fixture.
@@ -21,11 +21,16 @@ PRECISION_BITS = 300
 SCORING_STEPS = 200
 NEWTON_STEPS = 40
 HALVINGS = 200
-START = ["0.5", "0.1"]
+NARROW_START = ["0.5", "0.1"]
 FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "glm-identity-start-reference.json"
 # A row whose terms are tiny beside a negative z entry: only near-balanced coefficients keep its mean clear of 0.
 NARROW_ROWS = [[5, 1, 0, 10], [5, 0, 1, 10], [0, 1.51e-8, -5e-10, 10], [160, 0, 0.5, 200]]
 TALL_EXTRA_ROWS = 1000
+# Codex's rows, nine successes in ten trials each, whose oriented program's simplex point misses its rows' tolerance.
+MISSED_TOLERANCE_ROWS = [
+    ("missed-tolerance-1", [[9, -0.5, -1e-10, 10], [9, 1e-8, 0.5, 10], [9, -1, -0.5, 10], [9, 0.5, 0.5, 10]], ["-0.5", "0.6"]),
+    ("missed-tolerance-2", [[9, -0.5, -1e-10, 10], [9, 1e-8, 1, 10], [9, -1, -1, 10], [9, 1e-6, 0.5, 10]], ["-1", "0.5"]),
+]
 
 
 def tall_rows() -> list[list[float]]:
@@ -66,11 +71,11 @@ def damped(design, beta, move):
     raise ValueError("no halving keeps every mean inside")
 
 
-def fitted(name: str, rows: list[list[float]]) -> dict:
+def fitted(name: str, rows: list[list[float]], start: list[str]) -> dict:
     design = [[mpmath.mpf(x), mpmath.mpf(z)] for _, x, z, _ in rows]
     trials = [mpmath.mpf(t) for *_, t in rows]
     shares = [mpmath.mpf(s) / t for (s, *_), t in zip(rows, trials)]
-    beta = mpmath.matrix([mpmath.mpf(value) for value in START])
+    beta = mpmath.matrix([mpmath.mpf(value) for value in start])
     assert inside(design, beta)
     for step in range(SCORING_STEPS + NEWTON_STEPS):
         means = means_at(design, beta)
@@ -87,7 +92,8 @@ def fitted(name: str, rows: list[list[float]]) -> dict:
 
 def main() -> None:
     mpmath.mp.prec = PRECISION_BITS
-    cases = [fitted("narrow", NARROW_ROWS), fitted("tall", tall_rows())]
+    cases = [fitted("narrow", NARROW_ROWS, NARROW_START), fitted("tall", tall_rows(), NARROW_START)]
+    cases += [fitted(name, rows, start) for name, rows, start in MISSED_TOLERANCE_ROWS]
     FIXTURE.write_text(json.dumps({"mpmath": mpmath.__version__, "cases": cases}) + "\n")
 
 
