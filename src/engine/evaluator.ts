@@ -131,11 +131,10 @@ const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
 /** Whether the call `name` is the cell's whole formula `written`, read as written: no reader around it reads it again
- *  or as a range, no reference call was resolved (and drawn) ahead of it, and no unary `+` made a draw whole in the
- *  text as `read` (its unions written). */
-function isWholeCellCall(name: string, { inlined, resolved, read }: WrittenForms, context: EvaluatorContext): boolean {
+ *  or as a range, no reference call was resolved (and drawn) ahead of it, and no unary `+` made a draw whole. */
+function isWholeCellCall(name: string, { inlined, resolved }: WrittenForms, context: EvaluatorContext): boolean {
   const text = inlined.trim();
-  if (context.rootFormula?.trim() !== text || resolved.trim() !== text || withoutUnaryPlus(read.trim()) !== read.trim()) return false;
+  if (context.rootFormula?.trim() !== text || resolved.trim() !== text || withoutUnaryPlus(text) !== text) return false;
   const [, writtenName, argsStr] = text.match(SIMPLE_CALL) ?? [];
   return writtenName?.toUpperCase() === name && argsStr !== undefined && !closesBeforeEnd(argsStr);
 }
@@ -412,9 +411,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
-  const { resolved, comparedForm } = withReferenceCallsResolved(inlined, context, ranges);
+  const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  const written: WrittenForms = { inlined, resolved: comparedForm, read: resolved, ranges };
+  const written: WrittenForms = { inlined, resolved, ranges };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
@@ -422,7 +421,6 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 interface WrittenForms {
   inlined: string;
   resolved: string;
-  read: string;
   ranges: Map<string, FormulaValue>;
 }
 

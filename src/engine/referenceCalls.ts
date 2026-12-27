@@ -5,6 +5,7 @@
  * dependency graph, so a reference worked out here is read fresh, its circular reads guarded as any.
  */
 
+import { unionMembersWrittenIn } from "./unionMemberReading";
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { indexToColumn } from "./parser";
@@ -319,7 +320,8 @@ export function ownFormula(context: EvaluatorContext): string {
 function leftForItsScope(call: string, context: EvaluatorContext, reading: DrawnIndexReading = LIFTED_INDEX_READING): boolean {
   const lifted = reading.indexCall(call);
   if (lifted === null || readsInScope(context.currentCell) || answersAlikeAhead(lifted)) return false;
-  return keepsItsDraw(ownFormula(context), call, reading.readers);
+  // The cell's own formula is read as the evaluator reads it: its literal unions written as their members' references.
+  return keepsItsDraw(unionMembersWrittenIn(ownFormula(context), context), call, reading.readers);
 }
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */

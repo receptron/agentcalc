@@ -293,3 +293,21 @@ describe("a union beside a range end a draw decides", () => {
     shapes.forEach((shape) => slices.forEach((slice) => assert.deepEqual(measure(shape(slice)), measure(shape("A1")), shape(slice))));
   });
 });
+
+describe("a union inside an INDEX whose area a draw picks", () => {
+  // A drawn INDEX left for the scope that reads it again is found in the cell's formula as its unions are written.
+  it("answers and draws as the written union", () => {
+    const rows = [[1], [2], [3], [4]];
+    const slices = ["TAKE(A1:A3,2)", "DROP(A1:A3,-1)", "INDEX(A1:A2,0)"];
+    const shapes = [
+      (member: string) => `TRIMRANGE(INDEX((${member},A3:A4),1,1,1+INT(2*RAND())))`,
+      (member: string) => `SUM(TRIMRANGE(INDEX((${member},A3:A4),{1;2},1,1+INT(2*RAND()))))`,
+      (member: string) => `SUM(A1:INDEX((${member},A3:A4),{1;2},1,1+INT(RAND()*3)))`,
+    ];
+    const measure = (formula: string): unknown => {
+      const { answer: answered, draws } = withScriptedDraws([0.1, 0.9, 0.9], () => valueBelow(rows, `=${formula}`));
+      return [answered, draws];
+    };
+    shapes.forEach((shape) => slices.forEach((slice) => assert.deepEqual(measure(shape(slice)), measure(shape("A1:A2")), shape(slice))));
+  });
+});

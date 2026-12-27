@@ -26,19 +26,12 @@ const memberReading = (context: EvaluatorContext): MemberReading => ({
 /** `formula` with each union holding a literal member call written with its members' references. */
 export const unionMembersWrittenIn = (formula: string, context: EvaluatorContext): string => withUnionMembersWritten(formula, memberReading(context));
 
-/** `inlined` with its choice ranges and its OFFSET, INDIRECT and other reference calls replaced by the references they
- *  name (a TRIMRANGE's range read kept in `ranges`), its unions written before those calls take them and again after;
- *  and the form the readings that look back at the written formula compare with it: `inlined` itself where only its
- *  unions were written, since writing them reads and draws nothing. */
-export function withReferenceCallsResolved(
-  inlined: string,
-  context: EvaluatorContext,
-  ranges: Map<string, FormulaValue>,
-): { resolved: string; comparedForm: string } {
-  const unions = unionMembersWrittenIn(inlined, context);
+/** `inlined`, its literal unions already written, with its choice ranges and its OFFSET, INDIRECT and other reference
+ *  calls replaced by the references they name (a TRIMRANGE's range read kept in `ranges`), and the unions those
+ *  references make written as well. */
+export function withReferenceCallsResolved(inlined: string, context: EvaluatorContext, ranges: Map<string, FormulaValue>): string {
   const chained = withRangeChainsBoundedInEvaluatorForm(
-    resolveReferenceCalls(resolveChoiceRanges(unions, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
+    resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
   );
-  const resolved = unionMembersWrittenIn(chained, context);
-  return { resolved, comparedForm: chained === unions ? inlined : resolved };
+  return chained === inlined ? inlined : unionMembersWrittenIn(chained, context);
 }
