@@ -113,14 +113,13 @@ import { withIsOmittedAnswered } from "./isOmittedAnswered";
 const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
-/** Whether the call `name` of `writtenArgs` is the cell's whole formula `written`, read as `formula`, so no reader
- *  around it reads it again or as a range. */
-function isWholeCellCall(name: string, writtenArgs: readonly string[], written: string, formula: string, context: EvaluatorContext): boolean {
-  if (context.rootFormula?.trim() !== written.trim()) return false;
-  const [, writtenName, argsStr] = formula.trim().match(SIMPLE_CALL) ?? [];
-  if (writtenName?.toUpperCase() !== name || argsStr === undefined || closesBeforeEnd(argsStr)) return false;
-  const rootArgs = parseFunctionArgs(argsStr);
-  return rootArgs.length === writtenArgs.length && rootArgs.every((arg, place) => arg.trim() === writtenArgs[place]?.trim());
+/** Whether the call `name` is the cell's whole formula `written`, read as written: no reader around it reads it again
+ *  or as a range, no reference call was resolved (and drawn) ahead of it, and no unary `+` made a draw whole. */
+function isWholeCellCall(name: string, written: string, resolved: string, context: EvaluatorContext): boolean {
+  const text = written.trim();
+  if (context.rootFormula?.trim() !== text || resolved.trim() !== text || withoutUnaryPlus(text) !== text) return false;
+  const [, writtenName, argsStr] = text.match(SIMPLE_CALL) ?? [];
+  return writtenName?.toUpperCase() === name && argsStr !== undefined && !closesBeforeEnd(argsStr);
 }
 
 /** The deferred reading of the call `name`, written as `written` and `resolved` once its reference calls were: only for
@@ -421,7 +420,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
           {
             evaluator: context,
             tests: settlingTests(reading),
-            written: isWholeCellCall(normalizedFuncName, writtenArgs, inlined, formula, context) ? handedArgs : undefined,
+            written: isWholeCellCall(normalizedFuncName, inlined, resolved, context) ? handedArgs : undefined,
           },
           earlierError,
           (arg, place) =>

@@ -62,8 +62,6 @@ describe("a drawing range argument after a scalar draw", () => {
     // Beside one-element criteria.
     ["COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),{1})", "LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,a,b,{1}))"],
     ["COUNTIFS(S!A1,{1},S!A1,RAND(),IF(TRUE,1/0,RAND()),1)", "LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,{1},S!A1,a,b,1))"],
-    ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,S!A1,1),"<1")', 'LET(a,RAND(),b,IF(RAND()<2,S!A1,1),COUNTIFS(S!A1,a,b,"<1"))'],
-    ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,S!A1:A2,1),">0")', 'LET(a,RAND(),b,IF(RAND()<2,S!A1:A2,1),COUNTIFS(S!A1,a,b,">0"))'],
   ];
   it("answers and draws as its LET form", () => {
     assert.deepEqual(
@@ -78,6 +76,22 @@ describe("a drawing range argument read as before", () => {
   const AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
     ["COUNTIFS(S!A1,RAND(),S!A1,RAND()+1,IF(TRUE,1/0,RAND()),1)", "#VALUE!", 2],
     ["COUNTIFS(S!A1,RAND(),1/0,1)", "#DIV/0!", 0],
+    // A range that may settle as a reference: as its LET form already did on main.
+    ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,S!A1,1),"<1")', 0, 2],
+    ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,S!A1:A2,1),">0")', "#VALUE!", 2],
+    // A reference call resolved, and drawn, ahead of the call.
+    ["COUNTIFS(S!A1,RAND(),1/(RAND()<0.7),1,OFFSET(B1,INT(RAND()),0),1)", "#VALUE!", 2],
+    ["SUMIFS(S!A1,S!A1,RAND(),1/(RAND()<0.7),1,OFFSET(B1,INT(RAND()),0),1)", "#VALUE!", 2],
+    ['COUNTIFS(S!A1,RAND(),1/(RAND()<0.7),1,INDIRECT("B"&RANDBETWEEN(1,2)),1)', "#VALUE!", 1],
+    // A later argument that samples.
+    ["COUNTIFS(S!A1,RAND(),IF(RAND()<0.7,1/0,NA()),SAMPLE({1;2},1))", "#VALUE!", 1],
+    ["SUMIFS(S!A1,S!A1,RAND(),IF(RAND()<0.7,1/0,NA()),SAMPLE({1;2},1))", "#VALUE!", 1],
+    ["COUNTIFS(S!A1,RAND(),IF(RAND()<0.7,1/0,NA()),LHS(1,1))", "#VALUE!", 1],
+    ['COUNTIFS(S!A1,RAND(),IF(RAND()<0.7,1/0,NA()),RANDOM.DRAW("normal",{0,1},1))', "#VALUE!", 1],
+    // An earlier draw written with a unary `+`.
+    ["COUNTIFS(S!A1,+RAND(),RAND(),1)", "#VALUE!", 1],
+    ["SUMIFS(S!A1,S!A1,+RAND(),RAND(),1)", "#VALUE!", 1],
+    ["COUNTIFS(S!A1,++RAND(),RAND(),1)", "#VALUE!", 1],
     // Read as a range, or again, by a call around it, or not the cell's whole formula.
     ["LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),v))(1)", "#VALUE!", 1],
     ["ISERROR(COUNTIFS(S!A1,RAND(),IF(RAND()<2,1/0,1),1)+0)", true, 1],

@@ -12,7 +12,8 @@ import { isSoleReference } from "./spillCandidate";
 import { readOutcome } from "./operandOutcomes";
 import { earlierValueError, mayNameReference, rangeArgumentPlaces, readsFirstAt } from "./rangeArguments";
 import { earlierScalarDraws } from "./earlierScalarDraws";
-import { drawsRandomly, settledText, settlesWhereRead, type Settlement, type SettlingTests } from "./rangeErrorReads";
+import { drawsOrSamples } from "./drawnTable";
+import { settledText, settlesWhereRead, type Settlement, type SettlingTests } from "./rangeErrorReads";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetError, isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -81,7 +82,7 @@ type FirstReading = "as written" | "after earlier draws" | null;
 function readsFirst(name: string, args: string[], place: number, context: SettlingContext): FirstReading {
   const reads = (): boolean => readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests));
   if (reads()) return "as written";
-  const tests = { settlesAfter: settlesAfter(context.tests), draws: drawsRandomly };
+  const tests = { settlesAfter: settlesAfter(context.tests), draws: drawsOrSamples };
   const written = context.written ?? [];
   const draws = written.length === args.length ? earlierScalarDraws(name, written, place, rangeArgumentPlaces(name, args.length), tests) : null;
   if (draws === null) return null;
