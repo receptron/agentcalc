@@ -10,6 +10,17 @@ export const isSpace = (token: FormulaToken): boolean => token.kind === "other" 
 /** `text`'s tokens without the spaces between them. */
 export const spokenTokens = (text: string): FormulaToken[] => evaluatorFormTokens(text).filter((token) => !isSpace(token));
 
+/** `text`'s spoken tokens outside bracket groups (structured references), whose commas and brackets split no call. */
+export function spokenOutsideBrackets(text: string): FormulaToken[] {
+  const scan = { depth: 0 };
+  return spokenTokens(text).filter((token) => {
+    if (token.text === "[") scan.depth += 1;
+    const outside = scan.depth === 0;
+    if (token.text === "]") scan.depth = Math.max(0, scan.depth - 1);
+    return outside;
+  });
+}
+
 /** The call whose bracket holds a token, and which of its arguments the token is in. */
 export interface EnclosingCall {
   callee: string;

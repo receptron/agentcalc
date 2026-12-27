@@ -12,8 +12,9 @@ missed: the text was read ahead and then calculated again, drawing twice
 ## Fix
 
 `evaluatesAlike` refuses a text in which a function answering anew (RAND, RANDBETWEEN, RANDARRAY, NOW, TODAY) or a
-sampler is the whole value a LET binds, or stands alone in grouping brackets. A text it refuses is calculated where it
-stands, as on main for a draw written as a call.
+sampler is the whole value a LET binds, or stands alone in brackets no function name opens (a grouping, or an
+invocation's argument as in `LAMBDA(ABS,ABS())(RAND)`). A structured reference's brackets are read past. A text it
+refuses is calculated where it stands, as on main for a draw written as a call.
 
 A bare name as a helper's callback (`REDUCE(1,{100},RANDBETWEEN)`) is left as on main: `handedDrawStarts`
 (drawnOperands.ts) already takes it in written order, and existing suites pin that order. The bracketed form is not
@@ -26,12 +27,13 @@ readers share them.
 
 `tests/engine/test_drawNamedAsValue.ts`: refused forms (LET-bound, bracketed, a clock, a sampler), accepted forms (a
 literal, a sheet's name, a longer name, a call's argument, a LET's name or result), the forms left as on main, and the
-issue's rows answering and drawing as their LET forms do under scripted draws.
+issue's rows answering and drawing as their LET forms do under scripted draws, and the order of the bracketed callback's
+draw against the table's.
 
 ## Left open in #670
 
-- A draw reached through a calculation that answers a function (`LET(ABS,IF(TRUE,RAND,ABS),ABS())`) or passed to a
-  LAMBDA call (`LAMBDA(ABS,ABS())(RAND)`): both draw when evaluated and still pass the check.
+- A draw reached through a calculation that answers a function (`LET(ABS,IF(TRUE,RAND,ABS),ABS())`): it draws when
+  evaluated and still passes the check.
 - The computed range readers (`computedRangeReads.ts`) and a `LET`-bound function's value (`let-lambda.ts`) read such a
   table again: a differential over generated lookups and conditional sums
   (`SUMIF(IF(REDUCE(1,{100},(RANDBETWEEN))>0.4,{1;2},{2;1}),1)`) finds them drawing fewer times than on main but more

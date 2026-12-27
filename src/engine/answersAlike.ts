@@ -10,7 +10,7 @@ import { functionRegistry, handedArguments } from "./registry";
 import { takesArgumentCount } from "./functionArity";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { bindingScopes, type BindingScope } from "./bindingScopes";
-import { enclosingCalls, spokenTokens, type EnclosingCall } from "./tokenCallees";
+import { enclosingCalls, spokenOutsideBrackets, type EnclosingCall } from "./tokenCallees";
 import { type FormulaToken } from "./formulaTokens";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
@@ -133,17 +133,17 @@ function writesDrawingName(blanked: string): boolean {
   });
 }
 
-/** Whether `text` hands on a function that draws or reads the clock as a value something may call: the whole value a
- *  LET binds (`LET(f,RAND,f())`) or a name in grouping brackets (`REDUCE(1,{100},(RANDBETWEEN))`). A bare name as a
- *  helper's callback (`REDUCE(1,{100},RANDBETWEEN)`) is left to `handedDrawStarts`, which takes it in written order. */
+/** Whether `text` hands on a function that draws or reads the clock as a value something may call, in one of two
+ *  placements: the whole value a LET binds (`LET(f,RAND,f())`), or a name alone in brackets (`(RANDBETWEEN)`, an
+ *  invocation's `(RAND)` too). Every other placement, a helper's bare callback included, reads as before. */
 function namesDrawAsValue(text: string, blanked: string): boolean {
   if (!writesDrawingName(blanked)) return false;
-  const tokens = spokenTokens(text);
+  const tokens = spokenOutsideBrackets(text);
   const callees = enclosingCalls(tokens);
   return tokens.some((token, at) => token.kind === "word" && drawsWhenCalled(token.text) && handsOnValue(tokens, at, callees[at]));
 }
 
-/** Whether the word at `at` is a LET binding's whole value or stands alone in grouping brackets. */
+/** Whether the word at `at` is a LET binding's whole value or stands alone in brackets no function name opens. */
 function handsOnValue(tokens: readonly FormulaToken[], at: number, enclosing: EnclosingCall | undefined): boolean {
   const [before, after] = [tokens[at - 1]?.text, tokens[at + 1]?.text];
   const grouped = before === "(" && tokens[at - 2]?.kind !== "word" && after === ")";

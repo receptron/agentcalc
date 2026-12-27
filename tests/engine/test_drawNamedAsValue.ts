@@ -11,10 +11,22 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 
 describe("evaluatesAlike and a drawing function written as a value", () => {
-  it("refuses a draw, the clock or a sampler bound whole by LET or standing alone in grouping brackets", () => {
-    ["LET(ABS,RAND,ABS())", "LET(a,1,f, now ,f())", "LET(f,(RAND),f())", "REDUCE(1,{100},(RANDBETWEEN))", "MAP({1},((SAMPLE)))"].forEach((text) =>
-      assert.equal(evaluatesAlike(text, isBuiltIn), false, text),
-    );
+  it("refuses a draw, the clock or a sampler bound whole by LET or standing alone in brackets no name opens", () => {
+    [
+      "LET(ABS,RAND,ABS())",
+      "LET(a,1,ABS, now ,ABS())",
+      "LET(ABS,(RAND),ABS())",
+      "REDUCE(1,{100},(RANDBETWEEN))",
+      "MAP({1},((SAMPLE)))",
+      "LAMBDA(ABS,ABS())(RAND)",
+    ].forEach((text) => {
+      assert.equal(evaluatesAlike(text, isBuiltIn), false, text);
+      assert.equal(evaluatesAlike(text.replace(/RANDBETWEEN|RAND|now|SAMPLE/, "PI"), isBuiltIn), true, text);
+    });
+  });
+
+  it("reads past a structured reference's brackets", () => {
+    ["SUM(T[(RAND)])", "LET(a,T[[#This Row],[x]],RAND,1,a)"].forEach((text) => assert.equal(evaluatesAlike(text, isBuiltIn), true, text));
   });
 
   it("accepts a draw's name in a literal, a sheet's name, a longer name, a call's brackets or a LET's name or result", () => {
@@ -60,5 +72,29 @@ describe("a lookup over a table holding a draw written as a value", () => {
       assert.deepEqual(scripted(String(formula)), { answer, draws }, String(formula));
       assert.deepEqual(scripted(String(letForm)), { answer, draws }, String(letForm));
     });
+  });
+});
+
+/** The drawing functions `formula` calls, in the order it calls them. */
+function drawOrder(formula: string): string[] {
+  const order: string[] = [];
+  const originals = ["RAND", "RANDBETWEEN"].flatMap((name) => functionRegistry.get(name) ?? []);
+  originals.forEach((definition) =>
+    functionRegistry.register({ ...definition, handler: (args, context) => (order.push(definition.name), definition.handler(args, context)) }),
+  );
+  try {
+    valueBelow([[1]], formula);
+    return order;
+  } finally {
+    originals.forEach((definition) => functionRegistry.register(definition));
+  }
+}
+
+describe("a bracketed callback in a later option", () => {
+  it("is drawn after the table, as the LET form draws it", () => {
+    const formula = '=MATCH(ABS(1),IF(RAND()>0.4,{1;2},{2;1}),0*SUM(REDUCE(1,{100},(RANDBETWEEN))))&"|"&RAND()';
+    const letForm = '=LET(a,ABS(1),t,IF(RAND()>0.4,{1;2},{2;1}),o,0*SUM(REDUCE(1,{100},(RANDBETWEEN))),MATCH(a,t,o))&"|"&RAND()';
+    assert.deepEqual(drawOrder(formula), ["RAND", "RANDBETWEEN", "RAND"]);
+    assert.deepEqual(drawOrder(letForm), ["RAND", "RANDBETWEEN", "RAND"]);
   });
 });
