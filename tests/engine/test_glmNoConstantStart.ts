@@ -3,6 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
 import { positiveStart, type ProgramSolver, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
 import { solveLinearProgram } from "../../src/engine/functions/linear-program-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -103,8 +104,10 @@ const wideRows = (): number[][] => {
   const unitRows = Array.from({ length: further }, (_, k) => [1, 0].map((y) => [y, 0, 0, ...Array.from({ length: further }, (_, j) => (j === k ? 1 : 0))]));
   return [...padded, ...unitRows.flat()];
 };
-// Rows enough that the program's tableau passes its cap.
+// Rows enough that the whole program's tableau passes its cap.
 const TALL_ROWS = 2000;
+// The simplex's tableau cap the start's programs keep within.
+const MOST_TABLEAU_CELLS = 2 ** 22;
 // #681's rows with counts far past 1: the Poisson start must sit at the counts' scale, not at a mean of a half.
 const LARGE_COUNT = 2 ** 80;
 const OPPOSITE_ROWS = [
@@ -154,6 +157,8 @@ const numberAt = (table: CellValue[][], row: number, column: number): number => 
   return Number(value);
 };
 const isNear = (value: number, reference: number, tolerance = RELATIVE_TOLERANCE): boolean => Math.abs(value - reference) <= tolerance * Math.abs(reference);
+const meansOf = (design: readonly (readonly number[])[], beta: readonly number[]): number[] =>
+  (design[0] ?? []).map((_, row) => design.reduce((total, column, j) => total + (column[row] ?? 0) * (beta[j] ?? 0), 0));
 
 describe("GLM's start without a constant column, where it fits", () => {
   it("starts a binomial identity fit without a constant inside the range, so it fits in any units", () => {
@@ -289,10 +294,9 @@ describe("GLM's start without a constant column beside a row of tiny terms", () 
   });
 });
 
-describe("positiveStart", () => {
-  const meansOf = (design: number[][], beta: readonly number[]): number[] =>
-    (design[0] ?? []).map((_, row) => design.reduce((total, column, j) => total + (column[row] ?? 0) * (beta[j] ?? 0), 0));
+const mixed = (rows: number): number[][] => Array.from({ length: 2 }, (_, j) => Array.from({ length: rows }, (_, row) => (row % 2 === j ? 1 : -1 / 2)));
 
+describe("positiveStart", () => {
   it("makes every mean positive with the largest a half, in any column units", () => {
     [1, 1e-300, 1e300, -3].forEach((scale) => {
       const design = [NO_CONSTANT_X.map((x) => x * scale), ON_EDGE_OTHER];
@@ -337,22 +341,29 @@ describe("positiveStart", () => {
     assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
   });
 
-  it("never builds the program where its tableau would pass its cap, and builds it below", () => {
-    const calls: number[] = [];
-    const counting: ProgramSolver = (spec) => {
-      calls.push(spec.inequalities.coefficients.length);
-      return solveLinearProgram(spec);
-    };
-    const mixed = (rows: number): number[][] => Array.from({ length: 2 }, (_, j) => Array.from({ length: rows }, (_, row) => (row % 2 === j ? 1 : -1 / 2)));
-    assert.equal(positiveStart(mixed(TALL_ROWS), 1 / 2, counting), null);
-    assert.deepEqual(calls, []);
-    assert.ok(positiveStart(mixed(2), 1 / 2, counting) !== null);
-    assert.equal(calls.length, 1);
-  });
-
   it("is null without rows or columns", () => {
     assert.equal(positiveStart([], 1 / 2), null);
     assert.equal(positiveStart([[]], 1 / 2), null);
+  });
+});
+
+describe("positiveStart on a design too tall for one program", () => {
+  it("never builds a program whose tableau passes its cap, and still finds a start for a tall design", () => {
+    const cells: number[] = [];
+    const counting: ProgramSolver = (spec, meter) => {
+      const rows = spec.inequalities.coefficients.length;
+      cells.push((rows + 1) * (spec.bounds.length + 2 * rows + 1));
+      return solveLinearProgram(spec, meter);
+    };
+    const design = mixed(TALL_ROWS);
+    const start = positiveStart(design, 1 / 2, counting);
+    assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
+    assert.ok(cells.length > 0 && cells.every((count) => count <= MOST_TABLEAU_CELLS), JSON.stringify(cells));
+  });
+
+  it("is null for a tall design whose last rows no coefficients keep positive together", () => {
+    const design = mixed(TALL_ROWS).map((column, j) => [...column, j === 0 ? 1 : 0, j === 0 ? -1 : 0]);
+    assert.equal(positiveStart(design, 1 / 2), null);
   });
 });
 
@@ -367,5 +378,103 @@ describe("signedStart", () => {
     );
     assert.ok(start !== null && (start[0] ?? 0) < 0 && (start[1] ?? 0) > 0);
     assert.equal(signedStart([[1, -1, 0]], 1 / 2), null);
+  });
+});
+
+// Binomial identity fits without a constant whose only starts are narrow (tests/tools/generate_glm_identity_start_reference.py):
+// rows (successes, x, z, trials).
+interface StartCase {
+  name: string;
+  rows: number[][];
+  coefficients: number[];
+  standardErrors: number[];
+}
+const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
+const isStartCase = (value: unknown): value is StartCase =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "name") === "string" &&
+  ["coefficients", "standardErrors"].every((key) => isNumberList(Reflect.get(value, key))) &&
+  Array.isArray(Reflect.get(value, "rows"));
+const startCase = (name: string): StartCase => {
+  const found = referenceCases("glm-identity-start-reference.json", isStartCase).find((entry) => entry.name === name);
+  assert.ok(found !== undefined, name);
+  return found;
+};
+// The generator's start: its means clear GLM's margin, √ε of the largest row's terms, by far more than rounding.
+const WITNESS = [1 / 2, 1 / 10];
+const START_MARGIN_SHARE = Math.sqrt(Number.EPSILON);
+// (x, z) unit pairs the narrow fit is answered in.
+const START_SCALES = [
+  [1, 1],
+  [1e-6, 1],
+  [1, 1e6],
+  [-2, 3],
+  [1e150, 1e-150],
+];
+// Each narrow fit settles to its maximum; its third row's terms leave a few digits to IRLS's stopping rule.
+const START_TOLERANCE = 1e-9;
+// Columns beside the narrow rows' two, each with five successes in ten trials on its own row, so each coefficient is ½.
+const FURTHER_COLUMNS = 98;
+// Cell updates the wide design's start may spend: its program fits in about a tenth of the solver's budget.
+const WIDE_START_STEPS = 25_000_000;
+const designOf = (rows: readonly (readonly number[])[], width: number): number[][] =>
+  Array.from({ length: width }, (_, j) => rows.map((row) => row[j + 1] ?? 0));
+const columnName = (index: number): string => (index >= 26 ? columnName(Math.floor(index / 26) - 1) : "") + String.fromCharCode(65 + (index % 26));
+const glmOver = (rows: readonly number[][], width: number): CellValue[][] => {
+  const [last, trials, count] = [columnName(width), columnName(width + 1), rows.length];
+  return spilledBeside(
+    `=GLM(A1:A${count},B1:${last}${count},"binomial","identity",FALSE,,,${trials}1:${trials}${count})`,
+    rows.map((row) => [...row]),
+  );
+};
+const scaledRows = (rows: readonly number[][], [sx = 1, sz = 1]: readonly number[]): number[][] =>
+  rows.map(([s = 0, x = 0, z = 0, trials = 0]) => [s, x * sx, z * sz, trials]);
+
+describe("GLM's identity start where only a narrow start clears the margin", () => {
+  it("has a start clearing the margin in every case, so #NUM! there would be the start's miss", () => {
+    ["narrow", "tall"].forEach((name) => {
+      const design = designOf(startCase(name).rows, 2);
+      const margin = START_MARGIN_SHARE * Math.max(...(design[0] ?? []).map((x, row) => Math.abs(x * 0.5) + Math.abs((design[1]?.[row] ?? 0) * 0.1)));
+      meansOf(design, WITNESS).forEach((mean) => assert.ok(mean > margin && 1 - mean > margin, `${name}: ${mean} vs ${margin}`));
+    });
+  });
+
+  it("fits the narrow rows as mpmath does, in any units", () => {
+    const { rows, coefficients, standardErrors } = startCase("narrow");
+    START_SCALES.forEach((scales) => {
+      const table = glmOver(scaledRows(rows, scales), 2);
+      [0, 1].forEach((k) => {
+        const unit = scales[k] ?? 1;
+        assertNear(numberAt(table, k + 1, COEFFICIENT_COLUMN) * unit, coefficients[k] ?? Number.NaN, START_TOLERANCE, `coef ${k} at ${scales}`);
+        assertNear(numberAt(table, k + 1, SE_COLUMN) * Math.abs(unit), standardErrors[k] ?? Number.NaN, START_TOLERANCE, `se ${k} at ${scales}`);
+      });
+    });
+  });
+
+  it("fits the narrow rows beside many further columns, the start within a bounded work", () => {
+    const { rows, coefficients } = startCase("narrow");
+    const padded = rows.map(([s = 0, x = 0, z = 0, trials = 0]) => [s, x, z, ...Array.from({ length: FURTHER_COLUMNS }, () => 0), trials]);
+    const own = Array.from({ length: FURTHER_COLUMNS }, (_, k) => [5, 0, 0, ...Array.from({ length: FURTHER_COLUMNS }, (_, j) => (j === k ? 1 : 0)), 10]);
+    const wide = [...padded, ...own];
+    const width = 2 + FURTHER_COLUMNS;
+    const table = glmOver(wide, width);
+    const expected = [...coefficients, ...Array.from({ length: FURTHER_COLUMNS }, () => 1 / 2)];
+    expected.forEach((value, k) => assertNear(numberAt(table, k + 1, COEFFICIENT_COLUMN), value, START_TOLERANCE, `column ${k}`));
+    const spent = { steps: 0 };
+    const metered: ProgramSolver = (spec, meter) => solveLinearProgram(spec, (steps) => ((spent.steps += steps), meter(steps)));
+    assert.ok(positiveStart(designOf(wide, width), 1 / 2, metered) !== null);
+    assert.ok(spent.steps > 0 && spent.steps <= WIDE_START_STEPS, String(spent.steps));
+  });
+
+  it("fits a design too tall for one program, its narrow row first or last", () => {
+    const { rows, coefficients, standardErrors } = startCase("tall");
+    [rows, [...rows].reverse()].forEach((ordered, at) => {
+      const table = glmOver(ordered, 2);
+      [0, 1].forEach((k) => {
+        assertNear(numberAt(table, k + 1, COEFFICIENT_COLUMN), coefficients[k] ?? Number.NaN, START_TOLERANCE, `coef ${k}, order ${at}`);
+        assertNear(numberAt(table, k + 1, SE_COLUMN), standardErrors[k] ?? Number.NaN, START_TOLERANCE, `se ${k}, order ${at}`);
+      });
+    });
   });
 });

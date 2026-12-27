@@ -1,0 +1,95 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["mpmath==1.3.0"]
+# ///
+"""Reference answers for binomial identity fits without a constant whose only start inside the range is narrow.
+
+Writes tests/engine/fixtures/glm-identity-start-reference.json, which tests/engine/test_glmNoConstantStart.ts compares
+GLM's coefficients and standard errors against. Each case's rows are (successes, x, z, trials); its maximum solves the
+score equations Σ T(s/T − μ)/(μ(1 − μ))·(x, z) = 0, from the start (1/2, 1/10) by Fisher scoring, each step halved
+until every mean is inside (0, 1), then Newton's method, and its standard errors are the square roots of the inverse
+Fisher information Σ T·(x, z)(x, z)ᵀ/(μ(1 − μ)) there.
+Regenerate with:  uv run tests/tools/generate_glm_identity_start_reference.py
+"""
+
+import json
+from pathlib import Path
+
+import mpmath
+
+PRECISION_BITS = 300
+SCORING_STEPS = 200
+NEWTON_STEPS = 40
+HALVINGS = 200
+START = ["0.5", "0.1"]
+FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "glm-identity-start-reference.json"
+# A row whose terms are tiny beside a negative z entry: only near-balanced coefficients keep its mean clear of 0.
+NARROW_ROWS = [[5, 1, 0, 10], [5, 0, 1, 10], [0, 1.51e-8, -5e-10, 10], [160, 0, 0.5, 200]]
+TALL_EXTRA_ROWS = 1000
+
+
+def tall_rows() -> list[list[float]]:
+    return NARROW_ROWS + [[8, 0, 0.5 + i / 10000, 10] for i in range(TALL_EXTRA_ROWS)]
+
+
+def means_at(design, beta) -> list:
+    return [row[0] * beta[0] + row[1] * beta[1] for row in design]
+
+
+def weighted_matrix(design, weights) -> mpmath.matrix:
+    return mpmath.matrix([[sum(w * row[j] * row[k] for w, row in zip(weights, design)) for k in (0, 1)] for j in (0, 1)])
+
+
+def information(design, means, trials) -> mpmath.matrix:
+    return weighted_matrix(design, [t / (m * (1 - m)) for t, m in zip(trials, means)])
+
+
+def observed(design, means, shares, trials) -> mpmath.matrix:
+    """Minus the score's derivative: Σ T·x·xᵀ·(1/v + (s/T − μ)(1 − 2μ)/v²) with v = μ(1 − μ)."""
+    return weighted_matrix(design, [t * (1 / (m * (1 - m)) + (p - m) * (1 - 2 * m) / (m * (1 - m)) ** 2) for p, m, t in zip(shares, means, trials)])
+
+
+def score(design, means, shares, trials) -> mpmath.matrix:
+    terms = [t * (p - m) / (m * (1 - m)) for p, m, t in zip(shares, means, trials)]
+    return mpmath.matrix([sum(term * row[k] for term, row in zip(terms, design)) for k in (0, 1)])
+
+
+def inside(design, beta) -> bool:
+    return all(0 < m < 1 for m in means_at(design, beta))
+
+
+def damped(design, beta, move):
+    for _ in range(HALVINGS):
+        if inside(design, beta + move):
+            return beta + move
+        move = move / 2
+    raise ValueError("no halving keeps every mean inside")
+
+
+def fitted(name: str, rows: list[list[float]]) -> dict:
+    design = [[mpmath.mpf(x), mpmath.mpf(z)] for _, x, z, _ in rows]
+    trials = [mpmath.mpf(t) for *_, t in rows]
+    shares = [mpmath.mpf(s) / t for (s, *_), t in zip(rows, trials)]
+    beta = mpmath.matrix([mpmath.mpf(value) for value in START])
+    assert inside(design, beta)
+    for step in range(SCORING_STEPS + NEWTON_STEPS):
+        means = means_at(design, beta)
+        curvature = information(design, means, trials) if step < SCORING_STEPS else observed(design, means, shares, trials)
+        beta = damped(design, beta, mpmath.lu_solve(curvature, score(design, means, shares, trials)))
+    covariance = information(design, means_at(design, beta), trials) ** -1
+    return {
+        "name": name,
+        "rows": rows,
+        "coefficients": [float(beta[k]) for k in (0, 1)],
+        "standardErrors": [float(mpmath.sqrt(covariance[k, k])) for k in (0, 1)],
+    }
+
+
+def main() -> None:
+    mpmath.mp.prec = PRECISION_BITS
+    cases = [fitted("narrow", NARROW_ROWS), fitted("tall", tall_rows())]
+    FIXTURE.write_text(json.dumps({"mpmath": mpmath.__version__, "cases": cases}) + "\n")
+
+
+if __name__ == "__main__":
+    main()
