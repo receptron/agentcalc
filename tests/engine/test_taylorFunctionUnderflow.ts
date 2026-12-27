@@ -230,8 +230,16 @@ describe("TAYLOR of TAN, COT, SEC and CSC, bounded from the sine and cosine quot
     assert.deepEqual(answerOf("TAN(1+1E-200*x)", 2), [Math.tan(1), 3.425518820814759e-200, 0]);
   });
 
-  // The circular, not the hyperbolic, pair bounds x within half a subnormal step.
-  it("keeps a subnormal its bound holds", () => assert.deepEqual(answerOf("1*TAN(1+(1E-160*1E-160)*x)", 1), [Math.tan(1), 3.4254e-320]));
+  // The circular, not the hyperbolic, pair, and each quotient's own numerator, bound x within half a subnormal step.
+  it("keeps a subnormal its bound holds", () => {
+    assert.deepEqual(answerOf("1*TAN(1+(1E-160*1E-160)*x)", 1), [Math.tan(1), 3.4254e-320]);
+    assert.deepEqual(answerOf("1*COT(1+5*2^-1074*x)", 1), [1 / Math.tan(1), -7 * Number.MIN_VALUE]);
+    assert.deepEqual(answerOf("1*CSC(1+3*2^-1074*x)", 1), [1 / Math.sin(1), -2 * Number.MIN_VALUE]);
+  });
+
+  // Only the reading with the logarithms' routes and not TAN's refuses this lift, and that refusal stays.
+  it("keeps the refusal the logarithms' generation makes", () =>
+    assert.deepEqual(answerOf("1E280*(LOG10(1E24+1.30709196936574E-299*x)+TAN(1+2*2^-1074*x))", 1), NUM));
 });
 
 describe("TAYLOR of SQRT, bounded by Miller's recurrence (#737)", () => {
@@ -243,6 +251,12 @@ describe("TAYLOR of SQRT, bounded by Miller's recurrence (#737)", () => {
     assert.deepEqual(answerOf("SQRT(1+1E-200*x)", 2), [1, 5e-201, 0]);
     assert.deepEqual(answerOf("1*SQRT(4+(1E-160*1E-160)*x)", 1), [2, 2.5e-321]);
   });
+
+  it("refuses a lifted nonzero subnormal its bound does not hold", () => assert.deepEqual(answerOf("1E300*SQRT(1+1E-159*x)", 2), NUM));
+
+  // Only the reading with TAN's route and not SQRT's refuses this lift, and that refusal stays.
+  it("keeps the refusal the circular quotients' generation makes", () =>
+    assert.deepEqual(answerOf("1E280*(TAN(1+2*2^-1074*x)+SQRT(1E36+1.47194367588695E-306*x))", 1), NUM));
 });
 
 describe("TAYLOR of a constant power, bounded by Miller's recurrence (#737)", () => {
@@ -357,32 +371,21 @@ describe("hasBoundedRoute", () => {
     assert.deepEqual(["IF", "TANH", "ABS", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
-  it("reads each generation of routes on its own, each extending the one before and the last naming every route", () => {
+  // Every generation is a reading of its own: dropping one would drop the refusals only it makes.
+  it("reads each generation of routes on its own, each extending the one before by the next family", () => {
     ROUTE_GENERATIONS.forEach((routes, g) => {
       assert.deepEqual(routes.filter(hasBoundedRoute), routes);
       assert.deepEqual(routes.slice(0, ROUTE_GENERATIONS[g - 1]?.length ?? 0), ROUTE_GENERATIONS[g - 1] ?? []);
     });
-    assert.deepEqual(ROUTE_GENERATIONS.at(-1), [
-      "EXP",
-      "LN",
-      "SIN",
-      "COS",
-      "SINH",
-      "COSH",
-      "LOG",
-      "LOG10",
-      "TAN",
-      "COT",
-      "SEC",
-      "CSC",
-      "SQRT",
-      "POWER",
-      "ATAN",
-      "ATANH",
-      "ASIN",
-      "ACOS",
-      "ASINH",
-      "ACOSH",
+    const added = ROUTE_GENERATIONS.map((routes, g) => routes.slice(ROUTE_GENERATIONS[g - 1]?.length ?? 0));
+    assert.deepEqual(added, [
+      ["EXP", "LN", "SIN", "COS", "SINH", "COSH"],
+      ["LOG", "LOG10"],
+      ["TAN", "COT", "SEC", "CSC"],
+      ["SQRT"],
+      ["POWER"],
+      ["ATAN", "ATANH"],
+      ["ASIN", "ACOS", "ASINH", "ACOSH"],
     ]);
   });
 
