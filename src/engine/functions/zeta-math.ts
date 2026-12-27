@@ -8,6 +8,7 @@
 
 import { digamma as digammaOfPositive } from "./tinyShapeBeta";
 import { cosPi, gammaAccurate, isNonPositiveInteger, logAbsGamma, sinPi } from "./gamma-real-math";
+import { highOrderPolygamma } from "./high-order-polygamma-math";
 
 // Cephes' divisors (2k)!/B₂ₖ of the Euler-Maclaurin terms.
 const EULER_MACLAURIN = [
@@ -201,10 +202,20 @@ function reflectedPolygamma(n: number, x: number): number {
   return Math.abs(reflected) < NEAR_LARGEST ? reflected : polygammaBySum(n, x);
 }
 
-/** ψ⁽ⁿ⁾(x), as scipy.special.polygamma: ψ for n = 0, else (−1)ⁿ⁺¹ n! ζ(n + 1, x), by reflection below 0 and scaled where ζ underflows;
- *  NaN for a negative or fractional n and at the poles. */
+/** ψ⁽ⁿ⁾(x) past n = 170, where n! is not a double: below 0 the term at x's nearest pole is past the doubles too, but
+ *  at a half-integer it cancels its mirror's for an even n, so there ψ⁽ⁿ⁾(x) = ψ⁽ⁿ⁾(1 − x). NaN past the orders whose
+ *  n + 1 is a double apart from n. */
+function pastFactorialPolygamma(n: number, x: number): number {
+  if (n > Number.MAX_SAFE_INTEGER || !Number.isFinite(x)) return Number.NaN;
+  if (x > 0) return highOrderPolygamma(n, x);
+  return n % 2 === 0 && Number.isInteger(x + HALF) ? highOrderPolygamma(n, 1 - x) : polygammaBySum(n, x);
+}
+
+/** ψ⁽ⁿ⁾(x), as scipy.special.polygamma: ψ for n = 0, else (−1)ⁿ⁺¹ n! ζ(n + 1, x), by reflection below 0, scaled where ζ underflows
+ *  and by Stirling's series where n! overflows; NaN for a negative or fractional n and at the poles. */
 export function polygamma(n: number, x: number): number {
   if (!Number.isInteger(n) || n < 0 || isNonPositiveInteger(x)) return Number.NaN;
   if (n === 0) return digammaReal(x);
-  return x < 0 && n <= LARGEST_FINITE_FACTORIAL ? reflectedPolygamma(n, x) : polygammaBySum(n, x);
+  if (n > LARGEST_FINITE_FACTORIAL) return pastFactorialPolygamma(n, x);
+  return x < 0 ? reflectedPolygamma(n, x) : polygammaBySum(n, x);
 }
