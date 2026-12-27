@@ -238,7 +238,10 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
     };
   }
   if (sameName(name, "LET") || sameName(name, "LAMBDA")) {
-    return { replacement: `${text.slice(start, open + 1)}${nestedBindingArguments(name, args, binding, form).join(", ")})`, end };
+    const nested = nestedBindingArguments(name, args, binding, form);
+    // A scope left as written keeps its spelling, so the cell's formula still reads as the one written.
+    const unchanged = nested.every((arg, index) => arg === args[index]);
+    return { replacement: unchanged ? text.slice(start, end) : `${text.slice(start, open + 1)}${nested.join(", ")})`, end };
   }
   return null;
 }
@@ -358,9 +361,10 @@ export function unbracketCalledLambdas(text: string): string {
 
 /** `text` with every `LAMBDA(…)(…)` call replaced by the LAMBDA's body over the arguments, or by
  *  #VALUE! when it does not take those arguments. A LAMBDA not called is left as written; brackets
- *  around a LAMBDA, and a LAMBDA a call answers, do not keep it from being called. */
-export const inlineLambdaCalls = (text: string): string =>
-  inlinedFrom(overLimitLambdasRefused(unbracketCalledLambdas(text)), 0, !namesDrawOrLet(text, EVALUATOR_FORM.quotes));
+ *  around a LAMBDA, and a LAMBDA a call answers, do not keep it from being called. Only `isCellFormula` text, read
+ *  by no caller, binds a call's draws once (drawingArgument.ts). */
+export const inlineLambdaCalls = (text: string, isCellFormula = false): string =>
+  inlinedFrom(overLimitLambdasRefused(unbracketCalledLambdas(text)), 0, isCellFormula && !namesDrawOrLet(text, EVALUATOR_FORM.quotes));
 
 /** `text` with each LAMBDA written with more parameters than a LAMBDA takes, and the call written right after it,
  *  written as #VALUE! before anything reads it as a LAMBDA, a function value or a call. */

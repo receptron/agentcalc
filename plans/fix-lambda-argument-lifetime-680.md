@@ -18,7 +18,8 @@ drawn once per use: `LAMBDA(x,x+x)(RAND())` drew twice, and
   call with the number written in, the oracle the generated test uses. Each part answers a class of review findings:
   - the call is the whole text it is read in (`isWholeText`), so no caller (an operator, a criteria or range reader,
     `INDEX`, a spill around it) reads the LET written for it. The rewrite is opt-in (`bindsDraws`), set only where that
-    text is known: the formula's own inline pass, a `LET`'s own value and calculation arguments where that `LET` is the
+    text is known: the inline pass of the cell's own formula (never of a part of it evaluated alone, such as a deferred
+    call), with a nested `LET`/`LAMBDA` left unchanged keeping its spelling so the formula stays the cell's own, a `LET`'s own value and calculation arguments where that `LET` is the
     cell's whole formula (a caller such as `SUMIF` reads a `LET` handed to it again), and a defined name written into
     the formula itself. A call inside another call's arguments, a nested `LET`/`LAMBDA`, or a name's
     definition reads as before;

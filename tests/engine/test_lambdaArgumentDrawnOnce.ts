@@ -25,8 +25,9 @@ const NAMES = [
   { name: "TWICE", refersTo: "=LAMBDA(f,x,f(f(x)))" },
   { name: "DOWN", refersTo: "=LAMBDA(n,IF(n<=0,0,DOWN(n-1+RAND()*0))+1)" },
   { name: "G", refersTo: "=DOUBLE(RAND())" },
+  { name: "x", refersTo: "=4" },
 ];
-/** What `formula` answers on a sheet holding the defined names above, and how many draws it takes. */
+/** What `formula` answers on a sheet holding the defined names above (`x` is one a parameter shadows), and how many draws it takes. */
 const named = (formula: string): [CellValue, number] => {
   const { answer: value, draws } = withScriptedDraws(SCRIPT, () => {
     const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: 1 }], [{ v: 11 }], [{ v: `=${formula}` }]], names: NAMES }]);
@@ -78,6 +79,9 @@ describe("a LAMBDA call's drawing argument is drawn once", () => {
       ["DOUBLE(OFFSET(A1,RAND()*2,0))", 2, 1],
       ['DOUBLE(LEN("\\")*0+RAND())', 0.6, 1],
       ['DOUBLE(LEN("RAND()")*0)', 0, 0],
+      ["LET(f,LAMBDA(x,x+x),f(RAND()))", 0.6, 1],
+      ["LET(f, LAMBDA(x, x+x), f(RAND()))", 0.6, 1],
+      ["LAMBDA(x, x+x)(RAND())", 0.6, 1],
     ]);
   });
 
@@ -119,6 +123,8 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
       ['SUMIF(1+LAMBDA(x,x+0)(RAND())+0,">0")', 0, 1],
       ['LET(f,LAMBDA(x,y,x+COUNTIF(y,">0")+0),f(0,f(RAND(),A1)))', 0, 1],
       ['SUMIF(LET(f,LAMBDA(x,x+x),f(RAND())),">0")', 0.7, 4],
+      ['SUMIF(LAMBDA(f,f(RAND(),LAMBDA(t,t)))(LAMBDA(x,g,x+x)),">0")', 0.7, 4],
+      ["1+LAMBDA(f,f(RAND(),LAMBDA(t,t)))(LAMBDA(x,g,x+x))", 2.1, 2],
       ['SUMIF(LET(f,LAMBDA(x,x+x),z,f(RAND()),z),">0")', 0.7, 4],
       ["1+LET(f,LAMBDA(x,x+x),f(RAND()))", 2.1, 2],
       ['COUNTIF(LAMBDA(x,x+0)(RAND()),">0")', 0, 1],
