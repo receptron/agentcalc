@@ -65,10 +65,51 @@ export function derivativeMatches(body: string, text: string, point: number): bo
   return typeof derivativeText === "string" && closeTo(valueAt(derivativeText, point), expected, DERIVATIVE_AGREEMENT);
 }
 
-/** F(b) − F(a) against INTEGRATE's value; true where INTEGRATE answers no number. */
+// quad can misjudge a flat zero inside [a, b] past its own error estimate (TANH^6 on seed 938086), so a miss is re-checked
+// on pieces at a tighter tolerance; at two counts, since one count's pieces can round alike to a wrong text's slip.
+export const CONFIRMING_PIECES = [8, 16];
+export const CONFIRMING_TOLERANCE = 1e-10;
+
+/** INTEGRATE's pieces of [a, b] added up, with the error they may carry: the tolerance of each, absolute or relative. */
+export interface PiecewiseSum {
+  sum: number;
+  errorBudget: number;
+}
+
+const quadratureFormula = (body: string, a: number, b: number, tolerance = ""): string =>
+  `=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b}${tolerance === "" ? "" : `, ${tolerance}`})`;
+
+/** The INTEGRATE formulas over `count` equal pieces of [a, b], each at the confirming tolerance. */
+export function pieceFormulas(body: string, a: number, b: number, count: number): string[] {
+  const edges = Array.from({ length: count + 1 }, (_, i) => a + ((b - a) * i) / count);
+  return edges.slice(1).map((edge, i) => quadratureFormula(body, edges[i] ?? a, edge, String(CONFIRMING_TOLERANCE)));
+}
+
+/** The pieces' values added up, with a budget of the confirming tolerance for each, absolute or relative; not a number
+ *  where some piece has none. */
+export function piecewiseSum(pieces: readonly unknown[]): PiecewiseSum {
+  const values = pieces.map((piece) => (typeof piece === "number" ? piece : Number.NaN));
+  const errorBudget = values.reduce((total, value) => total + CONFIRMING_TOLERANCE * Math.max(1, Math.abs(value)), 0);
+  return { sum: values.reduce((total, value) => total + value, 0), errorBudget };
+}
+
+/** Whether `found` is confirmed: permitted only where it is off every piecewise sum by no more than the agreement less
+ *  that sum's error budget, so pieces that cancel to their errors confirm nothing. */
+export const confirmedByPieces = (found: unknown, sums: readonly PiecewiseSum[]): boolean =>
+  typeof found === "number" &&
+  sums.length > 0 &&
+  sums.every(({ sum, errorBudget }) => Math.abs(found - sum) + errorBudget <= QUADRATURE_AGREEMENT * Math.max(1, Math.abs(sum)));
+
+/** F(b) − F(a) against INTEGRATE's value, a miss confirmed by INTEGRATE over pieces; true where INTEGRATE answers no number. */
 export function integralMatches(body: string, text: string, a: number, b: number): boolean {
-  const expected = formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b})`);
-  return typeof expected !== "number" || closeTo(difference(text, a, b), expected, QUADRATURE_AGREEMENT);
+  const expected = formulaValue(quadratureFormula(body, a, b));
+  if (typeof expected !== "number") return true;
+  const found = difference(text, a, b);
+  if (closeTo(found, expected, QUADRATURE_AGREEMENT)) return true;
+  return confirmedByPieces(
+    found,
+    CONFIRMING_PIECES.map((count) => piecewiseSum(pieceFormulas(body, a, b, count).map(formulaValue))),
+  );
 }
 
 export const POINT_RANGE = 4;
