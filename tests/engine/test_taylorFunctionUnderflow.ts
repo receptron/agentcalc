@@ -209,6 +209,56 @@ describe("TAYLOR of LOG and LOG10, bounded from their logarithms' quotient (#737
     assert.deepEqual(answerOf("1E300*(LN(1E24+2.964393875047479E-300*x)+LOG10(1E24+4.55051276429812E-300*x))", 1), NUM));
 });
 
+describe("TAYLOR of TAN, COT, SEC and CSC, bounded from the sine and cosine quotient (#737)", () => {
+  it("refuses a lifted lost coefficient of each", () =>
+    // TAN is odd at 0, so its first lost coefficient there is x³.
+    [
+      ["1E300*TAN(1E-200*x)", 3],
+      ["1E300*TAN(-0.7+1E-200*x)", 2],
+      ["1E300*COT(1+1E-200*x)", 2],
+      ["1E300*SEC(1E-200*x)", 2],
+      ["1E300*CSC(1+1E-200*x)", 2],
+    ].forEach(([body, order]) => assert.deepEqual(answerOf(String(body), Number(order)), NUM, String(body))));
+
+  // x is the subnormal product's −cot 2·csc 2 multiple, a subnormal with too few digits.
+  it("refuses a lifted subnormal", () => assert.deepEqual(answerOf("1E300*CSC(2+(1E-160*1E-160)*x)", 1), NUM));
+
+  it("keeps structural zeros, a cancellation of equal calls and the unlifted call", () => {
+    assert.deepEqual(answerOf("1E300*TAN(1E-200*x^2)", 3), [0, 0, 1e100, 0]);
+    assert.deepEqual(answerOf("1E300*SEC(1E-200*x^2)", 3), [1e300, 0, 0, 0]);
+    assert.deepEqual(answerOf("1E300*(TAN(1+x)-TAN(1+x))", 2), [0, 0, 0]);
+    assert.deepEqual(answerOf("TAN(1+1E-200*x)", 2), [Math.tan(1), 3.425518820814759e-200, 0]);
+  });
+
+  // The circular, not the hyperbolic, pair, and each quotient's own numerator, bound x within half a subnormal step.
+  it("keeps a subnormal its bound holds", () => {
+    assert.deepEqual(answerOf("1*TAN(1+(1E-160*1E-160)*x)", 1), [Math.tan(1), 3.4254e-320]);
+    assert.deepEqual(answerOf("1*COT(1+5*2^-1074*x)", 1), [1 / Math.tan(1), -7 * Number.MIN_VALUE]);
+    assert.deepEqual(answerOf("1*CSC(1+3*2^-1074*x)", 1), [1 / Math.sin(1), -2 * Number.MIN_VALUE]);
+  });
+
+  // Only the reading with the logarithms' routes and not TAN's refuses this lift, and that refusal stays.
+  it("keeps the refusal the logarithms' generation makes", () =>
+    assert.deepEqual(answerOf("1E280*(LOG10(1E24+1.30709196936574E-299*x)+TAN(1+2*2^-1074*x))", 1), NUM));
+});
+
+describe("TAYLOR of SQRT, bounded by Miller's recurrence (#737)", () => {
+  it("refuses a lifted lost coefficient", () => assert.deepEqual(answerOf("1E300*SQRT(1+1E-200*x)", 2), NUM));
+
+  it("keeps structural zeros, a cancellation of equal calls, the unlifted call and a subnormal its bound holds", () => {
+    assert.deepEqual(answerOf("1E300*SQRT(4+1E-200*x^2)", 3), [2e300, 0, 2.5e99, 0]);
+    assert.deepEqual(answerOf("1E300*(SQRT(2+x)-SQRT(2+x))", 2), [0, 0, 0]);
+    assert.deepEqual(answerOf("SQRT(1+1E-200*x)", 2), [1, 5e-201, 0]);
+    assert.deepEqual(answerOf("1*SQRT(4+(1E-160*1E-160)*x)", 1), [2, 2.5e-321]);
+  });
+
+  it("refuses a lifted nonzero subnormal its bound does not hold", () => assert.deepEqual(answerOf("1E300*SQRT(1+1E-159*x)", 2), NUM));
+
+  // Only the reading with TAN's route and not SQRT's refuses this lift, and that refusal stays.
+  it("keeps the refusal the circular quotients' generation makes", () =>
+    assert.deepEqual(answerOf("1E280*(TAN(1+2*2^-1074*x)+SQRT(1E36+1.47194367588695E-306*x))", 1), NUM));
+});
+
 describe("boundedQuotientSeries", () => {
   it("carries the divisor's rounding into the quotient, and is null where the divisor's bound reaches 0", () => {
     const radiusOver = (divisor: Bounded): number => plainValue((boundedQuotientSeries([exact(1)], [divisor]) ?? [])[0]?.uncertainty ?? scaledOf(0));
@@ -224,17 +274,19 @@ describe("boundedQuotientSeries", () => {
 describe("hasBoundedRoute", () => {
   // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
   it("names the rules with a bounded route, and no other call", () => {
-    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10"];
+    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT"];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
-    assert.deepEqual(["IF", "POWER", "TAN", "SQRT", "toString", "constructor"].filter(hasBoundedRoute), []);
+    assert.deepEqual(["IF", "POWER", "TANH", "ATAN", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
-  it("reads each generation of routes on its own, each extending the one before and the last naming every route", () => {
+  // Every generation is a reading of its own: dropping one would drop the refusals only it makes.
+  it("reads each generation of routes on its own, each extending the one before by the next family", () => {
     ROUTE_GENERATIONS.forEach((routes, g) => {
       assert.deepEqual(routes.filter(hasBoundedRoute), routes);
       assert.deepEqual(routes.slice(0, ROUTE_GENERATIONS[g - 1]?.length ?? 0), ROUTE_GENERATIONS[g - 1] ?? []);
     });
-    assert.deepEqual(ROUTE_GENERATIONS.at(-1), ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10"]);
+    const added = ROUTE_GENERATIONS.map((routes, g) => routes.slice(ROUTE_GENERATIONS[g - 1]?.length ?? 0));
+    assert.deepEqual(added, [["EXP", "LN", "SIN", "COS", "SINH", "COSH"], ["LOG", "LOG10"], ["TAN", "COT", "SEC", "CSC"], ["SQRT"]]);
   });
 
   it("gives functionView no rule for an inherited name", () =>
@@ -243,7 +295,7 @@ describe("hasBoundedRoute", () => {
 
 describe("functionView", () => {
   it("is null for a rule with no bounded route, a call of another arity or a series with nothing below the normal doubles", () => {
-    assert.equal(functionView("TAN", [[0, 1, 0]], [0, 1, 0]), null);
+    assert.equal(functionView("TANH", [[0, 1, 0]], [0, 1, 0]), null);
     assert.equal(functionView("EXP", [], [1, 0]), null);
     assert.equal(
       functionView(
@@ -303,6 +355,39 @@ describe("functionView", () => {
 
   it("is null for EXP whose start is past the exact reduction", () => {
     assert.equal(functionView("EXP", [[-2e6, 1]], [0, 0]), null);
+  });
+});
+
+describe("functionView of TAN, COT, SEC and CSC", () => {
+  it("takes one argument only, and is null where the divisor's bound reaches 0", () => {
+    const [a, plain] = [
+      [1, 1e-200, 0],
+      [1, 0, 0],
+    ];
+    ["TAN", "COT", "SEC", "CSC"].forEach((name) => {
+      assert.ok(functionView(name, [a], plain) !== null, name);
+      assert.equal(functionView(name, [a, a], plain), null, name);
+    });
+    assert.equal(functionView("COT", [[0, 1, 0]], plain), null);
+    assert.equal(functionView("CSC", [[0, 1, 0]], plain), null);
+  });
+});
+
+describe("functionView of SQRT", () => {
+  it("takes one argument only, and is null where a₀ is not above 0", () => {
+    assert.ok(functionView("SQRT", [[1, 1e-200, 0]], [1, 5e-201, 0]) !== null);
+    assert.equal(
+      functionView(
+        "SQRT",
+        [
+          [1, 1e-200, 0],
+          [1, 0, 0],
+        ],
+        [1, 5e-201, 0],
+      ),
+      null,
+    );
+    assert.equal(functionView("SQRT", [[0, 1e-200, 0]], [0, 0, 0]), null);
   });
 });
 
