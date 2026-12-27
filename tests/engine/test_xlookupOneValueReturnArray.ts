@@ -16,6 +16,9 @@ const STORED_ROWS = [
   [{ v: null }, { v: 40 }],
 ];
 
+// exp(-720) is a subnormal double, which the evaluator writes as (0-m) when it settles a draw answering its negative.
+const SUBNORMAL_EXPONENT = -720;
+
 /** What each formula answers, one per row below the stored rows of sheet S. */
 function answersOnS(formulas: readonly string[]): CellValue[] {
   const data = [...STORED_ROWS, ...formulas.map((formula) => [{ v: formula }])];
@@ -107,15 +110,19 @@ describe("a one-value return array XLOOKUP answers from", () => {
 describe("a one-value return array a draw settled before the call", () => {
   it("answers a draw the evaluator settled before the call as its value, drawn once, whatever the lookup value", () => {
     [
-      ["RANDBETWEEN", "RANDBETWEEN(1,1)"],
-      ["RAND", "IF(RAND()<2,1,2)"],
-      ["RAND", "IF(RAND()<2,0-EXP(-720),1)"],
-    ].forEach(([drawn = "", ret = ""]) => {
+      ["RANDBETWEEN", "RANDBETWEEN(1,1)", 1],
+      ["RAND", "IF(RAND()<2,1,2)", 1],
+      ["RAND", "IF(RAND()<2,0-EXP(-720),1)", -Math.exp(SUBNORMAL_EXPONENT)],
+    ].forEach(([drawn = "", ret = "", value]) => {
       const calls = [`XLOOKUP(1,A1,${ret})`, `XLOOKUP(A1,A1,${ret})`];
-      const [first, second] = answersOnS(calls.map((call) => `=${call}`));
-      assert.notEqual(first, "#N/A", ret);
-      assert.deepEqual(second, first, ret);
-      calls.forEach((call) => assert.equal(callsOf(drawn, `=${call}`), 1, call));
+      assert.deepEqual(answersOnS(calls.map((call) => `=${call}`)), [value, value], String(ret));
+      calls.forEach((call) => assert.equal(callsOf(String(drawn), `=${call}`), 1, call));
     });
+  });
+
+  it("does not calculate a call a sheet qualifier hides in the return array", () => {
+    const formula = "=XLOOKUP(1,A1,'S'!RAND(),,0*RANDBETWEEN(1,1))";
+    assert.deepEqual(answersOnS([formula]), ["#N/A"]);
+    assert.equal(callsOf("RAND", formula), 0);
   });
 });

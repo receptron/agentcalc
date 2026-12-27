@@ -19,7 +19,6 @@ import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError }
 import { referenceBounds } from "./reference-math";
 import { isUnion } from "../referenceAreas";
 import { blankedLiterals } from "../percentOperator";
-import { writtenNames } from "../calledText";
 import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
 import { lookedUpBounds, lookupDirection } from "../lookedUpReference";
@@ -269,11 +268,14 @@ function oneValueReturned(context: FunctionContext, returnArrayRange: string, ma
   return cells?.[matchIdx] ?? NA_ERROR;
 }
 
-// The only names a literal holds: a logical.
-const LOGICAL_NAME = /^(?:TRUE|FALSE)$/i;
+// What a literal is written with, string contents blanked: numbers (signed, bracketed, exponents, percent), quoted
+// text, logicals and array constants. Nothing else is permitted, so no call, name, reference or sheet can hide in it.
+const LITERAL_TEXT = /^(?:[\d.eE+\-%(){},;\s"]|TRUE|FALSE)*$/i;
+// Quoted text, its contents blanked.
+const BLANKED_TEXT = /"_*"/g;
 
-/** Whether `arg` is written as a literal: no range operator and no name but a logical (so no call), so reading it calculates nothing. */
-const isWrittenLiteral = (arg: string): boolean => !blankedLiterals(arg).includes(":") && writtenNames(arg).every((written) => LOGICAL_NAME.test(written.name));
+/** Whether `arg` is written as a literal (`LITERAL_TEXT`), so reading it calculates nothing. */
+const isWrittenLiteral = (arg: string): boolean => LITERAL_TEXT.test(blankedLiterals(arg).replace(BLANKED_TEXT, '""'));
 
 /** Whether an argument is written as a value: not left out, and no reference, union or range chain. */
 function isWrittenValue(arg: string): boolean {

@@ -15,7 +15,7 @@ is no range, so a return array that is one value and no reference (`XLOOKUP(1,A1
   aggregate; the picker leaves a return array that is no reference to ordinary evaluation, so it does not read one.
 - Only a value whose reading calculates nothing is read: the value the evaluator read ahead and kept for the
   argument (`keptTableOf`, the read-ahead map the handler's own readers serve kept values from), or a value written as
-  a literal (no call, range operator or name but a logical), which is how a draw the evaluator settled before the call
+  a literal (only numbers, quoted text, logicals, brackets and array constants: a permitted grammar, so no call, name, reference or sheet can hide in it), which is how a draw the evaluator settled before the call
   reaches the handler. Anything else answers #N/A as before: a draw left unsettled, a callback, a Database call or a
   chart (`readKeeping` refuses to keep them), a choice holding OFFSET of a calculation (`holdsOffsetOfCalculation`), a
   catcher over a bracketed reference (read as a reference). Gating on the text instead was tried over review rounds
