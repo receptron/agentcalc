@@ -33,6 +33,7 @@ import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
+import { keepsOperand } from "../computedRangeReads";
 import {
   blankKeepingLookupValue,
   exactMatchIndex,
@@ -263,10 +264,11 @@ function oneValueReturned(context: FunctionContext, returnArrayRange: string, ma
   return cells?.[matchIdx] ?? NA_ERROR;
 }
 
-/** Whether an argument is written as a value: not left out, and no reference, union or range chain. */
+/** Whether an argument is written as a value (not left out, and no reference, union or range chain) whose reading the
+ *  evaluator's own read of it keeps: no Database call or chart, which that read calculates and does not keep. */
 function isWrittenValue(arg: string): boolean {
   const inner = arg.trim();
-  return inner !== "" && !isUnion(inner) && !isSoleReference(inner) && !isRangeWithNonReferenceText(inner);
+  return inner !== "" && !isUnion(inner) && !isSoleReference(inner) && !isRangeWithNonReferenceText(inner) && keepsOperand(inner);
 }
 
 /** Whether the return array holds a blank at `matchIdx`: a blank element of a call's table, or a blank cell
