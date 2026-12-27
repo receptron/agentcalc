@@ -33,32 +33,6 @@ describe("a range ending at an INDEX over a union or a bracketed reference", () 
     assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),1,1,IF(1,2,RAND())))", HIGH_FIRST), { answer: 6, draws: 0 });
   });
 
-  it("takes no draw out of its turn", () => {
-    const drawnEnd = "A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND()))";
-    // Beside another draw the end is read as before (#823), answering an error rather than from a draw out of order.
-    const besideOtherDraws = [
-      `=SUM(RAND(),${drawnEnd})`,
-      `=SUM(${drawnEnd},RAND())`,
-      `=SUM(${drawnEnd},A1:INDEX(A1:A4,1+INT(3*RAND())))`,
-      `=SUM(${drawnEnd},OFFSET(A1,INT(2*RAND()),0))`,
-      `=SUM(${drawnEnd})+RAND()`,
-      `=RAND()+SUM(${drawnEnd})`,
-      "=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())+INT(RAND())))",
-    ];
-    besideOtherDraws.forEach((formula) => [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.equal(drawnAnswer(formula, script).answer, "#VALUE!", formula)));
-  });
-
-  it("keeps main's reading where a nested range end has drawn", () => {
-    const rows: readonly (readonly [string, number])[] = [
-      ["=RAND()+SUM(A1:INDEX((A1:A4),0*SUM(A1:INDEX(A1:A4,1+0*RAND()))))", 2],
-      ["=RAND()+SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+0*SUM(A1:INDEX(A1:A4,1+INT(RAND())))))", 2],
-      ["=RAND()+SUM(A1:INDEX((A1:A4),0*SUM(A1:INDEX(A1:A4,1+INT(RAND())+INT(RAND())))))", 3],
-      ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+0*SUM(A1:INDEX(A1:A4,1+INT(RAND())))))+RAND()", 1],
-      ["=RAND()+SUM(A1:INDEX((A1:INDEX(A1:A4,1+INT(3*RAND()))),0))", 2],
-    ];
-    rows.forEach(([formula, draws]) => assert.deepEqual(drawnAnswer(formula, [0.9, 0.1, 0.6]), { answer: "#VALUE!", draws }, formula));
-  });
-
   it("reads a constant end as the area it picks", () => {
     const rows: readonly (readonly [string, CellValue])[] = [
       ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,2))", 10],
@@ -66,6 +40,9 @@ describe("a range ending at an INDEX over a union or a bracketed reference", () 
       ["=SUM(A1:INDEX((A1:A4),0))", 10],
       ["=SUM(INDEX((A1:A2,A3:A4),0,1,1):A3)", 6],
       ["=SUM(A1:INDEX((A1:B2,A3:B4),0,0,2))", 110],
+      // A cell drawing nothing reads its end over the references its choices name.
+      ["=SUM(A1:INDEX((A1:IF(1,A4,T!A2),B1:B4),0))", 10],
+      ["=SUM(A1:INDEX((A1:A4),0*SUM(A1:IF(1,A2,{1;2}))))", 10],
     ];
     rows.forEach(([formula, answer]) => assert.deepEqual(drawnAnswer(formula, []), { answer, draws: 0 }, formula));
   });
@@ -88,5 +65,41 @@ describe("a range ending at an INDEX over a union or a bracketed reference", () 
         assert.deepEqual(drawnAnswer(template.replace("{d}", drawn), script), decidedAnswer(template, drawn, script), `${template} ${drawn} ${script.join()}`),
       ),
     );
+  });
+});
+
+describe("a union or bracketed range end among other draws", () => {
+  it("takes no draw out of its turn", () => {
+    const drawnEnd = "A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND()))";
+    // Beside another draw the end is read as before (#823), answering an error rather than from a draw out of order.
+    const besideOtherDraws: readonly (readonly [string, number])[] = [
+      [`=SUM(RAND(),${drawnEnd})`, 4],
+      [`=SUM(${drawnEnd},RAND())`, 4],
+      [`=SUM(${drawnEnd},A1:INDEX(A1:A4,1+INT(3*RAND())))`, 4],
+      [`=SUM(${drawnEnd},OFFSET(A1,INT(2*RAND()),0))`, 4],
+      [`=SUM(${drawnEnd})+RAND()`, 4],
+      [`=RAND()+SUM(${drawnEnd})`, 5],
+      ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())+INT(RAND())))", 6],
+    ];
+    besideOtherDraws.forEach(([formula, draws]) =>
+      [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.deepEqual(drawnAnswer(formula, script), { answer: "#VALUE!", draws }, formula)),
+    );
+  });
+
+  it("takes a choice's draw before a later sibling's, in written order", () => {
+    const formula = "=SUM(A1:INDEX((A1:A4),IF(RAND()<1,0,1)),RAND())";
+    assert.deepEqual(drawnAnswer(formula, HIGH_FIRST), { answer: 10.1, draws: 2 });
+    assert.deepEqual(drawnAnswer(formula, LOW_FIRST), { answer: 10.9, draws: 2 });
+  });
+
+  it("keeps main's reading where a nested range end has drawn", () => {
+    const rows: readonly (readonly [string, number])[] = [
+      ["=RAND()+SUM(A1:INDEX((A1:A4),0*SUM(A1:INDEX(A1:A4,1+0*RAND()))))", 2],
+      ["=RAND()+SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+0*SUM(A1:INDEX(A1:A4,1+INT(RAND())))))", 2],
+      ["=RAND()+SUM(A1:INDEX((A1:A4),0*SUM(A1:INDEX(A1:A4,1+INT(RAND())+INT(RAND())))))", 3],
+      ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+0*SUM(A1:INDEX(A1:A4,1+INT(RAND())))))+RAND()", 1],
+      ["=RAND()+SUM(A1:INDEX((A1:INDEX(A1:A4,1+INT(3*RAND()))),0))", 2],
+    ];
+    rows.forEach(([formula, draws]) => assert.deepEqual(drawnAnswer(formula, [0.9, 0.1, 0.6]), { answer: "#VALUE!", draws }, formula));
   });
 });
