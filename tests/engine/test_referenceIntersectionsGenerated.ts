@@ -18,6 +18,8 @@ const CHAIN_COUNT = 300;
 const FORMULA_COUNT = 400;
 const GRID = 6;
 const MAX_CHAIN = 3;
+const GROUPED_CHAIN = 5;
+const RUN_GROUP_SHARE = 0.7;
 const MAX_SPACES = 3;
 const MAX_BRACKETS = 3;
 const SPACE_SHARE = 0.4;
@@ -105,6 +107,18 @@ function grouped(text: string, random: Random): string {
   return Array.from({ length: depth }).reduce<string>((sofar) => `(${inside()}${sofar}${inside()})`, text);
 }
 
+/** `chain` with every area on the formula's own sheet, so grouping cannot change which of #REF! and #NULL! comes first. */
+const onOneSheet = (chain: readonly Area[]): Area[] => chain.map((each) => ({ ...each, sheet: "Sheet1", text: each.text.replace(SHEET_PREFIX, "") }));
+const SHEET_PREFIX = /^Sheet\d!/;
+
+/** The chain written with consecutive runs of it in brackets that only group, each run perhaps grouped again. */
+function groupedRuns(chain: readonly Area[], random: Random): string {
+  if (chain.length === 1) return grouped(chain[0]?.text ?? "", random);
+  const cut = 1 + Math.floor(random() * (chain.length - 1));
+  const run = (part: readonly Area[]): string => (part.length > 1 && random() < RUN_GROUP_SHARE ? `(${groupedRuns(part, random)})` : groupedRuns(part, random));
+  return `${run(chain.slice(0, cut))}${spaces(random)}${run(chain.slice(cut))}`;
+}
+
 // Spaces Excel reads as no operator: beside an operator, a separator or a bracket.
 const SPACEABLE = new Set("+-*/^&=<>(),;{}");
 
@@ -130,6 +144,15 @@ describe(`the intersection operator over generated references (seed ${SEED})`, (
     const formulas = chains.map(
       (chain) => `=SUM(${chain.map((each) => grouped(each.text, random)).reduce((sofar, text) => `${sofar}${spaces(random)}${text}`)})`,
     );
+    const calculated = answers(formulas);
+    chains.forEach((chain, at) => assert.equal(calculated[at], expectedSum(chain), seedNote(formulas[at] ?? "")));
+  });
+
+  it("answers the same with runs of the chain grouped in brackets, nested or not", () => {
+    const chains = Array.from({ length: CHAIN_COUNT }, () =>
+      onOneSheet(Array.from({ length: 2 + Math.floor(random() * (GROUPED_CHAIN - 1)) }, () => area(random))),
+    );
+    const formulas = chains.map((chain) => `=SUM(${groupedRuns(chain, random)})`);
     const calculated = answers(formulas);
     chains.forEach((chain, at) => assert.equal(calculated[at], expectedSum(chain), seedNote(formulas[at] ?? "")));
   });
