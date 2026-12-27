@@ -1,5 +1,6 @@
 // Which arguments AGGREGATE's reference form (functions 1–13) takes as LET would bind them: calculated once, in written
-// order, ahead of the call. Each may answer anew and can answer only a value.
+// order, ahead of the call. Each may answer anew and can answer only a value, or is a drawn choice of a callable whose
+// decider alone is bound.
 
 import { blankedLiterals } from "./percentOperator";
 import { DRAWS_A_CHART, keptCall, mayHandCallback } from "./computedRangeReads";

@@ -159,6 +159,14 @@ describe("AGGREGATE's drawn choice of a callable", () => {
       { answer: 0.3, draws: 2 },
     );
   });
+
+  it("decides a choice between two draws in its turn, after the draw before it", () => {
+    const formula = "=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,5,LAMBDA(2)),RAND())";
+    assert.deepEqual(
+      withScriptedDraws([0.3, 0.8, 0.2], () => answer(formula)),
+      { answer: 0.5, draws: 3 },
+    );
+  });
 });
 
 describe("AGGREGATE calls whose arguments are read as before", () => {
