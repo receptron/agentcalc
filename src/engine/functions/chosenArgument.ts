@@ -18,6 +18,8 @@ import { namesMissingSheet } from "../rangeArguments";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
+import { literallyChosenArgument } from "./literalChoice";
+import { withoutGroupingBrackets } from "../bracketedReference";
 import { isUnion } from "../referenceAreas";
 import { adjacentCallParts, answersWrittenReference } from "../writtenReferenceChoice";
 import { randomCallsMade } from "../randomCalls";
@@ -226,6 +228,18 @@ export function handsDecidingOperands(arg: string): boolean {
 export function followsToHandingChoice(choice: string, chosen: string): boolean {
   const name = CALL_NAME.exec(choice)?.[1];
   return name !== undefined && answersChosenArgument(name) && callParts(choice) !== null && handsDecidingOperands(chosen);
+}
+
+/** What a reader of one whole argument reads in place of `arg`: the choice whose decision may hand its tables on that
+ *  IF or CHOOSE decided by a written literal choose (`IF(TRUE,IF(RANDARRAY(1,2)<0.2,1,2),0)`), so the reader reads and
+ *  calculates that occurrence alone; `arg` itself where the chain ends anywhere else. */
+export const readerArgument = (arg: string): string => handingChoiceThrough(arg) ?? arg;
+
+function handingChoiceThrough(arg: string): string | null {
+  const picked = literallyChosenArgument(arg, takesArgumentCount);
+  if (picked === null) return null;
+  const chosen = withoutGroupingBrackets(picked.trim());
+  return handsDecidingOperands(chosen) ? chosen : handingChoiceThrough(chosen);
 }
 
 /** `chosenOf` of the choice `choice`, whose calls in deciding places are noted as the decision calculates them. Undecided

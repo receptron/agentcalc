@@ -1,6 +1,7 @@
 /**
- * The reference a lookup array names through brackets and through IF or CHOOSE decided by a literal, read from its text
- * as the engine reads the formula (literals normalized, intersections resolved), so naming it calculates nothing. Pure.
+ * The reference a lookup array names through brackets and through IF or CHOOSE decided by a literal, and the argument
+ * such a call picks, read from its text as the engine reads the formula (literals normalized, intersections resolved), so
+ * naming it calculates nothing. Pure.
  */
 import { coerceToBoolean } from "../coerce-boolean";
 import { isOnExcelGrid } from "../excelGrid";
@@ -9,6 +10,7 @@ import { isUnion } from "../referenceAreas";
 import { splitSheetReference } from "../sheetReference";
 import { isSoleReference } from "../spillCandidate";
 import { callParts } from "../unionCalls";
+import { adjacentCallParts } from "../writtenReferenceChoice";
 
 /** Whether the function `name` takes `count` arguments, as it is registered. */
 export type TakesArguments = (name: string, count: number) => boolean;
@@ -27,6 +29,13 @@ export function literallyChosenReference(text: string, takes: TakesArguments): s
   if (call === null || !takes(call.name, call.args.length)) return null;
   const branch = literalBranch(call.name, call.args);
   return branch === undefined ? null : literallyChosenReference(branch, takes);
+}
+
+/** The argument `text`, IF or CHOOSE written as one call, name and bracket adjacent, taking its registered arguments,
+ *  picks by a written literal; null for any other text. */
+export function literallyChosenArgument(text: string, takes: TakesArguments): string | null {
+  const call = adjacentCallParts(text);
+  return call === null || !takes(call.name, call.args.length) ? null : (literalBranch(call.name, call.args) ?? null);
 }
 
 /** The argument IF or CHOOSE picks by a written literal, or undefined. */
