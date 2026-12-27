@@ -22,21 +22,25 @@ function handlerRuns(name: string, formula: string): { answer: unknown; runs: nu
   }
 }
 
-const nested = (wrapper: string, core: string): string => `=${`${wrapper}(`.repeat(DEPTH)}${core}${")".repeat(DEPTH)}`;
+const nested = (wrapper: string, core: string): string => `${`${wrapper}(`.repeat(DEPTH)}${core}${")".repeat(DEPTH)}`;
+
+const FORMULAS: readonly ((wrapper: string) => string)[] = [
+  'IF(RAND()<2,A11,A1)&"!"',
+  'CHOOSE(RANDBETWEEN(1,1),A11,A1)&"!"',
+  'SWITCH(RANDBETWEEN(1,1),1,A11,A1)&"!"',
+  'IFS(RAND()<2,A11,TRUE,A1)&"!"',
+].map((core) => (wrapper: string) => `=${nested(wrapper, core)}`);
+
+const BOUND = (wrapper: string): string => `=LET(d,RAND()<2,${nested(wrapper, 'IF(d,A11,A1)&"!"')})`;
 
 describe("a failing calculation over a held decider's choice of references, nested in numeric functions", () => {
   ["ABS", "INT"].forEach((wrapper) =>
-    [
-      'IF(RAND()<2,A11,A1)&"!"',
-      'CHOOSE(RANDBETWEEN(1,1),A11,A1)&"!"',
-      'SWITCH(RANDBETWEEN(1,1),1,A11,A1)&"!"',
-      'IFS(RAND()<2,A11,TRUE,A1)&"!"',
-      'LET(d,RAND()<2,IF(d,A11,A1)&"!")',
-    ].forEach((core) =>
-      it(`${wrapper} around ${core} runs once a level`, () => {
-        assert.deepEqual(handlerRuns(wrapper, nested(wrapper, core)), { answer: "#VALUE!", runs: DEPTH });
-      }),
-    ),
+    [...FORMULAS, BOUND].forEach((formulaOf) => {
+      const formula = formulaOf(wrapper);
+      it(`${formula.slice(0, 60)}… runs ${wrapper} once a level`, () => {
+        assert.deepEqual(handlerRuns(wrapper, formula), { answer: "#VALUE!", runs: DEPTH });
+      });
+    }),
   );
 
   it("still lifts a choice whose answer is a range", () => {
