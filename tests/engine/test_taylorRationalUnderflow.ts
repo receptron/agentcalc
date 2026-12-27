@@ -417,3 +417,49 @@ describe("TAYLOR's quotient reads a loss only through the terms of its steps (#8
     assert.deepEqual(spilledColumnBeside(quotientOver(65), [[1]]), ["#NUM!"]);
   });
 });
+
+// Each body at 0 to its order: a product coefficient whose terms read no lost coefficient keeps its plain value, here a
+// normal-sized cancellation; the true series in the comment.
+const PRODUCT_ANSWERED: [string, number, number[]][] = [
+  // 6 − 6 at x²: the constant factors have no x term to carry the lost x coefficient there.
+  ["(1E-200*1E-200*x+x^2)*2*3-6*x^2", 2, [0, 0, 0]],
+  ["3*(2*(1E-200*1E-200*x+x^2))-6*x^2", 2, [0, 0, 0]],
+  // The same read by a sum, which checks only what its vouched operands taint.
+  ["(1E-200*1E-200*x+x^2)*2*3-6*x^2+0", 2, [0, 0, 0]],
+  // 2^−1024 is below the normal doubles but exact, and 6 lifts it to a normal 1.5·2^−1022.
+  ["((0.5^64)^16*x+x^2)*2*3-6*x^2", 2, [0, 6 * 2 ** -1024, 0]],
+  // x² of the first product forms a term below the normal doubles, about 6E−400, which rounds to 0 as the plain route does.
+  ["((1E-200*x)*(1E-200*x)+x^3)*2*3-6*x^3", 3, [0, 0, 0, 0]],
+  // A product reads what a quotient vouches for: its x⁴, 2 − 2, reads no loss, so 2 times it stands.
+  ["((1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2))*2", 4, [0, 0, 4, 0, 0]],
+];
+
+// Each body at 0 to its order: a step reading a lost coefficient through a term, or losing a term itself, stays refused.
+const PRODUCT_REFUSED: [string, number][] = [
+  // x² reads the lost x coefficient through 1E300·x: about 1E−100.
+  ["(1E-200*1E-200*x)*(1+1E300*x)", 2],
+  // Both plain constants are 0 but lost (about 1E−400 and 1E200): neither absorbs the other, and the product is 1E−200.
+  ["(1E-200*1E-200)*(1E-200*1E-200*1E300*1E300)", 2],
+  // 0 does not absorb a factor with no bound: 1/(1E−200 − 1E−200) is no number.
+  ["0*(1/(1E-200-1E-200*1E-200*1E200))", 1],
+  // The lost x coefficient, about 1E−100, is lifted to about 6E−100 and read at x.
+  ["(1E-200*1E-200*1E300*x+x^2)*2*3-6*x^2", 2],
+  // x² loses its own term, about 1E−400, which 1E300 lifts to about 1E−100.
+  ["(1E-200*x)*(1E-200*x)*1E300", 2],
+  // x³ reads the lost x² coefficient through x: about 2E−100.
+  ["(x+1E-200*1E-200*x^2)*(x+1E-200*1E-200*x^2)*1E300", 4],
+  // Outside the grammar, so read with #618's refusals: conservative, the series is 0, 6·2^−1023, 0.
+  ["SIN(2^-1023*x+x^2)*2*3-6*x^2", 2],
+  // SIN's x⁵, about −2E−41 where it is about −5E−41, lost its paired cosine's x²: the function keeps the formula out.
+  ["((1E-200*1E-200+x)*2*3-6*x)+SIN(1E-170*x+1E300*x^3)", 5],
+];
+
+describe("TAYLOR's product reads a loss only through the terms of its steps (#802)", () => {
+  PRODUCT_ANSWERED.forEach(([body, order, expected]) => {
+    it(`answers ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), expected));
+  });
+
+  PRODUCT_REFUSED.forEach(([body, order]) => {
+    it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
+  });
+});
