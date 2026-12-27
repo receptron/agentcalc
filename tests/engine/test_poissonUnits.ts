@@ -465,6 +465,26 @@ describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles"
       expected.forEach(([label, value]) => assert.ok(isNear(cell(label), value), `${formula} ${label}: ${cell(label)}`));
     }));
 
+  it("answers the summary where a positive count's mean rounds to 0, from that row's linear predictor", () =>
+    formulas.forEach((formula) => {
+      const table = spilledBeside(`=${formula}`, [
+        [SMALL_COUNT, 2],
+        [SMALL_COUNT, 1],
+        [SMALL_COUNT, 0],
+      ]);
+      const cell = (label: string): number => Number(row(table, label)[1]);
+      // The score 2(t − z²) + (t − z) = 0 puts z = e^β near 3t, so the first mean z² is below the doubles; that row adds
+      // t²/z² = 1/9 to Pearson and the row at x = 0, whose mean is 1, gives the rest.
+      assert.ok(isNear(cell("x1"), Math.log(3 * SMALL_COUNT)), `${formula}: ${cell("x1")}`);
+      const expected: [string, number][] = [
+        ["Log-Likelihood", -1],
+        ["Deviance", 2],
+        ["Pearson chi2", 1 + 1 / 9],
+        ["Pseudo R-squ. (CS)", -Math.expm1(2 / 3)],
+      ];
+      expected.forEach(([label, value]) => assert.ok(isNear(cell(label), value), `${formula} ${label}: ${cell(label)}`));
+    }));
+
   it("is #NUM! where every row x marks has a count of 0, as its mean rounds to 0", () =>
     formulas.forEach((formula) =>
       assert.equal(
@@ -511,11 +531,11 @@ describe("GLM's Poisson Pearson χ², which POISSON.REG's is, near the ends of t
   it("answers a Pearson χ² whose residual over a mean near the smallest double would pass the doubles", () =>
     formulas.forEach((formula) => {
       const table = spilledBeside(`=${formula}`, TINY_MEAN_TABLE);
-      const mean = Math.exp(Number(row(table, "x1")[1]));
+      const eta = Number(row(table, "x1")[1]);
       const [[count = Number.NaN]] = TINY_MEAN_TABLE;
       const pearson = Number(row(table, "Pearson chi2")[1]);
-      // The other rows' terms are near 1, far below this row's.
-      assert.ok(isNear(pearson, count ** 2 / mean), `${formula}: ${pearson}`);
+      // The other rows' terms are near 1, far below this row's; its mean e^η is subnormal, so y²·e^(−η) is taken whole.
+      assert.ok(isNear(pearson, Math.exp(2 * Math.log(count) - eta)), `${formula}: ${pearson}`);
     }));
 });
 
