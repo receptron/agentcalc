@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
+import { drawnArgumentKeys } from "../../src/engine/computedRangeReads.ts";
 
 const SEPARATOR = "|";
 const DRAWS_SEEN = 40;
@@ -47,6 +48,21 @@ describe("a ToolPak function after a drawing argument", () => {
     assert.deepEqual(measured("EDATE(LET(f,NOW(),3),TRUE)"), [refused, 0]);
     assert.deepEqual(measured("EDATE(LET(f,RAND(),1/0),TRUE)"), [answer("=1/0"), 1]);
     assert.deepEqual(measured("EDATE(LET(f,RAND(),3),1)"), [answer("=EDATE(3,1)"), 1]);
+  });
+
+  it("keeps a whole LET argument's names as values only for a ToolPak function", () => {
+    assert.equal(drawnArgumentKeys("EDATE", ["LET(f,RAND(),3)", "TRUE"]).size, 1);
+    assert.equal(drawnArgumentKeys("EDATE", ["(LET(f,RAND(),3))", "TRUE"]).size, 1);
+    assert.equal(drawnArgumentKeys("SUM", ["LET(f,RAND(),3)"]).size, 0);
+    assert.equal(drawnArgumentKeys("EDATE", ["LET(f,RAND(),3)+1", "TRUE"]).size, 0);
+  });
+
+  it("reads a LET inside a larger argument as before, once (#708 review 1)", () => {
+    ["COUPNUM(45000,46000,3,$)", "IFERROR(COUPNUM(45000,46000,3,$),RAND())"].forEach((call) =>
+      ["LET(f,RAND(),3)+1", "1/(LET(f,RAND(),f)>0.5)"].forEach((draw) =>
+        assert.deepEqual(measured(call.replace("$", draw)), measured(`LET(v_1,${draw},${call.replace("$", "v_1")})`), call.replace("$", draw)),
+      ),
+    );
   });
 
   it("draws the argument as LET does even where the handler would fail on an earlier value", () => {

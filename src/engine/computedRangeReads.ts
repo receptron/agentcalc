@@ -5,6 +5,7 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { stripOuterParens } from "./outerParens";
+import { callParts } from "./unionCalls";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
@@ -162,10 +163,18 @@ export function keepsDrawnArgument(name: string, args: readonly string[], text: 
  *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, `keepsOperand`
  *  permits it (it also sees a name right after `:`), and no other argument may hand a callback that could read like it. */
 const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, ownNames: boolean): boolean =>
-  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg, ownNames) && keepsOperand(arg);
+  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg, ownNames && isWholeLet(arg)) && keepsOperand(arg);
+
+const WHOLE_LET = /^LET\(/i;
+
+/** Whether `arg` is one LET call written whole, so the read that keeps it is the one that evaluates it. */
+const isWholeLet = (arg: string): boolean => {
+  const written = stripOuterParens(arg.trim());
+  return WHOLE_LET.test(written) && callParts(written)?.name === "LET";
+};
 
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback,
- *  unless `ownNames` and a LET or LAMBDA in `text` binds it, spelled as no built-in. */
+ *  unless `ownNames` and a LET in `text` binds it, spelled as no built-in. */
 function keepsDrawnNames(text: string, ownNames: boolean): boolean {
   const handsDraw = handsDrawOnly(text);
   const scopes = ownNames ? bindingScopes(text) : [];
@@ -193,7 +202,7 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
   const handsCallback = args.map((arg) => mayHandCallback(arg) && !handsDrawOnly(arg));
   const callbacks = handsCallback.filter(Boolean).length;
   // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
-  // A ToolPak function reads each argument once as a number, so a LET argument's own names are values, not callbacks.
+  // A ToolPak function hands no callback, so the names a whole LET argument binds are its values.
   const ownNames = isToolPakFunction(name);
   const kept = (arg: string, place: number): boolean =>
     drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0), ownNames);

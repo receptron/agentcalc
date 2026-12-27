@@ -10,18 +10,27 @@ and a bare name in it was taken for a callback the call may invoke, so a LET's o
 
 ## Fix
 
-For a ToolPak function, `keepsDrawnNames` accepts a bare name that a LET or LAMBDA in the argument binds and that is
-spelled as no built-in, as `callsOnlyPureFunctions` does. Such a function reads each argument once as a number, so the
-name is a value. The argument is then read once ahead, kept for the call, and the scan goes on to the logical.
-Every other call keeps its rule. The scan's stopping rule is unchanged.
+For a ToolPak function, where an argument is one LET call written whole, `keepsDrawnNames` accepts a bare name that
+the LET binds and that is spelled as no built-in, as `callsOnlyPureFunctions` does. A ToolPak function hands no
+callback, so such a name is the LET's own value. The argument is then read once ahead, kept for the call, and the scan
+goes on to the logical. A LET inside a larger argument (`LET(f,RAND(),3)+1`) keeps main's rule, since only a whole
+argument is kept and a read of the larger one could draw it again. Every other call keeps its rule; the scan's
+stopping rule is unchanged.
 
 ## Left out
 
 `EDATE(TRUE,LET(f,RAND(),3))` draws once before refusing, where `EDATE(TRUE,RAND())` draws nothing; that is the
 early-refusal path and predates this change.
 
+Where a drawing argument follows the logical, the call now refuses before drawing it
+(`WORKDAY(LET(f,RAND(),3),TRUE,OFFSET(A1,RAND(),0))` draws once), as `refusedFrom` stops at the logical; the same call
+with the LET outside, or with `RAND()*100` in its place, draws that argument too. The answer (#VALUE!) agrees.
+A LET inside a larger argument before a logical (`EDATE(LET(f,RAND(),3)+1,TRUE)`) still reads the logical as 1, as on
+main.
+
 ## Unchanged elsewhere
 
 The change is reached only for a ToolPak call. An old-against-new run over ToolPak and other calls with LET arguments
-in each place differs only where the new answer and draws equal the LET bound outside the call; the generated suite
+in each place differs only where the new answer and draws equal the LET bound outside the call, but for the
+drawing-argument-after-the-logical case above; the generated suite
 in `tests/engine/test_toolpakLogicalAfterDraw.ts` now draws LET arguments too.
