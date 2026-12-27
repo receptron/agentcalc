@@ -30,7 +30,7 @@ const STEP_TOLERANCE = 1e-11;
 // A coefficient whose variance, times its own information, passes this (its variance inflation in
 // the weighted fit) is not identified: once probabilities round to 0 or 1 under quasi-separation,
 // Newton stops moving while the information matrix is singular to within rounding.
-const MAX_INFLATION = 1e10;
+export const MAX_INFLATION = 1e10;
 
 /** The data of a fit: the outcomes, 0 or 1, and the design's columns, the constant (1s) first. */
 export interface LogitData {
