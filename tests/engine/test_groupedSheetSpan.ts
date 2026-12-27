@@ -36,6 +36,7 @@ const OPERANDS = [
   "x",
   "INDEX(A1:B2,1,1)",
   "IFNA(A1,0)",
+  "IFERROR(A1,0)",
   "XLOOKUP(1,A1:A3,B1:B3)",
   "OFFSET(A1,0,0)",
   "LET(y,A1,y)",
@@ -52,6 +53,8 @@ describe("a bracketed span standing as an intersection operand", () => {
     assert.equal(withSheetSpansWritten(`SUM((${SPAN}) F5)`, SHEETS), "SUM((#VALUE!) F5)");
     assert.equal(withSheetSpansWritten(`SUM((${SPAN} F5))`, SHEETS), "SUM((#VALUE! F5))");
     assert.equal(withSheetSpansWritten(`SUM(OFFSET(A1,0,0) (${SPAN}))`, SHEETS), "SUM(OFFSET(A1,0,0) (#VALUE!))");
+    // An invocation's bracket after it is an operand to `intersects`, as after the span written bare.
+    assert.equal(withSheetSpansWritten(`SUM((${SPAN})())`, SHEETS), "SUM((#VALUE!)())");
   });
 
   OPERANDS.forEach((operand) => {
@@ -77,6 +80,22 @@ describe("a bracketed span that is no intersection operand", () => {
       "SUM((Sheet1:Sheet2!B2):B3)",
       "SUM(A1 (Sheet1:Sheet2!B2,B2))",
     ].forEach((formula) => assert.equal(answer(`=${formula}`), "#NAME?", formula));
+  });
+
+  it("leaves a range end to its chain, an operand beside it or not, as main does", () => {
+    ["#N/A", "#REF!", "(1/0)", "B3"].forEach((end) => {
+      const formula = `SUM(F5 (${SPAN}):${end})`;
+      assert.equal(withSheetSpansWritten(formula, SHEETS), formula.replace(SPAN, "#NAME?"), formula);
+      assert.equal(withSheetSpansWritten(`SUM(${end}:(${SPAN}) F5)`, SHEETS), `SUM(${end}:(${SPAN}) F5)`, end);
+    });
+  });
+
+  it("reads a deep grouping in time linear in its depth", () => {
+    const depth = 4000;
+    const formula = `SUM(F5 ${"(".repeat(depth)}${SPAN}${")".repeat(depth)})`;
+    const started = performance.now();
+    assert.equal(withSheetSpansWritten(formula, SHEETS), formula.replace(SPAN, "#VALUE!"));
+    assert.ok(performance.now() - started < 1000, "deep grouping");
   });
 
   it("is read by a listed function where it is that function's argument", () => {

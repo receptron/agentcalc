@@ -215,22 +215,28 @@ const intersects = (before: FormulaToken | undefined, after: FormulaToken | unde
 
 const isCallBracket = (tokens: readonly FormulaToken[], open: number): boolean => tokens[open - 1]?.kind === "word" || isOther(tokens[open - 1], ")");
 
-/** `node` widened through each bracket that is no call's own and holds it alone. */
+/** The index of the first token from `at`, stepping by `step`, that is no space; past either end when none is. */
+const solidAt = (tokens: readonly FormulaToken[], at: number, step: 1 | -1): number =>
+  at >= 0 && at < tokens.length && isWhitespace(tokens[at] ?? { text: "" }) ? solidAt(tokens, at + step, step) : at;
+
+/** `node` widened through each bracket that is no call's own and holds it alone, one pair per step: the brackets
+ *  beside a balanced extent with only spaces between are a matched pair. */
 function groupedExtent(tokens: readonly FormulaToken[], node: Extent): Extent {
   const extent = { ...node };
   for (;;) {
-    const open = enclosingOpen(tokens, extent.first);
-    const alone = isOther(solidFrom(tokens, extent.first - 1, -1), "(") && isOther(solidFrom(tokens, extent.last + 1, 1), ")");
-    if (open === -1 || isCallBracket(tokens, open) || !alone) return extent;
-    Object.assign(extent, { first: open, last: matchingClose(tokens, open) });
+    const [open, close] = [solidAt(tokens, extent.first - 1, -1), solidAt(tokens, extent.last + 1, 1)];
+    if (!isOther(tokens[open], "(") || !isOther(tokens[close], ")") || isCallBracket(tokens, open)) return extent;
+    Object.assign(extent, { first: open, last: close });
   }
 }
 
 /** A span in brackets that are no call's own: a reference where it, or the brackets holding it alone, is an intersection
- *  operand, as the same span written without them is; otherwise no reference. */
+ *  operand and no range end, as the same span written without them is; otherwise no reference. */
 function bracketedEnd(tokens: readonly FormulaToken[], node: Extent): SpanEnd {
   const extent = groupedExtent(tokens, node);
-  return intersects(solidFrom(tokens, extent.first - 1, -1), solidFrom(tokens, extent.last + 1, 1)) ? "reference" : "brackets";
+  const [before, after] = [tokens[solidAt(tokens, extent.first - 1, -1)], tokens[solidAt(tokens, extent.last + 1, 1)]];
+  if (isOther(before, ":") || isOther(after, ":")) return "brackets";
+  return intersects(before, after) ? "reference" : "brackets";
 }
 
 /** Where the expression at `node` ends; `passed` once a span has been kept a reference on its way out. */
