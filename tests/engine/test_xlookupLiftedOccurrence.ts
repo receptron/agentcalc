@@ -48,6 +48,7 @@ describe("a fallback lifted over keys is drawn once, only where a key misses", (
   it("shares a fallback's error or blank among the keys that miss", () => {
     assert.deepEqual(measured(xlookup(SOME_FOUND, "OFFSET(A1,RAND()-2,0)")), [column(11, "#REF!"), 1]);
     assert.deepEqual(measured(xlookup(NONE_FOUND, "OFFSET(A1,RAND()-2,0)")), [column("#REF!", "#REF!"), 1]);
+    assert.deepEqual(measured(xlookup(NONE_FOUND, "A1:OFFSET(A1,RAND()-2,0)"), [0.8, 0.3]), [column("#REF!", "#REF!"), 1]);
     assert.deepEqual(measured(`${xlookup(NONE_FOUND, "OFFSET(A11,IF(TRUE,RAND()),0)")}&"x"`), [column("x", "x"), 1]);
   });
 });
