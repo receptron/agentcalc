@@ -125,6 +125,9 @@ describe("a criterion drawn before the range", () => {
       measuredOn(drawnSheet, "COUNTIFS(S!A1,RAND(),IF(RAND()<2,TRUE,0),TRUE)"),
       measuredOn(drawnSheet, "LET(a,RAND(),b,IF(RAND()<2,TRUE,0),COUNTIFS(S!A1,a,b,TRUE))"),
     );
+    // Text with a quote in it and a negative number too small to write plainly, each matching only as settled.
+    assert.deepEqual(measuredOn(drawnSheet, 'COUNTIFS(S!A1,RAND(),IF(RAND()<2,"a""b",1),"a""b")'), [1, 2]);
+    assert.deepEqual(measuredOn(drawnSheet, 'COUNTIFS(S!A1,RAND(),IF(RAND()<2,0-1E-310,1),"<0")'), [1, 2]);
   });
 
   // S!A1 and S!A2 hold the first and second draws so cut, so the criteria match them only in written order.
