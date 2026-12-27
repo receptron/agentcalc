@@ -20,9 +20,9 @@ describe("a LET the union reading probes and that answers no union", () => {
     assertCases([
       ["SUM(LET(v,RAND(),IF(TRUE,SUM((A1,B1))*v,(A1,B1))))", 0.8999999999999999, 1],
       ["SUM(LET(v,RAND(),w,RAND(),IF(TRUE,v+w,(A1,B1))))", 1.1, 2],
-      ["SUM(LET(v,RAND(),w,RANDBETWEEN(1,v+1),IF(TRUE,v+w,(A1,B1))))", 1.3, 2],
+      // A draw naming an earlier binding is LET's own, read with the value held for that binding.
+      ["SUM(LET(v,RAND(),w,RANDBETWEEN(1,v+1),IF(TRUE,v+w,(A1,B1))))", 1.3, 3],
       ["SUM(LET(r,A1:B1,v,RAND(),IF(TRUE,SUM(r)*v,(A1,B1))))", 0.8999999999999999, 1],
-      ["SUM(LET(f,LAMBDA(q,q*2),v,RAND(),IF(TRUE,f(v),(A1,B1))))", 0.6, 1],
       ["SUM(LET(v,RAND(),t,{1,2},IF(TRUE,SUM(t)*v,(A1,B1))))", 0.8999999999999999, 1],
       ["ROWS(LET(v,RAND(),IF(TRUE,A11,(A1,B1))))", 1, 1],
       ["ISREF(LET(v,RAND(),IF(TRUE,A11,(A1,B1))))", false, 1],
@@ -64,12 +64,21 @@ describe("a LET the union reading probes and that answers no union", () => {
       { answer: 43.1, draws: 3 },
     );
   });
+});
 
-  it("is read as before where the run stops ahead of a draw", () => {
+describe("a LET whose run stops ahead of a draw", () => {
+  it("is read as before", () => {
     assertCases([
       ["SUM(LET(x,INDEX(A1:B1,1,2),v,RAND(),IF(TRUE,x*v,(A1,B1))))", 1.6, 2],
       ["SUM(LET(v,RAND()*2,IF(TRUE,v,(A1,B1))))", 1.6, 2],
       ["SUM(LET(u,(A1,B1),s,u,v,RAND(),IF(TRUE,v,(A1,B1))))", 0.8, 2],
+      // A LAMBDA, or a binding naming an earlier one, is read as the probe and LET each read it.
+      ["SUM(LET(f,LAMBDA(q,q*2),v,RAND(),IF(TRUE,f(v),(A1,B1))))", 1.6, 2],
+      ["SUM(LET(LAMBDA,LAMBDA(a,b,RAND()),f,LAMBDA(q,q),w,RAND(),IF(w<0.5,(A1,B1),(A2,B2))))", 23, 2],
+      ["SUM(LET(r,A1,f,LAMBDA(x,r+x),w,RANDBETWEEN(LET(r,10,f(1)),LET(r,10,f(1))),IF(w=2,(A1,B1),(A2,B2))))", 3, 1],
+      ["SUM(LET(r,A1,f,LAMBDA(x,r+x),w,RANDBETWEEN(LET(r,10,f(1)),LET(r,10,f(1))),IF(TRUE,w,(A1,B1))))", 2, 2],
+      ["SUM(LET(r,A1:B1,w,RANDBETWEEN(SUM(r:B2),SUM(r:B2)),IF(w>0,(A1,B1),(A2,B2))))", 23, 1],
+      ["SUM(LET(r,A1:B2,w,RANDBETWEEN(SUM(A1:r),SUM(A1:r)),IF(w>0,(A1,B1),(A2,B2))))", 23, 1],
       ["SUM(LET(f,LAMBDA(q,q),g,f,v,RAND(),IF(TRUE,v,(A1,B1))))", 0.8, 2],
       ["LET(t,LET(v,RAND(),IF(TRUE,v,(A1,B1))),t)", 0.8, 2],
       ["SUM(IF(TRUE,LET(v,RAND(),IF(TRUE,v,(A1,B1))),0))", 0.8, 2],
@@ -87,12 +96,12 @@ const holding = (readsOn = true): DrawHolding & { held: string[] } => {
 };
 
 describe("letWithLeadingDrawsHeld", () => {
-  it("holds each leading draw, earlier names written in, and passes a LAMBDA, a reference or a union", () => {
+  it("holds each leading draw naming no earlier binding, and passes a reference or a union", () => {
     const cases: readonly (readonly [string, string, string[]])[] = [
       ["LET(v,RAND(),v)", "LET(v,H1,v)", ["RAND()"]],
-      ["(LET(v,RAND(),w,RANDBETWEEN(1,v),v+w))", "LET(v,H1,w,H2,v+w)", ["RAND()", "RANDBETWEEN(1,H1)"]],
-      ["LET(r,A1:B1,f,LAMBDA(q,q),u,(A1,B1),v,RAND(),v)", "LET(r,A1:B1,f,LAMBDA(q,q),u,(A1,B1),v,H1,v)", ["RAND()"]],
-      ["LET(r,A1,v,RANDBETWEEN(1,r),v)", "LET(r,A1,v,H1,v)", ["RANDBETWEEN(1,A1)"]],
+      ["(LET(v,RAND(),w,RANDBETWEEN(1,2),v+w))", "LET(v,H1,w,H2,v+w)", ["RAND()", "RANDBETWEEN(1,2)"]],
+      ["(LET(v,RAND(),w,RANDBETWEEN(1,v),v+w))", "LET(v,H1,w,RANDBETWEEN(1,v),v+w)", ["RAND()"]],
+      ["LET(r,A1:B1,u,(A1,B1),v,RAND(),v)", "LET(r,A1:B1,u,(A1,B1),v,H1,v)", ["RAND()"]],
       ["LET(v,RAND(),t,{1,2},w,RAND(),v)", "LET(v,H1,t,{1,2},w,RAND(),v)", ["RAND()"]],
       ["LET(r,A1:B1,v,RAND(),s,r,w,RAND(),w)", "LET(r,A1:B1,v,H1,s,r,w,RAND(),w)", ["RAND()"]],
     ];
@@ -111,7 +120,9 @@ describe("letWithLeadingDrawsHeld", () => {
 
   it("is null, holding nothing, for no LET, a malformed one, or one binding no draw first", () => {
     ["SUM(RAND())", "LET(v,RAND())", "LET(v,RAND(),w,v)x", "LET(1v,RAND(),v)", "LET(A1,RAND(),A1)", "LET(t,{1},v,RAND(),v)", "LET(v,RAND()*2,v)", ""]
-      .concat(["LET(r,A1:B1,s,r,v,RAND(),v)", "LET(u,(A1,B1),s,u,v,RAND(),v)", "LET(f,LAMBDA(q,q),g,f,v,RAND(),v)"])
+      .concat(["LET(r,A1:B1,s,r,v,RAND(),v)", "LET(u,(A1,B1),s,u,v,RAND(),v)", "LET(f,LAMBDA(q,q),g,f,v,RAND(),v)", "LET(f,LAMBDA(q,q),v,RAND(),v)"])
+      .concat(["LET(r,A1,v,RANDBETWEEN(1,r),v)", "LET(RAND,A1,v,RAND(),v)", "LET(LAMBDA,LAMBDA(a,b,RAND()),f,LAMBDA(q,q),w,RAND(),w)"])
+      .concat(["LET(r,A1,v,RANDBETWEEN(1,SUM(A1:r)),v)", "LET(r,A1,v,RANDBETWEEN(1,r!A1),v)", 'LET(r,A1,v,RANDBETWEEN(1,LEN("r")),v)'])
       .forEach((text) => {
         const fake = holding();
         assert.equal(letWithLeadingDrawsHeld(text, fake), null, text);
