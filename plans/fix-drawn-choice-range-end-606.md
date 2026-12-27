@@ -15,16 +15,23 @@ that value is calculated once and the call is replaced by the error the range en
 catcher's calculated first argument already is in passedReference.ts). The decision is then never drawn again, and the
 answer is the one the same decision bound by `LET` gives.
 
-A choice with a drawing answer, a deciding argument that draws nothing, or a chosen table is left as before.
+The rule says what is PERMITTED (`plainDecision.ts`): IF, IFS (in pairs), CHOOSE or SWITCH with no array constant or
+range in it, every call in it given an argument count it takes, naming no missing sheet, where the text read around the
+call draws nothing and miscounts no call. Anything else is left as before; this deliberately refuses some safe forms
+(a decision beside another draw, a nested lift that would not lift).
 
 ## Tests
 
-`tests/engine/test_drawnChoiceValueRangeEnd.ts`: generated IF, CHOOSE and IFS choices of values and cells, at either
-end of a range, under several callers, each against the same decision bound by `LET` (answer and draws); one left in
-an argument never read draws nothing; a drawing answer is left as before; two choices at both ends decide once each.
+`tests/engine/test_drawnChoiceValueRangeEnd.ts`: generated IF, CHOOSE, IFS and SWITCH choices of values and cells, at
+either end of a range, under callers drawing nowhere else, each against the same decision bound by `LET` (answer and
+draws); one left in an argument never read draws nothing; forms outside the permitted shape answer and draw as main
+does; a drawing answer is left as before; two choices at both ends answer as their LET form.
 
 ## Left open
 
 - The decision is still drawn ahead of draws written before it, as for a chosen cell
   (`=RAND()+ISERROR(SUM(IF(RAND()<0.5,2,A1):A3))`).
+- A formula whose piece read around the call draws nothing, though the whole formula draws elsewhere, can still take
+  the decision once while main took it several times, in an order neither matches the LET form
+  (`=ISERROR(SUM(IF(RAND()<2,2,A1):A3))+RAND()+SUM(OFFSET(A1,RAND(),1))`: reference calls are resolved ahead, #704).
 - A choice of a table (`IF(RAND()<0.5,{1,2},2):A3`), or with a drawing answer, is still decided more than once.

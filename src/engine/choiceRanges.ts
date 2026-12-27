@@ -27,6 +27,10 @@ import type { FormulaValue } from "./types";
 import { isCellArray } from "./cellArray";
 import { isWrittenValue } from "./writtenValue";
 import { wholeCall } from "./heldDecisions";
+import { mentionsMissingSheet } from "./sheetMentions";
+import { callsTakeTheirCounts, isPlainDecision } from "./plainDecision";
+import { functionRegistry } from "./registry";
+import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
@@ -38,7 +42,6 @@ import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
 const PLACE_HELD = "A1";
-const DECIDING_CALLS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
 
 /** `evaluate` as the choosing functions read a deciding argument, a failure as its error value. */
@@ -64,17 +67,20 @@ interface ReadAhead {
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
  *  that INDEX, a catcher or a drawn decision's value answers; null when it chooses no single cell. What is read ahead is
  *  as `ahead` permits. */
-function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead): string | null {
+function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead, around: string): string | null {
   const reader = passingReader(context, ahead);
   const answer = passedThrough(text, reader, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
   const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
-  return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : decidedValueEnd(text, chosen, reader);
+  if (isSpreadsheetError(cell) || isSoleReference(cell)) return cell;
+  const settled = reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
+  return settled ? decidedValueEnd(text, chosen, reader) : null;
 }
 
-/** For IF, IFS, CHOOSE or SWITCH deciding by a draw in its first argument alone, already decided, whose chosen argument
- *  is one value: the error the range end then answers, so the decision is never drawn again; else null. */
+/** For a plain decision (`isPlainDecision`) already decided, whose chosen argument is one value: the error the range
+ *  end then answers, so the decision is never drawn again; else null. Reached only where the text read around the call
+ *  draws nothing, miscounts no call and the call names no missing sheet. */
 function decidedValueEnd(call: string, chosen: string, reader: PassingReader): string | null {
   if (chosen === "" || !decidesByFirstDrawAlone(call, reader)) return null;
   if (!isWrittenValue(chosen) && !reader.answersValue(chosen)) return null;
@@ -82,12 +88,19 @@ function decidedValueEnd(call: string, chosen: string, reader: PassingReader): s
   return isCellArray(value) ? null : endErrorCode(value);
 }
 
-/** Whether `call` is IF, IFS, CHOOSE or SWITCH whose first argument draws and whose others answer alike: a drawing
- *  answer is left in its turn. */
+/** Whether `call` is a plain decision, every call in it given a count it takes, whose first argument draws and whose
+ *  others answer alike: a drawing answer is left in its turn. */
 function decidesByFirstDrawAlone(call: string, reader: PassingReader): boolean {
   const parts = wholeCall(call);
-  if (parts === null || !DECIDING_CALLS.has(parts.name) || reader.answersAlike(parts.args[0] ?? "")) return false;
-  return parts.args.slice(1).every((arg) => reader.answersAlike(arg));
+  if (parts === null || !isPlainDecision(parts, blankedLiterals(call))) return false;
+  if (reader.answersAlike(parts.args[0] ?? "")) return false;
+  return callsTakeTheirCounts(call, takesArgumentCount) && parts.args.slice(1).every((arg) => reader.answersAlike(arg));
+}
+
+/** `name`'s arguments counted as it takes them. */
+function takesArgumentCount(name: string, count: number): boolean {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesCount(definition, count);
 }
 
 /** The reference a whole OFFSET or INDIRECT call chosen names; null where it names none, an error included, which the
@@ -124,7 +137,8 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]));
+  const around = `${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`.replace(/^=/, "");
+  const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]), around);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 

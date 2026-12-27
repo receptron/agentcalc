@@ -26,10 +26,12 @@ const CHOICES = ANSWERS.flatMap((first) =>
     `IF(${DECIDER},${first},${second})`,
     `CHOOSE(1+(${DECIDER}),${second},${first})`,
     `IFS(${DECIDER},${first},TRUE,${second})`,
+    `SWITCH(${DECIDER},TRUE,${first},${second})`,
   ]),
 );
 const SHAPES = (choice: string): string[] => [`${choice}:A3`, `A1:${choice}`];
-const CALLERS = ["SUM(X)", "ROWS(X)", "X", 'RAND()&"|"&SUM(X)', "IFERROR(SUM(X),RAND())", "SUM(X,RAND())"];
+// Callers drawing nowhere else: a formula that does is read as before (below).
+const CALLERS = ["SUM(X)", "ROWS(X)", "X", "IFERROR(SUM(X),5)", 'SUM(X)&"|"'];
 
 describe("a drawn choice of one value or a cell, written as a range end", () => {
   const formulas = CHOICES.flatMap(SHAPES).flatMap((shape) => CALLERS.map((caller) => caller.replace("X", shape)));
@@ -48,6 +50,32 @@ describe("a drawn choice of one value or a cell, written as a range end", () => 
     assert.deepEqual(measured("SUM(A1:IF(RAND()<2,1,A2))"), ["#VALUE!", 1]);
     assert.deepEqual(measured("SUM(IF(RAND()<0.5,NA(),A1):A3)"), ["#N/A", 1]);
     assert.deepEqual(measured("SUM(IF(RAND()<0.5,A1,A2):A3)"), [33, 1]);
+  });
+});
+
+describe("a choice read as before", () => {
+  // Each answer and draw count is main's: the decision is not taken out of a formula drawing elsewhere, naming a missing
+  // sheet, lifting over an array or miscounting a call's arguments.
+  const AS_BEFORE: [string, unknown, number][] = [
+    ["RAND()+ISERROR(SUM(IF(NOW()>0,2,A1):A3))+SUM(OFFSET(A1,RAND(),1))", 3.3, 2],
+    ["SUM(IF(RAND()<2,2,A1):INDIRECT(RAND()))", "#VALUE!", 4],
+    ["OFFSET(IF(RAND()<2,2,A1):A3)", "#ERROR!", 1],
+    ["SUM(IF(RAND()<2,2,Missing!A1):A3)", "#REF!", 2],
+    ["SUM(IF(RAND()<2,IF(TRUE,2,Missing!A1),A1):A3)", "#REF!", 2],
+    ["SUM(IF(RAND()+{1}<3,NA(),A1:A2):A3)", "#VALUE!", 4],
+    ["SUM(IF(RAND()<2,IF({TRUE},NA(),A1:A2),A1):A3)", "#VALUE!", 4],
+    ["SUM(IF(RAND()<2,2,A1,4):A3)", "#ERROR!", 3],
+    ["SUM(IFS(RAND()<2,2,FALSE):A3)", "#ERROR!", 3],
+    ["SUM(IF(RAND()<2,IF(TRUE,2,3,4),A1):A3)", "#ERROR!", 4],
+  ];
+  it("answers and draws as main does", () => {
+    const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
+    assert.deepEqual(differing, []);
+  });
+
+  it("beside a drawing catcher, draws as the LET form does", () => {
+    const formula = "SUM(IF(RAND()<2,2,A1):A3)+SUM(IFERROR(RAND(),A1):A3)";
+    assert.deepEqual(measured(formula), measured("LET(t,RAND()<2,SUM(IF(t,2,A1):A3)+SUM(IFERROR(RAND(),A1):A3))"));
   });
 });
 
