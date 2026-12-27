@@ -53,6 +53,7 @@ import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
 import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
+import { committedOccurrence, releaseOccurrence, reserveReference, type ReferenceResolver } from "../heldOccurrences";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
 
@@ -78,13 +79,19 @@ type Holdings = number[];
 const writesOneValue = (written: string, value: FormulaValue): boolean =>
   !isCellArray(value) && arrayOperands(written, CALL_NAMES).every(({ text }) => isOneValueHold(text));
 
+/** A number never used before, kept by `holdings`. */
+function reservedNumber(holdings: Holdings): number {
+  nextNumber.value += 1;
+  holdings.push(nextNumber.value);
+  return nextNumber.value;
+}
+
 /** The text standing for `value`, which `written` evaluated to when known, while `holdings` are kept. */
 function hold(value: FormulaValue, holdings: Holdings, written?: string): string {
-  nextNumber.value += 1;
-  heldValues.set(nextNumber.value, value);
-  if (written !== undefined && writesOneValue(written, value)) markOneValueHold(nextNumber.value);
-  holdings.push(nextNumber.value);
-  return `${HELD_VALUE}(${nextNumber.value})`;
+  const number = reservedNumber(holdings);
+  heldValues.set(number, value);
+  if (written !== undefined && writesOneValue(written, value)) markOneValueHold(number);
+  return `${HELD_VALUE}(${number})`;
 }
 
 /** `calculate`'s answer, the values it held released afterwards. */
@@ -96,6 +103,7 @@ function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaV
     holdings.forEach((number) => {
       heldValues.delete(number);
       releaseOneValueHold(number);
+      releaseOccurrence(number);
     });
   }
 }
@@ -104,8 +112,16 @@ function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaV
 export const withHoldingScope = (calculate: (holdValue: (value: FormulaValue, written?: string) => string) => FormulaValue): FormulaValue =>
   withHoldings((holdings) => calculate((value, written) => hold(value, holdings, written)));
 
-// LET.VALUE(n): the value held as n, or #REF! once it is released (or for a number never held).
-const heldValueHandler: FunctionHandler = (args, context) => heldValues.get(Number(requiredArg(context, args, 0))) ?? REF_ERROR;
+/** `calculate`'s answer given a way to hold a reference unread (heldOccurrences.ts), each released after. */
+export const withReferenceHoldings = (calculate: (reserve: (resolve: ReferenceResolver) => string) => FormulaValue): FormulaValue =>
+  withHoldings((holdings) => calculate((resolve) => reserveReference(reservedNumber(holdings), resolve)));
+
+// LET.VALUE(n): the value held as n, or #REF! once it is released (or for a number never held). LET.VALUE(-n), a
+// reference held unread, is read here as its reference's value: being evaluated is its first read.
+const heldValueHandler: FunctionHandler = (args, context) => {
+  const number = Number(requiredArg(context, args, 0));
+  return number < 0 ? shapedValueOf(committedOccurrence(-number), context) : (heldValues.get(number) ?? REF_ERROR);
+};
 
 /** A formula's value, a failure being its error. */
 function valueOf(formula: string, context: FunctionContext): FormulaValue {

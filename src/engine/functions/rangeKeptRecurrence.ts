@@ -66,7 +66,7 @@ const isSupported = ({ mantissa, exponent }: ScaledNumber): boolean =>
   Number.isFinite(mantissa) && Number.isInteger(exponent) && Math.abs(exponent) <= SUPPORTED_EXPONENT;
 
 /** A factor in the form the helpers work in: both parts supported, and an uncertainty that is no negative radius. */
-const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty) && uncertainty.mantissa >= 0;
+export const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty) && uncertainty.mantissa >= 0;
 
 /** Whether a rounding allowance is a positive power of two, so its product with a value's size is exact. */
 const isExactAllowance = (rounding: number): boolean => Number.isFinite(rounding) && rounding > 0 && scaledOf(rounding).mantissa === 1;
