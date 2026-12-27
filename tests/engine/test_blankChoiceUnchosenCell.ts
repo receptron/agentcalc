@@ -80,6 +80,15 @@ describe("a choosing call beside a cell a table spills into", () => {
     assert.deepEqual(settled, { answer: 5, calls: 1 });
   });
 
+  it("settles a cell a table may fill, as before, where a sampler is handed on by name", () => {
+    ["MAP({1},{1},LHS)", 'MAP({"expon"},{1},{1},RANDOM.DRAW)', "MAP({2},{1},SAMPLE)"].forEach((sampled) => {
+      const formula = `=SUM(IF(SUM(${sampled})>0.4,C1,7))`;
+      const beside = withScriptedDraws([0.5, 0.5, 0.5], () => firstRow([formula, "=HSTACK(1,5)", null])[0]);
+      const written = withScriptedDraws([0.5, 0.5, 0.5], () => firstRow([formula, null, 5])[0]);
+      assert.deepEqual(beside, written, sampled);
+    });
+  });
+
   it("meets a missing sheet past a cell a table may fill when the call reads it, where a catcher catches it", () => {
     assert.equal(firstRow(["=SUM(IFERROR(IFS(C1,5,Missing!A1,7),9))", "=HSTACK(1,0)", null])[0], 9);
     assert.equal(firstRow(["=SUM(IFERROR(SWITCH(C1,Missing!A1,5,7),9))", "=HSTACK(1,0)", null])[0], 9);
