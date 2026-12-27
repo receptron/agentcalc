@@ -1,7 +1,7 @@
 /**
- * The cell's own formula as the evaluator reads it, where that differs from the text the cell holds: its literal
- * unions written as their members' references (unionMemberReading.ts), kept while the cell is calculated so a reading
- * nested in it looks back at the formula it is part of.
+ * The cell's own formula as the evaluator reads it, rather than the text the cell holds: normalised by the calculator,
+ * its literal unions written as their members' references (unionMemberReading.ts), kept while the cell is calculated
+ * so a reading nested in it looks back at the formula it is part of.
  */
 import type { EvaluatorContext } from "./evaluatorContext";
 
@@ -19,6 +19,10 @@ const isOwn = (reading: OwnFormulaRead, context: EvaluatorContext): boolean =>
 
 /** The formula `context`'s cell is read as, when its root was read as written text other than its own; null otherwise. */
 export const ownFormulaRead = (context: EvaluatorContext): string | null => readings.filter((reading) => isOwn(reading, context)).at(-1)?.text ?? null;
+
+/** Whether `read` is the cell's root and not yet the formula it is read as. */
+export const readsRootAnew = (read: string, context: EvaluatorContext): boolean =>
+  context.rootFormula?.trim() === read.trim() && ownFormulaRead(context)?.trim() !== read.trim();
 
 /** `evaluate` on `written`, the formula `read` with its unions written: as the cell's root, and the formula it is read
  *  as, where `read` was the root. */

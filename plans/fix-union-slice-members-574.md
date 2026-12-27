@@ -40,7 +40,8 @@ Left as main reads it:
 where that text was the cell's root it becomes the root (`evaluatedAsWritten`, ownFormulaRead.ts), so every reading that
 looks back at the cell's formula (whole-call gates, held decisions, choice ranges, INDEX range ends) reads it as a
 hand-written union. A drawn INDEX left for its scope looks back through the same text (`ownFormulaRead`), kept while the
-cell is calculated, where its own stored formula would still hold the member calls.
+cell is calculated, for every root it reads, not only a rewritten one: the stored formula would still hold the member
+calls, and its raw spelling (`A3 : A4`) would not match the normalised call, so a spaced range drew twice.
 
 A bracket counts as a grouping unless a name character (any script), `$`, `)` or `]` stands before it. The brackets are
 found once, with each group's parent and whether it holds a comma of its own; each member call walks out through the

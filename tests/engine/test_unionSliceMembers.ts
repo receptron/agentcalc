@@ -329,3 +329,25 @@ describe("a union inside an INDEX whose area a draw picks, its member's source n
     shapes.forEach((shape) => slices.forEach((slice) => assert.deepEqual(measure(shape(slice)), measure(shape("B1")), shape(slice))));
   });
 });
+
+describe("a drawn INDEX area looked back at in a formula the calculator normalises", () => {
+  // The lookback reads the formula as the evaluator does, so a spaced range draws once with a slice member or without.
+  it("answers and draws as the written union, drawing once", () => {
+    const rows = [[1, 10], [2, 20], [3], [4]];
+    const slices = ["TAKE(B1:B2,1)", "DROP(B1:B2,-1)", "INDEX(B1:B2,1)"];
+    const shapes = [
+      (member: string) => `TRIMRANGE(INDEX((${member},A3 : A4),1,1,1+INT(2*RAND())))`,
+      (member: string) => `SUM(TRIMRANGE(INDEX((${member},A3 : A4),{1;2},1,1+INT(2*RAND()))))`,
+      (member: string) => `SUM(A1 : INDEX((${member},A3:A4),{1;2},1,1+INT(RAND()*3)))`,
+    ];
+    const measure = (formula: string): [unknown, number] => {
+      const { answer: answered, draws } = withScriptedDraws([0.1, 0.9, 0.9], () => valueBelow(rows, `=${formula}`));
+      return [answered, draws];
+    };
+    shapes.forEach((shape) => {
+      const written = measure(shape("B1"));
+      assert.equal(written[1], 1, shape("B1"));
+      slices.forEach((slice) => assert.deepEqual(measure(shape(slice)), written, shape(slice)));
+    });
+  });
+});
