@@ -66,6 +66,8 @@ interface Expansion {
   stack: DefinedName[];
   reached: Set<string>;
   form: TextForm;
+  /** Whether a scope around binds LET or a drawing function's name (drawingArgument.ts). */
+  drawsAsWritten?: boolean;
 }
 
 /** Whether `defined` is being written out already, noted as reached when it is. */
@@ -99,7 +101,7 @@ function expandedDefinition(defined: DefinedName, expansion: Expansion): string 
   const scope = { ...expansion.scope, seen: namesSeenBy(expansion.scope.table, defined) };
   const reached = new Set<string>();
   const body = expansion.form.fromCell(defined.body);
-  const text = expandedText(body, { scope, stack: [...expansion.stack, defined], reached, form: expansion.form });
+  const text = expandedText(body, { scope, stack: [...expansion.stack, defined], reached, form: expansion.form, drawsAsWritten: expansion.drawsAsWritten });
   const onCycle = reached.size > 0;
   reached.delete(key);
   reached.forEach((outer) => expansion.reached.add(outer));
@@ -162,13 +164,15 @@ function expandedText(text: string, expansion: Expansion): string {
   const hidden = hiddenBindings(tokens, expansion);
   if (used.length === 0 && hidden.length === 0) return text;
   const bound = [...expansion.scope.seen.values()].filter((defined) => used.includes(defined));
-  // A formula binding the name LET or a drawing function's would rebind the LET a call binding its draws is written as.
-  const drawsAsWritten = namesDrawOrLet(text, expansion.form.quotes);
+  // A formula binding the name LET or a drawing function's, around this text too, would rebind the LET a call binding
+  // its draws is written as.
+  const drawsAsWritten = expansion.drawsAsWritten === true || namesDrawOrLet(text, expansion.form.quotes);
+  const inner = { ...expansion, drawsAsWritten };
   const written = bound
-    .filter((defined) => !isOpen(defined, expansion))
-    .map((defined) => bindingOf(defined, expansion))
+    .filter((defined) => !isOpen(defined, inner))
+    .map((defined) => bindingOf(defined, inner))
     .map((binding) => ("lambda" in binding ? { ...binding, drawsAsWritten } : binding));
-  return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, expansion), expansion), [...hidden, ...written], expansion.form);
+  return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, inner), inner), [...hidden, ...written], expansion.form);
 }
 
 /** `text`, a formula's body on the sheet `scope` is for, with the defined names it uses written in. `form` is the form

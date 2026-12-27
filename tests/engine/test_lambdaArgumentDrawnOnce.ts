@@ -1,7 +1,7 @@
-// A LAMBDA call's argument that draws is evaluated once, before the body, as LET binds a value (#680), where the body
-// answers a value (drawingArgument.ts): every use of its parameter reads the one draw, and a drawing reference stays a
-// reference. A LET binding a drawing OFFSET or INDIRECT binds the reference it names. The generated check rerun with
-// LAMBDA_DRAW_SEED=<seed>.
+// A LAMBDA call's argument that draws is evaluated once, before the body, as LET binds a value (#680), where that
+// reads as the call with the drawn value written in (drawingArgument.ts): every use of its parameter reads the one
+// draw. Every other call reads as before. A LET binding a drawing OFFSET binds the reference it names. The generated
+// check rerun with LAMBDA_DRAW_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -19,6 +19,29 @@ const measured = (formula: string, script: readonly number[] = SCRIPT): [CellVal
 const expectMeasured = (cases: readonly (readonly [string, CellValue, number])[]): void =>
   cases.forEach(([formula, value, draws]) => assert.deepEqual(measured(formula), [value, draws], formula));
 
+const NAMES = [
+  { name: "DOUBLE", refersTo: "=LAMBDA(x,x+x)" },
+  { name: "TWICE", refersTo: "=LAMBDA(f,x,f(f(x)))" },
+  { name: "DOWN", refersTo: "=LAMBDA(n,IF(n<=0,0,DOWN(n-1+RAND()*0))+1)" },
+  { name: "G", refersTo: "=DOUBLE(RAND())" },
+];
+/** What `formula` answers on a sheet holding the defined names above, and how many draws it takes. */
+const named = (formula: string): [CellValue, number] => {
+  const { answer: value, draws } = withScriptedDraws(SCRIPT, () => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: 1 }], [{ v: 11 }], [{ v: `=${formula}` }]], names: NAMES }]);
+    return sheet?.data[2]?.[0] ?? null;
+  });
+  return [value, draws];
+};
+const expectNamed = (cases: readonly (readonly [string, CellValue, number])[]): void =>
+  cases.forEach(([formula, value, draws]) => assert.deepEqual(named(formula), [value, draws], formula));
+
+/** A call of a LAMBDA of `count` parameters, each handed RAND(), whose body adds the first to itself. */
+const wideCall = (count: number): string => {
+  const params = Array.from({ length: count }, (_, at) => `_x${String(at)}`);
+  return `LAMBDA(${params.join(",")},_x0+_x0)(${params.map(() => "RAND()").join(",")})`;
+};
+
 const DRAWN_FILTER = "FILTER(A1:A2,A1:A2>99,OFFSET(A1,RAND()*2,0))";
 
 describe("a LAMBDA call's drawing argument is drawn once", () => {
@@ -26,10 +49,12 @@ describe("a LAMBDA call's drawing argument is drawn once", () => {
     expectMeasured([
       ["LAMBDA(x,x+x)(RAND())", 0.6, 1],
       [`LAMBDA(x,x+x)(${DRAWN_FILTER})`, 2, 1],
-      ['LAMBDA(x,x&x)(TEXT(RAND(),"0.0"))', "0.30.3", 1],
+      ["LAMBDA(x,x+x)(OFFSET(A1,RAND()*2,0))", 2, 1],
+      ["LAMBDA(x,x+x)((OFFSET(A1,RAND()*2,0)))", 2, 1],
       ["LAMBDA(x,y,x+x+y)(RAND(),A1)", 1.6, 1],
       ["LAMBDA(x,[y],x+x+N(ISOMITTED(y)))(RAND())", 1.6, 1],
-      ["LAMBDA(x,x+x)((RAND()))", 0.6, 1],
+      ["LAMBDA(x,(x+1)*2+x)(RAND())", 2.9, 1],
+      ['LAMBDA(x,x+x)(LEN("A1")*0+RAND())', 0.6, 1],
     ]);
   });
 
@@ -42,103 +67,93 @@ describe("a LAMBDA call's drawing argument is drawn once", () => {
     ]);
   });
 
-  it("keeps a drawing reference a reference", () => {
-    expectMeasured([
-      ["LAMBDA(x,x+x)(OFFSET(A1,RAND()*2,0))", 2, 1],
-      ["LAMBDA(x,x+x)((OFFSET(A1,RAND()*2,0)))", 2, 1],
-      ["LAMBDA(x,ISREF(x))(OFFSET(A1,RAND()*2,0))", true, 1],
-      ["LAMBDA(x,ROW(x)+ROW(x))(OFFSET(A1,RAND()*2,0))", 2, 1],
-      ["LAMBDA(x,ROWS(x))(OFFSET(A1:A3,RAND(),0))", 3, 1],
-      ["LAMBDA(x,PRODUCT(x,2))(OFFSET(A11,RAND(),0))", 2, 1],
-    ]);
-  });
-
-  it("holds for a LAMBDA a LET binds", () => {
+  it("holds for a LAMBDA a LET binds or a defined name holds", () => {
     expectMeasured([
       ["LET(f,LAMBDA(x,x+x),f(RAND()))", 0.6, 1],
       [`LET(f,LAMBDA(x,x+x),f(${DRAWN_FILTER}))`, 2, 1],
     ]);
-  });
-
-  it("holds for a LAMBDA a defined name holds, its recursion too", () => {
-    const names = [
-      { name: "DOUBLE", refersTo: "=LAMBDA(x,x+x)" },
-      { name: "TWICE", refersTo: "=LAMBDA(f,x,f(f(x)))" },
-      { name: "FACT", refersTo: "=LAMBDA(n,IF(n<=1,1,n*FACT(n-1)))" },
-    ];
-    const named = (formula: string): [CellValue, number] => {
-      const { answer: value, draws } = withScriptedDraws(SCRIPT, () => {
-        const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: 1 }], [{ v: 11 }], [{ v: `=${formula}` }]], names }]);
-        return sheet?.data[2]?.[0] ?? null;
-      });
-      return [value, draws];
-    };
-    assert.deepEqual(named("DOUBLE(RAND())"), [0.6, 1]);
-    assert.deepEqual(named("DOUBLE(OFFSET(A1,RAND()*2,0))"), [2, 1]);
-    assert.deepEqual(named("TWICE(DOUBLE,RAND())"), [1.2, 1]);
-    assert.deepEqual(named('DOUBLE(LEN("\\")*0+RAND())'), [0.6, 1]);
-    assert.deepEqual(named('DOUBLE(LEN("RAND()")*0)'), [0, 0]);
+    expectNamed([
+      ["DOUBLE(RAND())", 0.6, 1],
+      ["DOUBLE(OFFSET(A1,RAND()*2,0))", 2, 1],
+      ['DOUBLE(LEN("\\")*0+RAND())', 0.6, 1],
+      ['DOUBLE(LEN("RAND()")*0)', 0, 0],
+    ]);
   });
 
   it("binds as many drawing arguments as one LET takes names", () => {
     const most = 126;
-    const call = (count: number): string => {
-      const params = Array.from({ length: count }, (_, at) => `_x${String(at)}`);
-      return `LAMBDA(${params.join(",")},_x0+_x0)(${params.map(() => "RAND()").join(",")})`;
-    };
-    assert.deepEqual(measured(call(most)), [0.6, most]);
-    assert.deepEqual(measured(call(most + 1)), [1.1, 2]);
+    assert.deepEqual(measured(wideCall(most)), [0.6, most]);
+    assert.deepEqual(measured(wideCall(most + 1)), [1.1, 2]);
   });
 });
 
-describe("a LAMBDA call is inlined as written where a LET would read it otherwise", () => {
-  it("leaves a body or an argument that may answer a reference as before", () => {
+describe("a LAMBDA call reads as before where a LET would read otherwise", () => {
+  it("leaves a parameter a function or a reference operator reads, or a body answering other than a number", () => {
     expectMeasured([
       ["ISREF(LAMBDA(x,x)(OFFSET(A1,RAND(),0)))", true, 1],
       ["LAMBDA(x,IF(RAND()<0.5,x,-x))(RAND())", 0.8, 2],
+      ['LAMBDA(x,x&x)(TEXT(RAND(),"0.0"))', "0.30.8", 2],
+      ["LAMBDA(x,ROW(x)+ROW(x))(OFFSET(A1,RAND()*2,0))", 3, 2],
+      ["LAMBDA(x,SUM(x))(RAND()>0)", 1, 1],
+      ["SUM(LAMBDA(x,x>0)(RAND()))", 1, 1],
+      ["LAMBDA(x,SUM((x,B1)))(RAND())", "#VALUE!", 1],
+      ["LAMBDA(x,SUM(x:B3))(OFFSET(A1,RAND(),0))", "#VALUE!", 1],
+      ["LET(SUM,LAMBDA(t,A1),LAMBDA(x,ISREF(x))(SUM(RAND())))", true, 0],
+      ["LAMBDA(x,SUM(x))(ROWS(SAMPLE(A1:A3,1,42))>0)", 1, 0],
+    ]);
+  });
+
+  it("leaves an argument that may answer a reference or names something a scope binds", () => {
+    expectMeasured([
       ["LAMBDA(x,x+x)(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0)))", 12, 2],
       ["LAMBDA(x,x+x)(INDEX(A1:A5,RANDBETWEEN(1,5)))", 52, 2],
       ["LAMBDA(x,SUM(x)+SUM(x))((OFFSET(A1,RAND()*2,0),B1))", 16, 2],
+      ["LET(y,5,LAMBDA(x,LET(y,10,x+0))(y+RAND()))", 10.3, 1],
+      ["LET(x,5,LAMBDA(x,x+x)(x+RAND()))", 11.1, 2],
     ]);
+    expectNamed([["DOWN(3)", 4, 6]]);
   });
 
-  it("leaves names a LET would rebind as before", () => {
+  it("leaves names a LET would rebind", () => {
     expectMeasured([
       ["LAMBDA(x,LAMBDA(y,x+y))(RAND())(1)", 1.3, 1],
       ["LAMBDA(f,f()+f())(LAMBDA(RAND()))", 1.1, 2],
-      ["LET(x,5,LAMBDA(x,x+x)(x+RAND()))", 11.1, 2],
       ["LAMBDA(x,x,x+x)(5,RAND())", 1.1, 2],
       ["LET(LET,LAMBDA(a,b,c,42),LAMBDA(x,x+x)(RAND()))", 1.1, 2],
       ["LET(LET,LAMBDA(a,b,c,42),f,LAMBDA(x,x+x),f(RAND()))", 1.1, 2],
+      ["LET(f,LAMBDA(x,x+x),LET(LET,LAMBDA(a,b,c,42),f(RAND())))", 1.1, 2],
       ["LET(RAND,LAMBDA(A1),LAMBDA(x,ISREF(x))(RAND()))", true, 0],
     ]);
+    expectNamed([["LET(LET,LAMBDA(a,b,c,42),G)", 1.1, 2]]);
   });
 });
 
-describe("a LET binding a drawing reference call binds its reference", () => {
+describe("a LET binding a drawing OFFSET binds its reference", () => {
   it("reads as the reference, drawn once", () => {
     expectMeasured([
       ["LET(a,OFFSET(A1,RAND(),0),ISREF(a))", true, 1],
       ["LET(a,(OFFSET(A1,RAND(),0)),ISREF(a))", true, 1],
       ["LET(a,OFFSET(A11,RAND(),0),PRODUCT(a,2))", 2, 1],
       ["LET(a,OFFSET(A1,RAND()*2,0),a+a)", 2, 1],
-      ['LET(a,INDIRECT("A"&RANDBETWEEN(2,2)),ROW(a))', 2, 1],
       ["LET(a,A1:OFFSET(A1,RAND()*4,0),SUM(a))", 12, 1],
     ]);
   });
 
-  it("binds a failing one's error", () => {
+  it("binds a failing one's error, and an INDIRECT's value as before", () => {
     expectMeasured([
       ["LET(a,OFFSET(A1,RAND()-5,0),ISREF(a))", false, 1],
       ["LET(a,OFFSET(A1,RAND()-5,0),IFERROR(a,7))", 7, 1],
+      ['LET(a,INDIRECT("1:"&RANDBETWEEN(2,2)),SUM(a))', 102, 1],
+      ['LET(a,INDIRECT("1:"&RANDBETWEEN(2,2)),ROWS(a))', 2, 1],
+      ['LET(a,INDIRECT("1:"&RANDBETWEEN(2,2)),COLUMNS(a))', 6, 1],
     ]);
   });
 });
 
 // RAND alone draws, so the oracle can write each drawing argument in as the number it drew (scriptedDraws.ts).
 const ARGUMENTS = ["RAND()", "RAND()*3", "5", "A2", "OFFSET(A1,RAND()*2,0)", "OFFSET(A11,RAND(),0)", "-2"];
-// Bodies answering values, as a LET's answer is read; `y*1` and `1+0` leave a parameter unread.
-const BODIES = ["x+x", "x*y", "x-y+x", "IF(x>y,x,y)+0", "x&y&x", "ISREF(x)", "PRODUCT(x,2)+y", "ROW(y)+y", "y*1", "1+0", "RAND()-x"];
+// Bodies answering numbers with their parameters as operands; `y*1` and `1+0` leave a parameter unread.
+const BODIES = ["x+x", "x*y", "x-y+x", "(x+1)*y", "-x+y%", "x^2-y", "y*1", "1+0", "RAND()-x"];
 const GENERATED_CALLS = 60;
 const SCRIPT_LENGTH = 4;
 // A literal past 15 significant digits is read rounded, so the script's numbers are short enough to write in exactly.

@@ -11,7 +11,7 @@ import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
-import { answersValue, bindsDrawOnce, LET_MOST_NAMES, namesDrawOrLet } from "./drawingArgument";
+import { answersNumber, bindsDrawOnce, inOperandPlaces, LET_MOST_NAMES, namesDrawOrLet } from "./drawingArgument";
 import { boundTextInPlace, standsBesideRangeOperator } from "./boundReferenceText";
 import { characterBefore, characterBeforeSpaces, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
@@ -167,12 +167,17 @@ const namesParameter = (text: string, lambda: Lambda, form: TextForm): boolean =
 /** Whether `lambda` names two of its parameters alike, the later one standing for the name. */
 const namesParameterTwice = (lambda: Lambda): boolean => new Set(lambda.params.map(({ name }) => name.toUpperCase())).size < lambda.params.length;
 
+/** Whether `lambda`'s body uses the parameter at `index` only as an operand of a value operator. */
+const usesAsOperand = (lambda: Lambda, index: number, form: TextForm): boolean =>
+  inOperandPlaces(substituteName(lambda.body, { name: lambda.params[index]?.name ?? "", text: PARAMETER_MARK }, form), PARAMETER_MARK, form.quotes);
+
 /** The positions of the arguments a call of `lambda` binds once, as LET binds them (drawingArgument.ts); none where a LET
- *  would read otherwise than the arguments written in: a body answering a reference, too many names for one LET, two
- *  parameters named alike, or an argument naming a parameter, which a LET around the body would rebind. */
+ *  would read otherwise than the arguments written in: a body answering other than a number, too many names for one
+ *  LET, two parameters named alike, or an argument naming a parameter, which a LET around the body would rebind. */
 function drawnArguments(lambda: Lambda, argumentTexts: readonly string[], form: TextForm): number[] {
   const drawn = argumentTexts.flatMap((text, index) => (bindsDrawOnce(text, form.quotes) ? [index] : []));
-  if (drawn.length === 0 || drawn.length > LET_MOST_NAMES || !answersValue(lambda.body, form.quotes) || namesParameterTwice(lambda)) return [];
+  if (drawn.length === 0 || drawn.length > LET_MOST_NAMES || !answersNumber(lambda.body, form.quotes) || namesParameterTwice(lambda)) return [];
+  if (!drawn.every((index) => usesAsOperand(lambda, index, form))) return [];
   return argumentTexts.some((text) => namesParameter(text, lambda, form)) ? [] : drawn;
 }
 
