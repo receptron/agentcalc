@@ -321,6 +321,8 @@ const QUOTIENT_ANSWERED: [string, number, number[]][] = [
   ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 0, 2, 0, 0]],
   // The same read by a sum, which checks only what its vouched operands taint.
   ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)+0", 4, [0, 0, 2, 0, 0]],
+  // A formula that negates such a quotient reads the quotient's own refusal.
+  ["-((x+x^2)/(1+x+1E-200*1E-200*x^2))", 2, [0, -1, 0]],
   // q₀ = 0 absorbs the lost b₂ of Q = (x+x²)/(1+x+1E−400·x²), so Q = x to x², read through a product, a power, a
   // negation and a quotient: (1+x)/(1+x) = 1.
   ["(1+x)/(1-(-POWER(((x+x^2)/(1+x+1E-200*1E-200*x^2))*1,1)/1))", 2, [1, 0, 0]],
@@ -372,6 +374,8 @@ const QUOTIENT_REFUSED: [string, number][] = [
   ["(2^(-1030)+x+x^3)/(1+x^2)", 3],
   // b₀ = 1 + 0·(1/(2^−100 − 2^−100)) has no bound: that quotient is no number.
   ["x/(1+x*(1/(2^(-100)-2^(-550)*2^(-550)*2^1000)))", 1],
+  // The square's x² coefficient is a rounded 0 (about 1E−400), which 1E300 lifts to about 1E−100.
+  ["(1+1E-200*(x+x^2)/(1+x+1E-200*1E-200*x^2))^2*1E300", 2],
   // Plain q₀ and b₁ are both 0 but lost (about 1E−400 and 1E200): neither absorbs the other, and q₁ is −1E−200.
   ["(1E-200*1E-200)/(1+1E-200*1E-200*1E300*1E300*x)", 1],
   // q₀ = 0 does not absorb b₂, whose bound, about e^−1453000, leaves the range the bounds carry: conservative.
