@@ -12,10 +12,15 @@ double).
 - `taylor-function-bounds.ts` (pure): `functionView` gives EXP, LN, SIN, COS, SINH and COSH a view built from the
   rule's own scaled recurrence with bounds (`boundedExpSeries`, `boundedLnSeries`, `boundedSineCosine`, on the existing
   `expTerms`, `lnTerms`, `sineCosineTerms` and the now exported `boundedRecurrence`).
-- A coefficient that is 0 or below the normal doubles is trusted only where that route shows it an exact 0 (a
-  structural zero, such as SIN's even coefficients at 0), or bounds it not at all (past the route's exponent range,
-  below any value a lift by doubles brings back). Otherwise consumers carry it by its bound, and #618's
-  `rangeKeptOperation` keeps their plain answer within the bound or refuses it (#NUM!).
+- A coefficient that is 0 or below the normal doubles is carried by its bound where the bound shows a loss: it lies
+  wholly below the normal doubles, or it excludes 0 (a loss a later term lifted, as through SIN's cosine partner). #618's
+  `rangeKeptOperation` then keeps the consumer's plain answer within the bound or refuses it (#NUM!).
+- It stands as exact where the bound is an exact 0 (a structural zero, such as SIN's even coefficients at 0), holds 0 at
+  normal sizes (the recurrence's own rounding of a cancellation, as `EXP(LN(3+x^2))` at x³, left as on main), or bounds
+  nothing (past the route's exponent range, below any value a lift by doubles brings back). The second follow-up C-bis
+  with Codex settled this rule after the strict one (trust only an exact 0) refused such cancellations.
+- Known limits of the rule: an exact cancellation whose bound lies wholly below the normal doubles is still carried (so
+  a large lift of it is refused), and a real underflow hidden inside a normal-sized cancellation bound stands as on main.
 - Every other coefficient stays exact, as before. The view is worked only when a coefficient may have been lost.
 - EXP's view is null where its start is past the exact reduction, so no unsupported start reads as an exact 0.
 
@@ -23,11 +28,12 @@ double).
 
 TAN, COT, SEC, CSC, LOG, LOG10, SQRT and constant powers, variable powers, TANH and the inverse functions; a call whose
 argument itself carries a lost coefficient (the scaled terms read the argument's coefficients as exact); recovering the
-lifted value instead of refusing it.
+lifted value instead of refusing it; tracking underflow through each recurrence's dependencies, which would remove
+the known limits above.
 
 ## Tests
 
 `tests/engine/test_taylorFunctionUnderflow.ts`: the issue's four formulas and their mirrored forms answer #NUM!; a lifted
 subnormal is refused; structural zeros of SIN, COS, SINH, COSH, EXP and LN of a constant stay exact through several
-orders; a coefficient past the route's range stands; a lift the bound vouches for stands; `functionView`'s cases in
-both directions.
+orders; zeros from a cancellation stand; a loss lifted into a bound that excludes 0 is refused; a coefficient past the
+route's range stands; a lift the bound vouches for stands; `functionView`'s cases in both directions.

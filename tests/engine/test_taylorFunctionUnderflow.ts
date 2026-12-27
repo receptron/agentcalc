@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { functionView } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
+import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 
 const LIMIT = 2 ** -40;
@@ -38,6 +39,16 @@ describe("TAYLOR of a function's coefficient below the normal doubles, lifted by
     ["EXP(-800+x)*1E300", "EXP(-800+x)/1E-300", "1E300*SIN(1E-200*x)+1", "SINH(1E-200*x)*1E300", "COSH(1E-200*x)*1E300", "COS(1E-200*x)*1E300"].forEach(
       (body) => assert.deepEqual(answerOf(body, 3), NUM, body),
     );
+  });
+
+  // The cosine partner's x² underflowed, and the large x³ term lifted that loss into a bound that excludes 0 at x⁵.
+  it("refuses a lost coefficient whose bound reaches normal sizes but excludes 0", () =>
+    assert.deepEqual(answerOf("1E300*SIN(2^-550*x+5*2^200*x^3+2^-900*x^5)", 5), NUM));
+
+  // A 0 from a cancellation of normal-sized terms holds the recurrence's own rounding, which stands as on main.
+  it("keeps a zero from a cancellation", () => {
+    assert.equal(answerOf("1E300*LN(4E-100+4E-100*x+2E-100*x^2)", 3)[2], 0);
+    assert.equal(answerOf("EXP(LN(3+x^2))*EXP(25)", 3)[3], 0);
   });
 
   // e^(−745) is a subnormal with few digits; its plain product with the factor kept those few as if exact.
@@ -110,6 +121,25 @@ describe("functionView", () => {
       [0, 1e-200, 0],
     );
     assert.equal(bounds[3]?.value.mantissa === 0, false);
+  });
+
+  it("bounds a 0 whose bound reaches normal sizes but excludes 0", () => {
+    const a = [0, 2 ** -550, 0, 5 * 2 ** 200, 0, 2 ** -900];
+    const plain = sineCosine(a, false).sine;
+    assert.equal(plain[5], 0);
+    assert.equal(functionView("SIN", [a], plain)?.trusted[5], false);
+  });
+
+  // An exact cancellation below the normal doubles is bounded too: the route cannot tell it from underflow.
+  it("bounds a 0 whose bound lies wholly below the normal doubles, though it holds 0", () => {
+    const a = [0, 2 ** -500, -(2 ** -1001)];
+    const plain = expSeries(a);
+    assert.equal(plain[2], 0);
+    assert.equal(functionView("EXP", [a], plain)?.trusted[2], false);
+  });
+
+  it("trusts a 0 whose bound holds 0 at normal sizes", () => {
+    assert.deepEqual(functionView("LN", [[4e-100, 4e-100, 2e-100]], [Math.log(4e-100), 1, 0])?.trusted, [true, true, true]);
   });
 
   it("bounds a subnormal coefficient and trusts one the route cannot bound", () => {
