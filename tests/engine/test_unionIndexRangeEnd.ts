@@ -33,6 +33,14 @@ describe("a range ending at an INDEX over a union or a bracketed reference", () 
     assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),1,1,IF(1,2,RAND())))", HIGH_FIRST), { answer: 6, draws: 0 });
   });
 
+  it("takes no draw out of its turn", () => {
+    const drawnEnd = "A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND()))";
+    assert.deepEqual(drawnAnswer(`=SUM(${drawnEnd},RAND())`, LOW_FIRST), { answer: 3.9, draws: 2 });
+    assert.deepEqual(drawnAnswer(`=SUM(${drawnEnd},RAND())`, HIGH_FIRST), { answer: 10.1, draws: 2 });
+    // A draw written before the end leaves it to its turn, answering as before rather than from a draw out of order.
+    [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.equal(drawnAnswer(`=SUM(RAND(),${drawnEnd})`, script).answer, "#VALUE!"));
+  });
+
   it("reads a constant end as the area it picks", () => {
     const rows: readonly (readonly [string, CellValue])[] = [
       ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,2))", 10],

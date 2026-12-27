@@ -9,7 +9,8 @@ again by the reader rewrite (`soleIndexEnd` refused anything but a reference wri
 
 ## Design (settled with Codex)
 
-- `picksAreaAtRangeEnd`: a base written alone, bracketed, or a union of written references is read in area mode, as
+- `picksAreaAtRangeEnd`: a base written alone is read in area mode; so is a bracketed or union base where nothing
+  before the end draws and at most one of its positions or area draws, so reading it ahead takes no draw out of turn.
   Excel follows a range end to the rectangle it picks.
 - `soleIndexEnd` admits a union or bracketed base whose positions draw once (`positionsDrawOnce`); one answering alike
   is already read ahead by `resolveIndexRanges`.
