@@ -4,7 +4,16 @@
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
 import { topLevelCalls, type WrittenCall } from "./topLevelCalls";
-import { drawnArgumentKeys, isCellCall, keepsDrawnArgument, keepsOperand, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
+import {
+  drawnArgumentKeys,
+  isCellCall,
+  keepsDrawnArgument,
+  keepsOperand,
+  keptTableIn,
+  operandKeeper,
+  readsAlikeAgain,
+  withComputedRanges,
+} from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -455,6 +464,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
             evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
             getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
+            keptTableOf: keptTableIn(ranges, args),
             getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
             evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
             evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
