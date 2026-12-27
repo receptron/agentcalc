@@ -186,6 +186,17 @@ describe("a choosing call decided by a draw", () => {
   });
 });
 
+describe("a drawn reference choice a catcher answers", () => {
+  it("is bound by LET as the reference a catcher answers, drawn once (#771)", () => {
+    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))"), [true, 1]);
+    assert.deepEqual(measured("LET(x,IFNA(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))"), [true, 1]);
+    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A1,A11),5),ISREF(x))"), [true, 1]);
+    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A1,A11),5),ISBLANK(x))"), [false, 1]);
+    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,1/0,A1),5),ISREF(x))"), [false, 1]);
+    assert.deepEqual(measured('LET(x,IFNA(IF(RAND()<0.5,NA(),A1),"n"),x)'), ["n", 1]);
+  });
+});
+
 describe("a choosing call deciding another", () => {
   it("holds the decision deciding a choice that decides another, as bound by LET", () => {
     ["ROW", "ISREF", 'CELL("address",'].forEach((reader) => {

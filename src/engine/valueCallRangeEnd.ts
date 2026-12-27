@@ -11,7 +11,7 @@ import { rangeChains, type RangeChain, type RangeOperand } from "./rangeOperands
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 // Built-in calls that may answer a reference beside `:`; every other built-in answers a value there.
-const MAY_ANSWER_REFERENCE: ReadonlySet<string> = new Set([
+export const MAY_ANSWER_REFERENCE: ReadonlySet<string> = new Set([
   "IF",
   "IFS",
   "IFERROR",
