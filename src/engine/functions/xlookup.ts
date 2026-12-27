@@ -14,17 +14,14 @@ import { lookedUpBounds, lookupDirection } from "../lookedUpReference";
 import { referenceText } from "../referenceArithmetic";
 import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
 import type { RangeBounds } from "../formulaRefs";
-import { alikeReferenceOf, referenceNamedBy } from "./chosenArgument";
-import { blankCellAnsweredBy } from "../blankCellAnswer";
-import { calledNames } from "../answersAlike";
-import { blankedLiterals } from "../percentOperator";
+import { referenceNamedBy } from "./chosenArgument";
 import { readingOnce } from "./readingOnce";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
 import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
-import { literallyChosenReference } from "./literalChoice";
+import { emptyCellNamed, literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
@@ -146,31 +143,29 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
   const returnReference = referenceNamedBy(returnArray, context) ?? returnArray;
   const returnBounds = writesMissingSheet(returnReference, context.sheetNames) ? null : writtenBounds(returnReference);
   if (returnBounds === null) return null;
-  const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context));
+  const searched = searchedWith(args, context);
   return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
 };
 
-/** `args` with `lookupArray` searched in place of the one written. */
-const searchedWith = (args: string[], lookupArray: string): string[] => args.map((arg, place) => (place === 1 ? lookupArray : arg));
-
-/** The lookup array as XLOOKUP alone reads it: the reference brackets, IF or CHOOSE decided by a literal, name,
- *  read from the text so nothing is calculated ahead, and an empty cell a call answers handed on as that cell
- *  (`IFNA(A4,0)` with A4 empty), as the evaluator hands it, where reaching it reads cells and resolves references only. Any other, and one writing a missing sheet, another
- *  workbook or an error value anywhere (a 3-D span over a missing sheet is read as `#REF!`), is searched as written. */
-function searchedLookupArray(arg: string, context: FunctionContext): string {
-  if (writesMissingSheet(arg, context.sheetNames) || writesBracket(arg) || firstWrittenError(arg) !== undefined) return arg;
-  return (
-    literallyChosenReference(arg, takesArguments) ??
-    (resolvesOnly(arg) ? blankCellAnsweredBy(arg, context, alikeReferenceOf({ ...context, functionName: "LET" })) : null) ??
-    arg
-  );
+/** `args` as XLOOKUP alone reads them, read from the text so nothing is calculated ahead: the lookup array's reference
+ *  through brackets and through IF or CHOOSE decided by a literal, and the empty cell an IFERROR or IFNA around either
+ *  answers (`IFNA(A4,0)` with A4 empty), which the evaluator hands on as that cell. The lookup value is handed on only
+ *  beside a lookup array searched as a reference, so the two are compared both as alone or both as written. */
+function searchedWith(args: string[], context: FunctionContext): string[] {
+  const [value = "", array = ""] = args;
+  const searchedArray = handedOn(array, true, context) ?? array;
+  const searchedValue = isSoleReference(searchedArray) ? (handedOn(value, false, context) ?? value) : value;
+  return [searchedValue, searchedArray, ...args.slice(2)];
 }
 
-// Calls whose evaluation only chooses or resolves a reference: reading through them calculates nothing ahead.
-const RESOLVING_CALLS: ReadonlySet<string> = new Set(["IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH", "LET", "INDEX", "OFFSET", "INDIRECT"]);
-
-/** Whether `text` calls nothing but functions choosing or resolving a reference. */
-const resolvesOnly = (text: string): boolean => calledNames(blankedLiterals(text)).every((name) => RESOLVING_CALLS.has(name.toUpperCase()));
+/** The reference `arg` is handed on as (see `searchedWith`), only an empty cell unless `isArray`, or null. One writing a missing sheet, another workbook or
+ *  an error value anywhere (a 3-D span over a missing sheet is read as `#REF!`) is searched as written. */
+function handedOn(arg: string, isArray: boolean, context: FunctionContext): string | null {
+  if (writesMissingSheet(arg, context.sheetNames) || writesBracket(arg) || firstWrittenError(arg) !== undefined) return null;
+  const isCellEmpty = context.isCellEmpty ?? (() => false);
+  const named = isArray ? literallyChosenReference(arg, takesArguments) : null;
+  return named ?? emptyCellNamed(arg, takesArguments, isCellEmpty);
+}
 
 const takesArguments = (name: string, count: number): boolean => {
   const definition = functionRegistry.get(name);

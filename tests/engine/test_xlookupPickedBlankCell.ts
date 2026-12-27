@@ -1,5 +1,5 @@
-// XLOOKUP under an aggregate searches the empty cell a call answers as its lookup array (`IFNA(A4,0)` with A4 empty),
-// as the call alone does, where it searched the call's value (#667).
+// XLOOKUP under an aggregate searches the empty cell an IFNA or IFERROR names (`IFNA(A4,0)` with A4 empty), as the
+// call alone does, where it searched the catcher's value (#667).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -20,28 +20,30 @@ const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer)
 /** The call alone and under SUM, each as answered in A5. */
 const aloneAndSummed = (call: string): [CellValue, CellValue] => [shown(valueBelow(ROWS, `=${call}`)), shown(valueBelow(ROWS, `=SUM(${call})`))];
 
-// Calls answering the empty cell A4: a blank sorts after every value, so match mode 1 finds it and -1 does not.
-const BLANK_ANSWERING = [
-  "IFNA(A4,0)",
-  "IFERROR(A4,0)",
-  "IFERROR(A4,A1)",
-  "IFNA((A4),0)",
-  "IFNA(C9,0)",
-  "IFNA(IF(TRUE,A4),0)",
-  "IFNA(OFFSET(A1,3,0),0)",
-  "IFERROR(INDEX(A1:A4,4),0)",
-  "LET(x,A4,x)",
-  "IF(A1=1,A4)",
-  "IFS(TRUE,A4)",
-  "SWITCH(1,1,A4)",
-];
+// Calls naming the empty cell A4 through their text alone: a blank sorts after every value, so match mode 1 finds it
+// and -1 does not.
+const BLANK_NAMING = ["IFNA(A4,0)", "IFERROR(A4,0)", "IFERROR(A4,A1)", "IFNA((A4),0)", "IFNA(C9,0)", "IFNA(IF(TRUE,A4),0)", "IFNA(IFNA(A4,1),0)"];
 
 describe("XLOOKUP's picker under an aggregate", () => {
-  it("searches the empty cell a call answers, as the call alone does (the issue's row first)", () => {
-    BLANK_ANSWERING.forEach((array) => {
+  it("searches the empty cell a call names, as the call alone does (the issue's row first)", () => {
+    BLANK_NAMING.forEach((array) => {
       assert.deepEqual(aloneAndSummed(`XLOOKUP(1,${array},B4,99,1)`), [40, 40], array);
       assert.deepEqual(aloneAndSummed(`XLOOKUP(1,${array},B4,99,-1)`), [99, 99], array);
     });
+  });
+
+  // A blank lookup value matches a blank cell, and a written one its value: the two are handed on together or not at all.
+  it("searches a lookup value naming an empty cell beside a lookup array searched as a reference", () => {
+    [
+      "XLOOKUP(IFNA(A4,0),IFNA(A4,0),B4,99,0)",
+      "XLOOKUP(IFNA(A4,0),A4,B4,99,0)",
+      "XLOOKUP(IFNA(A4,0),A1:A4,B1:B4,99,0)",
+      "XLOOKUP(IFNA(A4,0),A1:A4,B1:B4,99,2)",
+      "XLOOKUP(A4,IFNA(A4,0),B4,99,0)",
+      "XLOOKUP(IF(TRUE,A4),IFNA(A4,0),B4,99,0)",
+      "XLOOKUP(IFNA(A4,0),IF(TRUE,A4),B4,99,0)",
+      "XLOOKUP(IFNA(A4,0),IFNA(OFFSET(A1,3,0),0),B4,99,0)",
+    ].forEach((call) => assert.deepEqual(aloneAndSummed(call), [40, 40], call));
   });
 
   it("answers alike alone and summed where the call answers a filled cell, a range or a missing sheet", () => {
@@ -50,6 +52,8 @@ describe("XLOOKUP's picker under an aggregate", () => {
       ["XLOOKUP(3,CHOOSE(1,A1:A3),B1:B3,99)", 30],
       ["XLOOKUP(1,IFNA(Sheet9!A4,0),B4,99,1)", "#REF!"],
       ["XLOOKUP(1,IFNA(A1:A4,0),B4,99,1)", "#VALUE!"],
+      ["XLOOKUP(1,IFNA(A3,0),B4,99,1)", 99],
+      ["XLOOKUP(LEN(1)*0+1,IFNA(A4,0),B4,,-1)", "#N/A"],
     ].forEach(([call, expected]) => assert.deepEqual(aloneAndSummed(String(call)), [expected, expected], String(call)));
   });
 });

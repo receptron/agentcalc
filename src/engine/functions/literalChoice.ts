@@ -51,3 +51,20 @@ function isGridReference(text: string): boolean {
   const reference = qualified?.ref ?? text;
   return !(qualified?.sheetName.includes(":") ?? false) && reference.split(":").every(isOnExcelGrid);
 }
+
+const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
+const CATCHER_ARGUMENTS = 2;
+
+/** The one empty cell `text` names as `literallyChosenReference` reads it, or through an IFERROR or IFNA around it
+ *  (`IFNA(A4,0)` with A4 empty): an empty cell holds no error, so the catcher answers it. Null for anything else. */
+export function emptyCellNamed(text: string, takes: TakesArguments, isCellEmpty: (ref: string) => boolean): string | null {
+  const named = literallyChosenReference(text, takes) ?? caughtCell(text, takes, isCellEmpty);
+  return named !== null && !named.includes(":") && isCellEmpty(named) ? named : null;
+}
+
+/** The empty cell an IFERROR or IFNA call `text` answers through its first argument, or null. */
+function caughtCell(text: string, takes: TakesArguments, isCellEmpty: (ref: string) => boolean): string | null {
+  const call = callParts(stripOuterParens(text.trim()).trim());
+  if (call === null || !CATCHERS.has(call.name) || call.args.length !== CATCHER_ARGUMENTS) return null;
+  return emptyCellNamed(call.args[0] ?? "", takes, isCellEmpty);
+}
