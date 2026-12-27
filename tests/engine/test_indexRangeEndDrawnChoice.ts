@@ -71,7 +71,9 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
     const written = answerOf("=COUNTA(Missing!A1:INDEX(Missing!A1:A4,3))", []);
     assert.deepEqual(answerOf("=COUNTA(Missing!A1:INDEX(Missing!A1:A4,IF(RAND()<0.5,1,3)))", [HIGH]), { answer: written.answer, draws: 1 });
   });
+});
 
+describe("an INDEX range end read as the evaluator reads the written pick (#823)", () => {
   it("bounds the chain and names its sheet as the written pick's chain is", () => {
     const twoColumns = (formula: string, draws: readonly number[]): { answer: CellValue; draws: number } => {
       const data = NUMBERS.map((v, row) => [{ v }, { v: v * 10 }, { v: row === 0 ? formula : null }]);
