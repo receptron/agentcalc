@@ -207,7 +207,7 @@ describe("MATCH's match type over an array of lookup values", () => {
     });
   });
 
-  it("keeps a match type that is no number, text or logical value as written", () => {
+  it("keeps a match type that is no number, text or logical value, or an error it may read through a reference, as written", () => {
     const call = (value: FormulaValue, matchType = "F1", writableAsValue = true): string | null =>
       matchCallOverArray({
         name: "MATCH",
@@ -216,12 +216,15 @@ describe("MATCH's match type over an array of lookup values", () => {
         evaluate: () => value,
         writableAsValue: () => writableAsValue,
         onKnownSheets: () => true,
+        isPublicBuiltIn: () => true,
       });
     assert.equal(call("1"), 'MATCH({2},{1;3},"1")');
     assert.equal(call(true), "MATCH({2},{1;3},(true))");
     assert.equal(call("1", '"1"'), null);
     assert.equal(call(true, "(true)"), null);
     assert.equal(call(DIV_ZERO_ERROR), null);
+    assert.equal(call(DIV_ZERO_ERROR, "1/0"), "MATCH({2},{1;3},#DIV/0!)");
+    assert.equal(call(DIV_ZERO_ERROR, "#DIV/0!"), null);
     assert.equal(call([[1]]), null);
     assert.equal(call(Number.NaN), null);
     assert.equal(call("1", "F1", false), null);

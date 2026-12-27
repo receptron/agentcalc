@@ -8,7 +8,7 @@
 import { cellsOf } from "../cellArray";
 import { datedCashFlows } from "../cashFlowCells";
 import { cumulativeInterest, cumulativePrincipal, datedIrr, datedNpv, modifiedIrr, xnpvRateRefused } from "../cashFlowMath";
-import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, functionRegistry, numberFromCalculated, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { soleErrorOfCells } from "./soleError";
 import { cashFlowCells } from "./cashFlowArgument";
 import { isSoleReference } from "../spillCandidate";
@@ -75,10 +75,16 @@ const xnpvHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(flows) ? flows : datedNpv(rate, flows.values, flows.dates);
 };
 
+/** XIRR's guess, read once: a logical is #VALUE!, as in any ToolPak function's number place; anything else a number. */
+function xirrGuess(arg: string, context: FunctionContext): number | SpreadsheetError {
+  const value = arg.trim() === "" ? 0 : context.evaluateFormula(arg);
+  return typeof value === "boolean" ? VALUE_ERROR : numberFromCalculated(arg, value, context);
+}
+
 const xirrHandler: FunctionHandler = (args, context) => {
   const flows = valuesAndDates(args, context, 0, xirrValues);
   if (isSpreadsheetErrorValue(flows)) return flows;
-  const guess = args.length > 2 ? numberArg(args, context, 2) : undefined;
+  const guess = args.length > 2 ? xirrGuess(requiredArg(context, args, 2), context) : undefined;
   if (isSpreadsheetErrorValue(guess)) return guess;
   return datedIrr(flows.values, flows.dates, guess);
 };
