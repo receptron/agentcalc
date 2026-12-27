@@ -26,9 +26,8 @@ import {
 } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, referencedOperands } from "./answeredReferences";
-import { withUnionMembersWritten, type MemberReading } from "./unionSliceMembers";
-import { reachesOwnCell } from "./ownCellReach";
+import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
+import { unionMembersWrittenIn } from "./unionMemberReading";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
@@ -418,26 +417,12 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
-  const resolved = withUnionMembersWritten(
-    withRangeChainsBoundedInEvaluatorForm(
-      resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
-    ),
-    memberReading(context),
-  );
+  const chained = resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges));
+  const resolved = unionMembersWrittenIn(withRangeChainsBoundedInEvaluatorForm(chained), context);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
   const written: WrittenForms = { inlined, resolved, ranges };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
-
-/** How a union's member call is written as its reference (unionSliceMembers.ts): read as LET binds it, off the own cell. */
-const memberReading = (context: EvaluatorContext): MemberReading => ({
-  // A member on a sheet the workbook lacks keeps its error, as the call alone answers it.
-  referenceOf: (call) => {
-    const reference = boundReferenceOf(context)(call);
-    return reference === null || namesMissingSheet(reference, context.sheetNames) ? null : reference;
-  },
-  reachesOwnCell: (reference) => reachesOwnCell(reference, { cell: context.currentCell, sheet: context.currentSheet }),
-});
 
 /** The formula as `evaluateNamed` reads it on the way to `referenced`, for the readings that look back at it. */
 interface WrittenForms {
