@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { isLiteralMemberCall, withUnionMembersWritten, type MemberReading } from "../../src/engine/unionSliceMembers.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+
+const READING: MemberReading = {
+  referenceOf: (call) => ({ "TAKE(A1:A2,1)": "A1", "INDEX(A1:A2,2)": "A2", "DROP(S!A1:A2,1)": "S!A2", "TAKE(A1:A2,0)": null })[call] ?? null,
+  reachesOwnCell: (reference) => reference === "A1:A4",
+};
+
+describe("isLiteralMemberCall", () => {
+  it("accepts TAKE, DROP and INDEX of one written reference at literal positions", () => {
+    ["TAKE(A1:A2,1)", "drop(S!A1:B2,-1,1)", "INDEX(A1:A2,1,1)", " (INDEX($A$1:$A$2,+2)) "].forEach((text) =>
+      assert.equal(isLiteralMemberCall(text, READING.reachesOwnCell), true, text),
+    );
+  });
+
+  it("refuses a calculated position, an empty one, a table or union source, the own cell, and other calls", () => {
+    [
+      "TAKE(A1:A2,1+0*RAND())",
+      "TAKE(A1:A2,ABS(1))",
+      "TAKE(B1:C1,,1)",
+      "TAKE(A1:A2,1.5)",
+      "TAKE({2;5},1)",
+      "TAKE((A1,A2),1)",
+      "TAKE(A1:A4,1)",
+      "TAKE(A1:A2)",
+      "OFFSET(A1,0,0)",
+      "TAKE(A1:A2,1)+0",
+      "",
+    ].forEach((text) => assert.equal(isLiteralMemberCall(text, READING.reachesOwnCell), false, text));
+  });
+});
+
+describe("withUnionMembersWritten", () => {
+  it("writes a union's member calls as their references, innermost first", () => {
+    [
+      ["=SUM((TAKE(A1:A2,1),A3))", "=SUM((A1,A3))"],
+      ["=SUM((A3, INDEX(A1:A2,2)))", "=SUM((A3,A2))"],
+      ["=SUM(((TAKE(A1:A2,1),A3),DROP(S!A1:A2,1)))", "=SUM(((A1,A3),S!A2))"],
+      ['=SUM((TAKE(A1:A2,1),A3))&"(TAKE(A1:A2,1),A3)"', '=SUM((A1,A3))&"(TAKE(A1:A2,1),A3)"'],
+    ].forEach(([formula = "", written]) => assert.equal(withUnionMembersWritten(formula, READING), written, formula));
+  });
+
+  it("leaves a union with a member it cannot write, a plain union, a call's brackets and a grouping as written", () => {
+    [
+      "=SUM((TAKE(A1:A2,0),A3))",
+      "=SUM((TAKE(A1:A4,1),A3))",
+      "=SUM((TAKE(A1:A2,1),1))",
+      "=SUM((A1,A3))",
+      "=SUM(( (A1, A3) , A2 ))",
+      "=SUM(TAKE(A1:A2,1),A3)",
+      "=(TAKE(A1:A2,1))",
+      "=SUM((TAKE(A1:A2,1)))",
+    ].forEach((formula) => assert.equal(withUnionMembersWritten(formula, READING), formula, formula));
+  });
+});
+
+describe("a union holding a slice in a sheet", () => {
+  const ROWS = [[2], [5], [7]];
+  const answer = (formula: string): unknown => valueBelow(ROWS, `=${formula}`);
+
+  it("answers as the union written with the slices' references (#574)", () => {
+    [
+      ["TAKE(A1:A2,1)", "A1"],
+      ["DROP(A1:A2,-1)", "A1"],
+      ["INDEX(A1:A2,1)", "A1"],
+      ["INDEX(A1:A2,1,1)", "A1"],
+      ["TAKE(A1:A2,-1)", "A2"],
+      ["TAKE(A1:A2,2)", "A1:A2"],
+      ["INDEX(A1:A2,0)", "A1:A2"],
+    ].forEach(([slice = "", written = ""]) =>
+      ["SUM((X,A3))", "COUNT((X,A3))", "AREAS((X,A3))", "SUM((A3,X))", "SUM(((X,A3),A1))"].forEach((form) =>
+        assert.deepEqual(answer(form.replace("X", slice)), answer(form.replace("X", written)), form.replace("X", slice)),
+      ),
+    );
+  });
+
+  // Main's answers: a member it cannot write keeps the union as written.
+  it("reads any other member as before", () => {
+    [
+      ["SUM((INDEX(A1:A2,3),A3))", "#REF!"],
+      ["SUM((TAKE(A1:A2,0),A3))", "#CALC!"],
+      ["SUM((DROP(A1:A2,2),A3))", "#CALC!"],
+      ["SUM((TAKE(A1:A4,1),A3))", "#REF!"],
+      ["SUM((TAKE({2;5},1),A3))", 0],
+      ["AREAS((TAKE({2;5},1),A3))", "#VALUE!"],
+    ].forEach(([formula = "", expected]) => assert.deepEqual(answer(String(formula)), expected, String(formula)));
+  });
+
+  it("leaves a calculated position, drawn once, as before", () => {
+    ["SUM((TAKE(A1:A2,1+0*RAND()),A3))", "SUM((INDEX(A1:A2,1+0*RAND()),A3))"].forEach((formula) => {
+      const { answer: answered, draws } = withScriptedDraws([0.5], () => answer(formula));
+      assert.deepEqual([answered, draws], [0, 1], formula);
+    });
+  });
+});
