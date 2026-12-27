@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { indexRangeEnd, picksWrittenReference } from "../../src/engine/indexRangeEnds.ts";
+import { indexRangeEnd, picksWrittenReference, soleIndexEnd } from "../../src/engine/indexRangeEnds.ts";
 
 const spelled = (text: string): string | null => {
   const span = indexRangeEnd(text);
@@ -72,5 +72,36 @@ describe("picksWrittenReference", () => {
       "INDEX((Missing!A:A,A1:A4),1)",
       "",
     ].forEach((text) => assert.equal(picksWrittenReference(text), false, text));
+  });
+});
+
+describe("soleIndexEnd", () => {
+  const readers = { answersAlike: (text: string): boolean => !/RAND/i.test(text), isBuiltIn: (name: string): boolean => name !== "MYDRAW" };
+  const sole = (text: string): string | null => {
+    const span = soleIndexEnd(text, readers);
+    return span && text.slice(span.start, span.end);
+  };
+
+  it("takes a chain naming no sheet that ends at one INDEX call drawing at most once", () => {
+    [
+      ["A1:INDEX(A1:A4,2)", "INDEX(A1:A4,2)"],
+      ["A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))", "INDEX(A1:A4,IF(RAND()<0.5,1,3))"],
+      ["INDEX(A1:A4,1+INT(2*RAND())):B4", "INDEX(A1:A4,1+INT(2*RAND()))"],
+      ["A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2))", "INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2))"],
+    ].forEach(([text, end]) => assert.equal(sole(text ?? ""), end, text));
+  });
+
+  it("refuses any other chain", () => {
+    [
+      "S!A1:INDEX(A1:A4,2)",
+      "A1:INDEX(S!A1:A4,2)",
+      "INDEX(A1:A4,1):INDEX(A1:A4,IF(RAND()<0.5,2,4))",
+      "A1:INDEX(A1:A4,RAND()+RAND())",
+      "A1:INDEX(A1:A4,SUM(A1:INDEX(A1:A4,1+INT(RAND()*2))))",
+      "A1:INDEX(A1:A4,ROWS(OFFSET(A1,0,0,1+INT(RAND()*2))))",
+      "A1:INDEX(A1:A4,LET(x,RAND(),IF(x<0.5,1,3)))",
+      "A1:INDEX(A1:A4,MYDRAW()+RAND())",
+      "A1:INDEX(A1:A4,2)+1",
+    ].forEach((text) => assert.equal(sole(text), null, text));
   });
 });

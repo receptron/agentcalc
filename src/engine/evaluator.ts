@@ -88,7 +88,7 @@ import {
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
-import { indexRangeEnd, indexRangeEndCalls, READS_INDEX_ENDS } from "./indexRangeEnds";
+import { READS_INDEX_ENDS, soleIndexEnd, type DrawReaders } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
@@ -220,43 +220,34 @@ function calledReference(call: string, context: EvaluatorContext): string | null
   return indexCallReference(call, context, "area");
 }
 
-/** `arg` with the INDEX calls ending its range (`indexRangeEnd`) written, left to right, as the references they pick,
- *  read where the argument is read, and the chain then bounded as the evaluator bounds it; `arg` for any other text. */
+/** `arg` with the one INDEX call ending its range (`soleIndexEnd`) written as the reference it picks, read where the
+ *  argument is read, and the chain then bounded as the evaluator bounds it; a failed pick as its error code. */
 export function rangeEndsWritten(arg: string, context: EvaluatorContext): string {
-  const picks = (indexRangeEndCalls(arg) ?? []).map(({ start, end }) => indexCallReference(arg.slice(start, end), context, "area"));
-  // Every end is read, a failed one too, so a draw in a later end is taken in its turn; the first failure answers.
-  const failed = picks.find((pick) => pick !== null && isSpreadsheetError(pick));
-  if (failed !== undefined && failed !== null) return failed;
-  const written = picks.includes(null) ? arg : picks.reduce<string>((text, pick) => withFirstIndexEndAs(text, pick ?? "", context), arg);
-  if (written === arg) return arg;
+  const end = soleIndexEnd(arg, drawReaders);
+  const pick = end === null ? null : indexCallReference(arg.slice(end.start, end.end), context, "area");
+  if (end === null || pick === null) return arg;
+  if (isSpreadsheetError(pick)) return pick;
+  const written = joinedAtRangeOperator(arg.slice(0, end.start), pick, arg.slice(end.end), context.currentSheet);
   return withRangeChainsBoundedInEvaluatorForm(withSheetsWrittenInEvaluatorForm(written, context.currentSheet ?? null));
 }
 
-/** `text` with its first INDEX range end (`indexRangeEnd`) written as `reference`, joined as the evaluator joins it. */
-function withFirstIndexEndAs(text: string, reference: string, context: EvaluatorContext): string {
-  const end = indexRangeEnd(text);
-  return end === null ? text : joinedAtRangeOperator(text.slice(0, end.start), reference, text.slice(end.end), context.currentSheet);
-}
+const drawReaders: DrawReaders = { answersAlike: (text) => answersAlikeAgain(text), isBuiltIn: (name) => functionRegistry.isBuiltIn(name) };
 
-/** The arguments `argsStr` of a reader of range values (`name`) with each argument that ends its range at INDEX calls
- *  written as the reference they pick, left to right, up to the first other argument that may answer anew when read
- *  again (a draw); null when none is, the call reads none of its arguments, or one names a sheet the workbook lacks. */
+/** The arguments `argsStr` of a reader of range values (`name`) with each argument ending its range at one INDEX call
+ *  (`soleIndexEnd`) written as the reference it picks, left to right, up to the first other argument that may answer
+ *  anew when read again (a draw); null when none is, the call reads none of its arguments, or one names a sheet the
+ *  workbook lacks. */
 function withIndexEndsRead(name: string, func: FunctionDefinition, argsStr: string, context: EvaluatorContext): string | null {
   if (!READS_INDEX_ENDS.has(name)) return null;
   const args = parseFunctionArgs(argsStr);
   if (!readsArguments(name, func, args) || args.some((arg) => namesMissingSheet(arg, context.sheetNames))) return null;
-  const barrier = args.findIndex((arg) => !readsEndsInTurn(arg) && !answersAlikeAgain(arg));
-  const read = args.map((arg, at) => ((barrier === -1 || at < barrier) && readsEndsInTurn(arg) ? indexEndsRead(arg, context) : arg));
+  const endsAt = args.map((arg) => soleIndexEnd(arg, drawReaders) !== null);
+  const barrier = args.findIndex((arg, at) => !endsAt[at] && !answersAlikeAgain(arg));
+  const read = args.map((arg, at) => ((barrier === -1 || at < barrier) && endsAt[at] ? indexEndsRead(arg, context) : arg));
   return read.some((arg, at) => arg !== args[at]) ? read.join(",") : null;
 }
 
-/** Whether `arg` ends its range at INDEX calls of which at most one may answer anew, so their order cannot matter. */
-function readsEndsInTurn(arg: string): boolean {
-  const calls = indexRangeEndCalls(arg);
-  return calls !== null && calls.filter(({ start, end }) => !answersAlikeAgain(arg.slice(start, end))).length <= 1;
-}
-
-/** `arg` with its INDEX range ends written as the reference they pick, a failure as its error code. */
+/** `arg` with its INDEX range end written as the reference it picks, a failure as its error code. */
 function indexEndsRead(arg: string, context: EvaluatorContext): string {
   const read = failureAsValue((text: string) => rangeEndsWritten(text, context))(arg);
   return typeof read === "string" ? read : read.code;

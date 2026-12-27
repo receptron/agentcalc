@@ -14,6 +14,7 @@ import { answersTable } from "./registry";
 import { isSoleRangeReference } from "./spillCandidate";
 import { referenceBounds } from "./referenceArithmetic";
 import { closingBracket } from "./referenceCalls";
+import { answersAnew, calledNamesAt } from "./answersAlike";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at least and at most.
 export const INDEX_AREA_ARGUMENT = 3;
@@ -118,7 +119,7 @@ export const READS_INDEX_ENDS: ReadonlySet<string> = new Set([
 /** The spans of the INDEX calls among the operands of `text`, left to right, when the whole of it, without spaces at
  *  either end, is one range chain waiting on a call whose operands are references and INDEX calls written alone that
  *  `picksWrittenReference` permits; null for any other text, which is read as before. */
-export function indexRangeEndCalls(text: string): CallSpan[] | null {
+function indexRangeEndCalls(text: string): CallSpan[] | null {
   if (!text.includes(":") || !NAMES_INDEX.test(text) || text !== text.trim()) return null;
   const tokens = formulaTokens(blankedLiterals(text), SPREADSHEET_ERRORS);
   const calls = wholeChainAwaitingCall(tokens)?.filter((operand) => operand.kind !== "reference") ?? [];
@@ -130,3 +131,27 @@ export function indexRangeEndCalls(text: string): CallSpan[] | null {
 
 /** The first of `indexRangeEndCalls`, or null. */
 export const indexRangeEnd = (text: string): CallSpan | null => indexRangeEndCalls(text)?.[0] ?? null;
+
+// Calls beside which a drawing INDEX end is left as written: a reference call nested in it reads its own draws in an
+// order of its own, and a LET or LAMBDA may call a draw more than once.
+const NOT_BESIDE_A_DRAW = new Set(["INDEX", "OFFSET", "INDIRECT", "LET", "LAMBDA"]);
+
+/** What tells an INDEX end's draws: which texts answer alike when read again, and which names are built in. */
+export interface DrawReaders {
+  answersAlike: (text: string) => boolean;
+  isBuiltIn: (name: string) => boolean;
+}
+
+/** The one INDEX call ending the range `arg`, when `arg` names no sheet and the call either answers alike or calls one
+ *  built-in draw once, beside built-in calls only and no other reference call, LET or LAMBDA; null for anything else.
+ *  Its pick then draws at most once, and no other operand of the chain can fail ahead of it. */
+export function soleIndexEnd(arg: string, { answersAlike, isBuiltIn }: DrawReaders): CallSpan | null {
+  const calls = indexRangeEndCalls(arg);
+  const [end] = calls ?? [];
+  if (calls?.length !== 1 || end === undefined || blankedLiterals(arg).includes("!")) return null;
+  const call = arg.slice(end.start, end.end);
+  if (answersAlike(call)) return end;
+  const names = calledNamesAt(blankedLiterals(call)).map(({ name }) => name.toUpperCase());
+  const drawsOnce = names.filter(answersAnew).length === 1 && names.every(isBuiltIn);
+  return drawsOnce && names.filter((name) => NOT_BESIDE_A_DRAW.has(name)).length === 1 ? end : null;
+}
