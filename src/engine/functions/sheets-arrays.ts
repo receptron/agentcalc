@@ -9,8 +9,10 @@ import { VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 import { countUnique, everyColumnAscending, flattened, sortN, TIES, type SortnKey } from "./sheets-arrays-math";
-import { matchedValues } from "./statistical-analysis";
-import { allRead, booleanArg, cellGrid, numberArg, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { matchedFilledValues } from "./statistical-analysis";
+import { allRead, booleanArg, cellGrid, numberArg, optionalNumberArg, referenceSize, tableArg, type Read } from "./table-args";
+import { oversizedCells } from "./pairSides";
+import { isTooLargeToLayOut } from "./completeRows";
 import { PAIRED_PLACES } from "../requiredPlace";
 
 const LOOKUP = "Lookup & Reference";
@@ -58,8 +60,10 @@ const sortnHandler: FunctionHandler = (args, context) => {
 const flattenHandler: FunctionHandler = (args, context) => flattened(args.map((_arg, index) => cellGrid(args, context, index)));
 
 /** The cells one COUNTUNIQUE argument stands for, a blank one as empty text. */
-function uniqueCells(args: string[], context: FunctionContext, index: number): CellValue[] {
+function uniqueCells(args: string[], context: FunctionContext, index: number): readonly CellValue[] {
   const arg = requiredArg(context, args, index).trim();
+  const stored = oversizedCells(arg, context);
+  if (stored) return stored.values;
   if (isSoleRangeReference(arg)) return blankAwareRangeReader(context)(arg);
   if (answersTable(arg)) return tableArg(args, context, index).flat();
   return context.isBlankReference?.(arg) ? [""] : [context.evaluateFormula(arg)];
@@ -71,14 +75,23 @@ const countUniqueHandler: FunctionHandler = (args, context) => countUnique(args.
 /** Google requires the count range and every criteria range to share rows and columns, not just their cell count. */
 function rangesShareShape(args: string[], context: FunctionContext): boolean {
   const rangeIndexes = args.flatMap((_arg, index) => (index === 0 || index % 2 === 1 ? [index] : []));
-  const shapes = rangeIndexes.map((index) => tableArg(args, context, index)).map((table) => `${String(table.length)}x${String(widthOf(table))}`);
+  const shapes = rangeIndexes.map((index) => rangeShape(args, context, index));
   return shapes.every((shape) => shape === shapes[0]);
+}
+
+/** A range argument's rows and columns, those of a reference too large to lay out as written. */
+function rangeShape(args: string[], context: FunctionContext, index: number): string {
+  const size = referenceSize(requiredArg(context, args, index).trim());
+  if (size && isTooLargeToLayOut(size.rows, size.columns)) return `${String(size.rows)}x${String(size.columns)}`;
+  const table = tableArg(args, context, index);
+  return `${String(table.length)}x${String(widthOf(table))}`;
 }
 
 // COUNTUNIQUEIFS(range, criteria_range1, criterion1, …)
 const countUniqueIfsHandler: FunctionHandler = (args, context) => {
   if (!rangesShareShape(args, context)) return VALUE_ERROR;
-  const values = matchedValues(args, context);
+  // A blank cell counts for no value, so the blank cells past the sheet need not be listed.
+  const values = matchedFilledValues(args, context);
   return isSpreadsheetErrorValue(values) ? values : countUnique(values);
 };
 
