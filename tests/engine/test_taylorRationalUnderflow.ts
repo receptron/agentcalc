@@ -478,6 +478,9 @@ const POWER_ANSWERED: [string, number, number[]][] = [
   // The cube's x⁴, 3E−330, rounds to 0, and its x⁵ does not read it: 3E60 − 3E60 + 1. #618 refused it from x⁴ on.
   ["(1E30+1E-180*x^2+x^5)^3-(1E30+x^5)^3+x^5", 5, [0, 0, 3e-120, 0, 0, 1]],
   ["POWER(1E30+1E-180*x^2+x^5,3)-POWER(1E30+x^5,3)+x^5", 5, [0, 0, 3e-120, 0, 0, 1]],
+  // The base's x² is vouched for, so #835's prefix checks nothing; the underflowing a₁² must not add a check.
+  ["(1+1E-200*x+(1E-200*1E-200+x)*2*x-2*x^2)^2", 2, [1, 2e-200, 0]],
+  ["POWER(1+1E-200*x+(1E-200*1E-200+x)*2*x-2*x^2,2)", 2, [1, 2e-200, 0]],
 ];
 
 // Each body at 0 to its order: a step reading a lost coefficient through a term, or losing a value itself, stays refused.
@@ -495,6 +498,10 @@ const POWER_REFUSED: [string, number][] = [
   ["(x+x^2*(1/(1E-200-1E-200*1E-200*1E200)))^2", 2],
   // a₀ = 0 does not absorb a₂, whose bound leaves the range the bounds carry: conservative, the series is 0, 0, 1.
   ["(x+(x*((1E-200)^64)^16)^2)^2", 2],
+  // Every product of the square is normal, but their x² sum, −2^−1070, is a subnormal the square loses itself.
+  ["(1+(0.5^51)^10*x-(0.5^64)^15*0.5^61*(1+0.5^50)*x^2)^2", 2],
+  // The first square's x⁴ cancels to 0 and its x⁸ loses (1E−200)²: a cancelled 0 does not absorb it at x¹².
+  ["(x+x^2-0.5*x^3+1E-200*x^4)^4-0.0625*x^12", 12],
   // Outside the grammar, so read with #618's refusals: conservative, both series are exact (#802's examples).
   ["(1+x^2-0.5*x^4+SIN(2^-1023*x^3))^2", 4],
   ["(x+x^3-0.5*x^5+SIN(2^-1023*x^4))^2", 6],

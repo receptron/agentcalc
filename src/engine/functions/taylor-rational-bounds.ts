@@ -412,7 +412,8 @@ function powerReadsLoss(base: SeriesView, n: number, own: readonly boolean[]): b
 /** base^n for a whole n kept from underflow, read as a recurrence over every base coefficient up to its own and its own
  *  earlier coefficients. A coefficient is lost, with every later one, where a base coefficient up to it is not trusted,
  *  where it or its step's quotient is below the normal doubles, or (from a start of 0) where a product of the repeated
- *  squaring was; it is then bounded, and checked where it lost a value itself or reads a loss (powerReadsLoss), keeping
+ *  squaring was; it is then bounded, and checked where #835's vouched prefix checks it and it lost a value itself or reads
+ *  a loss (powerReadsLoss), keeping
  *  its plain value only where the bounded power keeps it. From a nonzero start, a 0 that is not the plain route's own
  *  cancellation is read through its bound. Every other coefficient is the plain one, read exactly. */
 export function rangeKeptPower(plain: Series, base: SeriesView, n: number): RangeKept {
@@ -421,17 +422,25 @@ export function rangeKeptPower(plain: Series, base: SeriesView, n: number): Rang
   const quotients = fromZero ? [] : quotientsLostBelowNormal(base.plain, plain, n);
   const own = plain.map((value, k) => isBelowNormal(value) || quotients[k] === true);
   const lost = plain.map((_, k) => own[k] === true || squaring[k] === true);
-  const tainted = anyUpTo(
-    taintedAt(
-      true,
-      intactIn(plain, [base], ({ trusted }) => trusted),
-      lost,
-    ),
-  );
+  const taintedBy = (flags: readonly boolean[]): boolean[] =>
+    anyUpTo(
+      taintedAt(
+        true,
+        intactIn(plain, [base], () => flags),
+        lost,
+      ),
+    );
+  const tainted = taintedBy(base.trusted);
   const exactlyRead = fromZero ? [] : exactlyReadPower(base.plain, plain, n);
   const readExactly = plain.map((_, k) => fromZero || exactlyRead[k] === true);
   if (!tainted.includes(true) && !readExactly.includes(false)) return unchanged(plain);
-  const bounds = once(() => boundedWholePower(base.bounds(), n));
-  const checked = powerReadsLoss(base, n, own);
-  return keptFrom(plain, tainted, bounds, readExactly, checked);
+  const prefix = taintedBy(vouchedOf(base));
+  const checked = powerReadsLoss(base, n, own).map((reads, k) => reads && prefix[k] === true);
+  return keptFrom(
+    plain,
+    tainted,
+    once(() => boundedWholePower(base.bounds(), n)),
+    readExactly,
+    checked,
+  );
 }
