@@ -14,18 +14,18 @@ guards below permit the LET bindings that are plain values.
 `keepsDrawnNames` permits a bare name where the argument, at one of the call's range places, is one whole LET call that
 binds the name at that place (`bindingScopes` / `isBoundAt`), spelled as no built-in, its bracket closing at the
 argument's end, and naming no cell, sheet, INDIRECT, OFFSET or INDEX: a LET that may answer a cell keeps the old reading,
-since a cell's error is no failure of the call. An argument that calls LAMBDA
+since a cell's error is no failure of the call. An argument still holding a LAMBDA once one called where it is written is inlined
 keeps the old reading, since its names stand for a callback's arguments, and so does a LET anywhere but a range place
 (AGGREGATE's arguments among them, whose own reading `test_aggregateDrawnTables.ts` pins).
 
 ## Tests
 
 `tests/engine/test_letDrawnRangeError.ts`: a generated set of drawing LETs at selected range-reading callers against the same
-LET drawing nothing, each drawing once; the issue's rows; the error kept ahead of a later draw; the LAMBDA case as before.
+LET drawing nothing, each drawing once; the issue's rows; the error kept ahead of a later draw; a LAMBDA left as a callback (MAP's) as before, one called where it is written read as its body.
 
 ## Left open
 
-- A LET whose body calls LAMBDA (`COUNTIF(LET(x,RAND(),MAP({1},LAMBDA(v,v/0))),1)`) still answers 0.
+- A LET whose body hands a LAMBDA on as a callback (`COUNTIF(LET(x,RAND(),MAP({1},LAMBDA(v,v/0))),1)`) still answers 0.
 - A binding name spelled as a built-in (`LET(rand,RAND(),rand/0)`) reads as before.
 - A LET beside other text at a range place (`COUNTIF(LET(x,RAND(),x/0)+1,1)`) reads as before.
 - A LET naming a cell, a sheet or a reference call reads as before.

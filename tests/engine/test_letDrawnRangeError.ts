@@ -77,6 +77,7 @@ describe("a LET read as before", () => {
     ["COUNTIF(LET(x,RAND(),x/0)+1,1)", 0, 1],
     ["COUNTIF(LET(rand,RAND(),rand/0),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,foo)),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),IF(x,x/0,LET(y,1,y)+y)),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,INDEX({1},1))),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,OFFSET(1,0,0))),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,#N/A/foo)),1)", 0, 1],
