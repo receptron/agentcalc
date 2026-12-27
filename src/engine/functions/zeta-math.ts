@@ -1,7 +1,8 @@
 /**
  * ZETA, DIGAMMA and POLYGAMMA's numerics, as scipy.special 1.18 computes them: the Hurwitz zeta by
  * Cephes' Euler-Maclaurin sum, Riemann's below 0 by the reflection formula, and ψ by its recurrence and
- * asymptotic series with Taylor series about its two roots nearest 0. NaN or ±∞ where scipy has no
+ * asymptotic series with Taylor series about its two roots nearest 0, and ψ⁽ⁿ⁾ below 0 by reflection, which
+ * keeps the digits scipy's sum loses there. NaN or ±∞ where scipy has no
  * finite answer. Pure numerics.
  */
 
@@ -141,11 +142,50 @@ export function digammaReal(x: number): number {
   return digammaAwayFromRoots(x);
 }
 
-/** ψ⁽ⁿ⁾(x), as scipy.special.polygamma: ψ for n = 0, else (−1)ⁿ⁺¹ n! ζ(n + 1, x); NaN for a negative or
- *  fractional n and at the poles. */
+// The largest n whose n! is a finite double: past it the sum overflows anyway, so Qₙ is not formed.
+const LARGEST_FINITE_FACTORIAL = 170;
+
+/** (−1)ⁿ⁺¹ n! ζ(n + 1, x), the polygamma as scipy sums it. */
+function polygammaBySum(n: number, x: number): number {
+  const factorial = gammaAccurate(n + 1);
+  return (n % 2 === 0 ? -1 : 1) * factorial * hurwitzZeta(n + 1, x);
+}
+
+// Within the reflection's rounding of the largest double: there only the sum, of one-signed terms beside a pole,
+// tells a value that fits from one past the doubles.
+const NEAR_LARGEST = Number.MAX_VALUE * (1 - 1e-12);
+
+// Qₖ = Pₖ/k!, cot⁽ᵏ⁾'s polynomial in c = cot(y) over k! (P₀ = c, Pₖ₊₁ = −(1 + c²)Pₖ′), kept once formed: Pₖ's own
+// coefficients pass the doubles before k reaches the factorial cap, and Qₖ's stay near (4/π)ᵏ.
+const cotRows: number[][] = [[0, 1]];
+
+/** Qₙ's coefficients, forming the rows up to n that are not yet kept. */
+function cotRow(n: number): readonly number[] {
+  while (cotRows.length <= n) {
+    const order = cotRows.length;
+    const previous = cotRows[order - 1] ?? [];
+    const derivative = previous.slice(1).map((coefficient, k) => (k + 1) * coefficient);
+    cotRows.push(Array.from({ length: previous.length + 1 }, (_, k) => -((derivative[k] ?? 0) + (derivative[k - 2] ?? 0)) / order));
+  }
+  return cotRows[n] ?? [];
+}
+
+/** cot⁽ⁿ⁾(y)/n! from c = cot(y): Qₙ's terms share one sign, so it is summed without cancelling. */
+const cotDerivativeOverFactorial = (n: number, cot: number): number => cotRow(n).reduceRight((sum, coefficient) => sum * cot + coefficient, 0);
+
+/** ψ⁽ⁿ⁾(x) for x < 0 by the reflection ψ⁽ⁿ⁾(x) = (−1)ⁿψ⁽ⁿ⁾(1 − x) − πⁿ⁺¹cot⁽ⁿ⁾(πx): the sum's terms about
+ *  x's poles cancel to far below their size, the reflection's two parts do not. The sum where it nears overflow. */
+function reflectedPolygamma(n: number, x: number): number {
+  const cot = cosPi(x) / sinPi(x);
+  const cotPart = Math.PI ** (n + 1) * cotDerivativeOverFactorial(n, cot) * gammaAccurate(n + 1);
+  const reflected = (n % 2 === 0 ? 1 : -1) * polygammaBySum(n, 1 - x) - cotPart;
+  return Math.abs(reflected) < NEAR_LARGEST ? reflected : polygammaBySum(n, x);
+}
+
+/** ψ⁽ⁿ⁾(x), as scipy.special.polygamma: ψ for n = 0, else (−1)ⁿ⁺¹ n! ζ(n + 1, x), by reflection below 0;
+ *  NaN for a negative or fractional n and at the poles. */
 export function polygamma(n: number, x: number): number {
   if (!Number.isInteger(n) || n < 0 || isNonPositiveInteger(x)) return Number.NaN;
   if (n === 0) return digammaReal(x);
-  const factorial = gammaAccurate(n + 1);
-  return (n % 2 === 0 ? -1 : 1) * factorial * hurwitzZeta(n + 1, x);
+  return x < 0 && n <= LARGEST_FINITE_FACTORIAL ? reflectedPolygamma(n, x) : polygammaBySum(n, x);
 }
