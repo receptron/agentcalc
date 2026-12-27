@@ -8,6 +8,7 @@
 import { twoProduct } from "./double-double-math";
 import { productPieces, scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedRecurrence, exact, rounded, UNBOUNDED, type Bounded, type ScaledStep } from "./rangeKeptRecurrence";
+import { exactDyadicPowerSeries, type Dyadic } from "./exact-power-series-math";
 import { scaledExpOfNegative } from "./scaledNumber";
 import type { Series } from "./taylor-series-math";
 
@@ -72,15 +73,6 @@ function viewStartParts(f0: number, m: number): { whole: number; argument: numbe
   return { whole, argument: m * Math.log(mantissa) + (high - whole + low) * Math.LN2 };
 }
 
-/** f₀^m exactly where f₀ is a power of two 2^e and e·m is whole within the carried exponents; null otherwise. */
-function powerOfTwoStart(f0: number, m: number): Bounded | null {
-  const { mantissa, exponent } = scaledOf(f0);
-  if (!(f0 > 0) || mantissa !== 1 || !Number.isFinite(m)) return null;
-  const [high, low] = exponent === 0 ? [0, 0] : twoProduct(exponent, m);
-  const isWhole = low === 0 && Number.isInteger(high) && Math.abs(high) < LARGEST_START_EXPONENT;
-  return isWhole ? { value: scaledOf(1, high), uncertainty: scaledOf(0) } : null;
-}
-
 /** f₀^m with e^t carried scaled (t less whole multiples of ln 2, split as fdlibm does) and its rounding by |t|, so a
  *  large |m| keeps a bound; unbounded only where n plus e^t's own power of two passes the carried exponents. */
 export function reducedPowerStart(f0: number, m: number): Bounded {
@@ -129,18 +121,24 @@ export function powerStep(base: Series, m: number, k: number, power: (j: number)
 /** a^m's bounds on the root recovery's route. */
 export const recoveryPowerSeries = (base: Series, m: number): Bounded[] => boundedRecurrence(base.length, (power, k) => powerStep(base, m, k, power));
 
-/** m·f₁·f₀^m / f₀ exactly where f₀ = 2^e and m·f₁ is a single double; null otherwise. */
-function exactDerivative(start: Bounded, base: Series, m: number): Bounded | null {
-  const [[product = 0, power = 0] = [], [productError = 0] = []] = productPieces(scaledOf(m), scaledOf(at(base, 1)));
-  if (productError !== 0) return null;
-  return { value: scaledOf(product, power + start.value.exponent - scaledOf(at(base, 0)).exponent), uncertainty: scaledOf(0) };
+// A double carries this many significant bits, so an odd integer up to this size is one exactly.
+const DOUBLE_DIGITS = 53;
+
+/** A dyadic as an exact bound where it is a single double within the carried exponents; null otherwise. */
+function singleDouble(dyadic: Dyadic | null): Bounded | null {
+  if (dyadic === null) return null;
+  if (dyadic.integer === 0n) return exact(0);
+  const twos = (dyadic.integer & -dyadic.integer).toString(2).length - 1;
+  const odd = dyadic.integer >> BigInt(twos);
+  const power = dyadic.power + twos;
+  const fits = (odd < 0n ? -odd : odd).toString(2).length <= DOUBLE_DIGITS && Math.abs(power) < LARGEST_START_EXPONENT;
+  return fits ? { value: scaledOf(Number(odd), power), uncertainty: scaledOf(0) } : null;
 }
 
-/** a^m's bounds on the view's route, its start and first derivative kept exact, past the recurrence's own rounding, where
- *  a₀ is a power of two whose power is whole and m·a₁ a single double. */
+/** a^m's bounds on the view's route, each coefficient that is exactly a single double (its start an exact dyadic power,
+ *  worked in exact rationals) kept exact past the recurrence's own rounding. */
 export function viewPowerSeries(base: Series, m: number): Bounded[] {
   const bounds = boundedRecurrence(base.length, (power, k) => powerStep(base, m, k, power, VIEW_POWER_ROUTE));
-  const start = powerOfTwoStart(at(base, 0), m);
-  const derivative = start === null ? null : exactDerivative(start, base, m);
-  return bounds.map((bound, k) => (k === 0 ? (start ?? bound) : k === 1 ? (derivative ?? bound) : bound));
+  const exactly = exactDyadicPowerSeries(base, m);
+  return bounds.map((bound, k) => singleDouble(exactly[k] ?? null) ?? bound);
 }
