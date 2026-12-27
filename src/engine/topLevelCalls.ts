@@ -1,6 +1,7 @@
 /**
  * The calls a cell's formula writes at its top, inside no other call or bracket, each written once in the formula: so
- * nothing around one reads it again, as a call or a probe around it might. Pure.
+ * nothing around one reads it again in one evaluation of the cell, as a call or a probe around it might (a spill
+ * retried evaluates the cell anew). Pure.
  */
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";

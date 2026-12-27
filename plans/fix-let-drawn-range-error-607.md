@@ -43,6 +43,6 @@ LET drawing nothing, each drawing once; the issue's rows; the error kept ahead o
 - A LET beside other text at a range place (`COUNTIF(LET(x,RAND(),x/0)+1,1)`) reads as before.
 - A LET naming a cell, a sheet or a lookup or reference function, a name before its binding, a cell run into a number, or of an even
   argument count (`COUNTIF(LET(x,RAND(),x,x),1)`, 0 on main where the drawless form is #VALUE!) reads as before.
-- "Drawn once" is per scalar call: a call lifted over an array criterion (`COUNTIF(LET(x,RAND(),x/0),{1;2})`) draws once
-  per element, and an argument that fails the call before the reader runs (`SUMIF(…,1,NA())`) answers first, both as
-  on main.
+- A call lifted over an array criterion (`COUNTIF(LET(x,RAND(),x/0),{1;2})`) reads each element on its own, apart from
+  the cell's formula, so it reads as before (0, a draw per element); an argument that fails the call before the reader
+  runs (`SUMIF(…,1,NA())`) answers first, as on main.

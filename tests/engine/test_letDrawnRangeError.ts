@@ -72,6 +72,13 @@ describe("a LET binding a draw at a range place", () => {
     assert.deepEqual(measured("SUMIF(LET(x,RAND(),x/0),1)"), ["#DIV/0!", 1]);
   });
 
+  // The evaluator reads `%`, a unary `+` and TRUE as their values before the call: the call is still the cell's.
+  it("fails the call where the formula is rewritten before it is read", () => {
+    ["COUNTIF(LET(x,RAND(),x%/0),1)", "COUNTIF(LET(x,RAND(),+x/0),1)", "COUNTIF(LET(x,RAND(),x/0),TRUE)", "COUNTIF(LET(x,RAND(),x/0),+1)"]
+      .concat(["COUNTIF(LET(x,RAND(),x/0),1%)"])
+      .forEach((formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula));
+  });
+
   it("draws by RANDBETWEEN or RANDARRAY as by RAND", () => {
     assert.deepEqual(measured("COUNTIF(LET(x,RANDBETWEEN(1,2),x/0),1)"), ["#DIV/0!", 1]);
     assert.deepEqual(measured("COUNTIF(LET(x,RANDARRAY(1,1),x/0),1)"), ["#DIV/0!", 1]);
@@ -101,8 +108,9 @@ describe("a LET read as before", () => {
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,foo)),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,LET(y,1,y)+y)),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),y,IF(x,x/0,z),z,1,y),1)", 0, 1],
-    ["XLOOKUP(1,LET(x,RAND(),1A1+x),A1,0)&RAND()", "00.6", 3],
-    ["XLOOKUP(1,LET(x,RAND(),.A2+x),A1,0)&RAND()", "00.6", 3],
+    // A cell run into a number; a kept LET would draw once.
+    ["XLOOKUP(1,LET(x,RAND(),1A1+x),A1,0)", 0, 2],
+    ["XLOOKUP(1,LET(x,RAND(),.A2+x),A1,0)", 0, 2],
     // Main's 0 where the same LET drawing nothing is #VALUE!: a LET of an even argument count is not one it permits.
     ["COUNTIF(LET(x,RAND(),x,x),1)", 0, 0],
     ["COUNTIF(LET(x,RAND(),y,{1,z,2},IF(x,x/0,z)),1)", 0, 1],
@@ -116,15 +124,17 @@ describe("a LET read as before", () => {
     ["COUNTIF(LET(z,1,x,ABS(IF(z,RANDARRAY(1,1),0)+0),IF(x>0.5,NA(),0)),1)", 0, 2],
     ["COUNTIF(LET(z,1,x,ABS(IF(z,RANDBETWEEN(1,100),0)+0),IF(x>50,NA(),0)),1)", 0, 2],
     // An error written before the LET, which blanking would hide.
-    ["XLOOKUP(1,#N/A LET(x,RAND(),x),A1,0)&RAND()", "00.6", 3],
+    ["XLOOKUP(1,#N/A LET(x,RAND(),x),A1,0)", 0, 2],
     // A name spaced from its bracket is no call.
-    ["XLOOKUP(1,LET(x,RAND(),LOG10 (1)),A1,0)&RAND()", "00.6", 3],
-    ["XLOOKUP(1,LET(x,RAND(),SUM (1)),A1,0)&RAND()", "00.6", 3],
+    ["XLOOKUP(1,LET(x,RAND(),LOG10 (1)),A1,0)", 0, 2],
+    ["XLOOKUP(1,LET(x,RAND(),SUM (1)),A1,0)", 0, 2],
     // A lookup or reference function may read its argument as a reference.
     ["COUNTIF(LET(x,RAND(),x#),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),TRIMRANGE(1,x/0)),1)", 0, 1],
     // Brackets nested past the depth the reading permits.
-    [`ISERROR(COUNTIF(LET(x,RAND(),IF(x,x/0,${"ABS(".repeat(DEEP)}1${")".repeat(DEEP)})),1))&RAND()`, "TRUE0.8", 2],
+    [`COUNTIF(LET(x,RAND(),IF(x,x/0,${"ABS(".repeat(DEEP)}1${")".repeat(DEEP)})),1)`, "#ERROR!", 1],
+    // A call lifted over an array criterion, each element read on its own.
+    ["COUNTIF(LET(x,RAND(),x/0),{1;2})", 0, 2],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,INDEX({1},1))),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,OFFSET(1,0,0))),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,#N/A/foo)),1)", 0, 1],
