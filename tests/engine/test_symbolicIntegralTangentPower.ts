@@ -59,11 +59,20 @@ const BOTH_COUNTS_END = 3.72;
 const BOTH_COUNTS_BODY = `${CANCELLING_BODY} + (1)*COSH((1*x + 1)/2)^2`;
 const [RIGHT_X_TERM, SLIPPED_X_TERM] = ["1/2*x", "0.49999875*x"];
 
+// Three terms whose pieces' sizes add to several times their sum, which INTEGRATE over [−2.09, 2.82] misses.
+const SIZED_PIECES_BODY = "(3)*TANH(1.5*x + 0.5)^6 + (2)*TAN(0.25*x + 0)^7 + (3)*TANH(0.5*x + -2)^7";
+const SIZED_PIECES_ENDS: readonly [number, number] = [-2.09, 2.82];
+
 describe("the check of F(b) − F(a) against INTEGRATE", () => {
   it("passes the right text where INTEGRATE over the whole interval misses, and fails a text off by as much", () => {
     const text = String(integralOf(QUAD_MISSED_BODY));
     assert.ok(integralMatches(QUAD_MISSED_BODY, text, ...QUAD_MISSED_ENDS), text);
     assert.ok(!integralMatches(QUAD_MISSED_BODY, `${text} + ${QUAD_MISS_SIZED_SLIP}`, ...QUAD_MISSED_ENDS), text);
+  });
+
+  it("passes the right text where the pieces' sizes add to several times their sum", () => {
+    const text = String(integralOf(SIZED_PIECES_BODY));
+    assert.ok(integralMatches(SIZED_PIECES_BODY, text, ...SIZED_PIECES_ENDS), text);
   });
 
   it("fails a slipped text that pieces cancelling to their rounding agree with", () => {
@@ -78,16 +87,16 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
 
   it("confirms a miss only where every count's sum agrees, from pieces that do not cancel", () => {
     const [agreeing, other] = [
-      { sum: 2, magnitude: 2 },
-      { sum: 3, magnitude: 3 },
+      { sum: 2, errorBudget: 1e-9 },
+      { sum: 3, errorBudget: 1e-9 },
     ];
     assert.ok(confirmedByPieces(2, [agreeing, agreeing]));
     assert.ok(!confirmedByPieces(2, [agreeing, other]));
     assert.ok(!confirmedByPieces(2, [other, agreeing]));
     assert.ok(!confirmedByPieces(2, []));
-    assert.ok(!confirmedByPieces(2, [agreeing, { sum: 2, magnitude: 1e3 }]));
+    assert.ok(!confirmedByPieces(2, [agreeing, { sum: 2, errorBudget: 1e-6 }]));
     assert.ok(!confirmedByPieces(Number.NaN, [agreeing]));
-    assert.ok(!confirmedByPieces(2, [{ sum: Number.NaN, magnitude: Number.NaN }]));
+    assert.ok(!confirmedByPieces(2, [{ sum: Number.NaN, errorBudget: Number.NaN }]));
   });
 });
 

@@ -10,15 +10,18 @@ interval. The check failed a correct text because its oracle was wrong.
 ## Fix
 
 - `integralMatches` (tests/engine/symbolicIntegralChecks.ts) still compares F(b) − F(a) with `INTEGRATE` over [a, b]
-  first. Where that misses, `confirmedByPieces` decides: the sums of `INTEGRATE` over equal pieces at two counts must
-  both agree with F(b) − F(a), and each sum's pieces must not cancel to below what INTEGRATE's tolerance of their sizes
-  leaves meaningful. Pieces that cancel answer only their errors, which review showed can match a wrong text at one
-  count and at both; there the miss stands, as on main.
+  first. Where that misses, `confirmedByPieces` decides, and confirms only what it permits: the sums of `INTEGRATE` at a
+  tighter tolerance over equal pieces at two counts must both agree with F(b) − F(a), and each sum's error budget (the
+  tolerance of each piece, absolute or relative, added up) must fit inside the agreement. Pieces that cancel to their
+  errors carry a budget past it and confirm nothing; there the miss stands, as on main.
+- Review found a rescue at one count, then at both counts through cancelling pieces, then a guard that refused a
+  correct text: the third finding on the rule turned it into this statement of what may confirm a miss.
 - The engine is unchanged: `INTEGRATE` keeps scipy parity.
 - Fixed cases in test_symbolicIntegralTangentPower.ts: the seed's body (the right text passes, the text plus a slip
-  the size of quad's miss fails); two cancelling hyperbolic bodies whose piecewise sums round to a slipped text's value
-  (the slipped texts fail, the right one passes); and `confirmedByPieces` on its own, so the every-count rule and the
-  cancellation rule each have a case that goes red without it.
+  the size of quad's miss fails); a three-term tangent-power body whose pieces' sizes add to several times their sum
+  (the right text passes); two cancelling hyperbolic bodies whose piecewise sums round to a slipped text's value (the
+  slipped texts fail); and `confirmedByPieces` on its own, so the every-count rule and the budget rule each have a case
+  that goes red without it.
 
 ## Checked
 

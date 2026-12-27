@@ -7,7 +7,7 @@ import { pick, type Random } from "./seededRandom.ts";
 
 // F' is DERIV.TEXT's text of F, so its rounding is that of two texts' worth of operations.
 const DERIVATIVE_AGREEMENT = 1e-8;
-// INTEGRATE's own default tolerance is 1.49E-8 (`INTEGRATE_TOLERANCE`).
+// INTEGRATE's own default tolerance is 1.49E-8.
 const QUADRATURE_AGREEMENT = 1e-7;
 
 export const closeTo = (actual: unknown, expected: number, tolerance: number): boolean =>
@@ -66,33 +66,33 @@ export function derivativeMatches(body: string, text: string, point: number): bo
 }
 
 // quad can misjudge a flat zero inside [a, b] past its own error estimate (TANH^6 on seed 938086), so a miss is re-checked
-// on pieces; at two counts, since one count's pieces can round alike to a wrong text's slip.
+// on pieces at a tighter tolerance; at two counts, since one count's pieces can round alike to a wrong text's slip.
 const CONFIRMING_PIECES = [8, 16];
-const INTEGRATE_TOLERANCE = 1.49e-8;
+const CONFIRMING_TOLERANCE = 1e-10;
 
-/** INTEGRATE's pieces of [a, b] added up, with the sum of their sizes. */
+/** INTEGRATE's pieces of [a, b] added up, with the error they may carry: the tolerance of each, absolute or relative. */
 export interface PiecewiseSum {
   sum: number;
-  magnitude: number;
+  errorBudget: number;
 }
 
-const quadrature = (body: string, a: number, b: number): unknown => formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b})`);
+const quadrature = (body: string, a: number, b: number, tolerance = ""): unknown =>
+  formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b}${tolerance === "" ? "" : `, ${tolerance}`})`);
 
-/** INTEGRATE over `count` equal pieces of [a, b]; the sum is not a number where some piece has none. */
+/** INTEGRATE over `count` equal pieces of [a, b] at the confirming tolerance; not a number where some piece has none. */
 function piecewiseQuadrature(body: string, a: number, b: number, count: number): PiecewiseSum {
   const edges = Array.from({ length: count + 1 }, (_, i) => a + ((b - a) * i) / count);
-  const pieces = edges.slice(1).map((edge, i) => quadrature(body, edges[i] ?? a, edge));
+  const pieces = edges.slice(1).map((edge, i) => quadrature(body, edges[i] ?? a, edge, String(CONFIRMING_TOLERANCE)));
   const values = pieces.map((piece) => (typeof piece === "number" ? piece : Number.NaN));
-  return { sum: values.reduce((total, value) => total + value, 0), magnitude: values.reduce((total, value) => total + Math.abs(value), 0) };
+  const errorBudget = values.reduce((total, value) => total + CONFIRMING_TOLERANCE * Math.max(1, Math.abs(value)), 0);
+  return { sum: values.reduce((total, value) => total + value, 0), errorBudget };
 }
 
-/** Whether every piecewise sum agrees with `found`, each from pieces whose own INTEGRATE tolerance leaves the agreement
- *  meaningful: pieces that cancel to far below their size answer only their errors, which can match a wrong text. */
+/** Whether `found` is confirmed: permitted only where every piecewise sum agrees with it and carries an error budget
+ *  inside the agreement, so pieces that cancel to their errors confirm nothing. */
 export const confirmedByPieces = (found: unknown, sums: readonly PiecewiseSum[]): boolean =>
   sums.length > 0 &&
-  sums.every(
-    ({ sum, magnitude }) => INTEGRATE_TOLERANCE * magnitude <= QUADRATURE_AGREEMENT * Math.max(1, Math.abs(sum)) && closeTo(found, sum, QUADRATURE_AGREEMENT),
-  );
+  sums.every(({ sum, errorBudget }) => errorBudget <= QUADRATURE_AGREEMENT * Math.max(1, Math.abs(sum)) && closeTo(found, sum, QUADRATURE_AGREEMENT));
 
 /** F(b) − F(a) against INTEGRATE's value, a miss confirmed by INTEGRATE over pieces; true where INTEGRATE answers no number. */
 export function integralMatches(body: string, text: string, a: number, b: number): boolean {
