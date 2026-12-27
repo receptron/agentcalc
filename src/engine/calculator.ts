@@ -4,6 +4,7 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
+import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
 import { cellMayHoldDecisions } from "./decisionReader";
@@ -536,6 +537,7 @@ function openSheet(
     sourceSheetOf,
     getCellValue,
     isCellEmpty,
+    mayBeCellEmpty: mayBeEmptyReader({ resolveSheetData, sourceSheetOf, isCellEmpty }),
     cellFormula,
     cellFormat,
     writtenCellAt,

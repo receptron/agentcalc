@@ -1,6 +1,6 @@
 // AGGREGATE's reference form (functions 1–13) takes each argument that draws as the same arguments bound by LET do:
-// calculated once, in written order, ahead of the references and of a refusal (#196). A drawn choice of a callable is
-// the exception: it is read after the later draw (#598).
+// calculated once, in written order, ahead of the references and of a refusal (#196), a drawn choice of a callable by
+// its decider (#598). A choice whose decider is past drawnChoiceParts' grammar is read after the later draw, as before.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -125,6 +125,50 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
   });
 });
 
+describe("AGGREGATE's drawn choice of a callable", () => {
+  // As LET binds it (#755): its decider drawn in its turn, the LAMBDA handed on as written and never called.
+  it("decides a drawn IF or CHOOSE handing a LAMBDA in written order, as LET binds it", () => {
+    [
+      "IF(RAND()<0.5,5,LAMBDA(2))",
+      "IF(RAND()<0.5,LAMBDA(2),5)",
+      'IF(RAND()<0.5,"5",LAMBDA(2))',
+      "IF(RAND()<0.5,5,LAMBDA(RAND()))",
+      "CHOOSE(RANDBETWEEN(1,1),5,LAMBDA(2))",
+      "CHOOSE(1+RAND(),5,LAMBDA(2))",
+    ].forEach((choice) =>
+      [4, 6].forEach((options) =>
+        [0.3, 0.8].forEach((first) =>
+          assert.deepEqual(
+            withScriptedDraws([first, 0.6, 0.1, 0.9], () => answer(`=AGGREGATE(9,${options},${choice},RAND())`)),
+            withScriptedDraws([first, 0.6, 0.1, 0.9], () => answer(`=LET(a,${choice},b,RAND(),AGGREGATE(9,${options},a,b))`)),
+            `${choice}, options ${options}, first draw ${first}`,
+          ),
+        ),
+      ),
+    );
+  });
+
+  it("answers the decided value and takes each draw once", () => {
+    const formula = "=AGGREGATE(9,6,IF(RAND()<0.5,5,LAMBDA(2)),RAND())";
+    assert.deepEqual(
+      withScriptedDraws([0.3, 0.8, 0.6], () => answer(formula)),
+      { answer: 5.8, draws: 2 },
+    );
+    assert.deepEqual(
+      withScriptedDraws([0.8, 0.3, 0.6], () => answer(formula)),
+      { answer: 0.3, draws: 2 },
+    );
+  });
+
+  it("decides a choice between two draws in its turn, after the draw before it", () => {
+    const formula = "=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,5,LAMBDA(2)),RAND())";
+    assert.deepEqual(
+      withScriptedDraws([0.3, 0.8, 0.2], () => answer(formula)),
+      { answer: 0.5, draws: 3 },
+    );
+  });
+});
+
 describe("AGGREGATE calls whose arguments are read as before", () => {
   it("reads every argument as before when one that draws may answer a reference or chooses a callable", () => {
     [
@@ -137,10 +181,17 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
     ].forEach(([formula = "", bound = ""]) => assertAsBound([formula, bound]));
   });
 
-  // A choice handing a LAMBDA reads as before: after the later draw (#598); LET draws it in written order (#755).
-  it("reads a drawn choice of a callable after the later draw, as before", () => {
-    ["IF(RAND()<0.5,5,LAMBDA(2))", "CHOOSE(1+(RAND()>0.5),5,LAMBDA(2))"].forEach((choice) =>
-      assertAsBound([`AGGREGATE(9,6,${choice},RAND())`, `LET(b,RAND(),a,${choice},AGGREGATE(9,6,a,b))`]),
+  // A decider past drawnChoiceParts' grammar (a bracketed comparison) reads as before: after the later draw (#598).
+  it("reads a drawn choice of a callable whose decider is bracketed after the later draw, as before", () => {
+    const choice = "CHOOSE(1+(RAND()>0.5),5,LAMBDA(2))";
+    assertAsBound([`AGGREGATE(9,6,${choice},RAND())`, `LET(b,RAND(),a,${choice},AGGREGATE(9,6,a,b))`]);
+  });
+
+  it("refuses a drawn choice of a callable written with a count its call does not take before drawing it", () => {
+    const formula = "=AGGREGATE(9,6,IF(RAND()<0.5,5,LAMBDA(2),3),RAND())";
+    assert.deepEqual(
+      withScriptedDraws([0.3, 0.8, 0.6], () => answer(formula)),
+      { answer: "#ERROR!", draws: 1 },
     );
   });
 
