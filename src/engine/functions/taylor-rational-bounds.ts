@@ -211,6 +211,12 @@ function quotientStep(a: BoundedSeries, b: BoundedSeries): Step | null {
     boundedStep({ products: [[at(a, k), inverse], ...indices(k).map((i) => [negated(at(b, i + 1)), at(series, k - i - 1), inverse])], divisors: [] });
 }
 
+/** a/b worked on bounded series in full, or null where b₀'s bound reaches 0. */
+export function boundedQuotientSeries(a: BoundedSeries, b: BoundedSeries): BoundedSeries | null {
+  const step = quotientStep(a, b);
+  return step === null ? null : a.reduce<Bounded[]>((series, _, k) => [...series, step(series, k)], []);
+}
+
 interface Reading {
   kept: boolean;
   exact: boolean;
