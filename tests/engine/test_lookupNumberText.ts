@@ -62,7 +62,7 @@ const call = (overrides: Partial<LiftedCall>): LiftedCall => ({
   evaluate: (arg) => Number(arg),
   writableAsValue: () => true,
   onKnownSheets: () => true,
-  isBuiltIn: () => true,
+  isPublicBuiltIn: () => true,
   ...overrides,
 });
 
@@ -120,7 +120,7 @@ describe("matchCallOverArray", () => {
   });
 
   it("leaves an error match type that may read it through a reference to the call, which answers #REF! for it", () => {
-    ["F1", "(F1)", "IF(TRUE,F1)", "INDEX(F1:F2,1)", "F1#", "Sheet2!F1", "IF(RAND()<2,F1)"].forEach((matchType) =>
+    ["F1", "(F1)", "IF(TRUE,F1)", "INDEX(F1:F2,1)", "F1#", "Sheet2!F1", "IF(RAND()<2,F1)", "IF(RAND()<2,NA(),F1)", "LET(x,F1,x)"].forEach((matchType) =>
       assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3", matchType], evaluate: () => DIV_ZERO_ERROR })), null, matchType),
     );
   });
@@ -165,11 +165,14 @@ describe("MATCH's match type over an array of lookup values", () => {
   });
 
   it("answers an error the first draw makes of the match type, and leaves the next draw to the RAND after the call", () => {
-    const drawnError = `IF(RAND()<=${String(first)},NA(),2)`;
-    ["{2}", "{2;2}"].forEach((lookup) => {
-      const inline = `=AND(ISNA(MATCH(${lookup},{1;3},${drawnError})))&"|"&RAND()`;
-      assert.equal(formulaValue(inline), `TRUE|${String(second)}`, lookup);
-      assert.equal(formulaValue(`=LET(m,${drawnError},AND(ISNA(MATCH(${lookup},{1;3},m))))&"|"&RAND()`), formulaValue(inline), lookup);
+    // The other answer of each choice is a value whatever it reads: a cell in a sum, or a LET inside a call.
+    ["2", "SUM(LET(x,1,x))", "Z9+1", "CHOOSE(1,2)"].forEach((otherAnswer) => {
+      const drawnError = `IF(RAND()<=${String(first)},NA(),${otherAnswer})`;
+      ["{2}", "{2;2}"].forEach((lookup) => {
+        const inline = `=AND(ISNA(MATCH(${lookup},{1;3},${drawnError})))&"|"&RAND()`;
+        assert.equal(formulaValue(inline), `TRUE|${String(second)}`, `${lookup} ${otherAnswer}`);
+        assert.equal(formulaValue(`=LET(m,${drawnError},AND(ISNA(MATCH(${lookup},{1;3},m))))&"|"&RAND()`), formulaValue(inline), otherAnswer);
+      });
     });
   });
 

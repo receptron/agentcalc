@@ -10,9 +10,10 @@ draw's error was lost and the answer came from later draws.
 ## Fix (design from the Codex triage consult on #228)
 
 `writtenMatchType` writes an error as its literal (`#N/A`), for MATCH to answer as it answers any error match type,
-where the match type text can answer no reference (`answersNoReference`). A match type that may read an error through a
-reference (`A1`, `(A1)`, `IF(TRUE,A1)`, `INDEX(…)`, `A2#`) is left to the call, which answers #REF! for it, as MATCH does
-with one lookup value. The existing checks stay: a match type naming a missing sheet or drawing a chart is still left to
+where the match type answers only values (`answersOnlyValues` in `valueAnswer.ts`, a permitted-forms rule: a text with
+no reference, a value-answering grammar, or a choice whose every answer is one of these), so the error was calculated.
+Any other match type is left to the call: one answering an error cell through a reference (`A1`, `(A1)`, `IF(TRUE,A1)`,
+`INDEX(…)`, `A2#`) is #REF! there, as MATCH answers with one lookup value. The existing checks stay: a match type naming a missing sheet or drawing a chart is still left to
 the call.
 
 ## Checked

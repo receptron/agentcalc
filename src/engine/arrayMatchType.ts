@@ -10,7 +10,7 @@ import type { FormulaValue } from "./types";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { renderOperand } from "./expressionText";
 import { bracketedOperand } from "./numberOperand";
-import { answersNoReference } from "./drawnChoiceText";
+import { answersOnlyValues } from "./valueAnswer";
 
 const LOOKUP_VALUE_PLACE = 0;
 const MATCH_TYPE_PLACE = 2;
@@ -37,26 +37,26 @@ export interface LiftedCall {
   writableAsValue: (text: string) => boolean;
   /** Whether `text` names only sheets the workbook has. */
   onKnownSheets: (text: string) => boolean;
-  /** Whether `name` is a built-in function, for telling a match type that can answer no reference. */
-  isBuiltIn: (name: string) => boolean;
+  /** Whether `name` is a built-in function a formula may write, for telling a match type that answers only values. */
+  isPublicBuiltIn: (name: string) => boolean;
 }
 
 /** The MATCH call with its match type written as calculated (`writtenMatchType`), when its lookup value is an
  *  array and its match type not written as -1, 0 or 1; null to evaluate the call as written. */
-export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsValue, isBuiltIn }: LiftedCall): string | null {
+export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsValue, isPublicBuiltIn }: LiftedCall): string | null {
   const matchTypeText = (args[MATCH_TYPE_PLACE] ?? "").trim();
   if (args.length !== MATCH_ARGUMENT_COUNT || matchTypeText === "" || WRITTEN_AS_READ.has(matchTypeText)) return null;
   if (!liftsAt(LOOKUP_VALUE_PLACE) || liftsAt(MATCH_TYPE_PLACE)) return null;
   const matchType = evaluate(matchTypeText);
   if (typeof matchType !== "number" && !writableAsValue(matchTypeText)) return null;
-  const readType = writtenMatchType(matchType, answersNoReference(matchTypeText, isBuiltIn));
+  const readType = writtenMatchType(matchType, answersOnlyValues(matchTypeText, isPublicBuiltIn));
   if (readType === null || readType === matchTypeText) return null;
   return `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${readType})`;
 }
 
 /** A match type as the rewritten call writes it: a finite number as `arrayLookupMatchType` reads it, a text or a
- *  logical value as itself, an error as its literal where `errorIsItself` (the match type can answer no reference: one
- *  to an error cell is #REF!, not the error), for MATCH to read as it reads any; null for anything else, read again. */
+ *  logical value as itself, an error as its literal where `errorIsItself` (the match type answers only values: a
+ *  reference to an error cell is #REF!, not the error), for MATCH to read as it reads any; null for anything else, read again. */
 function writtenMatchType(matchType: FormulaValue, errorIsItself: boolean): string | null {
   if (typeof matchType === "number") return Number.isFinite(matchType) ? String(arrayLookupMatchType(matchType)) : null;
   if (isSpreadsheetErrorValue(matchType)) return errorIsItself ? matchType.code : null;
