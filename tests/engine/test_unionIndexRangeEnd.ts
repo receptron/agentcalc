@@ -1,0 +1,65 @@
+// A range ending at an INDEX over a union or a bracketed reference: the end is read as the area it picks, and where its
+// position or area draws, drawn once (#871).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+
+// A1:A4 hold 1 to 4, B1:B4 hold 10 to 40.
+const STORED_ROWS = [1, 2, 3, 4].map((n) => [{ v: n }, { v: n * 10 }]);
+const HIGH_FIRST = [0.9, 0.1];
+const LOW_FIRST = [0.1, 0.9];
+
+/** What `formula` answers in the cell below the stored rows while RAND answers `script`, and how many draws it took. */
+const drawnAnswer = (formula: string, script: readonly number[]): { answer: CellValue; draws: number } =>
+  withScriptedDraws(
+    script,
+    () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }])[0]?.data[4]?.[0] ?? null,
+  );
+
+/** What `template` answers with `{d}` written as the value `drawn` answers alone for `script`, and one draw. */
+function decidedAnswer(template: string, drawn: string, script: readonly number[]): { answer: CellValue; draws: number } {
+  const value = drawnAnswer(`=${drawn}`, script).answer;
+  return { answer: drawnAnswer(template.replace("{d}", String(value)), []).answer, draws: 1 };
+}
+
+describe("a range ending at an INDEX over a union or a bracketed reference", () => {
+  it("answers the issue's rows from one draw", () => {
+    assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)))", HIGH_FIRST), { answer: 6, draws: 1 });
+    assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())))", HIGH_FIRST), { answer: 10, draws: 1 });
+    assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())))", LOW_FIRST), { answer: 3, draws: 1 });
+  });
+
+  it("reads a constant end as the area it picks", () => {
+    const rows: readonly (readonly [string, CellValue])[] = [
+      ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,2))", 10],
+      ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1))", 3],
+      ["=SUM(A1:INDEX((A1:A4),0))", 10],
+      ["=SUM(INDEX((A1:A2,A3:A4),0,1,1):A3)", 6],
+      ["=SUM(A1:INDEX((A1:B2,A3:B4),0,0,2))", 110],
+    ];
+    rows.forEach(([formula, answer]) => assert.deepEqual(drawnAnswer(formula, []), { answer, draws: 0 }, formula));
+  });
+
+  it("draws once and answers as the drawn value written, over readers, bases, positions and draw orders", () => {
+    const ends = [
+      ["INDEX((A1:A2,A3:A4),1,1,{d})", "IF(RAND()<0.5,1,2)"],
+      ["INDEX((A1:A2,A3:A4),0,1,{d})", "1+INT(2*RAND())"],
+      ["INDEX((A1:A2,A3:A4),2,1,{d})", "1+INT(2*RAND())"],
+      ["INDEX((A1:B2,A3:B4),0,0,{d})", "IF(RAND()<0.5,1,2)"],
+      ["INDEX((A1:A4),{d})", "INT(4*RAND())"],
+      ["INDEX((A1:B4),{d},2)", "1+INT(4*RAND())"],
+    ];
+    const readers = ["SUM(A1:{i})", "AVERAGE(A1:{i})", "MAX({i}:A4)", "COUNT(A1:{i},A1)", "SUM(A1,A1:{i})", "ROWS(A1:{i})+1"];
+    const cases: (readonly [string, string])[] = ends.flatMap(([end = "", drawn = ""]) =>
+      readers.map((reader): readonly [string, string] => [`=${reader.replace("{i}", end)}`, drawn]),
+    );
+    cases.forEach(([template, drawn]) =>
+      [HIGH_FIRST, LOW_FIRST, [0.6, 0.2], [0.3, 0.7]].forEach((script) =>
+        assert.deepEqual(drawnAnswer(template.replace("{d}", drawn), script), decidedAnswer(template, drawn, script), `${template} ${drawn} ${script.join()}`),
+      ),
+    );
+  });
+});

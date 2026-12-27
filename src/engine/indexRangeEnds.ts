@@ -184,8 +184,8 @@ export function soleIndexEnd(arg: string, answersAlike: (text: string) => boolea
   if (calls?.length !== 1 || end === undefined || blankedLiterals(arg).includes("!")) return null;
   const call = arg.slice(end.start, end.end);
   const [reference = "", ...positions] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
-  // A union or bracketed reference is read already as one cell (referenceCalls.ts), drawing there.
-  if (!isCellReferenceArgument(reference)) return null;
+  // A union or bracketed reference answering alike is read ahead already (referenceCalls.ts); one that draws is read here.
+  if (!isCellReferenceArgument(reference)) return positionsDrawOnce(positions) ? end : null;
   return (answersAlike(call) && positionsPlain(positions)) || positionsDrawOnce(positions) ? end : null;
 }
 

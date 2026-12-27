@@ -612,6 +612,9 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
   return joinedOnSheets(head, reference, tail, own ?? null) ?? head + reference + tail;
 }
 
+/** Whether an INDEX range end over `base` (a reference, bracketed or not, or a union) is followed to the area it picks. */
+const picksAreaAtRangeEnd = (base: string): boolean => isCellReferenceArgument(base) || unionPieces(base) !== null;
+
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
  *  by the reference it picks: there INDEX answers a reference, as in Excel, not that cell's value. From a
  *  whole row or column only one cell is followed, which would otherwise be built cell by cell; an INDEX
@@ -627,7 +630,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
-    const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
+    const reference = indexReference(args, context, picksAreaAtRangeEnd(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
     return joinedAtRangeOperator(
       text.slice(0, match.index),
