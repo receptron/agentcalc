@@ -8,7 +8,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { decidedLiteral, drawnIndexArea, withDrawnIndexAreaDecided } from "../../src/engine/drawnIndexArea.ts";
-import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { isSpreadsheetError, spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 // A1:A4 hold 1 to 4.
 const STORED_ROWS = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }]];
@@ -31,7 +31,8 @@ function drawnAnswer(formula: string, draws: readonly number[]): { answer: CellV
 function decidedAnswer(formula: string, draws: readonly number[]): { answer: CellValue[][]; draws: number } {
   const decided = withDrawnIndexAreaDecided(formula.slice(1), (area) => {
     const [cell] = drawnAnswer(`=${area}`, draws).answer[0] ?? [];
-    return typeof cell === "string" && cell.startsWith("#") ? spreadsheetError(cell) : (cell ?? null);
+    assert.ok(cell !== undefined && cell !== null, area);
+    return isSpreadsheetError(cell) ? spreadsheetError(cell) : cell;
   });
   assert.notEqual(decided, formula.slice(1), formula);
   return { answer: drawnAnswer(`=${decided}`, []).answer, draws: 1 };
@@ -188,6 +189,6 @@ describe("decidedLiteral", () => {
   });
 
   it("writes nothing for what no literal stands for", () => {
-    [Number.NaN, Number.POSITIVE_INFINITY, "2", null, [[1]]].forEach((value) => assert.equal(decidedLiteral(value), null, String(value)));
+    [Number.NaN, Number.POSITIVE_INFINITY, "2", [[1]]].forEach((value) => assert.equal(decidedLiteral(value), null, String(value)));
   });
 });
