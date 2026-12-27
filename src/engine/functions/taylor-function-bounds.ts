@@ -45,9 +45,16 @@ const circularQuotient = (pick: QuotientOfPair): BoundedRule =>
 
 const SQUARE_ROOT = 1 / 2;
 
-/** SQRT(a) by Miller's recurrence from its bounded start; null where a₀ is not above 0, whose root is not analytic. */
-const boundedSquareRoot = (a: Series): readonly Bounded[] | null =>
-  (a[0] ?? 0) > 0 && a.every(Number.isFinite) ? boundedRecurrence(a.length, (power, k) => powerStep(a, SQUARE_ROOT, k, power)) : null;
+/** a^m by Miller's recurrence from its bounded start; null where a₀ is not above 0, where a^m may not be analytic. */
+const boundedConstantPower = (a: Series, m: number): readonly Bounded[] | null =>
+  (a[0] ?? 0) > 0 && a.every(Number.isFinite) && Number.isFinite(m) ? boundedRecurrence(a.length, (power, k) => powerStep(a, m, k, power)) : null;
+
+const isConstant = (series: Series): boolean => series.slice(1).every((c) => c === 0);
+
+/** A varying base to an exponent constant to the order kept; a varying exponent has no bounded route here. */
+// A constant base's power is read as an input double, as before: its start's bound is too wide to keep 2^-1023 exact.
+const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bounded[] | null =>
+  a === undefined || exponent === undefined || rest.length > 0 || isConstant(a) || !isConstant(exponent) ? null : boundedConstantPower(a, exponent[0] ?? 0);
 
 const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   EXP: unary(boundedExpSeries),
@@ -62,7 +69,8 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   COT: circularQuotient(({ sine, cosine }) => [cosine, sine]),
   SEC: circularQuotient(({ cosine }, one) => [one, cosine]),
   CSC: circularQuotient(({ sine }, one) => [one, sine]),
-  SQRT: unary(boundedSquareRoot),
+  SQRT: unary((a) => boundedConstantPower(a, SQUARE_ROOT)),
+  POWER: boundedPower,
 };
 
 /** The rules with a bounded route, in the order they were given one. A route's bound can vouch for a lift an earlier
@@ -70,7 +78,9 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
 const FIRST_ROUTES = ["EXP", "LN", "SIN", "COS", "SINH", "COSH"];
 const SECOND_ROUTES = [...FIRST_ROUTES, "LOG", "LOG10"];
 const THIRD_ROUTES = [...SECOND_ROUTES, "TAN", "COT", "SEC", "CSC"];
-export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [FIRST_ROUTES, SECOND_ROUTES, THIRD_ROUTES, [...THIRD_ROUTES, "SQRT"]];
+const FOURTH_ROUTES = [...THIRD_ROUTES, "SQRT"];
+/** POWER names both `^` and POWER(): a power the rational bounds take (a whole one from 0 to 64) keeps their view. */
+export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [FIRST_ROUTES, SECOND_ROUTES, THIRD_ROUTES, FOURTH_ROUTES, [...FOURTH_ROUTES, "POWER"]];
 
 /** Whether `name`'s rule has a bounded route here. */
 export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_RULES, name);

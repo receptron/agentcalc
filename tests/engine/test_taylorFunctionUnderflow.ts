@@ -245,6 +245,20 @@ describe("TAYLOR of SQRT, bounded by Miller's recurrence (#737)", () => {
   });
 });
 
+describe("TAYLOR of a constant power, bounded by Miller's recurrence (#737)", () => {
+  it("refuses a lifted lost coefficient of a power the rational bounds do not take, written either way", () =>
+    ["1E300*(1+1E-200*x)^0.25", "1E300*POWER(1+1E-200*x,0.25)", "1E300*(1+1E-200*x)^-1", "1E300*(1+1E-200*x)^70"].forEach((body) =>
+      assert.deepEqual(answerOf(body, 2), NUM, body),
+    ));
+
+  it("keeps structural zeros, a cancellation of equal powers, the unlifted power and a subnormal its bound holds", () => {
+    assert.deepEqual(answerOf("1E300*(4+1E-200*x^2)^0.5", 3), [2e300, 0, 2.5e99, 0]);
+    assert.deepEqual(answerOf("1E300*((2+x)^0.5-(2+x)^0.5)", 2), [0, 0, 0]);
+    assert.deepEqual(answerOf("(1+1E-200*x)^-1", 2), [1, -1e-200, 0]);
+    assert.deepEqual(answerOf("1*POWER(4+(1E-160*1E-160)*x,-1.5)", 1), [0.125, -4.7e-322]);
+  });
+});
+
 describe("boundedQuotientSeries", () => {
   it("carries the divisor's rounding into the quotient, and is null where the divisor's bound reaches 0", () => {
     const radiusOver = (divisor: Bounded): number => plainValue((boundedQuotientSeries([exact(1)], [divisor]) ?? [])[0]?.uncertainty ?? scaledOf(0));
@@ -260,9 +274,9 @@ describe("boundedQuotientSeries", () => {
 describe("hasBoundedRoute", () => {
   // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
   it("names the rules with a bounded route, and no other call", () => {
-    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT"];
+    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT", "POWER"];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
-    assert.deepEqual(["IF", "POWER", "TANH", "ATAN", "toString", "constructor"].filter(hasBoundedRoute), []);
+    assert.deepEqual(["IF", "TANH", "ATAN", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
   it("reads each generation of routes on its own, each extending the one before and the last naming every route", () => {
@@ -270,7 +284,7 @@ describe("hasBoundedRoute", () => {
       assert.deepEqual(routes.filter(hasBoundedRoute), routes);
       assert.deepEqual(routes.slice(0, ROUTE_GENERATIONS[g - 1]?.length ?? 0), ROUTE_GENERATIONS[g - 1] ?? []);
     });
-    assert.deepEqual(ROUTE_GENERATIONS.at(-1), ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT"]);
+    assert.deepEqual(ROUTE_GENERATIONS.at(-1), ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT", "POWER"]);
   });
 
   it("gives functionView no rule for an inherited name", () =>
@@ -372,6 +386,41 @@ describe("functionView of SQRT", () => {
       null,
     );
     assert.equal(functionView("SQRT", [[0, 1e-200, 0]], [0, 0, 0]), null);
+  });
+});
+
+describe("functionView of POWER", () => {
+  it("takes a varying base and an exponent constant to the order kept, and is null where a₀ is not above 0", () => {
+    const [a, plain] = [
+      [1, 1e-200, 0],
+      [1, 2.5e-201, 0],
+    ];
+    assert.ok(functionView("POWER", [a, [0.25, 0, 0]], plain) !== null);
+    assert.equal(functionView("POWER", [a, [0.25, 1, 0]], plain), null);
+    assert.equal(functionView("POWER", [a], plain), null);
+    assert.equal(functionView("POWER", [a, [0.25, 0, 0], [1, 0, 0]], plain), null);
+    assert.equal(
+      functionView(
+        "POWER",
+        [
+          [2, 0, 0],
+          [-1080, 0, 0],
+        ],
+        [0, 0, 0],
+      ),
+      null,
+    );
+    assert.equal(
+      functionView(
+        "POWER",
+        [
+          [0, 1e-200, 0],
+          [0.25, 0, 0],
+        ],
+        [0, 0, 0],
+      ),
+      null,
+    );
   });
 });
 
