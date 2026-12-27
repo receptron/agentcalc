@@ -5,6 +5,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { withHoldingScope } from "../../src/engine/functions/let-lambda.ts";
+import { isOneValueHold } from "../../src/engine/oneValueHolds.ts";
 
 const SCRIPT = [0.3, 0.8, 0.6];
 
@@ -133,6 +135,22 @@ describe("a drawn decision inside a binding", () => {
     ["=LET(x,IFERROR(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))", "=LET(t,RAND()<0.5,LET(x,IFERROR(IF(t,A11,A1),5),ISBLANK(x)))"].forEach((formula) =>
       assert.deepEqual(measured(formula), { answer: literal, draws: 1 }, formula),
     );
+  });
+});
+
+describe("a drawn choice bound by LET", () => {
+  it("answers the shape of the argument it picks, drawn once", () => {
+    assert.deepEqual(measured("=LET(x,IF(RAND()>0.5,A1:A3,SEQUENCE(2)),ROWS(x))"), { answer: 2, draws: 1 });
+  });
+});
+
+describe("a held value standing for a table", () => {
+  it("is never marked as answering one value, whatever its text", () => {
+    withHoldingScope((holdValue) => {
+      [holdValue([[1], [2]], "A1#+0"), holdValue([[1]], "1")].forEach((held) => assert.equal(isOneValueHold(held), false, held));
+      assert.equal(isOneValueHold(holdValue(1, "1")), true);
+      return 0;
+    });
   });
 });
 

@@ -1,4 +1,4 @@
-# Fix: a choice decided by a LET name reads as the name's text written in its place (#727, #732)
+# Fix: a choice decided by a LET name is lifted as the name's text written in its place would be (#727, #732)
 
 ## Symptom
 
