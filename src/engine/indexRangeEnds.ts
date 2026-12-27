@@ -16,6 +16,7 @@ import { referenceBounds } from "./referenceArithmetic";
 import { closingBracket } from "./referenceCalls";
 import { calledNames } from "./answersAlike";
 import { isCellReferenceArgument } from "./cellReferenceArgument";
+import { namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at least and at most.
 export const INDEX_AREA_ARGUMENT = 3;
@@ -184,8 +185,9 @@ export function soleIndexEnd(arg: string, answersAlike: (text: string) => boolea
   if (calls?.length !== 1 || end === undefined || blankedLiterals(arg).includes("!")) return null;
   const call = arg.slice(end.start, end.end);
   const [reference = "", ...positions] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
-  // A union or bracketed reference is read already as one cell (referenceCalls.ts), drawing there.
-  if (!isCellReferenceArgument(reference)) return null;
+  // A union or bracketed end drawn through a choice is not read ahead (referenceCalls.ts reads nothing beside a drawn
+  // choice), so it is read here; one drawing otherwise may have drawn there already.
+  if (!isCellReferenceArgument(reference)) return namesPieceByPieceCall(blankedLiterals(positions.join(","))) && positionsDrawOnce(positions) ? end : null;
   return (answersAlike(call) && positionsPlain(positions)) || positionsDrawOnce(positions) ? end : null;
 }
 
@@ -197,7 +199,7 @@ function positionsPlain(written: readonly string[]): boolean {
 }
 
 /** Whether an INDEX call's positions (`written`) call one draw beside scalar functions only, naming nothing else. */
-function positionsDrawOnce(written: readonly string[]): boolean {
+export function positionsDrawOnce(written: readonly string[]): boolean {
   const positions = blankedLiterals(written.join(","));
   if (positions.includes("{")) return false;
   const names = Array.from(positions.matchAll(NAME_RUN), (run) => ({
