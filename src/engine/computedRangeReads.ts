@@ -1,5 +1,6 @@
 import { blankElementsAsZero } from "./blankElement";
 import { parseFunctionArgs } from "./expressionText";
+import { MATCH_TYPE_PLACE } from "./arrayMatchType";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { closesBeforeEnd } from "./callExtent";
 import { bindingScopes, isBoundAt } from "./bindingScopes";
@@ -264,13 +265,19 @@ export const drawnArgumentKeys = (
       joined,
       callbacks > (handsCallback[place] === true ? 1 : 0),
       ownNames,
-      place === firstDrawing && places.has(place) && isWholeLet(arg) && !drawsTableAfter(args, place) && isCellCall(),
+      place === firstDrawing && places.has(place) && isWholeLet(arg) && !readsDrawAhead(name, args, place) && isCellCall(),
     );
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 
-/** Whether an argument after `place` draws and may answer a table: the lift probe reads it before the range. */
-const drawsTableAfter = (args: readonly string[], place: number): boolean => args.slice(place + 1).some((arg) => drawsAnew(arg) && answersTable(arg));
+/** Whether an argument after `place` draws and a probe may read it before the range: one that may answer a table (the
+ *  lift probe), or a MATCH's match type where its lookup value may (the lifted MATCH probe, arrayMatchType.ts, which
+ *  reads it even where it then leaves the call as written). */
+const readsDrawAhead = (name: string, args: readonly string[], place: number): boolean => {
+  const later = args.slice(place + 1);
+  if (later.some((arg) => drawsAnew(arg) && answersTable(arg))) return true;
+  return name === "MATCH" && place < MATCH_TYPE_PLACE && drawsAnew(args[MATCH_TYPE_PLACE] ?? "") && answersTable(args[0] ?? "");
+};
 
 /** Whether `rewritten`, a call rewritten whole from one written with `argsText`, keeps as many drawing arguments: a
  *  rewrite that read a draw ahead (a lifted MATCH's match type) has taken it before the range reader could. */

@@ -184,8 +184,8 @@ describe("a LET at a lookup's table place that throws", () => {
 });
 
 describe("a LET before a later argument drawing a table", () => {
-  // Main's answers: the lift reads the later table, or a lifted MATCH its drawing match type, before the range, so the
-  // LET keeps its old reading.
+  // Main's answers: the lift reads the later table, or a lifted MATCH its drawing match type (rewriting the call or not),
+  // before the range, so the LET keeps its old reading.
   it("is read as before", () => {
     const DECIDING = "LET(x,RAND(),IF(x<0.5,NA(),1/0))";
     [
@@ -197,6 +197,10 @@ describe("a LET before a later argument drawing a table", () => {
       [`MATCH({1},${DECIDING},RAND())`, "#N/A", 2],
       [`MATCH({1},${DECIDING},INT(RAND()))`, "#N/A", 2],
       [`MATCH({1},${DECIDING},RAND()) `, "#N/A", 2],
+      [`MATCH({1},${DECIDING},RAND()+Missing!A1)`, "#REF!", 3],
+      [`MATCH({1},${DECIDING},RAND()+Missing!A1) `, "#REF!", 3],
+      [`MATCH({1},${DECIDING},RAND()+NA()+DSUM(A1:B2,1,A1:B2))`, "#N/A", 3],
+      [`MATCH({1},${DECIDING},RAND()+NA()+DSUM(A1:B2,1,A1:B2)) `, "#N/A", 3],
     ].forEach(([formula = "", expected, draws]) => assert.deepEqual(measured(String(formula)), [expected, draws], String(formula)));
   });
 });

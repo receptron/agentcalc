@@ -13,7 +13,7 @@ import { bracketedOperand } from "./numberOperand";
 import { answersOnlyValues } from "./valueAnswer";
 
 const LOOKUP_VALUE_PLACE = 0;
-const MATCH_TYPE_PLACE = 2;
+export const MATCH_TYPE_PLACE = 2;
 const MATCH_ARGUMENT_COUNT = 3;
 const WRITTEN_AS_READ = new Set(["-1", "0", "1"]);
 
