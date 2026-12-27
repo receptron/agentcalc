@@ -22,8 +22,8 @@ and (y − μ)²/μ are ∞ or NaN, so the four summary rows are #NUM! though th
 
 ## Contract
 
-Each term below the normal doubles is held to a few units in its last place, and a subnormal one to a step of the
-subnormal grid. The summaries add rows as they are rounded, so a total of a few grid steps per row may round to 0 (as
+Each term below the normal doubles is held to a relative 1e−14 or one step of the subnormal grid, whichever is larger (a ratio of
+rounded exponentials costs a few units in the last place). The summaries add rows as they are rounded, so a total of a few grid steps per row may round to 0 (as
 on main). A Pearson χ² within a few units of the largest double may answer either its neighbour or #NUM!; further past
 it is #NUM! and further below it finite. Settled with Codex in review round 2 instead of a higher-precision fallback.
 
