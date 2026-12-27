@@ -22,7 +22,7 @@ import {
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { correctedVariablePower, recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
-import { functionView, hasBoundedRoute } from "./taylor-function-bounds";
+import { functionView, ROUTE_GENERATIONS } from "./taylor-function-bounds";
 import { negatedSeries, plainView, rangeKeptOperation, rangeKeptPower, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 
 interface TaylorPoint {
@@ -192,12 +192,12 @@ type Predicate = (node: Expr) => boolean;
 
 /** +, −, ·, / and whole powers kept from underflow (taylor-rational-bounds.ts): every node keeps its plain coefficients,
  *  and one whose bound cannot keep them is refused. Consumers read an operation's or power's own view, a negation's and
- *  an IF's picked arm's from their operand, and any other node's plain coefficients, trusted and taken as exact. A second
- *  reading takes a function call's view from its rule's bounded route (functionView); a node either reading refuses is
- *  refused, so a function's bound only adds refusals, never answers one the plain reading refused. A strict reader of a
+ *  an IF's picked arm's from their operand, and any other node's plain coefficients, trusted and taken as exact. Each
+ *  later reading takes a function call's view from the bounded routes of one generation (functionView); a node any
+ *  reading refuses is refused, so a function's bound only adds refusals, never answers one another reading refused. A strict reader of a
  *  node (anything but a rational consumer) sees #618's refusals (strictAnswer); the formula's answer sees the node's own. */
 function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settled: Predicate): Guard {
-  const readings = [viewReading(evaluate, steady, false), viewReading(evaluate, steady, true)];
+  const readings = [[], ...ROUTE_GENERATIONS].map((routes) => viewReading(evaluate, steady, routes));
   const [refused, strictlyRefused] = [new Set<number>(), new Set<number>()];
   const kept = (node: Expr, plain: Series): Outcome => {
     const ranges = readings.map(({ views, viewOf }) => {
@@ -241,13 +241,13 @@ function rationalGrammar(): Predicate {
   return inGrammar;
 }
 
-/** One reading of every node's view, its kept views stored in its own map; `readsCalls` takes a call's bounded view. */
-function viewReading(evaluate: (node: Expr) => Outcome, steady: Predicate, readsCalls: boolean): ViewReading {
+/** One reading of every node's view, its kept views stored in its own map; a call to one of `routes` takes its bounded view. */
+function viewReading(evaluate: (node: Expr) => Outcome, steady: Predicate, routes: readonly string[]): ViewReading {
   const views = new Map<number, SeriesView>();
   const viewOf = (node: Expr): SeriesView => {
     const plain = evaluate(node);
     const series = isSeries(plain) ? plain : [];
-    const called = (): SeriesView | null => (readsCalls ? calledView(node, series, evaluate) : null);
+    const called = (): SeriesView | null => calledView(node, series, evaluate, routes);
     return views.get(node.id) ?? derivedView(node, series, viewOf, evaluate, steady) ?? called() ?? plainView(series);
   };
   return { views, viewOf };
@@ -314,10 +314,10 @@ function derivedView(node: Expr, plain: Series, viewOf: (node: Expr) => SeriesVi
   return arm === null || arm === LEFT_OUT ? null : { ...viewOf(arm), plain };
 }
 
-/** A function call's view from its rule's bounded route (functionView); null for any other node. */
-function calledView(node: Expr, plain: Series, evaluate: (node: Expr) => Outcome): SeriesView | null {
-  // Checked first, so an IF's left-out arm, or any call with no bounded route, is never evaluated here.
-  if (node.kind !== "call" || !hasBoundedRoute(node.name)) return null;
+/** A call to one of `routes`' view from its rule's bounded route (functionView); null for any other node. */
+function calledView(node: Expr, plain: Series, evaluate: (node: Expr) => Outcome, routes: readonly string[]): SeriesView | null {
+  // Checked first, so an IF's left-out arm, or any call with no bounded route here, is never evaluated here.
+  if (node.kind !== "call" || !routes.includes(node.name)) return null;
   const args = allSeries(node.args, evaluate);
   return isSpreadsheetErrorValue(args) ? null : functionView(node.name, args, plain);
 }
