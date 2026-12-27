@@ -12,7 +12,7 @@ too, since the reflection takes ψ⁽ⁿ⁾(1 − x) by the same sum. scipy form
   (`leadingTerms` takes a unit, 1 by default, so the unscaled sum is bit for bit as before).
 - `polygammaBySum` takes the scaled form only where x > 0, ζ is below the normal doubles and n! is finite, and applies
   n! and x⁻⁽ⁿ⁺¹⁾ᐟ² twice around it, so no part underflows before the answer does. Elsewhere the old product stands.
-- Out of scope: n > 170, where n! itself overflows before ζ scales it (#NUM! as in scipy); filed separately.
+- Out of scope: n > 170, where n! itself overflows before ζ scales it (#NUM! as in scipy); filed as #811.
 
 ## Reference
 
