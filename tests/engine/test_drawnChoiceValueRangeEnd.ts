@@ -34,7 +34,7 @@ const CHOICES = ANSWERS.flatMap((first) =>
 );
 const SHAPES = (choice: string): string[] => [`${choice}:A3`, `A1:${choice}`];
 // Callers drawing nowhere else: a formula that does is read as before (below).
-const CALLERS = ["SUM(X)", "ROWS(X)", "X", "IFERROR(SUM(X),5)", 'SUM(X)&"|"'];
+const CALLERS = ["SUM(X)", "ROWS(X)", "X", 'SUM(X)&"|"'];
 
 describe("a drawn choice of one value or a cell, written as a range end", () => {
   const formulas = CHOICES.flatMap(SHAPES).flatMap((shape) => CALLERS.map((caller) => caller.replace("X", shape)));
@@ -86,6 +86,13 @@ describe("a choice read as before", () => {
     ["IFNA(ROWS((NA(),IF(RAND()<2,2,A2):A3)),42)", 42, 2],
     ["IFNA(SUM(NA() OFFSET(IF(RAND()<2,2,A2):A3,0,0):A3),42)", 42, 2],
     ['ERROR.TYPE(SUM(INDIRECT("foo") OFFSET(IF(RAND()<2,2,A2):A3,0,0):A3))', 4, 3],
+    ["IFERROR(SUM(IF(RAND()<0.5,2,A1):A3),5)", 5, 2],
+    ["SUM(IF(RAND()<2,2,A1):A3)+SUM(IFERROR(RAND(),A1):A3)", "#VALUE!", 5],
+    ["IFERROR(SUM(A1:IF(RAND()<0.5,2,A1)),5)", 1, 2],
+    ["NA()+OFFSET(SUM(IF(RAND()<2,2,A1):A3),0,0)", "#VALUE!", 6],
+    ["IFNA(SUM(NA() OFFSET(SUM(IF(RAND()<2,2,A1):A3),0,0):A3),42)", 42, 2],
+    ["IFNA(NA()+INDIRECT(SUM(IF(RAND()<2,2,A1):A3)),42)", 42, 11],
+    ["IFNA(NA()+OFFSET(SUM(IF(RAND()<2,2,A1):A3),0,0),42)", "#VALUE!", 11],
   ];
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
@@ -96,10 +103,24 @@ describe("a choice read as before", () => {
     assert.equal(measured("ERROR.TYPE(SUM(IF(RAND()<2,2,A1):A1%))")[0], 3);
     assert.equal(measured("SUM(IF(RAND()<2,2,A1):A3)+Missing!A1")[0], "#REF!");
   });
+});
 
-  it("beside a drawing catcher, draws as the LET form does", () => {
-    const formula = "SUM(IF(RAND()<2,2,A1):A3)+SUM(IFERROR(RAND(),A1):A3)";
-    assert.deepEqual(measured(formula), measured("LET(t,RAND()<2,SUM(IF(t,2,A1):A3)+SUM(IFERROR(RAND(),A1):A3))"));
+describe("each listed reader holding the range", () => {
+  const READERS = ["SUM", "ROWS", "COLUMNS", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"];
+  const ranges = ["IF(RAND()<0.5,2,A1):A3", "A1:IF(RANDBETWEEN(1,1)=1,2,A1)"];
+  it("answers as the LET form, drawing once", () => {
+    const formulas = READERS.flatMap((reader) => ranges.map((range) => `${reader}(${range})`));
+    const differing = formulas.filter((formula) => {
+      const [answered, draws] = measured(formula);
+      const decider = formula.includes("RANDBETWEEN") ? "RANDBETWEEN(1,1)=1" : DECIDER;
+      const bound = `LET(t,${decider},${formula.replace(decider, "t")})`;
+      return draws !== 1 || JSON.stringify(answered) !== JSON.stringify(measured(bound)[0]);
+    });
+    assert.deepEqual(differing, []);
+  });
+  // An off-grid name reads #NAME? before the decision is taken out, so its arm is that written error, as LET reads it.
+  it("reads an off-grid name as the error it is", () => {
+    assert.deepEqual(measured("ROWS(IF(RAND()<0.5,2,XFE1):A3)"), measured("LET(t,RAND()<0.5,ROWS(IF(t,2,XFE1):A3))"));
   });
 });
 

@@ -3,7 +3,8 @@
  * permitted is listed, and anything else is left to the range's own reading, so some safe forms are refused too: IF,
  * IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and whose other arguments are each
  * a written value or a cell, with no array constant, range or spaced bracket in it; and the range's other end one cell,
- * the range the whole formula or a whole argument of SUM, ROWS or another plain reader.
+ * the range the whole formula or a whole argument of SUM, ROWS or another plain reader held by no other
+ * call, in the cell's own formula.
  */
 
 import { takesOwnCount } from "./heldDecisions";
@@ -52,26 +53,34 @@ export function endsBesideOneCell(text: string, start: number, end: number): boo
   return cell !== undefined && standsAlone(text, start - 1 - cell.length, end);
 }
 
-/** Whether `text` from `start` to `end` (exclusive) is the whole formula, or a whole argument of a call `READERS` lists. */
+/** Whether `text` from `start` to `end` (exclusive) is the whole formula, or a whole argument of a call `READERS` lists
+ *  held by no other call: a reference call around it would read it again, a group or union join it to another error. */
 function standsAlone(text: string, start: number, end: number): boolean {
   const blanked = blankedLiterals(text);
-  const reader = enclosingCallName(blanked, start);
-  if (reader === "") return (start === 0 || (start === 1 && text[0] === "=")) && end === text.length;
-  return reader !== null && READERS.has(reader) && OPENS.includes(blanked[start - 1] ?? "") && CLOSES.includes(blanked[end] ?? "");
+  const [reader, ...outer] = enclosingCalls(blanked, start);
+  if (reader === undefined) return (start === 0 || (start === 1 && text[0] === "=")) && end === text.length;
+  if (reader === null || !READERS.has(reader) || outer.length > 0) return false;
+  return OPENS.includes(blanked[start - 1] ?? "") && CLOSES.includes(blanked[end] ?? "");
 }
 
-/** The name of the call whose bracket holds position `at` of `blanked` (uppercased), "" at the top level, or null where
- *  the bracket is no call's (a group or a union). */
-function enclosingCallName(blanked: string, at: number): string | null {
+/** The names of the calls whose brackets hold position `at` of `blanked` (uppercased), innermost first, null for a
+ *  bracket that is no call's (a group or a union). */
+function enclosingCalls(blanked: string, at: number): (string | null)[] {
+  const open = enclosingOpen(blanked, at);
+  if (open === -1) return [];
+  const name = CALL_NAME_BEFORE.exec(blanked.slice(0, open))?.[0];
+  return [name === undefined ? null : name.toUpperCase(), ...enclosingCalls(blanked, open)];
+}
+
+/** Where the bracket holding position `at` of `blanked` opens, or -1 at the top level. */
+function enclosingOpen(blanked: string, at: number): number {
   const depth = { value: 0 };
-  const open = [...blanked.slice(0, at)].reverse().findIndex((char) => {
+  const back = [...blanked.slice(0, at)].reverse().findIndex((char) => {
     if (char === ")") depth.value += 1;
     else if (char === "(" && depth.value-- === 0) return true;
     return false;
   });
-  if (open === -1) return "";
-  const name = CALL_NAME_BEFORE.exec(blanked.slice(0, at - open - 1))?.[0];
-  return name === undefined ? null : name.toUpperCase();
+  return back === -1 ? -1 : at - back - 1;
 }
 
 /** Whether every call written in `text` is given an argument count it takes (`takesArguments`): a miscounted one fails

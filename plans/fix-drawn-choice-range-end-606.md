@@ -19,7 +19,8 @@ The rule says what is PERMITTED (`plainDecision.ts`), and anything else is left 
 some safe forms. Permitted: IF, IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and
 whose other arguments are each a written value or one cell, with no array constant, range, sheet mark, percent or
 spaced bracket in it; the range's other end one cell touching the operator, the range the whole formula or a whole argument of SUM, ROWS,
-COLUMNS, COUNT, COUNTA, AVERAGE, MIN, MAX or PRODUCT; the text
+COLUMNS, COUNT, COUNTA, AVERAGE, MIN, MAX or PRODUCT held by no other call, in the cell's own formula as written (a
+piece a reference call or a catcher reads on its own, maybe more than once, is left as before); the text
 read around the call drawing nothing and miscounting no call; and no missing sheet named in the call.
 
 ## Tests
