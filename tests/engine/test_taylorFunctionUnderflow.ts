@@ -304,10 +304,17 @@ describe("TAYLOR of a constant power, bounded by Miller's recurrence (#737)", ()
     assert.deepEqual(answerOf("1*(1.5+2^-1074*x)^(2^1000)", 1), NUM);
   });
 
-  it("keeps an exact start and first derivative exact past the recurrence's rounding", () => {
+  it("keeps every coefficient that is exactly a single double exact past the recurrence's rounding", () => {
     assert.deepEqual(answerOf("1E300*((2+x)^-1060-1023*2^-1070)", 1), [7.905050333459945e-23, -4.290228916975381e-17]);
     assert.deepEqual(answerOf("1E300*((2+x)^-1060-2^-1060)", 1), [0, -4.290228916975381e-17]);
     assert.deepEqual(answerOf("1E300*((1+2^-1010*x)^0.0001220703125-1023*2^-1033*x)", 1), [1e300, 1.0864618449742195e-11]);
+    ["1E300*((9*2^-700+x)^1.5-863*2^-1055)", "1E300*(POWER(9*2^-700+x,1.5)-863*2^-1055)"].forEach((body) =>
+      assert.deepEqual(answerOf(body, 1), [2.590326893268155e-18, 1.962067894275756e195], body),
+    );
+    ["1E300*((1+2^-1010*x^2)^0.0001220703125-1023*2^-1033*x^2)", "1E300*(POWER(1+2^-1010*x^2,0.0001220703125)-1023*2^-1033*x^2)"].forEach((body) =>
+      assert.deepEqual(answerOf(body, 2), [1e300, 0, 1.0864618449742195e-11], body),
+    );
+    assert.deepEqual(answerOf("1E300*((1+2^-530*x)^-1-1023*2^-1070*x^2)", 2), [1e300, -2.8451311993408993e140, 7.905050333459945e-23]);
     const [, exactDerivative] = viewPowerSeries([2, 3], -1060);
     const [, roundedDerivative] = viewPowerSeries([2, 1 / 3], 3);
     assert.equal(exactDerivative?.uncertainty.mantissa, 0);

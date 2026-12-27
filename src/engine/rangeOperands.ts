@@ -397,6 +397,13 @@ export function isRangeWithNonReference(tokens: readonly FormulaToken[]): boolea
   return operands !== null && operands.length > 1 && decidingOperand({ operands }) !== undefined;
 }
 
+/** The operands of the whole of `tokens` when it is one range chain waiting on a call: its first operand that is no
+ *  reference is a call, which only its answer, evaluated in turn, can settle. Null otherwise. */
+export function wholeChainAwaitingCall(tokens: readonly FormulaToken[]): readonly RangeOperand[] | null {
+  const operands = wholeOperands(tokens, formulaReading(tokens));
+  return operands !== null && operands.length > 1 && decidingOperand({ operands })?.kind === "call" ? operands : null;
+}
+
 /** Which token indices stand inside a call's argument list. */
 export function insideCalls(tokens: readonly FormulaToken[]): boolean[] {
   const inside: boolean[] = Array.from({ length: tokens.length }, () => false);

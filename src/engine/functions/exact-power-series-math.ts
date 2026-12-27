@@ -213,3 +213,39 @@ export function exactPowerSeries(a: readonly number[], r: number): number[] {
   const first = powerOfStart(start, a[0] ?? 1, r);
   return numerators.map((numerator, k) => nearest(times(first.numerator, numerator), times(first.denominator, denominatorAt(k))));
 }
+
+// Past this a start's power of two is beyond any scaled value the bounded routes carry.
+const LARGEST_EXACT_START_POWER = 2 ** 20;
+
+/** 2^(e·r) for a power-of-two start 2^e where e·r is whole and within the carried powers; null otherwise. */
+function powerOfTwoPower(start: Dyadic, r: number): Quotient | null {
+  const exponent = dyadicOf(r);
+  if (start.integer !== 1n) return null;
+  const product = BigInt(start.power) * exponent.integer;
+  const divisor = exponent.power < 0 ? 1n << BigInt(-exponent.power) : 1n;
+  if (product % divisor !== 0n) return null;
+  const power = Number(exponent.power < 0 ? product / divisor : product << BigInt(exponent.power));
+  return Math.abs(power) < LARGEST_EXACT_START_POWER ? { numerator: { integer: 1n, power }, denominator: ONE } : null;
+}
+
+/** numerator / denominator as a dyadic where it is one; null otherwise. */
+function exactQuotient(numerator: Dyadic, denominator: Dyadic): Dyadic | null {
+  if (denominator.integer === 0n) return null;
+  const twos = bitLength(denominator.integer & -denominator.integer) - 1;
+  const odd = denominator.integer >> BigInt(twos);
+  return numerator.integer % odd === 0n ? { integer: numerator.integer / odd, power: numerator.power - denominator.power - twos } : null;
+}
+
+/** a^r's coefficients exactly, for a positive a_0 whose power a_0^r is an exact dyadic quotient (a power of two to a
+ *  whole power, or an exact dyadic root raised to a whole power): each a dyadic where it is one, else null. */
+export function exactDyadicPowerSeries(a: readonly number[], r: number): (Dyadic | null)[] {
+  const terms = a.map(dyadicOf);
+  const start = terms[0] ?? ONE;
+  const usable = a.every(Number.isFinite) && Number.isFinite(r) && start.integer > 0n;
+  const first = usable ? (powerOfTwoPower(start, r) ?? exactRootPower(start, r)) : null;
+  if (first === null) return a.map(() => null);
+  const factorials = factorialsUpTo(a.length);
+  const startPowers = powersOf(start, a.length);
+  const denominatorAt = (k: number): Dyadic => times(first.denominator, times(whole(factorials[k] ?? 1n), startPowers[k] ?? ONE));
+  return numeratorsOf(terms, dyadicOf(r), factorials, startPowers).map((numerator, k) => exactQuotient(times(first.numerator, numerator), denominatorAt(k)));
+}

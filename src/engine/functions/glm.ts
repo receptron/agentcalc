@@ -172,7 +172,7 @@ const glmHandler: FunctionHandler = (args, context) => {
   const exponentOf = model.countRange === true ? losslessNearOneExponent : nearOneExponent;
   const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
   // Under the binomial's log link a mean near 1 keeps its failure share only where the counts give it.
-  const failures = model.fittedFailure === undefined ? {} : { failures: failureShares(read.data.ys, trials) };
+  const failures = model.fittedFailure === undefined ? {} : { failures: failureShares(read.data.ys, trials), successes: read.data.ys };
   const glmData = { ...observed, design: data.design, ...failures };
   const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
   const oriented = orientedFit(name, model, glmData, read.data.ys, frame);
