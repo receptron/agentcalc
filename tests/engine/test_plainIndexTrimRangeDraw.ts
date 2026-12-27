@@ -1,7 +1,7 @@
 // TRIMRANGE of an INDEX over a union with plain positions (not taken element by element) whose area draws without a
 // choice is left for TRIMRANGE's scoped read where the cell's formula is that call alone or under SUM or COUNTA: the
-// area is drawn once and the answer follows that draw, as the area written as a choice does. SINGLE, other readers, a
-// range ending at such an INDEX and an area drawing nothing read it as before.
+// area is drawn once and the answer follows that draw, as the area written as a choice does. A range ending at such an
+// INDEX and an area drawing nothing read it as before (SINGLE and ROWS of it: test_drawnIndexAreaOnce.ts).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -57,10 +57,8 @@ describe("TRIMRANGE of a plain INDEX whose area draws without a choice", () => {
     );
   });
 
-  it("is read as before under SINGLE and other readers, as a range end, and with an area drawing nothing", () => {
+  it("is read as before as a range end and with an area drawing nothing", () => {
     const index = "INDEX((A1:A2,A3:A4),1,1,1+INT(2*RAND()))";
-    assert.deepEqual(drawnAnswer(`=SINGLE(TRIMRANGE(${index}))`, AREA_ONE_FIRST), { answer: 3, draws: 4 });
-    assert.deepEqual(drawnAnswer(`=ROWS(TRIMRANGE(${index}))`, AREA_ONE_FIRST).draws, 4);
     assert.deepEqual(drawnAnswer(`=SUM(A1:${index})`, AREA_TWO_FIRST), { answer: 6, draws: 1 });
     assert.deepEqual(drawnAnswer("=SUM(TRIMRANGE(INDEX((A1:A2,A3:A4),1,1,1+0*TODAY())))", AREA_ONE_FIRST), { answer: 1, draws: 0 });
   });
