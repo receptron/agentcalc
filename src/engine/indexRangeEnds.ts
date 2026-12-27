@@ -186,7 +186,14 @@ export function soleIndexEnd(arg: string, answersAlike: (text: string) => boolea
   const [reference = "", ...positions] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
   // A union or bracketed reference is read already as one cell (referenceCalls.ts), drawing there.
   if (!isCellReferenceArgument(reference)) return null;
-  return answersAlike(call) || positionsDrawOnce(positions) ? end : null;
+  return (answersAlike(call) && positionsPlain(positions)) || positionsDrawOnce(positions) ? end : null;
+}
+
+/** Whether an INDEX call's positions (`written`) name no range and call only scalar functions: a nested reference call
+ *  there would resolve to a range the reader lifts over before the pick is taken. */
+function positionsPlain(written: readonly string[]): boolean {
+  const positions = blankedLiterals(written.join(","));
+  return !positions.includes(":") && calledNames(positions).every((name) => SCALAR_CALLS.has(name.toUpperCase()));
 }
 
 /** Whether an INDEX call's positions (`written`) call one draw beside scalar functions only, naming nothing else. */

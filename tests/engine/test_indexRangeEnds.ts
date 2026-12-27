@@ -114,6 +114,8 @@ describe("soleIndexEnd", () => {
       "A1:INDEX((A1:A4),INT(RAND()))",
       "A1:INDEX((A1:A2,A3:A4),1,1,2)",
       "A1:INDEX((A1:A4),0)",
+      "A1:INDEX(A1:A4,1/0,A1:INDEX(A1:A4,2))",
+      "A1:INDEX(A1:A4,ROWS(B1:B2))",
       "A1:INDEX(A1:A4,IF(RAND()<1,3,1),TRUE)",
       "A1:INDEX(A1:A4,IF(RAND()<1,3,1),true)",
     ].forEach((text) => assert.equal(sole(text), null, text));

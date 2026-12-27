@@ -157,6 +157,8 @@ describe("an INDEX range end left as before (#823)", () => {
       [`=SUM(${range},true)`, [HIGH], "#VALUE!", 1],
       [`=SUM(${range},A1:INDEX(A1:A4,IF(1,3,1),true))`, [HIGH], "#VALUE!", 1],
       [`=SUM(Missing!A1,${range})`, [HIGH], "#REF!", 0],
+      [`=SUM(A1:INDEX(A1:A4,1/0,A1:INDEX(A1:A4,2)),${range})`, [HIGH], "#VALUE!", 1],
+      [`=SUM(${range},A1:INDEX(A1:A4,1/0,A1:INDEX(A1:A4,2)))`, [HIGH], "#VALUE!", 1],
       ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], "#VALUE!", 2],
       ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], "#VALUE!", 4],
     ];

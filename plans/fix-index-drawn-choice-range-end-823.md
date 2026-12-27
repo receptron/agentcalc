@@ -13,7 +13,8 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
 - `indexRangeEnds.ts` (pure): `soleIndexEnd`, whether an argument is one range chain naming no sheet that ends at one
   INDEX call written alone picking from a plain reference written in it (a union or bracketed one is read already as
   one cell, drawing there), each area bounded, its positions answering
-  no table (`picksWrittenReference`), and that call answers alike or its positions call one `RAND` or `RANDBETWEEN`
+  no table (`picksWrittenReference`), and that call answers alike with positions naming no range and calling only scalar functions (a nested reference
+  call there resolves to a range the reader lifts over), or its positions call one `RAND` or `RANDBETWEEN`
   beside scalar functions only, with no reference, array or other name (a logical literal included) in them, (so nothing there is evaluated twice). Such a call always names a reference or an error, draws at most once, and no
   other operand of the chain can fail ahead of it. `READS_INDEX_ENDS` lists the readers of range values this applies
   to. `liftsOverPositions` moves here from referenceCalls.ts unchanged; `wholeChainAwaitingCall` is added to
