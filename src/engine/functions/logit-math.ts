@@ -12,6 +12,8 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
+import { exactlyRestoredRow } from "./exact-coefficient-row-math";
+import type { Rational } from "./exactRational";
 import { inverse, type Matrix } from "./matrix-math";
 import { scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
@@ -141,9 +143,11 @@ export function nullLogLikelihood(ys: readonly number[]): number {
 }
 
 /** One coefficient's row: name, coefficient, standard error, z, two-sided p and the interval. */
+const reachOf = (error: number): number => normalUpperQuantile(TAIL_SHARE) * error;
+
 function coefficientRow(name: CellValue, coefficient: number, error: number): CellValue[] {
   const z = coefficient / error;
-  const reach = normalUpperQuantile(TAIL_SHARE) * error;
+  const reach = reachOf(error);
   return [name, coefficient, error, z, 2 * normalUpperTail(Math.abs(z)), coefficient - reach, coefficient + reach];
 }
 
@@ -154,6 +158,8 @@ export interface CoefficientSource {
   exponents: number[];
   withConstant: boolean;
   names: CellValue[];
+  /** A coefficient known exactly, by its column, answered from that value rather than from the fit's rounded one. */
+  exactCoefficients?: readonly (Rational | undefined)[];
 }
 
 /** What LOGIT summarises: the fit at the data's scale, the outcomes, and the names. */
@@ -164,12 +170,14 @@ export interface LogitSummary extends CoefficientSource {
 }
 
 /** The coefficient rows, the constant first, each found in the fit's scale and answered in the scale of its x. */
-function coefficientRows({ fit, exponents, withConstant, names }: CoefficientSource): CellValue[][] {
+function coefficientRows({ fit, exponents, withConstant, names, exactCoefficients }: CoefficientSource): CellValue[][] {
   const labels = [...(withConstant ? ["const"] : []), ...names];
   return labels.map((label, j) => {
     // The covariance's own power of two is restored after the root, so an error whose variance passes the doubles is kept.
     const error = timesPowerOfTwo(Math.sqrt(fit.covariance[j]?.[j] ?? 0), (fit.covarianceExponent ?? 0) / 2);
-    return rowInColumnUnits(coefficientRow(label, fit.coefficients[j] ?? 0, error), exponents[j] ?? 0);
+    const row = coefficientRow(label, fit.coefficients[j] ?? 0, error);
+    const exact = exactCoefficients?.[j];
+    return exact === undefined ? rowInColumnUnits(row, exponents[j] ?? 0) : exactlyRestoredRow(row, exact, reachOf(error), exponents[j] ?? 0);
   });
 }
 
