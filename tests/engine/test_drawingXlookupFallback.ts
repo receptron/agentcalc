@@ -81,7 +81,8 @@ describe("answers as on main", () => {
       [`=${xlookup("99", "OFFSET(A1,RAND()*0+1,1)")}`, 12],
       [`=${xlookup("99", "OFFSET(E8,RAND()*0,0)")}`, 75],
       [`=${xlookup("99", "OFFSET(A1,RAND()*0,-1)")}`, "#REF!"],
-      ["=XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0),RAND()*0)", 1],
+      // The drawn match mode is decided before the fallback it leaves read (heldOccurrences.ts).
+      ["=XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0),RAND()*0)", 11],
       ["=XLOOKUP(A11,A11:A12,B1:B2,OFFSET(A1,RAND()*0+1,0))", 2],
     ]);
   });
