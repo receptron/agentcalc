@@ -24,8 +24,15 @@ import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
+import { isCellArray } from "./cellArray";
+import { isWrittenValue } from "./writtenValue";
+import { wholeCall } from "./heldDecisions";
+import { mentionsMissingSheet } from "./sheetMentions";
+import { callsTakeTheirCounts, endsBesideOneCell, isPlainDecision } from "./plainDecision";
+import { functionRegistry } from "./registry";
+import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
-import { passedThrough, passesDirectly } from "./passedReference";
+import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { calledReferenceOf, passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -58,13 +65,43 @@ interface ReadAhead {
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
- *  that INDEX or a catcher answers; null when it chooses no single cell. What is read ahead is as `ahead` permits. */
-function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead): string | null {
-  const answer = passedThrough(text, passingReader(context, ahead), evaluate);
+ *  that INDEX, a catcher or a drawn decision's value answers; null when it chooses no single cell. What is read ahead is
+ *  as `ahead` permits. */
+function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead, around: string | null): string | null {
+  const reader = passingReader(context, ahead);
+  const answer = passedThrough(text, reader, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
   const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
-  return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
+  if (isSpreadsheetError(cell) || isSoleReference(cell)) return cell;
+  const settled =
+    around !== null && reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
+  return settled ? decidedValueEnd(text, chosen, reader) : null;
+}
+
+/** For a plain decision (`isPlainDecision`) already decided, whose chosen argument is one value: the error the range
+ *  end then answers, so the decision is never drawn again; else null. Reached only where the range's other end is one
+ *  cell, the text read around the call draws nothing and miscounts no call, and the call names no missing sheet. */
+function decidedValueEnd(call: string, chosen: string, reader: PassingReader): string | null {
+  if (chosen === "" || !decidesByFirstDrawAlone(call, reader)) return null;
+  if (!isWrittenValue(chosen)) return null;
+  const value = reader.evaluateKeepingTables(chosen);
+  return isCellArray(value) ? null : endErrorCode(value);
+}
+
+/** Whether `call` is a plain decision (plainDecision.ts), every call in it given a count it takes, whose first argument
+ *  draws. */
+function decidesByFirstDrawAlone(call: string, reader: PassingReader): boolean {
+  const parts = wholeCall(call);
+  if (parts === null || !isPlainDecision(parts, call)) return false;
+  if (reader.answersAlike(parts.args[0] ?? "")) return false;
+  return callsTakeTheirCounts(call, takesArgumentCount);
+}
+
+/** `name`'s arguments counted as it takes them. */
+function takesArgumentCount(name: string, count: number): boolean {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesCount(definition, count);
 }
 
 /** The reference a whole OFFSET or INDIRECT call chosen names; null where it names none, an error included, which the
@@ -91,9 +128,16 @@ function readAhead(text: string, blanked: string, start: number, close: number, 
   return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value: anew && !standsUnread(blanked, start) };
 }
 
+/** Whether `formula` is the cell's whole formula as written, not a piece of it read on its own: a reference call or a
+ *  catcher reads its argument so, and a reference call may read it again. */
+const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
+  context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
+
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
- *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand. */
-function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext): string {
+ *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
+ *  `cellFormula` is the cell's own formula as written, or null for a piece of it; the text around the call is read
+ *  from it, so a later call already replaced hides no draw. */
+function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext, cellFormula: string | null): string {
   const start = match.index ?? 0;
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + match[0].length - 1);
@@ -101,7 +145,12 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]));
+  // Calls are replaced last first, so the text before this one is the cell formula's own and the text after it is not.
+  const around =
+    cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
+      ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
+      : null;
+  const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]), around);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 
@@ -112,6 +161,7 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
   const known: { bracketed?: boolean } = {};
   // Read from the formula as received: a rewrite on another sheet writes brackets of its own.
   const isBracketed = (): boolean => (known.bracketed ??= holdsBracketedRangeOperand(formula));
-  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, isBracketed, context), formula);
+  const cellFormula = isCellFormula(formula, context) ? formula : null;
+  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, isBracketed, context, cellFormula), formula);
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }
