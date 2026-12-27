@@ -12,9 +12,14 @@ so `=COUNTIF(IF(TRUE,1/0,S!A1+RAND()),1)` was `#REF!` too.
 
 - `readSheetQualifier.ts` (pure): a sheet-qualified reference or union keeps its qualifier; a calculation naming only
   sheets the workbook has (`namesOnlyKnownSheets`: no 3-D span, every `!` an error literal or a known sheet's) is read on
-  the formula's own sheet. `resolveSheetData` uses it.
+  the formula's own sheet when calculating it again changes nothing (no draw, clock, callback or chart, injected as
+  `calculatesAlikeAgain`), so it is not calculated an extra time there. A qualifier written before a call
+  (`'S'!RAND()`, `qualifiesACall`) names no reference and keeps it. `resolveSheetData` uses it.
 - `argumentReadAhead.ts` / `rangeErrorReads.ts`: a drawing range argument is kept on the readers' path only where it names
-  a sheet the workbook may not have (`namesUnknownSheet`), so one naming existing sheets is settled as one naming none.
+  a sheet the workbook may not have or qualifies a call (`namesUnknownSheet`), so one naming existing sheets is settled as
+  one naming none.
+- Moved pins: an XLOOKUP return array `S!A1+RAND()` / `S!A1+IFERROR(A1:RAND(),5)` on sheet S now calculates as the same
+  array naming `A1` plainly does, rather than answering `#N/A` with one draw fewer.
 
 ## Checked
 

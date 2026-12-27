@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readSheetQualifier } from "../../src/engine/readSheetQualifier.ts";
+import { qualifiesACall, readSheetQualifier } from "../../src/engine/readSheetQualifier.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -15,24 +15,35 @@ import { pick, seededRandom, type Random } from "./seededRandom.ts";
 const baseSeed = Number(process.env["SHEET_QUALIFIER_SEED"] ?? Date.now() % 1_000_000);
 const SAMPLES = 80;
 const isSheet = (name: string): boolean => ["S", "My S"].includes(name);
+const READING = { isSheet, calculatesAlikeAgain: (text: string): boolean => !text.includes("RAND") };
 
 describe("readSheetQualifier", () => {
   it("keeps the qualifier of a reference, a union, and a calculation naming a missing sheet or a 3-D span", () => {
-    assert.deepEqual(readSheetQualifier("S!A1", isSheet), { sheetName: "S", ref: "A1" });
-    assert.deepEqual(readSheetQualifier("'My S'!A1:B2", isSheet), { sheetName: "My S", ref: "A1:B2" });
-    assert.deepEqual(readSheetQualifier("Nope!A1", isSheet), { sheetName: "Nope", ref: "A1" });
-    assert.notEqual(readSheetQualifier("(S!A1,S!B1)", isSheet), null);
-    assert.notEqual(readSheetQualifier("IF(TRUE,1,Nope!A1)", isSheet), null);
-    assert.notEqual(readSheetQualifier("SUM(S:S!A1)", isSheet), null);
-    assert.notEqual(
-      readSheetQualifier("IF(TRUE,1,S!A1)", () => false),
-      null,
-    );
+    assert.deepEqual(readSheetQualifier("S!A1", READING), { sheetName: "S", ref: "A1" });
+    assert.deepEqual(readSheetQualifier("'My S'!A1:B2", READING), { sheetName: "My S", ref: "A1:B2" });
+    assert.deepEqual(readSheetQualifier("Nope!A1", READING), { sheetName: "Nope", ref: "A1" });
+    assert.notEqual(readSheetQualifier("(S!A1,S!B1)", READING), null);
+    assert.notEqual(readSheetQualifier("IF(TRUE,1,Nope!A1)", READING), null);
+    assert.notEqual(readSheetQualifier("SUM(S:S!A1)", READING), null);
+    assert.notEqual(readSheetQualifier("IF(TRUE,1,S!A1)", { ...READING, isSheet: () => false }), null);
+  });
+
+  it("keeps the qualifier of a calculation that does not calculate alike again", () => {
+    ["S!A1+RAND()", "'S'!RAND()", "IF(TRUE,1,S!A1+RAND())"].forEach((text) => assert.notEqual(readSheetQualifier(text, READING), null, text));
+  });
+
+  it("keeps the qualifier written before a call, which names no reference", () => {
+    ["'S'!RAND()", "1+S!ABS(1)", "S! SUM (A1)"].forEach((text) => assert.notEqual(readSheetQualifier(text, READING), null, text));
+  });
+
+  it("finds a qualifier before a call, but not one before a reference or inside a literal", () => {
+    ["'S'!RAND()", "1+S!ABS(1)", "S! SUM (A1)"].forEach((text) => assert.equal(qualifiesACall(text), true, text));
+    ["S!A1+ABS(1)", "SUM('My S'!A1:A2)", '"S!ABS("&A1', "A1", ""].forEach((text) => assert.equal(qualifiesACall(text), false, text));
   });
 
   it("reads a calculation naming only sheets the workbook has, and a text naming no sheet, on the formula's own sheet", () => {
     ["IF(TRUE,1,S!A1)", "S!A1+ABS(1)", "SUM('My S'!A1:A2)", "IF(TRUE,#REF!,S!A1)", "A1", "IF(TRUE,1,B1)", "", "1"].forEach((text) =>
-      assert.equal(readSheetQualifier(text, isSheet), null, text),
+      assert.equal(readSheetQualifier(text, READING), null, text),
     );
   });
 });

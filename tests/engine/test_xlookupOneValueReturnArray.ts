@@ -75,8 +75,10 @@ describe("a one-value return array XLOOKUP answers from", () => {
       assert.equal(callsOf("RANDBETWEEN", `=${call}`), 1, call),
     );
     assert.equal(callsOf("ABS", "=XLOOKUP(1,A1,SUM(MAP(A1,LAMBDA(x,ABS(x)))))"), 1);
-    assert.equal(callsOf("RAND", "=XLOOKUP(1,A1,S!A1+RAND(),,0*RAND())"), 1);
-    assert.equal(callsOf("RAND", "=XLOOKUP(1,A1,S!A1+IFERROR(A1:RAND(),5),,0*RAND())"), 1);
+    // Naming the formula's own sheet S calculates as naming its cell plainly does.
+    ["S!A1+RAND()", "S!A1+IFERROR(A1:RAND(),5)"].forEach((ret) =>
+      assert.equal(callsOf("RAND", `=XLOOKUP(1,A1,${ret},,0*RAND())`), callsOf("RAND", `=XLOOKUP(1,A1,${ret.slice("S!".length)},,0*RAND())`), ret),
+    );
     assert.equal(callsOf("NOW", "=XLOOKUP(1,A1,IFERROR(SUM(A1:NOW()),5),,0*RAND())"), 0);
   });
 

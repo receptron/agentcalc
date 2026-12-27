@@ -22,6 +22,8 @@ import { isCodeText } from "./codeText";
 import { TEXT_FORMAT } from "./writtenEntry";
 import { splitSheetReference } from "./sheetReference";
 import { readSheetQualifier } from "./readSheetQualifier";
+import { answersAlikeAhead } from "./referenceCalls";
+import { callsOnlyPureFunctions } from "./computedRangeReads";
 import { sheetNameMatching } from "./sheetNames";
 import { answeredAheadOfMissingOperand, missingSheetOperand } from "./missingSheetOperands";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
@@ -486,7 +488,10 @@ function openSheet(
   // caller picks the terminal action (#REF! for a single cell, [] for a range). Values read across
   // sheets are RAW: an opened sheet is never formatted, so a date reads as its serial, not "03/04/2025".
   const resolveSheetData = (fullRef: string): ResolvedSheetRef | null => {
-    const qualified = readSheetQualifier(fullRef, (name) => sheetNameMatching(workbookSheetNames, name) !== null);
+    const qualified = readSheetQualifier(fullRef, {
+      isSheet: (name) => sheetNameMatching(workbookSheetNames, name) !== null,
+      calculatesAlikeAgain: (text) => answersAlikeAhead(text) && callsOnlyPureFunctions(text),
+    });
     if (!qualified) return { sheetData: calculated, ref: fullRef, read: getRawValue, sheet: self };
     const name = sheetNamed(qualified.sheetName);
     const target = opened.get(name) ?? openOther(name);
