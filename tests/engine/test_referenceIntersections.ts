@@ -181,9 +181,38 @@ describe("withIntersectionsWritten over brackets", () => {
     );
   });
 
+  it("reads a bracketed chain written as its overlap as an operand in turn", () => {
+    assert.equal(written("SUM((A1 A1:B2) A1)"), "SUM(A1)");
+    assert.equal(written("SUM(A1 (A1:B2 A1))"), "SUM(A1)");
+    assert.equal(written("(A1:B2 B1:B3) B2:C3"), "B2");
+    assert.equal(written("SUM(((A1:C3 B1:C3) (A2:C3 A1:B3)) B2)"), "SUM(B2)");
+    assert.equal(written("SUM((A1 B1) C1)"), "SUM(#NULL!)");
+    assert.equal(written("SUM((A1 B1))"), "SUM((#NULL!))");
+  });
+
   it("writes a reference under brackets deeper than the call stack goes", () => {
     const depth = DEEP_BRACKETS;
     assert.equal(written(`SUM(${"(".repeat(depth)}A1:B2${")".repeat(depth)} B2)`), "SUM(B2)");
+  });
+});
+
+describe("withIntersectionsWritten over a chain with a bracketed chain in it", () => {
+  it("intersects a chain with a bracketed chain in it left to right, its first error answering", () => {
+    assert.equal(written("SUM((A1 A1) B1 Sheet2!A1)"), "SUM(#NULL!)");
+    assert.equal(written("SUM((A1 A1) Sheet2!A1 Sheet2!B1)"), "SUM(#REF!)");
+    assert.equal(written("SUM(A1 (Sheet2!A1 Sheet2!A1) B1)"), "SUM(#REF!)");
+  });
+
+  it("keeps a spaced call's brackets a call after the chain before it is written", () => {
+    assert.equal(written("SUM(A1 A1:LOG10 (A1))"), "SUM(A1 (A1))");
+    assert.equal(written("SUM(A1 A1:LOG10 (B1))"), "SUM(A1 (B1))");
+    // A registered name before a spaced bracket is still a cell to a chain on its left, as without the brackets.
+    assert.equal(written("SUM((A1 A1) LOG10 (100))"), written("SUM(A1 A1 LOG10 (100))"));
+  });
+
+  it("writes a chain nested in brackets deeper than the call stack goes, in time close to its length", () => {
+    const depth = DEEP_BRACKETS;
+    assert.equal(written(`SUM(${"(".repeat(depth)}A1${" A1:B2)".repeat(depth)})`), "SUM((A1))");
   });
 });
 
@@ -210,6 +239,10 @@ describe("the intersection operator in a sheet", () => {
       ["=SUM(((A1:C3)) ( B:B ) (2:2))", "=SUM(A1:C3 B:B 2:2)"],
       ["=B2 (A1:C3)", "=B2 A1:C3"],
       ["=(A1) (B1)", "=A1 B1"],
+      ["=SUM((A1 A1:B2) A1)", "=SUM(A1 A1:B2 A1)"],
+      ["=SUM((A1:B2 B1:B3) B2:C3)", "=SUM(A1:B2 B1:B3 B2:C3)"],
+      ["=(A1:B2 B1:B3) B2:C3", "=A1:B2 B1:B3 B2:C3"],
+      ["=SUM((A1 B1) C1)", "=SUM(A1 B1 C1)"],
     ].forEach(([bracketed = "", plain = ""]) => assert.equal(valueBelow(rows, bracketed), valueBelow(rows, plain), bracketed));
     assert.equal(valueBelow(rows, "=(B2) A1:C3"), 5);
   });

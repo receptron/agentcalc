@@ -2,7 +2,8 @@
  * ZETA, DIGAMMA, POLYGAMMA, BETA, GAMMAINC, BETAINC, EXPINT, EI, LAMBERTW, LEGENDRE, ELLIPK, ELLIPE and
  * HYP2F1: the special functions of scipy.special, real-valued on their real domains. Not Excel or Google
  * Sheets functions. Each answers #NUM! where scipy answers inf or nan (a pole, outside the domain, past
- * a double's range). The numerics live in the *-math files beside this one.
+ * a double's range), but POLYGAMMA for 170 < n < 2^53, which answers wherever ψ⁽ⁿ⁾ is a double. The numerics live in the
+ * *-math files beside this one.
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
@@ -22,7 +23,7 @@ const OPTIONAL_AT = 1;
 const UPPER_AT = 2;
 const PRINCIPAL_BRANCH = 0;
 
-/** A handler over `count` numbers whose rule answers NaN or ±∞ where scipy has no finite answer: #NUM! there. */
+/** A handler over `count` numbers whose rule answers NaN or ±∞ where it has no finite answer: #NUM! there. */
 const special = (count: number, rule: (values: number[]) => number): FunctionHandler => numericHandler(count, (values) => finiteOrNum(rule(values)));
 
 /** The first two arguments as numbers, or the first error among them. */

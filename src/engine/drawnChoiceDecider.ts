@@ -22,8 +22,15 @@ export function drawsOnlyNumbers(decider: string): boolean {
   return DRAW_ARITHMETIC.test(decider) && HAS_DRAW.test(decider);
 }
 
+/** A choice's name, its first argument and the rest. */
+export interface DrawnChoice {
+  name: string;
+  decider: string;
+  rest: string[];
+}
+
 /** The parts of `text` when it is such a choice: its name, its first argument and the rest; null for any other text. */
-export function drawnChoiceParts(text: string): { name: string; decider: string; rest: string[] } | null {
+export function drawnChoiceParts(text: string): DrawnChoice | null {
   const call = BARE_CALL.test(text.trim()) ? adjacentCallParts(text) : null;
   const [decider, ...rest] = call?.args ?? [];
   if (call === null || !DECIDED_BY_FIRST.has(call.name) || decider === undefined || !drawsOnlyNumbers(decider)) return null;
@@ -34,10 +41,12 @@ const NUMBER_LITERAL = /^(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i;
 const TEXT_LITERAL = /^"(?:[^"]|"")*"$/;
 const LOGICAL_LITERAL = /^(?:TRUE|FALSE)$/i;
 
+/** Whether `arg` is an unsigned number, text or logical literal. */
+export const isPlainLiteral = (arg: string): boolean => [NUMBER_LITERAL, TEXT_LITERAL, LOGICAL_LITERAL].some((literal) => literal.test(arg.trim()));
+
 /** Whether a choice's answer `arg` is one it hands on as written, drawing and calling nothing: an unsigned number, text or
  *  logical literal, a reference or union of references, or a name `isFunctionName` accepts. Anything else is not. */
 export function answersAsWritten(arg: string, isFunctionName: (name: string) => boolean): boolean {
   const written = arg.trim();
-  const isLiteral = [NUMBER_LITERAL, TEXT_LITERAL, LOGICAL_LITERAL].some((literal) => literal.test(written));
-  return isLiteral || unionPieces(written) !== null || isFunctionName(written);
+  return isPlainLiteral(written) || unionPieces(written) !== null || isFunctionName(written);
 }
