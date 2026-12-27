@@ -5,7 +5,7 @@
  * Pure.
  */
 
-import { twoProduct } from "./double-double-math";
+import { twoProduct, twoSum } from "./double-double-math";
 import { scaledOf } from "./exact-residual-math";
 import { exact, rounded, UNBOUNDED, type Bounded, type ScaledStep } from "./rangeKeptRecurrence";
 import { scaledExpOfNegative } from "./scaledNumber";
@@ -19,8 +19,12 @@ const ROUNDINGS_PER_POWER = 2;
 const ROUNDINGS = 4;
 // Taking whole multiples of ln 2 from t: the split's low product and the last subtraction.
 const REDUCTION_ROUNDINGS = 2;
-// Math.log's ulp carried by m, the product and t's sum, each at most |t| + ln 2/2 in size: so a power of two keeps a tight start.
-const ROUNDINGS_PER_ARGUMENT = 3;
+// Math.log's ulp carried by m and the product (|m·ln(mantissa)| ≤ |t| + ln 2/2), and t's sum: a power of two stays tight.
+const ROUNDINGS_PER_ARGUMENT = 2;
+// Past twice the carried exponents the split's whole part alone puts a normalised start out of range (|t| ≤ |m|·ln √2).
+const LARGEST_VIEW_SPLIT = 2 * LARGEST_START_EXPONENT;
+// A weight's error terms are exact; their sum rounds once, and a subnormal low part can be off by half the smallest step.
+const ERROR_SUM_SLACK = 1 + 4 * Number.EPSILON;
 // Below this a whole m's weights (m + 1)·j − k are exact for every order TAYLOR takes.
 const EXACT_WHOLE_POWER = 2 ** 40;
 const WEIGHT_ROUNDINGS = 2;
@@ -56,15 +60,26 @@ export function boundedPowerStart(f0: number, m: number): Bounded {
   return rounded({ mantissa: exponential, exponent: parts.whole }, startRounding(m, ROUNDINGS));
 }
 
-/** f₀^m as boundedPowerStart, with e^t carried scaled (t less whole multiples of ln 2, split as fdlibm does), so a
- *  large |m| keeps a bound where e^t alone passes the doubles; unbounded only past the bounded route's exponents. */
+/** startParts with the mantissa in [√½, √2), so a base near 1 puts its size in t rather than in n: null where n alone
+ *  puts f₀^m past the carried exponents. */
+function viewStartParts(f0: number, m: number): { whole: number; argument: number } | null {
+  const scaled = scaledOf(f0);
+  const [mantissa, exponent] = scaled.mantissa > Math.SQRT2 ? [scaled.mantissa / 2, scaled.exponent + 1] : [scaled.mantissa, scaled.exponent];
+  const [high, low] = twoProduct(exponent, m);
+  const whole = Math.round(high);
+  if (!(f0 > 0) || !Number.isFinite(m) || !(Math.abs(whole) < LARGEST_VIEW_SPLIT)) return null;
+  return { whole, argument: m * Math.log(mantissa) + (high - whole + low) * Math.LN2 };
+}
+
+/** f₀^m with e^t carried scaled (t less whole multiples of ln 2, split as fdlibm does) and its rounding by |t|, so a
+ *  large |m| keeps a bound; unbounded only where n plus e^t's own power of two passes the carried exponents. */
 export function reducedPowerStart(f0: number, m: number): Bounded {
-  const parts = startParts(f0, m);
+  const parts = viewStartParts(f0, m);
   if (parts === null || !(Math.abs(parts.argument) < LARGEST_START_EXPONENT * Math.LN2)) return UNBOUNDED;
   const exponential = scaledExpOfNegative(-parts.argument);
   const whole = parts.whole + exponential.exponent;
   if (!(Math.abs(whole) < LARGEST_START_EXPONENT)) return UNBOUNDED;
-  const rounding = (ROUNDINGS_PER_ARGUMENT * (Math.abs(parts.argument) + 1) + ROUNDINGS + REDUCTION_ROUNDINGS) * Number.EPSILON;
+  const rounding = (ROUNDINGS_PER_ARGUMENT * (Math.abs(parts.argument) + Math.LN2) + ROUNDINGS + REDUCTION_ROUNDINGS) * Number.EPSILON;
   return rounded({ mantissa: exponential.mantissa, exponent: whole }, powerOfTwoAbove(rounding));
 }
 
@@ -77,9 +92,26 @@ function weight(m: number, j: number, k: number): Bounded {
   return { value: scaledOf(value), uncertainty: scaledOf(spread) };
 }
 
-/** Coefficient k of f^m: the bounded start at k = 0 (`start`), then Miller's step over the coefficients before it (`power`). */
-export function powerStep(base: Series, m: number, k: number, power: (j: number) => Bounded, start = boundedPowerStart): ScaledStep {
-  if (k === 0) return { products: [[start(at(base, 0), m)]], divisors: [] };
-  const products = indices(k).map((i) => [weight(m, i + 1, k), exact(at(base, i + 1)), power(k - i - 1)]);
+/** (m + 1)·j − k as m·j + (j − k), with the exact errors of the product and the sum as its width: so a weight as small
+ *  as m keeps a width its own size. */
+function carriedWeight(m: number, j: number, k: number): Bounded {
+  const [product, productError] = twoProduct(m, j);
+  const [value, sumError] = twoSum(product, j - k);
+  const error = Math.abs(productError) + Math.abs(sumError);
+  return { value: scaledOf(value), uncertainty: scaledOf(error === 0 ? 0 : error * ERROR_SUM_SLACK + Number.MIN_VALUE) };
+}
+
+/** How a power's start and weights are bounded: the root recovery's, or the function view's, tighter where |m| is large or small. */
+export interface PowerRoute {
+  readonly start: (f0: number, m: number) => Bounded;
+  readonly weight: (m: number, j: number, k: number) => Bounded;
+}
+export const RECOVERY_POWER_ROUTE: PowerRoute = { start: boundedPowerStart, weight };
+export const VIEW_POWER_ROUTE: PowerRoute = { start: reducedPowerStart, weight: carriedWeight };
+
+/** Coefficient k of f^m: the route's bounded start at k = 0, then Miller's step over the coefficients before it (`power`). */
+export function powerStep(base: Series, m: number, k: number, power: (j: number) => Bounded, route = RECOVERY_POWER_ROUTE): ScaledStep {
+  if (k === 0) return { products: [[route.start(at(base, 0), m)]], divisors: [] };
+  const products = indices(k).map((i) => [route.weight(m, i + 1, k), exact(at(base, i + 1)), power(k - i - 1)]);
   return { products, divisors: [k, at(base, 0)] };
 }

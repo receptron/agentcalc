@@ -1,10 +1,12 @@
 /**
- * The drawing references a FILTER reads only when it keeps nothing, found in a formula's text without evaluating it,
- * so each can be held unread (heldOccurrences.ts) and resolved, once, if FILTER reads it. Permitted, and nothing else:
- * `FILTER(range,range<op>number,fallback)`, the range written on the grid of the formula's own sheet, the include the
- * same range compared with an unsigned number, the fallback a reference `isHeldReference` (heldReferenceText.ts)
- * permits; and the whole formula one of ENCLOSING_FORMS around such calls, with or without a trailing `&"|"&RAND()`.
- * Pure.
+ * The drawing references a call reads only when it needs them, found in a formula's text without evaluating it, so
+ * each can be held unread (heldOccurrences.ts) and resolved, once, if the call reads it. Permitted, and nothing else:
+ * - FILTER's if_empty in `FILTER(range,range<op>number,fallback)`, the include the same range compared with an
+ *   unsigned number;
+ * - XLOOKUP's if_not_found in `XLOOKUP(key,range,range,fallback[,mode[,mode]])`, the key written without a draw
+ *   (`WRITTEN_KEY`) and the modes whole numbers;
+ * each range written on the grid of the formula's own sheet, the fallback a reference `isHeldReference`
+ * (heldReferenceText.ts) permits; and the whole formula one of that call's forms around such calls. Pure.
  */
 
 import { argumentStarts } from "./argumentStarts";
@@ -16,17 +18,38 @@ import { parseFunctionArgs } from "./expressionText";
 import type { Span } from "./heldDecisions";
 
 const FILTER_CALL = /FILTER\(/gi;
+const XLOOKUP_CALL = /XLOOKUP\(/gi;
 const PLAIN_NUMBER = /^\d+(?:\.\d+)?$/;
+const PLAIN_INTEGER = /^-?\d+$/;
 const COMPARISON = /^(?:<=|>=|<>|[<>=])/;
+// A key written as numbers, quoted text or cells, joined by arithmetic: deterministic, so the search draws nothing.
+const KEY_TERM = String.raw`(?:\d+(?:\.\d+)?|"[^"]*"|\$?[A-Z]{1,3}\$?\d+)`;
+const WRITTEN_KEY = new RegExp(String.raw`^${KEY_TERM}(?:\s*[-+*/]\s*${KEY_TERM})*$`, "i");
 const FILTER_ARGUMENTS = 3;
-// A character no formula holds, so no name written in the formula reads as a held FILTER's place.
-const FILTER_PLACE = "\u0000";
-// Other readers may read the held error otherwise, and a LET or LAMBDA around it may rebind its names.
-const ENCLOSING_FORMS = new Set(["@", "ROWS(@)", "ABS(@+0)", "POWER(@,@)"].map((form) => form.replace(/@/g, FILTER_PLACE)));
-const RANGE_FORMS = new Set(["@", "ROWS(@)", "ABS(@+0)"].map((form) => form.replace(/@/g, FILTER_PLACE)));
-const TRAILING_DRAW = /&"\|"&RAND\(\)$/i;
+const XLOOKUP_ARGUMENTS = { min: 4, max: 6 };
+const XLOOKUP_FALLBACK = 3;
+// A character no formula holds, so no name written in the formula reads as a held call's place.
+const CALL_PLACE = "\u0000";
+const TRAILING_DRAW = '&"|"&RAND()';
+const placed = (forms: readonly string[]): Set<string> => new Set(forms.map((form) => form.replace(/@/g, CALL_PLACE)));
+const withTrailingDraw = (forms: readonly string[]): string[] => [...forms, ...forms.map((form) => form + TRAILING_DRAW)];
+// Other readers may read the held error otherwise, and a LET or LAMBDA around it may rebind its names. A range's error,
+// read ahead where the range is written, stops a later draw or operand, and so does the error ROW reads ahead.
+const FILTER_FORMS = placed(withTrailingDraw(["@", "ROWS(@)", "ABS(@+0)", "POWER(@,@)"]));
+const FILTER_RANGE_FORMS = placed(["@", "ROWS(@)", "ABS(@+0)"]);
+const XLOOKUP_READERS = ["@", '@&"X"', "ISREF(@)", "ISBLANK(@)", "ROWS(@)", "SUM(@)", "ABS(@+0)", "POWER(@,@)"];
+const XLOOKUP_FORMS = placed([...withTrailingDraw(XLOOKUP_READERS), "ROW(@)"]);
 const LOWER_ASCII = /[a-z]/g;
 const LEADING_EQUALS = /^=/;
+
+/** A call that reads one argument only when it needs it: how it is written, and which argument, if any, it may hold. */
+interface HeldCall {
+  readonly call: RegExp;
+  readonly name: string;
+  readonly fallbackOf: (args: readonly string[]) => number | null;
+  readonly forms: ReadonlySet<string>;
+  readonly rangeForms: ReadonlySet<string>;
+}
 
 /** `text` with its ASCII letters upper-cased and nothing else changed: Unicode folding turns `ſ` into `S`. */
 const asciiUpperCase = (text: string): string => text.replace(LOWER_ASCII, (letter) => letter.toUpperCase());
@@ -43,47 +66,71 @@ function comparesRange(include: string, range: string): boolean {
   return operator !== undefined && PLAIN_NUMBER.test(rest.slice(operator.length).trim());
 }
 
+/** FILTER's if_empty, where the call is `FILTER(range, range<op>number, fallback)`. */
+function filterFallback(args: readonly string[]): number | null {
+  const [range = "", include = "", fallback = ""] = args;
+  const permitted = args.length === FILTER_ARGUMENTS && isGridReference(range, true) && comparesRange(include, range) && isHeldReference(fallback);
+  return permitted ? FILTER_ARGUMENTS - 1 : null;
+}
+
+/** XLOOKUP's if_not_found, where the call is `XLOOKUP(key, range, range, fallback[, mode[, mode]])`: the key written
+ *  without a draw (`WRITTEN_KEY`), the modes whole numbers. */
+function xlookupFallback(args: readonly string[]): number | null {
+  const [key = "", lookup = "", returned = "", fallback = "", ...modes] = args;
+  const sized = args.length >= XLOOKUP_ARGUMENTS.min && args.length <= XLOOKUP_ARGUMENTS.max;
+  const searched = WRITTEN_KEY.test(key) && isGridReference(lookup, true) && isGridReference(returned, true);
+  const permitted = sized && searched && isHeldReference(fallback) && modes.every((mode) => PLAIN_INTEGER.test(mode));
+  return permitted ? XLOOKUP_FALLBACK : null;
+}
+
+const FILTER: HeldCall = { call: FILTER_CALL, name: "FILTER", fallbackOf: filterFallback, forms: FILTER_FORMS, rangeForms: FILTER_RANGE_FORMS };
+const XLOOKUP: HeldCall = { call: XLOOKUP_CALL, name: "XLOOKUP", fallbackOf: xlookupFallback, forms: XLOOKUP_FORMS, rangeForms: XLOOKUP_FORMS };
+
 /** The arguments of the call `call`, each without its spaces. */
 const argumentsOf = (call: string): string[] => parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1)).map((arg) => arg.trim());
 
-/** The FILTER call starting at `start` of `formula` and the span of its if_empty, when it is a permitted one; or null. */
-function heldFallback(formula: string, blanked: string, start: number): { call: Span; fallback: Span } | null {
-  const close = closingBracket(blanked, start + "FILTER".length);
+/** The `held` call starting at `start` of `formula` and the span of its held argument, when it is a permitted one; or null. */
+function heldFallback(held: HeldCall, formula: string, blanked: string, start: number): { call: Span; fallback: Span } | null {
+  const close = closingBracket(blanked, start + held.name.length);
   const call = close < 0 ? "" : formula.slice(start, close + 1);
   const starts = argumentStarts(call);
-  if (starts?.length !== FILTER_ARGUMENTS) return null;
-  const [range = "", include = "", fallback = ""] = argumentsOf(call);
-  if (!isGridReference(range, true) || !comparesRange(include, range) || !isHeldReference(fallback)) return null;
-  const from = start + (starts[FILTER_ARGUMENTS - 1] ?? 0);
-  return { call: { start, end: close + 1 }, fallback: { start: from, end: from + fallback.length } };
+  const args = argumentsOf(call);
+  const at = starts === null ? null : held.fallbackOf(args);
+  if (at === null || starts?.length !== args.length) return null;
+  const from = start + (starts[at] ?? 0);
+  return { call: { start, end: close + 1 }, fallback: { start: from, end: from + (args[at] ?? "").length } };
 }
 
-/** Whether `formula`, each of `calls` written as one place, is one of ENCLOSING_FORMS, or of RANGE_FORMS where a
- *  fallback is a range: a range's error, read ahead where the range is written, stops a later draw or operand. */
-function enclosesPermitted(formula: string, calls: readonly Span[], wholeCalls: boolean): boolean {
-  const shape = withSpansWritten(formula, calls, () => FILTER_PLACE).trim();
-  const forms = wholeCalls ? ENCLOSING_FORMS : RANGE_FORMS;
-  const enclosing = asciiUpperCase(wholeCalls ? shape.replace(TRAILING_DRAW, "") : shape);
-  return !formula.includes(FILTER_PLACE) && forms.has(enclosing);
+/** Whether `formula`, each of `calls` written as one place, is one of `held`'s forms, or of its range forms where a
+ *  fallback is a range. */
+function enclosesPermitted(held: HeldCall, formula: string, calls: readonly Span[], wholeCalls: boolean): boolean {
+  const shape = withSpansWritten(formula, calls, () => CALL_PLACE).trim();
+  const forms = wholeCalls ? held.forms : held.rangeForms;
+  return !formula.includes(CALL_PLACE) && forms.has(asciiUpperCase(shape));
+}
+
+/** The held arguments of `formula`'s permitted `held` calls, in the order written, where the whole formula is a
+ *  permitted form around them; none otherwise. */
+function occurrencesOf(held: HeldCall, formula: string): Span[] {
+  const blanked = blankedLiterals(formula);
+  const found = Array.from(blanked.matchAll(held.call), (match) => match.index)
+    .filter((start) => !followsNameCharacter(blanked, start))
+    .flatMap((start) => heldFallback(held, formula, blanked, start) ?? []);
+  const fallbacks = found.map(({ fallback }) => fallback);
+  const wholeCalls = fallbacks.every(({ start, end }) => referenceEnds(formula.slice(start, end)).length === 1);
+  const calls = found.map(({ call }) => call);
+  return found.length > 0 && enclosesPermitted(held, formula, calls, wholeCalls) ? fallbacks : [];
 }
 
 /** The if_empty arguments of `formula`'s permitted FILTER calls, in the order written, where the whole formula is a
  *  permitted form around them; none otherwise. */
-export function filterOccurrences(formula: string): Span[] {
-  const blanked = blankedLiterals(formula);
-  const found = Array.from(blanked.matchAll(FILTER_CALL), (match) => match.index)
-    .filter((start) => !followsNameCharacter(blanked, start))
-    .flatMap((start) => heldFallback(formula, blanked, start) ?? []);
-  const fallbacks = found.map(({ fallback }) => fallback);
-  const wholeCalls = fallbacks.every(({ start, end }) => referenceEnds(formula.slice(start, end)).length === 1);
-  const permitted =
-    found.length > 0 &&
-    enclosesPermitted(
-      formula,
-      found.map(({ call }) => call),
-      wholeCalls,
-    );
-  return permitted ? fallbacks : [];
+export const filterOccurrences = (formula: string): Span[] => occurrencesOf(FILTER, formula);
+
+/** The arguments held in `formula`: its permitted FILTER calls' if_empty or its permitted XLOOKUP calls' if_not_found,
+ *  in the order written, where the whole formula is a permitted form around them; none otherwise. */
+export function heldOccurrences(formula: string): Span[] {
+  const filters = occurrencesOf(FILTER, formula);
+  return filters.length > 0 ? filters : occurrencesOf(XLOOKUP, formula);
 }
 
 /** `formula` with each of `spans` (in order, apart) written as what `write` answers for its text. */
