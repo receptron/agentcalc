@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { baseSeed, derivativeMatches, expectGeneratedIntegral, integralOf, SMALL, valueAt } from "./symbolicIntegralChecks.ts";
+import { baseSeed, derivativeMatches, expectGeneratedIntegral, integralMatches, integralOf, SMALL, valueAt } from "./symbolicIntegralChecks.ts";
 
 describe("INTEG.TEXT's rule for powers of TAN, COT, SEC, CSC and TANH", () => {
   it("reduces the power two at a time down to x or the first power's logarithm, over the body's own u", () => {
@@ -32,6 +32,20 @@ describe("INTEG.TEXT's rule for powers of TAN, COT, SEC, CSC and TANH", () => {
     const text = integralOf("SEC(x)^12");
     assert.equal(typeof text, "string");
     assert.ok(derivativeMatches("SEC(x)^12", String(text), 0.7), String(text));
+  });
+});
+
+// INTEGRATE over [2.82, −2.09] misses this body's integral past the check's agreement (scipy's quad does too), where its halves do not.
+const QUAD_MISSED_BODY = "(1.5)*TANH(1.5*x + 0.5)^6";
+const QUAD_MISSED_ENDS: readonly [number, number] = [2.82, -2.09];
+// A slip the size of quad's miss, which the check must still catch.
+const QUAD_MISS_SIZED_SLIP = "1E-4*x";
+
+describe("the check of F(b) − F(a) against INTEGRATE", () => {
+  it("passes the right text where INTEGRATE over the whole interval misses, and fails a text off by as much", () => {
+    const text = String(integralOf(QUAD_MISSED_BODY));
+    assert.ok(integralMatches(QUAD_MISSED_BODY, text, ...QUAD_MISSED_ENDS), text);
+    assert.ok(!integralMatches(QUAD_MISSED_BODY, `${text} + ${QUAD_MISS_SIZED_SLIP}`, ...QUAD_MISSED_ENDS), text);
   });
 });
 

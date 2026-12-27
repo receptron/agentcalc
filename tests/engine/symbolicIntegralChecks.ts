@@ -65,10 +65,26 @@ export function derivativeMatches(body: string, text: string, point: number): bo
   return typeof derivativeText === "string" && closeTo(valueAt(derivativeText, point), expected, DERIVATIVE_AGREEMENT);
 }
 
-/** F(b) − F(a) against INTEGRATE's value; true where INTEGRATE answers no number. */
+// quad can misjudge a flat zero inside [a, b] past its own error estimate (TANH^6 on seed 938086), so a miss is re-checked on pieces.
+const CONFIRMING_PIECES = 4;
+
+const quadrature = (body: string, a: number, b: number): unknown => formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b})`);
+
+/** INTEGRATE summed over equal pieces of [a, b]; not a number where some piece has none. */
+function piecewiseQuadrature(body: string, a: number, b: number): number {
+  const edges = Array.from({ length: CONFIRMING_PIECES + 1 }, (_, i) => a + ((b - a) * i) / CONFIRMING_PIECES);
+  return edges.slice(1).reduce((sum, edge, i) => {
+    const piece = quadrature(body, edges[i] ?? a, edge);
+    return sum + (typeof piece === "number" ? piece : Number.NaN);
+  }, 0);
+}
+
+/** F(b) − F(a) against INTEGRATE's value, a miss confirmed by INTEGRATE over pieces; true where INTEGRATE answers no number. */
 export function integralMatches(body: string, text: string, a: number, b: number): boolean {
-  const expected = formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b})`);
-  return typeof expected !== "number" || closeTo(difference(text, a, b), expected, QUADRATURE_AGREEMENT);
+  const expected = quadrature(body, a, b);
+  if (typeof expected !== "number") return true;
+  const found = difference(text, a, b);
+  return closeTo(found, expected, QUADRATURE_AGREEMENT) || closeTo(found, piecewiseQuadrature(body, a, b), QUADRATURE_AGREEMENT);
 }
 
 export const POINT_RANGE = 4;
