@@ -168,8 +168,11 @@ const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, at
  *  unless `text`, at a range place, is one LET call binding it. */
 function keepsDrawnNames(text: string, atRangePlace: boolean): boolean {
   const handsDraw = handsDrawOnly(text);
-  const letBound = atRangePlace && isValueLet(text) ? letBoundNames(text) : () => false;
-  return writtenNames(text).every(
+  const valueLet = atRangePlace && isValueLet(text);
+  // A LET is read on its error-blanked words, so no name after an error's `/` (`#N/A/foo`) hides in the error.
+  const scanned = valueLet ? blankedWords(text) : text;
+  const letBound = valueLet ? letBoundNames(scanned) : () => false;
+  return writtenNames(scanned).every(
     (written) =>
       (!isBareName(written) || handsDraw || letBound(written.name.toUpperCase(), written.start)) &&
       (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
@@ -188,11 +191,11 @@ function isValueLet(text: string): boolean {
   return !writtenNames(words).some((written) => (written.callOpen === -1 ? written.isReference : REFERENCE_CALLS.test(written.name)));
 }
 
-/** Whether a name at a place in `text` is one a LET in it binds, spelled as no built-in; none where `text` calls LAMBDA,
- *  whose names stand for a callback's arguments. */
-function letBoundNames(text: string): (name: string, start: number) => boolean {
-  if (writtenNames(text).some((written) => written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA")) return () => false;
-  const scopes = bindingScopes(text);
+/** Whether a name at a place in `words` (error-blanked text) is one a LET in it binds, spelled as no built-in; none where
+ *  it calls LAMBDA, whose names stand for a callback's arguments. */
+function letBoundNames(words: string): (name: string, start: number) => boolean {
+  if (writtenNames(words).some((written) => written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA")) return () => false;
+  const scopes = bindingScopes(words);
   return (name, start) => isBoundAt(scopes, name, start) && !functionRegistry.isBuiltIn(name);
 }
 

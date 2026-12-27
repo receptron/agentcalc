@@ -28,6 +28,9 @@ const LETS = [
   "LET(x,RAND(),LOG10(x)/0)",
   "LET(x,RAND(),1E3*x/0)",
   "LET(x,RAND(),IF(x,#DIV/0!,1))",
+  "LET(x,RAND(),LET(y,x,y/0))",
+  // A LAMBDA called where it is written is its body before the call reads the LET (`((1))` here), no callback.
+  "LET(x,RAND(),IF(x,x/0,#N/A/LAMBDA(v,v)(1)))",
 ];
 // Selected range readers; ARG marks the range place the LET is written at.
 const ARG = "@ARG@";
@@ -73,6 +76,10 @@ describe("a LET read as before", () => {
     ["COUNTIF(LET(x,RAND(),x/0)+ABS(1),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),x/0)+1,1)", 0, 1],
     ["COUNTIF(LET(rand,RAND(),rand/0),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),IF(x,x/0,foo)),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),IF(x,x/0,INDEX({1},1))),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),IF(x,x/0,OFFSET(1,0,0))),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),IF(x,x/0,#N/A/foo)),1)", 0, 1],
   ];
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
