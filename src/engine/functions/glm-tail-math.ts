@@ -17,7 +17,6 @@ export interface Tails {
 /** Each row's fitted failure share, or null where the model forms 1 − μ from the mean. */
 export type FittedFailures = readonly number[] | null;
 
-
 /** Data as a fit reads it: outcomes and, where the counts give them, failure shares. */
 interface Shares {
   ys: readonly number[];
