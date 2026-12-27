@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { functionView, hasBoundedRoute, ROUTE_GENERATIONS } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rational-bounds.ts";
 import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
+import { recoveryPowerSeries, reducedPowerStart, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
@@ -254,9 +255,73 @@ describe("TAYLOR of SQRT, bounded by Miller's recurrence (#737)", () => {
 
   it("refuses a lifted nonzero subnormal its bound does not hold", () => assert.deepEqual(answerOf("1E300*SQRT(1+1E-159*x)", 2), NUM));
 
+  // SQRT keeps the root recovery's start and weights, so a refusal its wider start made stays.
+  it("keeps the refusal its start's width makes", () => assert.deepEqual(answerOf("1E300*SQRT(4+2182800000002*2^-1074*x)", 1), NUM));
+
   // Only the reading with TAN's route and not SQRT's refuses this lift, and that refusal stays.
   it("keeps the refusal the circular quotients' generation makes", () =>
     assert.deepEqual(answerOf("1E280*(TAN(1+2*2^-1074*x)+SQRT(1E36+1.47194367588695E-306*x))", 1), NUM));
+});
+
+describe("TAYLOR of a constant power, bounded by Miller's recurrence (#737)", () => {
+  it("refuses a lifted lost coefficient of a power the rational bounds do not take, written either way", () =>
+    ["1E300*(1+1E-200*x)^0.25", "1E300*POWER(1+1E-200*x,0.25)", "1E300*(1+1E-200*x)^-1", "1E300*(1+1E-200*x)^70"].forEach((body) =>
+      assert.deepEqual(answerOf(body, 2), NUM, body),
+    ));
+
+  it("keeps structural zeros, a cancellation of equal powers, the unlifted power and a subnormal its bound holds", () => {
+    assert.deepEqual(answerOf("1E300*(4+1E-200*x^2)^0.5", 3), [2e300, 0, 2.5e99, 0]);
+    assert.deepEqual(answerOf("1E300*((2+x)^0.5-(2+x)^0.5)", 2), [0, 0, 0]);
+    assert.deepEqual(answerOf("(1+1E-200*x)^-1", 2), [1, -1e-200, 0]);
+    assert.deepEqual(answerOf("1*POWER(4+(1E-160*1E-160)*x,-1.5)", 1), [0.125, -4.7e-322]);
+  });
+
+  // e^(m·ln f₀) alone passes the doubles here; the start is carried scaled instead, so the lost start is refused.
+  it("refuses a lifted start whose exponential alone would pass the doubles", () =>
+    ["1E300*(1.5+x)^-2000", "1E300*POWER(0.75+x,2800)"].forEach((body) => assert.deepEqual(answerOf(body, 1), NUM, body)));
+
+  // The view normalises the mantissa near 1, so a base near 1 to a large exponent is not cut off by its split alone.
+  it("refuses a lifted start of a base near 1 to a large exponent, written either way", () =>
+    ["1E300*(0.99951171875+x)^1536000", "1E300*POWER(0.99951171875+x,1536000)"].forEach((body) => assert.deepEqual(answerOf(body, 1), NUM, body)));
+
+  it("keeps a large power whose start is held, an exact power of two, and a small exponent's exact weight", () => {
+    assert.deepEqual(answerOf("1*(2+x)^-1060", 1), [8.095e-320, -4.290229e-317]);
+    assert.deepEqual(answerOf("1*(3+x)^-660", 1), [1.258843915e-315, -2.76945661345e-313]);
+    assert.deepEqual(answerOf("1E300*(0.75+x)^2465", 1), [1.0617304197213297e-8, 0.00003489553979484104]);
+    assert.deepEqual(answerOf("1E300*(1+2^-1010*x)^0.0001220703125", 1), [1e300, 1.1125369292536007e-8]);
+    assert.deepEqual(answerOf("1E300*(1+2^-1010*x)^-0.0001220703125", 1), [1e300, -1.1125369292536007e-8]);
+  });
+
+  it("refuses a huge exponent's lifted loss, whether its weights or its start pass the doubles", () => {
+    ["1E300*(1+2^-1074*x)^(2^1000)", "1E300*POWER(1+2^-1074*x,2^1000)"].forEach((body) => assert.deepEqual(answerOf(body, 15), NUM, body));
+    assert.deepEqual(answerOf("1E300*(1+2^-1074*x)^(2^1000)", 1), [1e300, 5.2939559203393774e277]);
+    assert.deepEqual(answerOf("1*(1+2^-1074*x)^(2^1000)", 16).slice(-3), [1.5e-323, 0, 0]);
+  });
+
+  // The power view fails closed: past its carried exponents it vouches for nothing, so even a right 0 is refused here.
+  it("refuses a coefficient it cannot bound, by design", () => {
+    assert.deepEqual(answerOf("1*(2+x)^-3000000", 1), NUM);
+    assert.deepEqual(answerOf("1*(1.5+2^-1074*x)^(2^1000)", 1), NUM);
+  });
+
+  it("keeps every coefficient that is exactly a single double exact past the recurrence's rounding", () => {
+    assert.deepEqual(answerOf("1E300*((2+x)^-1060-1023*2^-1070)", 1), [7.905050333459945e-23, -4.290228916975381e-17]);
+    assert.deepEqual(answerOf("1E300*((2+x)^-1060-2^-1060)", 1), [0, -4.290228916975381e-17]);
+    assert.deepEqual(answerOf("1E300*((1+2^-1010*x)^0.0001220703125-1023*2^-1033*x)", 1), [1e300, 1.0864618449742195e-11]);
+    ["1E300*((9*2^-700+x)^1.5-863*2^-1055)", "1E300*(POWER(9*2^-700+x,1.5)-863*2^-1055)"].forEach((body) =>
+      assert.deepEqual(answerOf(body, 1), [2.590326893268155e-18, 1.962067894275756e195], body),
+    );
+    ["1E300*((1+2^-1010*x^2)^0.0001220703125-1023*2^-1033*x^2)", "1E300*(POWER(1+2^-1010*x^2,0.0001220703125)-1023*2^-1033*x^2)"].forEach((body) =>
+      assert.deepEqual(answerOf(body, 2), [1e300, 0, 1.0864618449742195e-11], body),
+    );
+    assert.deepEqual(answerOf("1E300*((1+2^-530*x)^-1-1023*2^-1070*x^2)", 2), [1e300, -2.8451311993408993e140, 7.905050333459945e-23]);
+  });
+
+  it("leaves a constant base's power as an input double, exact subnormal powers included", () => {
+    assert.deepEqual(answerOf("1E300*(2^-1060-1023*2^-1070)", 1), [7.905050333459945e-23, 0]);
+    assert.deepEqual(answerOf("1E300*(2^-1060-2^-1060)", 1), [0, 0]);
+    assert.deepEqual(answerOf("1E300*2^-1060+x", 1), [8.094771541462984e-20, 1]);
+  });
 });
 
 describe("boundedQuotientSeries", () => {
@@ -274,9 +339,9 @@ describe("boundedQuotientSeries", () => {
 describe("hasBoundedRoute", () => {
   // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
   it("names the rules with a bounded route, and no other call", () => {
-    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT"];
+    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT", "POWER"];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
-    assert.deepEqual(["IF", "POWER", "TANH", "ATAN", "toString", "constructor"].filter(hasBoundedRoute), []);
+    assert.deepEqual(["IF", "TANH", "ATAN", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
   // Every generation is a reading of its own: dropping one would drop the refusals only it makes.
@@ -286,7 +351,7 @@ describe("hasBoundedRoute", () => {
       assert.deepEqual(routes.slice(0, ROUTE_GENERATIONS[g - 1]?.length ?? 0), ROUTE_GENERATIONS[g - 1] ?? []);
     });
     const added = ROUTE_GENERATIONS.map((routes, g) => routes.slice(ROUTE_GENERATIONS[g - 1]?.length ?? 0));
-    assert.deepEqual(added, [["EXP", "LN", "SIN", "COS", "SINH", "COSH"], ["LOG", "LOG10"], ["TAN", "COT", "SEC", "CSC"], ["SQRT"]]);
+    assert.deepEqual(added, [["EXP", "LN", "SIN", "COS", "SINH", "COSH"], ["LOG", "LOG10"], ["TAN", "COT", "SEC", "CSC"], ["SQRT"], ["POWER"]]);
   });
 
   it("gives functionView no rule for an inherited name", () =>
@@ -389,6 +454,50 @@ describe("functionView of SQRT", () => {
     );
     assert.equal(functionView("SQRT", [[0, 1e-200, 0]], [0, 0, 0]), null);
   });
+
+  // The view's power route has a tighter start and weights; SQRT keeps the recovery's, so no older refusal is lost.
+  it("bounds the root by the root recovery's start and weights", () => {
+    const a = [1.9, 3, 1.5, 0.25];
+    const recovery = recoveryPowerSeries(a, 1 / 2);
+    const view = viewPowerSeries(a, 1 / 2);
+    assert.notDeepEqual(recovery, view);
+    assert.deepEqual(functionView("SQRT", [a], [0, 0, 0, 0])?.bounds(), recovery);
+  });
+});
+
+describe("functionView of POWER", () => {
+  it("takes a varying base and an exponent constant to the order kept, and is null where a₀ is not above 0", () => {
+    const [a, plain] = [
+      [1, 1e-200, 0],
+      [1, 2.5e-201, 0],
+    ];
+    assert.ok(functionView("POWER", [a, [0.25, 0, 0]], plain) !== null);
+    assert.equal(functionView("POWER", [a, [0.25, 1, 0]], plain), null);
+    assert.equal(functionView("POWER", [a], plain), null);
+    assert.equal(functionView("POWER", [a, [0.25, 0, 0], [1, 0, 0]], plain), null);
+    assert.equal(
+      functionView(
+        "POWER",
+        [
+          [2, 0, 0],
+          [-1080, 0, 0],
+        ],
+        [0, 0, 0],
+      ),
+      null,
+    );
+    assert.equal(
+      functionView(
+        "POWER",
+        [
+          [0, 1e-200, 0],
+          [0.25, 0, 0],
+        ],
+        [0, 0, 0],
+      ),
+      null,
+    );
+  });
 });
 
 describe("functionView of LOG and LOG10", () => {
@@ -449,5 +558,36 @@ describe("functionView of LOG and LOG10", () => {
     const SHIFT = 1000;
     const lifted = lost === undefined ? Number.NaN : plainValue({ ...lost.value, exponent: lost.value.exponent + SHIFT });
     assert.ok(isNear(lifted, (-1e-100 / (2 * Math.LN10)) * (1e-300 * 2 ** SHIFT)), String(lifted));
+  });
+});
+
+describe("TAYLOR's power view, certified from exact rationals", () => {
+  it("rounds a coefficient once from exact rationals where the start, or its square, is an exact quotient", () => {
+    const bothSpellings = (base: string, exponent: string, rest: string): string[] => [
+      `1E300*((${base})^${exponent}${rest})`,
+      `1E300*(POWER(${base},${exponent})${rest})`,
+    ];
+    const lifted = (bodies: string[], expected: number[]): void => bodies.forEach((body) => assert.deepEqual(answerOf(body, 1), expected, body));
+    lifted(bothSpellings("3+9*2^-1030*x", "-1", "+1023*2^-1040*x"), [3.3333333333333335e299, -8.48798316386109e-14]);
+    lifted(bothSpellings("1+(1-2^-30)*2^-1030*x", "(1+2^-30)", "-1023*2^-1040*x"), [1e300, 8.48798316386109e-14]);
+    lifted(bothSpellings("1+2^-29+(1+2^-30)*2^-1029*x", "0.5", "-1023*2^-1040*x"), [1.0000000009313226e300, 8.48798316386109e-14]);
+    lifted(bothSpellings("1+(1-2^-30)*2^-1030*x", "(1+2^-30)", "-(2^-1030-2^-1041)*x"), [1e300, 4.243991581930545e-14]);
+    lifted(bothSpellings("1+2^-29+(1+2^-30)*2^-1029*x", "0.5", "-(2^-1030-2^-1041)*x"), [1.0000000009313226e300, 4.243991581930545e-14]);
+    const atMantissa = (power: string): string[] => [
+      `2^1000*${power.replace("POWER(", "(").replace(/,(.*)\)$/, ")^$1")}-(1.5*2^-30-17*2^-45)*x`,
+      `2^1000*${power}-(1.5*2^-30-17*2^-45)*x`,
+    ];
+    lifted(atMantissa("POWER(1+1.5*(1-2^-30)*2^-1030*x,(1+2^-30))"), [1.0715086071862673e301, 4.831690603168681e-13]);
+    lifted(atMantissa("POWER(1+2^-29+1.5*(1+2^-30)*2^-1029*x,0.5)"), [1.0715086081841875e301, 4.831690603168681e-13]);
+  });
+
+  it("carries a start of 1 to a huge power without splitting its exponent", () => {
+    const start = reducedPowerStart(1, 2 ** 1000);
+    assert.deepEqual([start.value.mantissa, start.value.exponent], [1, 0]);
+    assert.ok(Number.isFinite(start.uncertainty.mantissa));
+    const [, exactDerivative] = viewPowerSeries([2, 3], -1060);
+    const [, roundedDerivative] = viewPowerSeries([2, 1 / 3], 3);
+    assert.equal(exactDerivative?.uncertainty.mantissa, 0);
+    assert.ok((roundedDerivative?.uncertainty.mantissa ?? 0) > 0);
   });
 });
