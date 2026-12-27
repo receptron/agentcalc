@@ -21,8 +21,9 @@ reaching it first, as the call alone does:
   followed there: around a cell holding an error it answers its fallback. Beside any other lookup value (a
   calculation, `IF(A1=1,A4)`, `IFNA(A3,A4)`) both stay written, as on main. A bare cell, and a lookup value beside an
   array that is no reference, are not probed.
-- `pickedArgument`: a completed miss without a fallback is answered as `#N/A`, after the array error checks, rather
-  than by evaluating the whole call again; that read every argument a second time.
+- A miss without a fallback is left to the whole call, as on main: the picker cannot tell a provisional miss (both
+  arguments left written) from a final one. Under an aggregate that reads the arguments again, as main does for every
+  such miss.
 
 ## Out of scope
 

@@ -109,9 +109,9 @@ describe("XLOOKUP's picker under an aggregate", () => {
 });
 
 describe("XLOOKUP's picker under an aggregate, missing without a fallback", () => {
-  // The handed-on blank misses a column holding 0 that the catcher's value matched; the miss costs what a miss with a
-  // written fallback costs, and no further reading of the whole call.
-  it("answers a miss without a fallback as #N/A alike alone and summed, at a written fallback's cost", () => {
+  // The handed-on blank misses a column holding 0 that the catcher's value matched; the miss is left to the whole call,
+  // which costs what any miss without a fallback costs on main.
+  it("answers a miss without a fallback as #N/A alike alone and summed, at any such miss's cost", () => {
     const zeroFirst: StoredCellValue[][] = [
       [0, 10],
       [2, 20],
@@ -123,9 +123,16 @@ describe("XLOOKUP's picker under an aggregate, missing without a fallback", () =
         const call = `XLOOKUP(${value},A1:A3,B1:B3,,${mode}+0*LEN(SPARKLINE({1,2})))`;
         const answers = [valueBelow(zeroFirst, `=${call}`), valueBelow(zeroFirst, `=SUM(${call})`)].map(shown);
         assert.deepEqual(answers, ["#N/A", "#N/A"], call);
-        const withFallback = call.replace(",,", ",NA(),");
-        assert.equal(callsBelow(zeroFirst, "SPARKLINE", `=SUM(${call})`), callsBelow(zeroFirst, "SPARKLINE", `=SUM(${withFallback})`), call);
+        const plainMiss = call.replace(value, "7");
+        assert.equal(callsBelow(zeroFirst, "SPARKLINE", `=SUM(${call})`), callsBelow(zeroFirst, "SPARKLINE", `=SUM(${plainMiss})`), call);
       }),
+    );
+  });
+
+  // Without a fallback the declined pair's provisional miss is left to the whole call, which finds 40.
+  it("leaves a declined pair's miss without a fallback to the whole call", () => {
+    ["XLOOKUP(1+0,IFNA(A4,0),B4,,1)", "XLOOKUP(IF(A1=1,A4),A4,B4)", "XLOOKUP(1,IF(A1=1,A4),B4,,1)"].forEach((call) =>
+      assert.deepEqual(aloneAndSummed(call), [40, 40], call),
     );
   });
 });
