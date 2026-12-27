@@ -5,8 +5,8 @@
  * and values near 1E-140 underflow to 0.
  * Data whose largest magnitude is past 2^±SAFE_EXPONENT is multiplied by a power of two that brings
  * it near 1, and each answer is multiplied back by that power as often as it scales with the data
- * (a slope with y over x, a correlation not at all). Multiplying by a power of two is exact, and the
- * power's exponent is even, so a square root of a scaled square is exact too: the answer is the
+ * (a slope with y over x, a correlation not at all). Multiplying by a power of two is exact where the
+ * result is a normal double, and the power's exponent is even, so a square root of a scaled square is exact too: the answer is the
  * same calculation done without the overflow. Data within the range is not touched at all.
  */
 
@@ -80,7 +80,7 @@ export function losslessNearOneExponent(values: readonly number[]): number {
   return Math.max(lossless, headroomExponent(values));
 }
 
-/** A value fitted over a column divided by 2^exponent, back in the column's own units: an exact step. */
+/** A value fitted over a column divided by 2^exponent, back in the column's own units: exact unless it is subnormal. */
 export const inColumnUnits = (value: number, exponents: readonly number[], column: number): number => timesPowerOfTwo(value, -(exponents[column] ?? 0));
 
 /** Each column's power of two near 1, over rows that hold one value per column. */

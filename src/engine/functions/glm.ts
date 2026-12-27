@@ -11,7 +11,8 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
-import { type ConstantColumn, constantOnlyCoefficient, failureSide, successCoefficients } from "./glm-complement-math";
+import { type ConstantColumn, constantOnlyShare, failureSide, successCoefficients } from "./glm-complement-math";
+import { nearestOf, type Rational } from "./exactRational";
 import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
 import { isOversizedTable } from "./linest-math";
@@ -60,9 +61,13 @@ function outcomes(family: Family, ys: number[], trials: number[]): { ys: number[
   return family.validOutcomes(shares, trials) ? { ys: shares, weights: trials } : NUM_ERROR;
 }
 
-/** The successes' coefficients from the failures': a constant-only fit's from its count totals, which round once. */
-const mappedBack = (coefficients: readonly number[], constant: ConstantColumn, successes: readonly number[], trials: readonly number[]): number[] =>
-  coefficients.length === 1 ? [constantOnlyCoefficient(successes, trials, constant.entry)] : successCoefficients(coefficients, constant);
+/** A constant-only fit's coefficient, exact from its count totals; none where the fit has other columns. */
+const exactConstant = (coefficients: readonly number[], constant: ConstantColumn, successes: readonly number[], trials: readonly number[]): Rational[] =>
+  coefficients.length === 1 ? [constantOnlyShare(successes, trials, constant.entry)] : [];
+
+/** The successes' coefficients from the failures': a constant-only fit's its exact one rounded once. */
+const mappedBack = (coefficients: readonly number[], constant: ConstantColumn, exact: readonly Rational[]): number[] =>
+  exact.length === 1 ? exact.map((value) => nearestOf(value, 0)) : successCoefficients(coefficients, constant);
 
 /** The supplied design, with each column's power of two, that a saturation check reads beside the counts. */
 interface SaturationFrame {
@@ -85,7 +90,7 @@ function orientedFit(
   glmData: GlmData,
   successes: readonly number[],
   frame: SaturationFrame,
-): Read<{ fit: GlmFit; rows: CellValue[][] }> {
+): Read<{ fit: GlmFit; rows: CellValue[][]; exactCoefficients: Rational[] }> {
   const reflectable = name === "binomial" && model.link === LINKS.identity;
   const reflected = reflectable ? failureSide(successes, glmData.weights, glmData.design) : null;
   const fitted = reflected === null ? glmData : { ...glmData, ys: reflected.failures };
@@ -94,7 +99,9 @@ function orientedFit(
   const fit = fitGlm(fitted, reflectable ? saturatedModel(model, counts, glmData.weights, frame) : model);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const rows = glmRows(model, fitted, fit);
-  return { fit: reflected === null ? fit : { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, successes, glmData.weights) }, rows };
+  if (reflected === null) return { fit, rows, exactCoefficients: [] };
+  const exact = exactConstant(fit.coefficients, reflected.constant, successes, glmData.weights);
+  return { fit: { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, exact) }, rows, exactCoefficients: exact };
 }
 
 // GLM(known_y, [known_x], [family], [link], [const], [has_header], [summary], [trials_or_alpha])
@@ -119,7 +126,8 @@ const glmHandler: FunctionHandler = (args, context) => {
   const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
   const oriented = orientedFit(name, model, glmData, read.data.ys, frame);
   if (isSpreadsheetErrorValue(oriented)) return oriented;
-  const table = zSummary({ fit: oriented.fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, oriented.rows);
+  const source = { fit: oriented.fit, exponents, withConstant: read.withConstant, names: read.names, exactCoefficients: oriented.exactCoefficients };
+  const table = zSummary(source, read.yName, oriented.rows);
   return shown(table, summary, coefficientCount(read));
 };
 
