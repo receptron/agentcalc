@@ -31,12 +31,14 @@ describe("drawsOnlyNumbers", () => {
 describe("drawnChoiceParts", () => {
   it("splits an IF or CHOOSE written against its bracket whose first argument only draws", () => {
     assert.deepEqual(drawnChoiceParts("IF(RAND()<0.5,1,(A1,B1))"), { name: "IF", decider: "RAND()<0.5", rest: ["1", "(A1,B1)"] });
-    assert.deepEqual(drawnChoiceParts(" (CHOOSE(1+RAND(),ABS,A1)) "), { name: "CHOOSE", decider: "1+RAND()", rest: ["ABS", "A1"] });
+    assert.deepEqual(drawnChoiceParts(" CHOOSE(1+RAND(),ABS,A1) "), { name: "CHOOSE", decider: "1+RAND()", rest: ["ABS", "A1"] });
   });
 
   it("refuses any other text", () => {
     [
       "IF (RAND()<0.5,1,(A1,B1))",
+      "(IF(RAND()<0.5,ABS,(A1,B1)))",
+      " (CHOOSE(1+RAND(),ABS,A1)) ",
       "SWITCH(RAND()<0.5,TRUE,A1,0)",
       "IFS(RAND()<0.5,A1,TRUE,(A1,B1))",
       "IF(A1,1,(A1,B1))",

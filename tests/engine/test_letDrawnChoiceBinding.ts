@@ -78,6 +78,8 @@ describe("a drawn choice bound by LET outside the permitted shape (#755 review 1
       ["LET(x,IF (RAND()<0.5,1,(A1,B1)),x)", "#NAME?", 2],
       ["LET(x,IF(IF(RAND()<0.5,A11:A11,A2),ABS,A1),y,RAND(),ISREF(x)&y)", "FALSE0.3", 2],
       ["LET(x,IF(RAND()<0.5,ABS,RAND()),5)", 5, 0],
+      ["LET(x,(IF(RAND()<0.5,ABS,(A1,B1))),x(-2))", "#VALUE!", 2],
+      ["LET(x,(CHOOSE(1+RAND(),ABS,(A1,B1))),x(-2))", "#CALC!", 2],
     ].forEach(([formula = "", value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });
 

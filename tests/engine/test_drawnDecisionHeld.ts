@@ -178,7 +178,7 @@ describe("a choosing call decided by a draw", () => {
   it("is bound by LET decided in its turn where it chooses a function, called with what it chooses", () => {
     assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),fn(-2))"), [2, 1]);
     assert.deepEqual(measured("LET(fn,CHOOSE(1+(RAND()<0.5),A1,ABS),fn(-2))"), [2, 1]);
-    // A choice whose decider only draws is decided in its turn, read or not, as `LET(x,RAND(),5)` draws (#755).
+    // A bare choice whose decider only draws and whose answers do not is decided in its turn, read or not (#755).
     assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),5)"), [5, 1]);
   });
 

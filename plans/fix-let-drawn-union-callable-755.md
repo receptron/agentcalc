@@ -17,7 +17,7 @@ The same choices written inline answer as the decider evaluated once, in written
 `bindingFor` (let-lambda.ts) routes such a binding through `drawnChoiceBinding`. What is PERMITTED to change
 (`drawnChoiceParts` in `drawnChoiceDecider.ts`, plus the checks beside it): decisions may be held (no missing-sheet
 veto, `mayHoldDecisions`); the text writes a union it may answer, or chooses among functions; it is an IF or CHOOSE
-written against its bracket; its first argument draws and reads nothing else (numbers, operators, brackets and RAND()
+written bare (no bracket around the call) and against its bracket; its first argument draws and reads nothing else (numbers, operators, brackets and RAND()
 or RANDBETWEEN(…) only); and every other argument answers alike with no draw handed to a helper, or is a LAMBDA written
 whole, which is made and not run. There the decider is evaluated and held in the binding's turn, and the choice with it
 held binds as before (union, reference, function or value). The name then answers as `LET(c,decider,x,choice(c,…),…)`.
@@ -26,10 +26,12 @@ Any other text binds as before.
 ## Left out
 
 Every binding outside that shape reads as on main: IFS and SWITCH (a later test decides too), a decider reading a cell,
-a name, a workbook function or a draw handed to a helper, a branch that draws (`IF(RAND()<0.5,RAND(),(A1,B1))`, which
-draws nothing while unread), a spaced call (`IF (…)`, #NAME?), and a formula vetoed for a missing sheet. A choice decided
+a name, a workbook function or a draw handed to a helper, a branch that draws (`IF(RAND()<0.5,ABS,RAND())`, which draws
+nothing while unread), a bracketed call (`(IF(…))`, whose bracket decides whether a function is handed on), a spaced call (`IF (…)`, #NAME?), and a formula vetoed for a missing sheet. A choice decided
 by a LET call holding such a choice (`IF(LET(t,IF(RAND()<0.5,1,(A1,B1)),t),ABS,A1)`) has its inner binding decided once,
 but the outer choice still reads its LET decider again (#693).
+The equivalence holds for one evaluation of the binding. A reader that probes the LET in place first
+(`SUM(LET(x,IF(RAND()<0.5,1,(A1,B1)),x))`) draws the decider in its probe and again in the binding, as on main (#693).
 
 ## Tests
 
