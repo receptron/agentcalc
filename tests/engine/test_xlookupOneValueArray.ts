@@ -69,8 +69,13 @@ describe("a one-value lookup array searched by XLOOKUP and XMATCH", () => {
     ]);
   });
 
-  it("calculates the lookup array once, alone and under SUM, and leaves the fallback uncalculated on a match", () => {
-    ["XLOOKUP(1,RAND()*0+1,B4,RAND())", "XMATCH(1,RAND()*0+1)"].forEach((call) => {
+  it("searches a lookup array left out as before, and an empty text written in its place as one cell", () => {
+    const formulas = ['=XLOOKUP("",,B4,99)', '=XMATCH("",)', "=XLOOKUP(1,,B4,99,1)", '=XLOOKUP("","",B4,99)', '=XMATCH("","")'];
+    assert.deepEqual(answersOnS(formulas), [99, "#N/A", 99, 40, 1]);
+  });
+
+  it("calculates the lookup array once, alone and under SUM, on a match and on a miss, and leaves the fallback uncalculated on a match", () => {
+    ["XLOOKUP(1,RAND()*0+1,B4,RAND())", "XMATCH(1,RAND()*0+1)", "XLOOKUP(1,RAND()+5,B4)"].forEach((call) => {
       assert.equal(callsOf("RAND", `=${call}`), 1, call);
       assert.equal(callsOf("RAND", `=SUM(${call})`), 1, call);
     });

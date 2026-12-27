@@ -66,9 +66,10 @@ export function exactMatchIndex(lookupValue: LookupCell, cells: readonly LookupC
 }
 
 /** Whether a lookup array is one value and no reference (`1`, `A1+0`, `SUM(A1)`), which XLOOKUP and XMATCH search as one
- *  cell. One a choice, LET or reference call decides (`IFNA(A2,0)`) is left out: reading it would calculate the decision
+ *  cell. An argument left out is none; one a choice, LET or reference call decides (`IFNA(A2,0)`) is left out: reading it would calculate the decision
  *  again after the evaluator's own reading of it. */
-export const isOneValueLookupArray = (range: string): boolean => isOneValueArgument(range) && !isRangeWithNonReferenceText(range) && !mayNameReference(range);
+export const isOneValueLookupArray = (range: string): boolean =>
+  range.trim() !== "" && isOneValueArgument(range) && !isRangeWithNonReferenceText(range) && !mayNameReference(range);
 
 /** Each cell of a range as the lookups read it: a blank cell as null (it matches no 0 and no empty
  *  text), the rest as the raw reader gives them. A table a call answers, or one value as a 1×1 table, has a
