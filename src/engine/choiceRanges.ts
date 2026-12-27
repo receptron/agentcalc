@@ -7,6 +7,7 @@
  */
 
 import { stripOuterParens } from "./outerParens";
+import { standsUnread } from "./answersAlike";
 import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
 import {
@@ -53,12 +54,13 @@ const caughtEvaluate =
 interface ReadAhead {
   calls: boolean;
   anew: boolean;
+  value: boolean;
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
  *  that INDEX or a catcher answers; null when it chooses no single cell. What is read ahead is as `ahead` permits. */
 function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead): string | null {
-  const answer = passedThrough(text, passingReader(context, ahead.anew), evaluate);
+  const answer = passedThrough(text, passingReader(context, ahead), evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
   const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
@@ -85,7 +87,8 @@ function readsCallAhead(text: string, blanked: string, start: number, close: num
  *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
 function readAhead(text: string, blanked: string, start: number, close: number, opening: string): ReadAhead {
   const permitted = readsCallAhead(text, blanked, start, close);
-  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew: permitted && !/\s\($/.test(opening) };
+  const anew = permitted && !/\s\($/.test(opening);
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value: anew && !standsUnread(blanked, start) };
 }
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
