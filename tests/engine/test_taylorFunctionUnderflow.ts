@@ -112,6 +112,14 @@ describe("TAYLOR's guard reading a function's lost coefficient through other nod
 
   // A call's bound carries its route's allowance, so a near cancellation against it, by an equal call or a normal
   // operand, is refused: conservative, as the guard's bounds hold no correlation.
+  // The route's radius for a coefficient its own recurrence nearly cancelled is too wide to vouch for it, so a consumer
+  // refuses it even where it changes nothing: conservative.
+  it("refuses a near cancellation inside a function once a consumer reads it", () => {
+    const call = "EXP(2^-500*x-(2^-1001-2^-1040)*x^2)";
+    assert.deepEqual(answerOf(call, 2), [1, 2 ** -500, 2 ** -1040]);
+    assert.deepEqual(answerOf(`${call}+0`, 2), NUM);
+  });
+
   it("refuses a consumer's cancellation of two lost coefficients", () => {
     assert.deepEqual(answerOf("EXP(-709+x)-EXP(-709+x)", 1), NUM);
     assert.deepEqual(answerOf("SIN(1E-308*x)+SIN(-1E-308*x)", 1), NUM);
@@ -158,13 +166,19 @@ describe("TAYLOR keeping a function's lost coefficient its own route bounds (#73
   });
 });
 
-describe("functionView", () => {
+describe("hasBoundedRoute", () => {
   // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
   it("names the rules with a bounded route, and no other call", () => {
-    assert.deepEqual(["EXP", "LN", "SIN", "COS", "SINH", "COSH"].filter(hasBoundedRoute).length, 6);
+    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH"];
+    assert.deepEqual(routed.filter(hasBoundedRoute), routed);
     assert.deepEqual(["IF", "POWER", "TAN", "LOG", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
+  it("gives functionView no rule for an inherited name", () =>
+    ["toString", "constructor", "__proto__"].forEach((name) => assert.equal(functionView(name, [[1, 0]], [1, 0]), null, name)));
+});
+
+describe("functionView", () => {
   it("is null for a rule with no bounded route, a call of another arity or a series with nothing below the normal doubles", () => {
     assert.equal(functionView("TAN", [[0, 1, 0]], [0, 1, 0]), null);
     assert.equal(functionView("EXP", [], [1, 0]), null);

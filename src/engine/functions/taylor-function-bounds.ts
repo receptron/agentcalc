@@ -46,7 +46,7 @@ const standsAsExact = (value: number, bound: Bounded): boolean => !mayHaveLost(v
  *  its coefficients is 0 or below the normal doubles, or the route takes no part: the plain coefficients stand as exact. */
 export function functionView(name: string, args: readonly Series[], plain: Series): SeriesView | null {
   const [a] = args;
-  const rule = BOUNDED_RULES[name];
+  const rule = hasBoundedRoute(name) ? BOUNDED_RULES[name] : undefined;
   if (rule === undefined || a === undefined || args.length !== 1 || !plain.some(mayHaveLost)) return null;
   const bounded = rule(a);
   if (bounded === null) return null;

@@ -35,6 +35,9 @@ double).
 - A consumer's near cancellation against a lost coefficient is refused, whether by an equal call
   (`EXP(-709+x)-EXP(-709+x)`) or by a normal operand (`2^-1022-SIN(2^-1022-2^-1042+x)`, which loses main's correct
   nonzero answer): the call's bound carries its route's allowance and no correlation. Conservative, pinned by tests.
+- A coefficient the function's own recurrence nearly cancelled below the normal doubles (x² of
+  `EXP(2^-500*x-(2^-1001-2^-1040)*x^2)`) carries a radius too wide to vouch for it, so any consumer, `+0` included,
+  refuses it, though main's answer is exact there. Conservative, pinned by a test.
 - Normal coefficients formed from a poor subnormal start (`1*EXP(-745+1E300*x)`) are not checked here: they stand as on
   main and stay with #737.
 - Every other coefficient stays exact, as before. The view is worked only when a coefficient may have been lost.
