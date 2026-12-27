@@ -19,6 +19,7 @@ import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
+import { evaluatedAsWritten } from "./ownFormulaRead";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
@@ -404,7 +405,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     );
   // A union of literal member calls reads as its members' references written in their place, the cell's own formula too.
   const unions = unionMembersWrittenIn(inlined, context);
-  if (unions !== inlined) return evaluateNamed(unions, context.rootFormula?.trim() === inlined.trim() ? { ...context, rootFormula: unions } : context);
+  if (unions !== inlined) return evaluatedAsWritten(unions, inlined, context, (read) => evaluateNamed(unions, read));
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
   if (held !== null) return held;

@@ -311,3 +311,21 @@ describe("a union inside an INDEX whose area a draw picks", () => {
     shapes.forEach((shape) => slices.forEach((slice) => assert.deepEqual(measure(shape(slice)), measure(shape("A1:A2")), shape(slice))));
   });
 });
+
+describe("a union inside an INDEX whose area a draw picks, its member's source normalised", () => {
+  // The cell's formula is looked back at as the evaluator reads it, whole columns and spaced colons already written.
+  it("answers and draws as the written union", () => {
+    const rows = [[1, 10], [2, 20], [3], [4]];
+    const slices = ["TAKE(B:B,1)", "INDEX(B:B,1)", "DROP(B1 : B3,-2)"];
+    const shapes = [
+      (member: string) => `TRIMRANGE(INDEX((${member},A3),1,1,1+INT(2*RAND())))`,
+      (member: string) => `SUM(TRIMRANGE(INDEX((${member},A3:A4),{1;2},1,1+INT(2*RAND()))))`,
+      (member: string) => `SUM(A1:INDEX((${member},A3:A4),{1;2},1,1+INT(RAND()*3)))`,
+    ];
+    const measure = (formula: string): unknown => {
+      const { answer: answered, draws } = withScriptedDraws([0.1, 0.9, 0.9], () => valueBelow(rows, `=${formula}`));
+      return [answered, draws];
+    };
+    shapes.forEach((shape) => slices.forEach((slice) => assert.deepEqual(measure(shape(slice)), measure(shape("B1")), shape(slice))));
+  });
+});

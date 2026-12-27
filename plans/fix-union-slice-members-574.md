@@ -9,7 +9,7 @@ as their references first.
 
 ## Approach
 
-`src/engine/unionSliceMembers.ts` (pure): after the reference calls are resolved, each grouping bracket (one not opened
+`src/engine/unionSliceMembers.ts` (pure): each grouping bracket (one not opened
 by a call) whose comma list holds at least one member call is written as the union of its members' references, when
 every member is
 
@@ -36,15 +36,18 @@ Left as main reads it:
 - a formula text nested deeper than Excel allows (`MAX_BRACKET_DEPTH`) in the pass that reads it, so the members'
   reading stays bounded. A part of it the evaluator reads again on its own is a text of its own, and may be written.
 
-Where only unions were written, the readings that look back at the written formula (`isWholeCellCall`,
-`deferredReadingOf`) compare with the formula as written (`comparedForm`), since writing them reads and draws nothing.
+`evaluateNamed` writes the unions before anything reads the formula, and restarts on the written text when it differs;
+where that text was the cell's root it becomes the root (`evaluatedAsWritten`, ownFormulaRead.ts), so every reading that
+looks back at the cell's formula (whole-call gates, held decisions, choice ranges, INDEX range ends) reads it as a
+hand-written union. A drawn INDEX left for its scope looks back through the same text (`ownFormulaRead`), kept while the
+cell is calculated, where its own stored formula would still hold the member calls.
 
 A bracket counts as a grouping unless a name character (any script), `$`, `)` or `]` stands before it. The brackets are
 found once, with each group's parent and whether it holds a comma of its own; each member call walks out through the
 groups wrapping it alone to the union it is a piece of, so only those groups are parsed. A union written in place moves
-only the closes of the groups holding it, found by halving the running growth of the unions written so far. The
-unions are written before OFFSET and INDIRECT take them (`withReferenceCallsResolved`, unionMemberReading.ts) and
-again once the reference calls are resolved.
+only the closes of the groups holding it, found by halving the running growth of the unions written so far. Once the
+reference calls are resolved (`withReferenceCallsResolved`, unionMemberReading.ts), the unions are written again only
+where resolution changed the text.
 
 The members are read before the formula, so a union in a branch the formula does not take is read too. An `INDEX`
 picking a whole line by a `0` position now counts its corners (`resolveIndexSpan`, formulaRefs.ts) rather than listing
