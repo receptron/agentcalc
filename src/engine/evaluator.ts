@@ -408,9 +408,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
-  const resolved = withReferenceCallsResolved(inlined, context, ranges);
+  const { resolved, comparedForm } = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  const written: WrittenForms = { inlined, resolved, ranges };
+  const written: WrittenForms = { inlined, resolved: comparedForm, ranges };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 

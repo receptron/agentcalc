@@ -30,9 +30,14 @@ Left as main reads it:
 - a member that is a table (`TAKE({2;5},1)`) or answers an error (`INDEX(A1:A2,3)`, `TAKE(A1:A2,0)`);
 - a slice as a range end (`TAKE(A1:A2,1):A3`), the second half of #574.
 - a formula where `TAKE`, `DROP` or `INDEX` is written other than as a call, since a `LET` or `LAMBDA` may bind it.
-- a union with a member that OFFSET or INDIRECT resolves (`(TAKE(A1:A2,1),OFFSET(A3,0,0))`, `TAKE(OFFSET(…),1)`) under an
-  OFFSET that takes it: the outer OFFSET takes the union before that member is a written reference;
-- a formula nested deeper than Excel allows (`MAX_BRACKET_DEPTH`), so the members' reading stays bounded.
+- a union with a member, in that same group, that OFFSET or INDIRECT resolves (`(TAKE(A1:A2,1),OFFSET(A3,0,0))`,
+  `TAKE(OFFSET(…),1)`) under an OFFSET that takes it: the outer OFFSET takes the union before that member is a written
+  reference;
+- a formula text nested deeper than Excel allows (`MAX_BRACKET_DEPTH`) in the pass that reads it, so the members'
+  reading stays bounded. A part of it the evaluator reads again on its own is a text of its own, and may be written.
+
+Where only unions were written, the readings that look back at the written formula (`isWholeCellCall`,
+`deferredReadingOf`) compare with the formula as written (`comparedForm`), since writing them reads and draws nothing.
 
 A bracket counts as a grouping unless a name character (any script), `$`, `)` or `]` stands before it. The brackets are
 found once, with each group's parent and whether it holds a comma of its own; each member call walks out through the

@@ -236,3 +236,19 @@ describe("member calls inside groups of one piece", () => {
     assert.equal(withUnionMembersWritten(deep, reading), deep);
   });
 });
+
+describe("a union beside an earlier drawn table that fails", () => {
+  // Writing the union reads and draws nothing, so the call keeps the error and draw order of the written union.
+  it("answers and draws as the written union", () => {
+    [
+      ["SUMIF(RANDARRAY(0),1,IF(TRUE,#REF!,(TAKE(A1:A2,1),A3)))", "SUMIF(RANDARRAY(0),1,IF(TRUE,#REF!,(A1,A3)))"],
+      ["XLOOKUP(AREAS((TAKE(A1:A2,1),A3)),RANDARRAY(0),#REF!)", "XLOOKUP(AREAS((A1,A3)),RANDARRAY(0),#REF!)"],
+    ].forEach(([sliced = "", written = ""]) => {
+      const measure = (formula: string): unknown => {
+        const { answer: answered, draws } = withScriptedDraws([0.5, 0.6], () => answer(formula));
+        return [answered, draws];
+      };
+      assert.deepEqual(measure(sliced), measure(written), sliced);
+    });
+  });
+});
