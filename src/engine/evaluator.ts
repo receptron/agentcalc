@@ -86,8 +86,8 @@ import { failureAsValue } from "./argumentFailure";
 import { writtenValue } from "./aggregateCalculated";
 import { READS_INDEX_ENDS, readsRangeAt, soleIndexEnd, standsBesideReadEnds, writesLogical } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
-import { inlineLambdaCalls } from "./nameBinding";
-import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
+import { isBareFunctionName } from "./functionValues";
+import { namedFormRead } from "./namedFormRead";
 import { spreadUnionArguments, type UnionAnswer } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
@@ -126,7 +126,6 @@ import { evaluatedWithDecisionsHeld, withLetProbesHolding } from "./decisionsHel
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
-import { withIsOmittedAnswered } from "./isOmittedAnswered";
 
 const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
@@ -320,15 +319,6 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
  * @param context - Evaluation context with cell/range accessors
  * @returns Evaluated result (number or string)
  */
-const lambdaCallsInlined = (text: string): string => (/lambda/i.test(text) ? inlineLambdaCalls(text) : text);
-
-/** `text` with its LAMBDA calls inlined and its function values written as the rules in functionValues.ts read them. */
-function withFunctionValuesWritten(text: string): string {
-  const inlined = lambdaCallsInlined(text);
-  const called = calledValuesWritten(inlined, isFunctionValueName);
-  return functionValueUsesWritten(called === inlined ? called : lambdaCallsInlined(called), isFunctionValueName);
-}
-
 export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
   blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
 
@@ -389,24 +379,32 @@ function withOccurrencesHeld(formula: string, spans: readonly HeldSpan[], holder
   return withSpansWritten(formula, spans, (text) => heldText(text, kinds.shift() ?? "reference"));
 }
 
-function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
-  // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
-  const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
-  // An ISOMITTED argument that can be no omitted parameter is made inert before anything reads ahead in it.
-  const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
+/** The answer `inlined` has before anything reads it, or null when it is read on. */
+function answeredEarly(inlined: string, context: EvaluatorContext): FormulaValue | null {
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read;
   // a lookup value or mode that draws is decided first, as LET binds it.
   const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
-  if (occurrences.length > 0)
-    return withHoldingScope((hold) =>
-      withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
-    );
+  if (occurrences.length === 0) return null;
+  return withHoldingScope((hold) =>
+    withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
+  );
+}
+
+function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): FormulaValue {
+  const firstRead = namedFormRead(writtenFormula, givenContext);
+  const early = answeredEarly(firstRead, givenContext);
+  if (early !== null) return early;
   // A union of literal member calls reads as its members' references written in their place, the cell's own formula
-  // too, which a reading nested in it looks back at as read here (ownFormulaRead.ts).
-  const unions = unionMembersWrittenIn(inlined, context);
-  if (unions !== inlined) return evaluateNamed(unions, context.rootFormula?.trim() === inlined.trim() ? { ...context, rootFormula: unions } : context);
+  // too, read on in this frame: a call would hold one more frame per cell a chain of them reads.
+  const unions = unionMembersWrittenIn(firstRead, givenContext);
+  const rewritesRoot = unions !== firstRead && givenContext.rootFormula?.trim() === firstRead.trim();
+  const context = rewritesRoot ? { ...givenContext, rootFormula: unions } : givenContext;
+  const inlined = unions === firstRead ? firstRead : namedFormRead(unions, context);
+  const again = unions === firstRead ? null : answeredEarly(inlined, context);
+  if (again !== null) return again;
+  // A reading nested in the cell looks back at its formula as read here (ownFormulaRead.ts).
   noteOwnFormulaRead(inlined, context);
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));

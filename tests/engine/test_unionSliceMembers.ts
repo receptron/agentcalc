@@ -360,3 +360,16 @@ describe("a root formula read without a cell", () => {
     assert.equal(evaluateFormula("1+1", context), 2);
   });
 });
+
+describe("a chain of cells each holding a union with a slice member", () => {
+  // The union is read on in the same frame, so a chain reads as deep as the written union's.
+  it("answers as the chain of written unions", () => {
+    const CHAIN_LENGTH = 260;
+    const chain = (member: string): unknown => {
+      const data = Array.from({ length: CHAIN_LENGTH }, (_, row) => [{ v: row === CHAIN_LENGTH - 1 ? 1 : `=A${row + 2}+AREAS((${member},B3))` }]);
+      return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[0];
+    };
+    assert.equal(chain("B1"), 2 * CHAIN_LENGTH - 1);
+    ["TAKE(B1:B2,1)", "DROP(B1:B2,-1)", "INDEX(B1:B2,1)"].forEach((slice) => assert.equal(chain(slice), 2 * CHAIN_LENGTH - 1, slice));
+  });
+});
