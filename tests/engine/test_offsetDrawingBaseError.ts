@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { answerWithNames } from "./formulaAnswers.ts";
 import { isPermittedOffsetFormula } from "../../src/engine/permittedOffsetFormula.ts";
 
 /** RAND's answers in turn. */
@@ -36,6 +37,7 @@ describe("in a permitted formula it answers as the base drawing nothing does, dr
     [`OFFSET(OFFSET(${O},0,0),0,0)`, "#DIV/0!", 1],
     [`SUMIF(OFFSET(${O},0,0),1,#REF!)`, "#DIV/0!", 1],
     [`SUMIF(${O},A1,B1)`, "#DIV/0!", 1],
+    [`ISREF(${O})`, false, 1],
   ];
   cases.forEach(([formula, expected, draws]) => {
     it(formula, () => {
@@ -82,6 +84,9 @@ describe("outside the permitted formulas it reads as before", () => {
     [`MATCH(1,${O},"x")`, "#VALUE!", 0],
     [`INDEX(${O},1,1,1)`, "#VALUE!", 0],
     ["OFFSET(RAND()/0,-1,0)", "#VALUE!", 0],
+    ["SUMIF(OFFSET(RAND()/ISOMITTED(1),0,0),1,#REF!)", "#VALUE!", 0],
+    ["AVERAGEIF(OFFSET(RAND()/ISOMITTED(1),0,0),1,#REF!)", "#VALUE!", 0],
+    [`SUMIF(${O},1,A1:A2 B1:B2)`, "#VALUE!", 0],
   ];
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
@@ -89,11 +94,28 @@ describe("outside the permitted formulas it reads as before", () => {
   });
 });
 
+describe("a defined name standing for the OFFSET", () => {
+  it("reads it as before, without drawing", () => {
+    const names = [{ name: "MyOffset", refersTo: `=${O}` }];
+    const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answerWithNames("=ROWS(MyOffset)", names));
+    assert.deepEqual([answered, draws], ["#VALUE!", 0]);
+  });
+});
+
 describe("isPermittedOffsetFormula", () => {
   it("permits the OFFSET call alone, nested, or first in a listed reader beside written values and cells", () => {
-    [O, `=${O}`, `OFFSET(${O},1,A1)`, `ROWS(${O})`, `ISREF(${O})`, `COUNTIF(${O},"x")`, `SUMIF(${O},"x",#REF!)`, `AVERAGEIF(${O},1,$B$2)`].forEach((formula) =>
-      assert.equal(isPermittedOffsetFormula(formula), true, formula),
-    );
+    [
+      O,
+      `=${O}`,
+      `OFFSET(${O},1,A1)`,
+      "OFFSET(SQRT(0.5-RAND())*$A$1+1E5,0,0)",
+      "OFFSET(NA()+RAND()+TRUE,0,0)",
+      `ROWS(${O})`,
+      `ISREF(${O})`,
+      `COUNTIF(${O},"x")`,
+      `SUMIF(${O},"x",#REF!)`,
+      `AVERAGEIF(${O},1,$B$2)`,
+    ].forEach((formula) => assert.equal(isPermittedOffsetFormula(formula), true, formula));
   });
   it("refuses a wrapper, a bracket, a range, a second computed argument, a lookup, a drawing move and a deciding base", () => {
     [
@@ -120,6 +142,9 @@ describe("isPermittedOffsetFormula", () => {
       "OFFSET(RAND()/0,0)",
       "OFFSET(IF(RAND()<0.5,1/0,NA()),0,0)",
       "OFFSET(INDEX(RAND(),1),0,0)",
+      "OFFSET(RAND()/ISOMITTED(1),0,0)",
+      "OFFSET(RAND()/x,0,0)",
+      "OFFSET(RAND()/Sheet2!A1,0,0)",
       "OFFSET(RAND()+A1:A2,0,0)",
       "OFFSET(RAND()+{1},0,0)",
       `ROWS(${O},1)`,

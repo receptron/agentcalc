@@ -4,6 +4,7 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
+import { withinCellSource } from "./drawingOffsetBase";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
 import { cellMayHoldDecisions } from "./decisionReader";
@@ -347,11 +348,13 @@ function openSheet(
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
         withCellHolding(cellMayHoldDecisions(resolved, internalLiterals(written), sheetNames), () =>
-          evaluateAnswer(
-            withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-            { row, col },
-            arrayRanges.has(positionKey),
-            resolved === source,
+          withinCellSource(source, () =>
+            evaluateAnswer(
+              withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+              { row, col },
+              arrayRanges.has(positionKey),
+              resolved === source,
+            ),
           ),
         ),
       );

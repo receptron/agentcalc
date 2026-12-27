@@ -11,19 +11,26 @@ import { closingBracket } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
 import { parseFunctionArgs } from "./expressionText";
 
-const cell = { permitted: false };
+const cell = { sourcePermitted: false, permitted: false };
 
-/** `run`'s answer, for the cell formula `formula` (`asWritten`: no name or table stood for other text in it): such an
- *  OFFSET is read in its own turn only where it permits. */
-export function withinCellFormula<T>(formula: string, asWritten: boolean, run: () => T): T {
-  const before = cell.permitted;
-  cell.permitted = asWritten && isPermittedOffsetFormula(formula);
+/** `run`'s answer with `values` in place of `cell`'s, restored after. */
+function withCell<T>(values: Partial<typeof cell>, run: () => T): T {
+  const before = { ...cell };
+  Object.assign(cell, values);
   try {
     return run();
   } finally {
-    cell.permitted = before;
+    Object.assign(cell, before);
   }
 }
+
+/** `run`'s answer, for the cell whose formula is written `source` (no `=`), before any rewrite of it. */
+export const withinCellSource = <T>(source: string, run: () => T): T => withCell({ sourcePermitted: isPermittedOffsetFormula(source) }, run);
+
+/** `run`'s answer, for the cell formula `formula` as evaluated: such an OFFSET is read in its own turn only where both it
+ *  and the cell's written source permit, so no name, table or intersection rewritten ahead changes what was permitted. */
+export const withinCellFormula = <T>(formula: string, run: () => T): T =>
+  withCell({ permitted: cell.sourcePermitted && isPermittedOffsetFormula(formula) }, run);
 
 /** Whether OFFSET's written `base` is a drawn table, or such an OFFSET call, in a cell formula that permits it. */
 export function isDrawingOffsetBase(base: string): boolean {
