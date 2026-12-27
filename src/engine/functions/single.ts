@@ -10,7 +10,7 @@ import { isCellArray } from "../cellArray";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetError, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import { withIntersectionsResolved } from "../implicitIntersection";
-import { referenceNamedBy } from "./chosenArgument";
+import { readerArgument, referenceNamedBy } from "./chosenArgument";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
 /** A table's first value, or the value itself. */
@@ -20,7 +20,7 @@ const firstValue = (value: ReturnType<FunctionHandler>): ReturnType<FunctionHand
 const intersected = (named: string, context: Parameters<FunctionHandler>[1]): string => withIntersectionsResolved(`@${named}`, context.currentCell);
 
 const singleHandler: FunctionHandler = (args, context) => {
-  const arg = requiredArg(context, args, 0);
+  const arg = readerArgument(requiredArg(context, args, 0));
   enterReadAheadArgument(context.currentCell, arg);
   try {
     const named = referenceNamedBy(arg, context);

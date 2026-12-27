@@ -18,7 +18,7 @@ is, every fitted mean's rounding ε is within √ε of its 1 − μ (`tailResolv
 - `glm-complement-math.ts`:
   - `complementedSide` gives the failures and the constant column wherever every row's trials less successes is
     exact and the design has a constant column. It allows rows without successes.
-  - `failureSide` keeps its rule, now written as "some row has successes", then `complementedSide`, then the
+  - `failureSide` keeps its rule, now written as "every row has successes", then `complementedSide`, then the
     smallest-share rule. A differential run of the old and new `failureSide` over generated inputs gave no diffs.
   - `tailResolved(means)`.
 - `glm.ts`: `resolvedSide` takes the first side's fit where its tail is resolved, and the other side's where that
