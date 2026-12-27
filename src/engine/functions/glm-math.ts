@@ -47,7 +47,7 @@ import {
   type GatedFailures,
   type Tails,
 } from "./glm-tail-math";
-import { exactMaximum, fittedTails, type KnownMaximum, knownMaxima, pooledShare, type RowTails } from "./glm-summary-tails-math";
+import { exactMaximum, fittedTails, type KnownMaximum, knownFit, pooledShare, type RowTails } from "./glm-summary-tails-math";
 import { positiveStart, signedStart, START_MARGIN_SHARE } from "./glm-positive-start-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -110,6 +110,9 @@ export interface GlmFit extends LogitFit {
   scale: number;
   /** The tails the summary reads, row by row, where the model takes fitted failure shares from η. */
   rowTails?: RowTails;
+  /** The log-likelihood the fit gains over the null model, where the counts fix the maximum: formed directly, as the
+   *  difference of two rounded log-likelihoods can lose it. */
+  likelihoodGain?: number;
 }
 
 /** Weights divided by a common power of two when the largest is far from 1, and its exponent: a weighted system's
@@ -668,18 +671,23 @@ const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => m
 const equalCountsFit = (data: GlmData, model: GlmModel): number[] | null =>
   model.countRange === true && data.ys.every((y) => y === data.ys[0]) ? constantFit(data, model, data.ys[0] ?? Number.NaN) : null;
 
-/** What the summary reads at a fit: its means and tails. */
+/** What the summary reads at a fit: its means and tails, and where the counts fix the maximum, the log-likelihood it
+ *  gains over the null model. */
 interface SummaryReading {
   means: number[];
   tails: RowTails | null;
+  likelihoodGain?: number;
 }
 
 /** The means and tails the summary takes: each row's from the counts where they fix the fit's maximum; else the fit's
  *  means, with #675's tails and those where q − f holds the residual y − μ lost beyond the predictor's rounding. */
 function summaryReading(data: GlmData, coefficients: readonly number[], means: number[], fitted: FittedFailures): SummaryReading {
   if (fitted === null) return { means, tails: null };
-  const maxima = knownMaxima(data, data.design, coefficients.length);
-  if (maxima !== null) return { means: maxima.map(({ mean }) => mean), tails: maxima.map(({ tail }) => tail) };
+  const known = knownFit(data, data.design, coefficients.length);
+  if (known !== null) {
+    const { maxima, likelihoodGain } = known;
+    return { means: maxima.map(({ mean }) => mean), tails: maxima.map(({ tail }) => tail), likelihoodGain };
+  }
   const roundings = data.ys.map((_, row) =>
     predictorRounding(
       data.design.map((column) => column[row] ?? 0),
@@ -716,6 +724,7 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
     etas,
     scale,
     ...(reading.tails === null ? {} : { rowTails: reading.tails }),
+    ...(reading.likelihoodGain === undefined ? {} : { likelihoodGain: reading.likelihoodGain }),
   };
 }
 
@@ -752,7 +761,7 @@ export function glmRows(model: GlmModel, data: GlmData, fit: GlmFit): CellValue[
     ["Log-Likelihood", fit.logLikelihood],
     ["Deviance", totalDeviance(model, data, fit.means, tails, fit.etas)],
     ["Pearson chi2", pearsonChiSquare(model, data, fit.means, tails, fit.etas)],
-    ["Pseudo R-squ. (CS)", -Math.expm1((2 * (nullLogLikelihood(model, data, fit.scale, tails) - fit.logLikelihood)) / n)],
+    ["Pseudo R-squ. (CS)", -Math.expm1((-2 * (fit.likelihoodGain ?? fit.logLikelihood - nullLogLikelihood(model, data, fit.scale, tails))) / n)],
     ["No. Observations", n],
     ["Df Residuals", n - coefficients],
     // statsmodels' GLM takes one degree for a constant whether or not the design has one.

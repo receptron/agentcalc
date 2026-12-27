@@ -48,6 +48,8 @@ CONSTANT_ONLY_CASES = [
     ("oddTrials", [3 * ODD_HUGE // 4, 3 * ODD_HUGE // 4 + STEP], [ODD_HUGE] * 2),
     # Means near 0, #798's rows.
     ("nearZero", [0, 2], [10**17] * 2),
+    # A mean so far below one row's share that the residual rounds to the share itself.
+    ("tinyMean", [1, 0], [2, 2**60]),
 ]
 CASES = [
     # #675's rows: #601's, under the log link.
@@ -103,6 +105,27 @@ CASES = [
         "successes": [3 * HUGE // 4, 3 * HUGE // 4 + STEP] * 3,
         "trials": [HUGE] * 6,
         "xs": [-1.0, -1.0, 0.0, 0.0, 1.0, 1.0],
+    },
+    # Three groups whose shares differ but whose slope score vanishes at the pooled share: the slope is 0.
+    {
+        "name": "symmetricGroups",
+        "successes": [3 * HUGE // 4, 3 * HUGE // 4 + 2 * STEP, 3 * HUGE // 4],
+        "trials": [HUGE] * 3,
+        "xs": [-1.0, 0.0, 1.0],
+    },
+    {
+        "name": "symmetricGroupsNearOne",
+        "successes": [31 * HUGE // 32, 31 * HUGE // 32 + STEP, 31 * HUGE // 32],
+        "trials": [HUGE] * 3,
+        "xs": [-1.0, 0.0, 1.0],
+    },
+    # Two saturated groups whose shares differ by a step of μ's: a likelihood gain far below an ulp of either
+    # log-likelihood, and a pseudo R² of 1.
+    {
+        "name": "nearGroups",
+        "successes": [HUGE // 8, 3 * HUGE // 8, HUGE // 8, 3 * HUGE // 8 + STEP],
+        "trials": [HUGE] * 4,
+        "xs": [0.0, 0.0, 1.0, 1.0],
     },
 ]
 

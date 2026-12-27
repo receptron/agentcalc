@@ -76,10 +76,10 @@ export const nullTailsOf = (data: Shares, row: number, mean: number, failure: nu
 export const readsTails = (mean: number, tails: Tails): boolean => tails.residual !== undefined || mean > UPPER_HALF;
 
 /** The two half deviances T·y·ln(y/μ) − T(y − μ) and T·f·ln(f/q) − T(f − q) of a share from d = q − f = y − μ, so
- *  neither reads the rounded mean. */
-export function tailedHalfDeviances(y: number, weight: number, tails: Tails): number {
+ *  neither reads the rounded mean where it is close to the share; far from it, the ratio reads `mean` itself. */
+export function tailedHalfDeviances(y: number, mean: number, weight: number, tails: Tails): number {
   const difference = residualOf(tails);
-  const success = halfDevianceFrom(weight, y, y - difference, difference);
+  const success = halfDevianceFrom(weight, y, mean, difference);
   return success + halfDevianceFrom(weight, tails.observed, tails.fitted, -difference);
 }
 

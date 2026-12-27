@@ -94,7 +94,7 @@ const binomial: Family = {
 /** A share's two half deviances: from q − f where the summary reads it, so the rounded mean is not read; else from
  *  each side's counts and fitted counts. */
 function binomialHalfDeviances(y: number, mean: number, weight: number, tails: Tails | undefined): number {
-  if (tails !== undefined && readsTails(mean, tails)) return tailedHalfDeviances(y, weight, tails);
+  if (tails !== undefined && readsTails(mean, tails)) return tailedHalfDeviances(y, mean, weight, tails);
   return halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (tails?.observed ?? 1 - y), weight * (tails?.fitted ?? 1 - mean));
 }
 
@@ -104,7 +104,7 @@ function binomialLogLikelihood(y: number, mean: number, weight: number, _scale: 
   if (tails === undefined) return binomialLogTerm(weight * y, weight, mean, 1 - mean);
   const [successes, failures] = [weight * y, weight * tails.observed];
   if (readsTails(mean, tails) && failures > 0 && successes > 0)
-    return binomialLogTermOfDeviances(successes, failures, weight, tailedHalfDeviances(y, weight, tails));
+    return binomialLogTermOfDeviances(successes, failures, weight, tailedHalfDeviances(y, mean, weight, tails));
   return binomialLogTerm(successes, weight, mean, tails.fitted, failures);
 }
 

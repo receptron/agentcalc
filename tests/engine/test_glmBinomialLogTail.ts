@@ -229,6 +229,20 @@ describe("GLM's binomial log-link fit where it is perfect: main's summary, each 
   });
 });
 
+// Codex's rows: shares in geometric progression (1482² = 1521 · 1444) on 1600 · 2^110 trials, fitted exactly by a
+// constant and a slope, though more groups than coefficients leave the maximum to the fit.
+const GEOMETRIC_SCALE = 2 ** 110;
+const GEOMETRIC_ROWS = [1521, 1482, 1444].map((count, x) => [count * GEOMETRIC_SCALE, x, 1600 * GEOMETRIC_SCALE]);
+
+describe("GLM's binomial log-link fit through every share, outside the counts' known maxima", () => {
+  it("keeps main's zero deviance and Pearson χ², q's distance from f being the coefficients' error", () => {
+    const table = spilledBeside('=GLM(A1:A3,B1:B3,"binomial","log",TRUE,,,C1:C3)', GEOMETRIC_ROWS);
+    const value = (label: string): unknown => table.find((row) => row[0] === label)?.[1];
+    assert.equal(value("Deviance"), 0);
+    assert.equal(value("Pearson chi2"), 0);
+  });
+});
+
 describe("mergedRows with failure shares", () => {
   it("keeps a group apart where its outcomes merge but its failure shares do not, the two staying paired", () => {
     const outcomesAlone = mergedRows([0, 1], [2 ** 30, 0.75], [[1, 1]]);

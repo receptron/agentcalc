@@ -2,7 +2,7 @@
 // share and never within the predictor's rounding; and, where the counts fix the fit's maximum, every row's from them.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exactMaximum, fittedTails, knownMaxima, pooledShare } from "../../src/engine/functions/glm-summary-tails-math.ts";
+import { exactMaximum, fittedTails, knownFit, pooledShare } from "../../src/engine/functions/glm-summary-tails-math.ts";
 import { tailedHalfDeviances } from "../../src/engine/functions/glm-tail-math.ts";
 
 const ULP_OF_Q = 2 ** -62;
@@ -17,13 +17,29 @@ const CANCELLED_ROUNDING = 2 ** -56;
 
 const row = (failure: number): { ys: number[]; failures: number[]; weights: number[] } => ({ ys: [1 - failure], failures: [failure], weights: [1] });
 
+// A second row below ½, its mean a step off its share, so the fit is not exact as μ reads it.
+const QUARTER = 0.25;
+const QUARTER_STEP = 2 ** -54;
+const withOffRow = (failure: number): { ys: number[]; failures: number[]; weights: number[] } => ({
+  ys: [1 - failure, QUARTER],
+  failures: [failure, 1 - QUARTER],
+  weights: [1, 1],
+});
+const OFF_MEAN = QUARTER + QUARTER_STEP;
+
 describe("fittedTails", () => {
   it("keeps main's arithmetic at an exact fit whose q is off only within the predictor's rounding", () => {
-    assert.deepEqual(fittedTails(row(Q), [NOISY_Q], [1 - Q], [CANCELLED_ROUNDING]), [undefined]);
+    const tails = fittedTails(withOffRow(Q), [NOISY_Q, 1 - OFF_MEAN], [1 - Q, OFF_MEAN], [CANCELLED_ROUNDING, 0]);
+    assert.deepEqual(tails, [undefined, undefined]);
   });
 
   it("takes q − f where y − μ lost it and the predictor's rounding is below it", () => {
-    assert.deepEqual(fittedTails(row(Q), [NOISY_Q], [1 - Q], [0]), [{ observed: Q, fitted: NOISY_Q }]);
+    const tails = fittedTails(withOffRow(Q), [NOISY_Q, 1 - OFF_MEAN], [1 - Q, OFF_MEAN], [0, 0]);
+    assert.deepEqual(tails, [{ observed: Q, fitted: NOISY_Q }, undefined]);
+  });
+
+  it("keeps main's arithmetic where every mean is its row's share, q's distance then the coefficients' error", () => {
+    assert.deepEqual(fittedTails(row(Q), [NOISY_Q], [1 - Q], [0]), [undefined]);
   });
 
   it("decides once for the rows sharing a fitted share, either side of a mean between two doubles", () => {
@@ -69,35 +85,48 @@ describe("exactMaximum", () => {
   });
 });
 
-describe("knownMaxima", () => {
+describe("knownFit", () => {
   const successes = [HUGE / 2, HUGE / 2 + GAP, HUGE / 4, HUGE / 4 + GAP];
   const data = { ys: successes.map((count) => count / HUGE), weights: successes.map(() => HUGE), successes };
+  const sharing = (counts: number[]): { ys: number[]; weights: number[]; successes: number[] } => ({
+    ys: counts.map((count) => count / HUGE),
+    weights: counts.map(() => HUGE),
+    successes: counts,
+  });
 
   it("takes each group's pooled share where the groups are as many as the coefficients", () => {
     const design = [
       [1, 1, 1, 1],
       [0, 0, 1, 1],
     ];
-    const means = knownMaxima(data, design, 2)?.map(({ mean }) => mean);
-    assert.deepEqual(means, [HALF, HALF, HALF / 2 + HALF_STEP, HALF / 2 + HALF_STEP]);
+    const known = knownFit(data, design, 2);
+    assert.deepEqual(
+      known?.maxima.map(({ mean }) => mean),
+      [HALF, HALF, HALF / 2 + HALF_STEP, HALF / 2 + HALF_STEP],
+    );
+    assert.ok((known?.likelihoodGain ?? 0) > 0);
   });
 
-  it("takes the one share every group shares beside a constant column, the groups outnumbering the coefficients", () => {
-    const shared = [HUGE / 2, HUGE / 2 + GAP, HUGE / 2, HUGE / 2 + GAP, HUGE / 2, HUGE / 2 + GAP];
-    const sharing = { ys: shared.map((count) => count / HUGE), weights: shared.map(() => HUGE), successes: shared };
-    const slope = [-1, -1, 0, 0, 1, 1];
-    assert.equal(knownMaxima(sharing, [shared.map(() => 1), slope], 2)?.length, shared.length);
-    assert.equal(knownMaxima(sharing, [slope], 1), null);
+  it("takes the pooled share where every score vanishes there beside a constant column, the groups' shares equal or not", () => {
+    const slope = [-1, 0, 1];
+    const symmetric = sharing([HUGE / 2, HUGE / 2 + GAP, HUGE / 2]);
+    const known = knownFit(symmetric, [slope.map(() => 1), slope], 2);
+    assert.deepEqual(
+      known?.maxima.map(({ mean }) => mean),
+      [HALF, HALF, HALF],
+    );
+    assert.equal(known?.likelihoodGain, 0);
+    assert.equal(knownFit(symmetric, [slope], 1), null);
   });
 
-  it("is null where the groups' shares differ and outnumber the coefficients, without counts, or at a share of 1", () => {
+  it("is null where a score does not vanish and the groups outnumber the coefficients, without counts, or at a share of 1", () => {
     const design = [
       [1, 1, 1, 1],
       [0, 1, 2, 3],
     ];
-    assert.equal(knownMaxima(data, design, 2), null);
-    assert.equal(knownMaxima({ ys: data.ys, weights: data.weights }, [[1, 1, 1, 1]], 1), null);
-    assert.equal(knownMaxima({ ys: [1], weights: [HUGE], successes: [HUGE] }, [[1]], 1), null);
+    assert.equal(knownFit(data, design, 2), null);
+    assert.equal(knownFit({ ys: data.ys, weights: data.weights }, [[1, 1, 1, 1]], 1), null);
+    assert.equal(knownFit({ ys: [1], weights: [HUGE], successes: [HUGE] }, [[1]], 1), null);
   });
 });
 
@@ -106,6 +135,6 @@ describe("tailedHalfDeviances", () => {
     const [trials, mean] = [10, 0.6];
     const tails = { observed: 1, fitted: 1 - mean, residual: -mean };
     const expected = trials * mean + trials * (Math.log(1 / (1 - mean)) - mean);
-    assert.ok(Math.abs(tailedHalfDeviances(0, trials, tails) - expected) < Number.EPSILON * expected);
+    assert.ok(Math.abs(tailedHalfDeviances(0, mean, trials, tails) - expected) < Number.EPSILON * expected);
   });
 });

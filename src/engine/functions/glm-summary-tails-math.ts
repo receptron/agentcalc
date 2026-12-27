@@ -6,7 +6,7 @@
  * come from the counts exactly, rounded once, so no rounded mean or share is read. Pure.
  */
 
-import { failureOf, tailsOf, type Tails, UPPER_HALF } from "./glm-tail-math";
+import { failureOf, tailedHalfDeviances, tailsOf, type Tails, UPPER_HALF } from "./glm-tail-math";
 import { nearestOf, type Rational, ratio } from "./exactRational";
 import { dyadicOf } from "./dyadic-sum-math";
 
@@ -41,11 +41,13 @@ function residualRecovers(y: number, mean: number, observed: number, fitted: num
 
 /** Each row's tails in a fit with fitted failure shares `fitted`, means `means` and linear-predictor roundings
  *  `predictorRoundings`: #675's, and where q − f holds the residual y − μ lost. That is decided once for all rows
- *  sharing a fitted share, so the rows about one fitted mean take one arithmetic, whichever side of it they lie. */
+ *  sharing a fitted share, so the rows about one fitted mean take one arithmetic, whichever side of it they lie. A fit
+ *  whose every mean is its row's share is exact as far as μ reads, and q's distance then is the coefficients' error. */
 export function fittedTails(data: SummaryShares, fitted: readonly number[], means: readonly number[], predictorRoundings: readonly number[]): RowTails {
   const rows = data.ys.map((_, row) => row);
   const at = (row: number): [number, number, number, number] => [data.ys[row] ?? Number.NaN, means[row] ?? 1, failureOf(data, row), fitted[row] ?? Number.NaN];
-  const recovers = (row: number): boolean => residualRecovers(...at(row), predictorRoundings[row] ?? Number.NaN);
+  const exact = rows.every((row) => means[row] === data.ys[row]);
+  const recovers = (row: number): boolean => !exact && residualRecovers(...at(row), predictorRoundings[row] ?? Number.NaN);
   const recovering = new Set(rows.filter(recovers).map((row) => fitted[row]));
   const recovered = (row: number): Tails | undefined => {
     const [y, mean, observed, share] = at(row);
@@ -61,10 +63,13 @@ export interface KnownMaximum {
   tail: Tails;
 }
 
+/** The rows 0 to count − 1. */
+const rowsUpTo = (count: number): number[] => Array.from({ length: count }, (_, row) => row);
+
 /** The rows grouped by their design row, in first-seen order. */
 function designGroups(design: readonly (readonly number[])[], rowCount: number): number[][] {
   const groups = new Map<string, number[]>();
-  Array.from({ length: rowCount }, (_, row) => row).forEach((row) => {
+  rowsUpTo(rowCount).forEach((row) => {
     const key = JSON.stringify(design.map((column) => column[row]));
     const group = groups.get(key);
     if (group === undefined) groups.set(key, [row]);
@@ -84,21 +89,35 @@ function onCommonPower(values: readonly number[]): bigint[] {
 
 const total = (values: readonly bigint[]): bigint => values.reduce((sum, value) => sum + value, 0n);
 
+/** The rows' success counts and trials as integers over one power of two, exactly. */
+function countIntegers(successes: readonly number[], trials: readonly number[], rows: readonly number[]): { counts: bigint[]; totals: bigint[] } {
+  const integers = onCommonPower(rows.flatMap((row) => [successes[row] ?? Number.NaN, trials[row] ?? Number.NaN]));
+  return { counts: integers.filter((_, at) => at % 2 === 0), totals: integers.filter((_, at) => at % 2 === 1) };
+}
+
 /** The rows' pooled share Σs / ΣT, exactly. */
 export function pooledShare(successes: readonly number[], trials: readonly number[], rows: readonly number[]): Rational {
-  const integers = onCommonPower(rows.flatMap((row) => [successes[row] ?? Number.NaN, trials[row] ?? Number.NaN]));
-  return ratio(total(integers.filter((_, at) => at % 2 === 0)), total(integers.filter((_, at) => at % 2 === 1)));
+  const { counts, totals } = countIntegers(successes, trials, rows);
+  return ratio(total(counts), total(totals));
+}
+
+/** Whether every column's score Σx·(s − T·share) is exactly 0 at a common mean `share`, which is then a stationary
+ *  point of the likelihood (the log link's factor 1/(1 − μ) is common to every row there). */
+function scoresVanish(design: readonly (readonly number[])[], successes: readonly number[], trials: readonly number[], share: Rational): boolean {
+  const { counts, totals } = countIntegers(successes, trials, rowsUpTo(successes.length));
+  const residuals = counts.map((count, row) => count * share.denominator - share.numerator * (totals[row] ?? 0n));
+  return design.every((column) => total(onCommonPower(column).map((entry, row) => entry * (residuals[row] ?? 0n))) === 0n);
 }
 
 /** Whether a share lies strictly between 0 and 1, where a mean and a failure share are both positive. */
 const inside = (share: Rational): boolean => share.numerator > 0n && share.numerator < share.denominator;
 
-/** Whether two shares are equal, by their cross products. */
-const sameShare = (a: Rational, b: Rational): boolean => a.numerator * b.denominator === b.numerator * a.denominator;
-
 /** Whether a design column is one nonzero entry throughout, so one coefficient moves every mean alike. */
 const hasConstantColumn = (design: readonly (readonly number[])[]): boolean =>
   design.some((column) => column[0] !== 0 && column.every((entry) => entry === column[0]));
+
+/** 1 − share, rounded once. */
+const complementOf = ({ numerator, denominator }: Rational): number => nearestOf(ratio(denominator - numerator, denominator), 0);
 
 /** A row's mean, failure share and tails at the share `share`, each rounded once from the exact counts: f = (T − s)/T,
  *  q = 1 − share and the residual q − f = s/T − share. */
@@ -106,28 +125,61 @@ export function exactMaximum(successes: number, trials: number, share: Rational)
   const [count = 0n, trialCount = 1n] = onCommonPower([successes, trials]);
   const { numerator, denominator } = share;
   const observed = nearestOf(ratio(trialCount - count, trialCount), 0);
-  const fitted = nearestOf(ratio(denominator - numerator, denominator), 0);
+  const fitted = complementOf(share);
   const residual = nearestOf(ratio(count * denominator - numerator * trialCount, trialCount * denominator), 0);
   return { mean: nearestOf(share, 0), failure: fitted, tail: { observed, fitted, residual } };
 }
 
-/** Whether the counts fix the fit's maximum at each group's pooled share `shares`: every group its own coefficient (as
- *  many groups as coefficients), or one share every group shares beside a constant column. Not where a share is 0 or 1,
- *  which a log-link fit only approaches. */
-function sharesFixFit(shares: readonly Rational[], design: readonly (readonly number[])[], coefficientCount: number): boolean {
-  const [first] = shares;
-  if (first === undefined || !shares.every(inside)) return false;
-  return shares.length === coefficientCount || (hasConstantColumn(design) && shares.every((share) => sameShare(share, first)));
+/** The fit's maximum where the counts fix it: each row's maximum, and the log-likelihood the fit gains over the null
+ *  model, Σ T·(KL of the row's share at the maximum from the pooled share), formed from their exact difference. */
+export interface KnownFit {
+  maxima: KnownMaximum[];
+  likelihoodGain: number;
 }
 
-/** Each row's maximum where the counts fix the fit's (see sharesFixFit); null for any other fit or without counts. */
-export function knownMaxima(data: SummaryShares, design: readonly (readonly number[])[], coefficientCount: number): KnownMaximum[] | null {
+/** A group of rows and its share at the fit's maximum. */
+interface FitGroup {
+  rows: number[];
+  share: Rational;
+}
+
+/** Data with its success counts, as the known maximum reads it. */
+interface CountShares extends SummaryShares {
+  successes: readonly number[];
+}
+
+/** The groups' shares at the fit's maximum where the counts fix it: each group's own pooled share where every group has
+ *  its own coefficient (as many groups as coefficients), or the pooled share throughout where a constant column can
+ *  realize it and every column's score vanishes there; else null. Null too where a share is 0 or 1, which a log-link
+ *  fit only approaches. */
+function fixedGroups(data: CountShares, design: readonly (readonly number[])[], coefficientCount: number, pooled: Rational): FitGroup[] | null {
+  const groups = designGroups(design, data.ys.length).map((rows) => ({ rows, share: pooledShare(data.successes, data.weights, rows) }));
+  if (groups.length === coefficientCount) return groups.every(({ share }) => inside(share)) ? groups : null;
+  const constantFit = hasConstantColumn(design) && scoresVanish(design, data.successes, data.weights, pooled);
+  return constantFit ? groups.map(({ rows }) => ({ rows, share: pooled })) : null;
+}
+
+/** The likelihood gain per trial of a share at the maximum over the pooled one: their KL divergence, as the two half
+ *  deviances between them from their exact difference. */
+function gainPerTrial(share: Rational, pooled: Rational): number {
+  const gap = ratio(share.numerator * pooled.denominator - pooled.numerator * share.denominator, share.denominator * pooled.denominator);
+  const tails = { observed: complementOf(share), fitted: complementOf(pooled), residual: nearestOf(gap, 0) };
+  return tailedHalfDeviances(nearestOf(share, 0), nearestOf(pooled, 0), 1, tails);
+}
+
+/** The fit's maximum where the counts fix it (see fixedGroups); null for any other fit or without counts. */
+export function knownFit(data: SummaryShares, design: readonly (readonly number[])[], coefficientCount: number): KnownFit | null {
   const { successes, weights } = data;
   if (successes === undefined) return null;
-  const groups = designGroups(design, data.ys.length).map((rows) => ({ rows, share: pooledShare(successes, weights, rows) }));
-  const shares = groups.map(({ share }) => share);
-  if (!sharesFixFit(shares, design, coefficientCount)) return null;
+  const pooled = pooledShare(successes, weights, rowsUpTo(data.ys.length));
+  const groups = inside(pooled) ? fixedGroups({ ...data, successes }, design, coefficientCount, pooled) : null;
+  if (groups === null) return null;
   const maxima: KnownMaximum[] = [];
   groups.forEach(({ rows, share }) => rows.forEach((row) => (maxima[row] = exactMaximum(successes[row] ?? Number.NaN, weights[row] ?? Number.NaN, share))));
-  return maxima;
+  // Row by row, so trials whose total passes the doubles still give a group without gain 0, not ∞ · 0.
+  const gains = groups.flatMap(({ rows, share }) => {
+    const perTrial = gainPerTrial(share, pooled);
+    return rows.map((row) => (weights[row] ?? 0) * perTrial);
+  });
+  return { maxima, likelihoodGain: gains.reduce((sum, gain) => sum + gain, 0) };
 }
