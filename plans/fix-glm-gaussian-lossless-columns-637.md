@@ -9,19 +9,22 @@ in place of `1e-250`.
 
 ## Change
 
-Gaussian identity fits take each column's power from `gaussianIdentityExponent`
-(`glm-gaussian-exponent-math.ts`): `exactNearOneExponent`, the near-1 power backed off to one dividing every entry
-exactly, where the scaled column's squares and its products with the outcomes stay below the largest double by
-pairScale's headroom; `nearOneExponent`, as before, anywhere else. Unlike count fits' `losslessNearOneExponent`,
-there is no headroom floor: the check is on the actual products, so an entry the floor would round is kept where the
-products allow it.
+The rule is stated as what is permitted (review rounds 1 and 2 found four inputs past narrower rules):
+
+- GLM fits the near-1 design exactly as before, for every family and link.
+- Only for Gaussian identity, and only where dividing some column near 1 would round an entry, it also fits a
+  candidate design with those columns divided by `exactNearOneExponent` (the near-1 power backed off to one dividing
+  every entry exactly), provided that keeps every entry and the column's paired moments with the outcomes (Σx²,
+  Σ|xy|) stay below the largest double by pairScale's headroom (`glm-gaussian-exponent-math.ts`).
+- The candidate is answered only where it fits, its residual sum of squares, computed exactly from the supplied
+  columns and the mapped-back coefficients, is strictly the smaller, and it answers every cell the near-1 fit answers as
+  a finite number. Otherwise the near-1 answer stands.
+
+So no input loses a fit or a statistic the near-1 design answers, and a changed answer is a better least-squares fit.
 
 `exactNearOneExponent` is split out of `losslessNearOneExponent`, which is now `max(exact, headroom)`; old and new
 `losslessNearOneExponent` were run side by side over generated columns (signed, zero, subnormal, non-finite) with no
-difference.
-
-Where the exact shift's products would overflow, the column is divided near 1 as before, so such an input answers
-what main answers, whatever its entries lose.
+difference. Count fits keep `losslessNearOneExponent`.
 
 ## Scope
 
@@ -32,9 +35,11 @@ Part of #637. The issue's other reproducers stay open, as Codex's consult on the
 
 ## Tests
 
-`test_glmRows.ts`, each slope against Σxy/Σx² computed exactly and rounded once:
+`test_glmGaussianColumns.ts`, slopes against Σxy/Σx² and intercepts against the least-squares formula, computed exactly
+and rounded once:
 
 - the issue's rows, with the first x at `1e60` and `1e40` (red on main);
-- Codex's rows where only an unfloored exact shift keeps the small entry, at two units;
-- Codex's rows where the exact shift would overflow the products with the outcomes, at four units, with the
-  standard error mapping back exactly.
+- review cases: an entry only an unfloored exact shift keeps; an exact shift whose products overflow (the near-1 fit
+  stands, its SE mapping back exactly); largest square and largest product on different rows; tiny outcomes beside a
+  constant, in four units each; a candidate whose means round onto the outcomes (the near-1 fit's finite statistics
+  stand).

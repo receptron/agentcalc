@@ -11,13 +11,13 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
-import { gaussianIdentityExponent } from "./glm-gaussian-exponent-math";
+import { exactDesignExponentOf, exactResidualSquares, keepsFiniteCells } from "./glm-gaussian-exponent-math";
 import { type ConstantColumn, constantOnlyCoefficient, failureSide, successCoefficients } from "./glm-complement-math";
 import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
 import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
-import { losslessNearOneExponent, nearOneExponent } from "./pairScale";
+import { inColumnUnits, losslessNearOneExponent, nearOneExponent } from "./pairScale";
 import { glmModel } from "./glm-model";
 import { saturatedCandidate } from "./glm-saturation-math";
 import { olsData, type OlsData } from "./ols";
@@ -98,11 +98,50 @@ function orientedFit(
   return { fit: reflected === null ? fit : { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, successes, glmData.weights) }, rows };
 }
 
-/** How a design column is divided before fitting: count fits' and Gaussian identity fits' keep entries a fit needs. */
-function columnExponentOf(name: string, model: GlmModel, ys: readonly number[]): (values: readonly number[]) => number {
-  if (model.countRange === true) return losslessNearOneExponent;
-  if (name === "gaussian" && model.link === LINKS.identity) return (values) => gaussianIdentityExponent(values, ys);
-  return nearOneExponent;
+type Observed = { ys: number[]; weights: number[] };
+
+interface FittedTable {
+  table: CellValue[][];
+  /** The coefficients in the supplied columns' units, the constant's first where there is one. */
+  coefficients: number[];
+}
+
+/** The summary table of the fit through the design with each column divided by 2^exponentOf(column). */
+function fittedTable(
+  name: FamilyName,
+  model: GlmModel,
+  observed: Observed,
+  read: OlsData,
+  exponentOf: (values: readonly number[]) => number,
+): Read<FittedTable> {
+  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
+  const glmData = { ...observed, design: data.design };
+  const frame = { columns: suppliedColumns(read), exponents, withConstant: read.withConstant };
+  const oriented = orientedFit(name, model, glmData, read.data.ys, frame);
+  if (isSpreadsheetErrorValue(oriented)) return oriented;
+  const table = zSummary({ fit: oriented.fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, oriented.rows);
+  return { table, coefficients: oriented.fit.coefficients.map((coefficient, j) => inColumnUnits(coefficient, exponents, j)) };
+}
+
+const suppliedColumns = (read: OlsData): number[][] => [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns];
+
+/** Of two least-squares candidates, the one with the smaller residual sum of squares, exactly, provided it answers
+ *  every cell `kept` answers as a number; `kept` on a tie. */
+function closerFit(read: OlsData, kept: Read<FittedTable>, candidate: Read<FittedTable>): Read<FittedTable> {
+  if (isSpreadsheetErrorValue(candidate)) return kept;
+  if (isSpreadsheetErrorValue(kept)) return candidate;
+  const squares = (fit: FittedTable): bigint => exactResidualSquares(suppliedColumns(read), read.data.ys, fit.coefficients);
+  return keepsFiniteCells(kept.table, candidate.table) && squares(candidate) < squares(kept) ? candidate : kept;
+}
+
+/** The fit's table: a Gaussian identity fit through columns kept exact, where dividing near 1 would round an entry,
+ *  answers where its residual sum of squares is the smaller; any other fit is through the near-1 design (count fits'
+ *  kept lossless). */
+function glmTable(name: FamilyName, model: GlmModel, observed: Observed, read: OlsData): Read<CellValue[][]> {
+  const nearOne = fittedTable(name, model, observed, read, model.countRange === true ? losslessNearOneExponent : nearOneExponent);
+  const exactOf = name === "gaussian" && model.link === LINKS.identity ? exactDesignExponentOf(read.data.columns, observed.ys) : null;
+  const chosen = exactOf === null ? nearOne : closerFit(read, nearOne, fittedTable(name, model, observed, read, exactOf));
+  return isSpreadsheetErrorValue(chosen) ? chosen : chosen.table;
 }
 
 // GLM(known_y, [known_x], [family], [link], [const], [has_header], [summary], [trials_or_alpha])
@@ -121,13 +160,8 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trials)) return trials;
   const observed = outcomes(model.family, read.data.ys, trials);
   if (isSpreadsheetErrorValue(observed)) return observed;
-  const exponentOf = columnExponentOf(name, model, observed.ys);
-  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
-  const glmData = { ...observed, design: data.design };
-  const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
-  const oriented = orientedFit(name, model, glmData, read.data.ys, frame);
-  if (isSpreadsheetErrorValue(oriented)) return oriented;
-  const table = zSummary({ fit: oriented.fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, oriented.rows);
+  const table = glmTable(name, model, observed, read);
+  if (isSpreadsheetErrorValue(table)) return table;
   return shown(table, summary, coefficientCount(read));
 };
 
