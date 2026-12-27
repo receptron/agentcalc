@@ -20,6 +20,7 @@ import { writesUnion } from "./unionArguments";
 import { drawnChoiceParts, isPlainLiteral, type DrawnChoice } from "./drawnChoiceDecider";
 import { mayHoldDecisions } from "./heldDecisionVeto";
 import { parseLambda } from "./nameBinding";
+import { isValueOnlyHelper } from "./valueOnlyHelper";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -195,6 +196,10 @@ function drawingDrawsOnlyAsWritten(arg: string): boolean {
   return parts === null ? drawsOnlyAsWritten(arg) : parts.every(drawsOnlyAsWritten);
 }
 
+/** Whether a drawing argument draws only as written (`drawingDrawsOnlyAsWritten`), or is a helper calculated once as
+ *  LET binds it (`isValueOnlyHelper`), its callback handed only to it. */
+const drawsAsValue = (arg: string): boolean => drawingDrawsOnlyAsWritten(arg) || isValueOnlyHelper(arg);
+
 /** A drawn IF or CHOOSE (`drawnChoiceParts`) written with a count it takes, whose answers are each a plain literal or a
  *  whole LAMBDA, one at least a LAMBDA: LET binds it by holding its decider in its turn (#755), the answers as written.
  *  Null for any other text. */
@@ -223,7 +228,7 @@ export function drawnPlan(args: readonly string[], first: number): DrawnPlace[] 
     index >= first && choices[index] === null && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name));
   const drawing = args.flatMap((arg, index) => (isValuePlace(arg, index) ? [index] : []));
   const readsAsWritten = (arg: string, index: number): boolean =>
-    index < first || choices[index] !== null || (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
-  if (!args.every(readsAsWritten) || !drawing.every((index) => isDrawnValue(args[index] ?? ""))) return [];
+    index < first || choices[index] !== null || (drawing.includes(index) ? drawsAsValue(arg) : drawsOnlyAsWritten(arg));
+  if (!args.every(readsAsWritten) || !drawing.every((index) => isDrawnValue(args[index] ?? "") || isValueOnlyHelper(args[index] ?? ""))) return [];
   return args.flatMap((_, index) => (drawing.includes(index) || choices[index] !== null ? [{ index, choice: choices[index] ?? null }] : []));
 }
