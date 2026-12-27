@@ -9,6 +9,7 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 import { answerWithNames } from "./formulaAnswers.ts";
 import { isPermittedOffsetFormula } from "../../src/engine/permittedOffsetFormula.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { cellFormulaDepth } from "../../src/engine/drawingOffsetBase.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 /** RAND's answers in turn. */
@@ -200,5 +201,22 @@ describe("a chain of cells each reading the next", () => {
       chainedSheet((row) => `=INDIRECT("A${row + 2}")`),
       7,
     );
+  });
+  it("leaves no cell's permission behind, through OFFSET or INDIRECT", () => {
+    chainedSheet((row) => `=OFFSET(B${row + 1},1,-1)`);
+    chainedSheet((row) => `=INDIRECT("A${row + 2}")`);
+    assert.equal(cellFormulaDepth(), 0);
+  });
+});
+
+describe("a permitted cell reading another cell", () => {
+  // Each child is read while the parent is evaluated: one answering, one failing in evaluation, one failing to parse.
+  const CHILDREN = ["=ABS(0)", "=1/0", "=FOO(1)", "=SUM("];
+  it("leaves no cell's permission behind, whatever the cell it reads answers", () => {
+    const left = CHILDREN.map((child) => {
+      new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: "=OFFSET(RAND()/0,B1,0)" }, { v: child }]] }]);
+      return cellFormulaDepth();
+    });
+    assert.deepEqual(left, [0, 0, 0, 0]);
   });
 });
