@@ -9,7 +9,8 @@
 
 import { log1pmx } from "./log1pmx";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
-import { logGamma, stirlingCorrection } from "./special-functions";
+import { logGamma, stirlingCorrection, stirlingCorrectionRiseOverB } from "./special-functions";
+import { logGammaOnePlusOverB, logGammaRiseOverB } from "./small-shape-past-turn-math";
 
 const HALF = 0.5;
 const LN_2PI = Math.log(2 * Math.PI);
@@ -106,9 +107,26 @@ export function binomialLogTerm(x: number, n: number, p: number, q: number, fail
   if (x === n && !(failures !== undefined && failures > 0)) return logEdgePower(n, p, q);
   if (p === 0 || q === 0) return Number.NEGATIVE_INFINITY;
   const rest = failures ?? n - x;
-  const deviances = deviance(x, n * p) + deviance(rest, n * q);
-  return saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
+  return binomialLogTermOfDeviances(x, rest, n, deviance(x, n * p) + deviance(rest, n * q));
 }
+
+/** ln(C(n, x) pˣ qⁿ⁻ˣ) for 0 < x < n with `rest` failures, from D(x; np) + D(rest; nq) where the caller has them more
+ *  accurately than from np and nq. */
+export const binomialLogTermOfDeviances = (x: number, rest: number, n: number, deviances: number): number =>
+  saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
+
+/** ln C(a + b, b) for the smaller count b ≤ SMALL_SHAPE, as b·((ln Γ(1 + a + b) − ln Γ(1 + a))/b − ln Γ(1 + b)/b): no
+ *  log-gammas at nearly equal arguments are subtracted. */
+function smallLogChoose(x: number, rest: number): number {
+  const [small, large] = x < rest ? [x, rest] : [rest, x];
+  return small * (logGammaRiseOverB(1 + large, small, stirlingCorrectionRiseOverB) - logGammaOnePlusOverB(small));
+}
+
+/** ln(C(x + rest, x) pˣ q^rest) where the smaller of x and rest is at most SMALL_SHAPE, from the log-binomial
+ *  coefficient and the two weighted log probabilities: there the saddle point's Stirling remainders grow like
+ *  −½ ln of that count and cancel to the term's size. */
+export const smallCountLogTerm = (x: number, rest: number, p: number, q: number): number =>
+  smallLogChoose(x, rest) + logEdgePower(x, p, q) + logEdgePower(rest, q, p);
 
 /** C(n, x) pˣ qⁿ⁻ˣ, as binomialLogTerm. */
 export const binomialTerm = (x: number, n: number, p: number, q: number): number => Math.exp(binomialLogTerm(x, n, p, q));

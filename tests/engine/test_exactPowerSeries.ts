@@ -7,7 +7,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exactPowerSeries } from "../../src/engine/functions/exact-power-series-math.ts";
+import { exactDyadicPowerSeries, exactPowerSeries } from "../../src/engine/functions/exact-power-series-math.ts";
 import { dividedBy, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -123,5 +123,21 @@ describe("the exact route of a power", () => {
   it("answers a power that is not whole, and a whole one past the exact start's limit, from mpmath's values", () => {
     assert.deepEqual(exactPowerSeries([1e308, 1e308, 5.1e307], 0.001), [2.032357010936222, 0.002032357010936222, 2.13397486148304e-5]);
     assert.deepEqual(exactPowerSeries([1 + 2 ** -40, 1e-300, 1e300], 2000), [1.0000000018189894, 2.0000000036361597e-297, 2.00000000363616e303]);
+  });
+});
+
+describe("exactDyadicPowerSeries", () => {
+  const valueOf = (dyadic: { integer: bigint; power: number } | null): number | null => (dyadic === null ? null : Number(dyadic.integer) * 2 ** dyadic.power);
+
+  it("gives a coefficient that is a dyadic, and null where the division by k!·a₀^k leaves a remainder", () => {
+    assert.deepEqual(exactDyadicPowerSeries([1, 1, 0, 0], 0.5).map(valueOf), [1, 0.5, -0.125, 0.0625]);
+    assert.deepEqual(exactDyadicPowerSeries([9, 1], 0.5).map(valueOf), [3, null]);
+  });
+
+  it("takes a power of two to a whole power, or an exact root, and nothing else", () => {
+    assert.equal(valueOf(exactDyadicPowerSeries([2 ** -1060, 1], -1)[0] ?? null), 2 ** 1060);
+    assert.equal(valueOf(exactDyadicPowerSeries([9 * 2 ** -700, 1], 1.5)[0] ?? null), 27 * 2 ** -1050);
+    assert.deepEqual(exactDyadicPowerSeries([3, 1], 0.5), [null, null]);
+    assert.deepEqual(exactDyadicPowerSeries([0, 1], 2), [null, null]);
   });
 });

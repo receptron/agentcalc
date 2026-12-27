@@ -84,7 +84,11 @@ const held = (formula: string): string[] => heldOccurrences(formula).map(({ star
 const XLOOKUP_REFUSED = [
   "XLOOKUP(RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP(1+(RAND()>0.5)*98,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
-  "XLOOKUP(A1:A2,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(A1:A2+0,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP((A1:A2),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(Sheet2!A1:A2,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "POWER(XLOOKUP(A1:A2,A1:A2,A1:A2,OFFSET(A1,RAND(),0)),XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))",
+  "POWER(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND(),0)),XLOOKUP(A1:A2,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))",
   "XLOOKUP(-1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP(SUM(1),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP(1,A1:A2,{1;2},OFFSET(A1,RAND(),0))",
@@ -111,6 +115,9 @@ describe("heldOccurrences", () => {
       ["ROW(XLOOKUP(99,A1:A2,A1:A2,A1:INDEX(A1:A12,RAND()*3)))", "A1:INDEX(A1:A12,RAND()*3)"],
       ['XLOOKUP( 99 , A1:A2 , A1:A2 , OFFSET(A11,IF(TRUE,RAND()),0) , 0 , -1 )&"x"', "OFFSET(A11,IF(TRUE,RAND()),0)"],
       ["SUM(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1:A2,RAND()*2,0)))", "OFFSET(A1:A2,RAND()*2,0)"],
+      ["SUM(XLOOKUP(A2:A3,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0)))", "OFFSET(A1,RAND()*2,0)"],
+      ['XLOOKUP($A$1:B2,A1:A2,A1:A2,OFFSET(A1,RAND(),0):A3,0)&"|"&RAND()', "OFFSET(A1,RAND(),0):A3"],
+      ["ROW(XLOOKUP(A3:A4,A1:A2,A1:A2,A1:INDEX(A1:A12,RAND()*3)))", "A1:INDEX(A1:A12,RAND()*3)"],
     ].forEach(([formula = "", fallback]) => assert.deepEqual(held(formula), [fallback], formula));
   });
 
