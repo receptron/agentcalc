@@ -222,16 +222,39 @@ function offsetReference(args: string[], context: EvaluatorContext, referenceOf?
  *  plain number, whose area its reading keeps (`liftedIndexReference`): OFFSET reads it in a scope of its own
  *  (readAheadValues.ts), so the area its error check reads is the one it resolves. Null for anything else. */
 export function liftedIndexCall(base: string): string | null {
+  const call = drawnAreaIndexCall(base);
+  return call !== null && call.args.length >= 2 && liftsOverPositions(call.args) ? call.text : null;
+}
+
+/** `base` without its brackets when it is one INDEX call not lifting over its positions, with its area written other than a
+ *  plain number; null for anything else. */
+const plainDrawnAreaIndexCall = (base: string): string | null => (liftedIndexCall(base) === null ? (drawnAreaIndexCall(base)?.text ?? null) : null);
+
+/** `base` without its brackets, and its arguments, when it is one INDEX call with its area written other than a plain number. */
+function drawnAreaIndexCall(base: string): { text: string; args: string[] } | null {
   const text = stripOuterParens(base).trim();
   const open = text.indexOf("(");
   if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
   const args = parseFunctionArgs(text.slice(open + 1, -1));
   const area = (args[INDEX_AREA_ARGUMENT] ?? "").trim();
-  return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
+  return area !== "" && !PLAIN_NUMBER.test(area) ? { text, args } : null;
 }
 
 // Readers that read a range in a scope; SINGLE still reads a range end twice in its own (#803).
 const KEEPING_READER = /^(?:SUM|COUNTA|SINGLE)\(/i;
+// Readers that read TRIMRANGE of an INDEX not lifting in a scope; SINGLE reads its area again in its own.
+const PLAIN_INDEX_KEEPING_READER = /^(?:SUM|COUNTA)\(/i;
+
+/** Which INDEX calls a scoped read keeps the draw of, and the readers around that read that keep it. */
+interface DrawnIndexReading {
+  readonly indexCall: (call: string) => string | null;
+  readonly readers: RegExp;
+}
+
+// An INDEX lifting over its positions, alone, as a range end or under TRIMRANGE.
+const LIFTED_INDEX_READING: DrawnIndexReading = { indexCall: liftedIndexCall, readers: KEEPING_READER };
+// An INDEX not lifting, its area written other than a plain number, under TRIMRANGE.
+const PLAIN_INDEX_READING: DrawnIndexReading = { indexCall: plainDrawnAreaIndexCall, readers: PLAIN_INDEX_KEEPING_READER };
 // A TRIMRANGE mode written as a whole number, or left out.
 const PLAIN_MODE = /^\s*\d*\s*$/;
 // An INDEX position written as a number or an array constant of numbers.
@@ -277,9 +300,9 @@ function isPlainLiftedIndex(call: string): boolean {
 
 /** Whether a cell formula reads `call` again in a scope keeping its draw: TRIMRANGE of it or a range ending at it, alone
  *  or the one argument of a keeping reader, the call a plainly written INDEX (`isPlainLiftedIndex`). */
-function keepsItsDraw(formula: string, call: string): boolean {
+function keepsItsDraw(formula: string, call: string, readers: RegExp): boolean {
   const written = formula.trim().replace(/^=/, "");
-  const read = insideCall(written, KEEPING_READER) ?? written;
+  const read = insideCall(written, readers) ?? written;
   return isPlainLiftedIndex(call) && (trimsCallAlone(read, call) || endsRangeAt(read, call));
 }
 
@@ -291,13 +314,14 @@ function ownFormula(context: EvaluatorContext): string {
   return context.cellFormula(`${sheet}${indexToColumn(cell.col)}${cell.row + 1}`) ?? "";
 }
 
-/** Whether `call`, read for a reference outside any reader's scope, is a lifted INDEX (`liftedIndexCall`) that answers
- *  anew, in a cell whose own formula reads it again in a scope keeping its draw (`keepsItsDraw`): read here its area would be drawn once more, so it is left for that read. Every other
+/** Whether `call`, read for a reference outside any reader's scope, is an INDEX `reading` takes (a lifted one,
+ *  `liftedIndexCall`, unless told otherwise) that answers anew, in a cell whose own formula reads it again in a scope
+ *  keeping its draw (`keepsItsDraw`, through `reading`'s readers): read here its area would be drawn once more, so it is left for that read. Every other
  *  formula, and a part evaluated apart from its cell's formula, reads it here, as before. */
-function leftForItsScope(call: string, context: EvaluatorContext): boolean {
-  const lifted = liftedIndexCall(call);
+function leftForItsScope(call: string, context: EvaluatorContext, reading: DrawnIndexReading = LIFTED_INDEX_READING): boolean {
+  const lifted = reading.indexCall(call);
   if (lifted === null || readsInScope(context.currentCell) || answersAlikeAhead(lifted)) return false;
-  return keepsItsDraw(ownFormula(context), call);
+  return keepsItsDraw(ownFormula(context), call, reading.readers);
 }
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
@@ -691,7 +715,8 @@ const isWholeText = (text: string, start: number, close: number): boolean => tex
 /** Whether the call named `name` at `start`..`close` of `text` is a TRIMRANGE whose range is left for its scoped read. */
 const leftTrimRange = (name: string, text: string, start: number, close: number, context: EvaluatorContext): boolean => {
   const range = parseFunctionArgs(text.slice(text.indexOf("(", start) + 1, close))[0] ?? "";
-  return name.toUpperCase() === "TRIMRANGE" && leftForItsScope(range.trim(), context);
+  const trimmed = range.trim();
+  return name.toUpperCase() === "TRIMRANGE" && (leftForItsScope(trimmed, context) || leftForItsScope(trimmed, context, PLAIN_INDEX_READING));
 };
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
