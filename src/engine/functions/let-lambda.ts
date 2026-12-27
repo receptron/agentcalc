@@ -55,6 +55,8 @@ import { mayHoldDecisions } from "../heldDecisionVeto";
 import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
 import { isHeldReference } from "../heldReferenceText";
 import { resolvedHeldReference } from "../heldReferenceResolution";
+import { namesDrawOrLet } from "../drawingArgument";
+import { EVALUATOR_QUOTES } from "../stringLiterals";
 import { committedOccurrence, releaseOccurrence, reserveReference, type ReferenceResolver } from "../heldOccurrences";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
@@ -217,8 +219,8 @@ function boundReference(written: string, context: FunctionContext): string | nul
 /** The reference a bound drawing reference call (heldReferenceText.ts) names, resolved once now, or the error code it
  *  fails with; null for any other text. */
 function drawnReference(written: string, context: FunctionContext): string | null {
-  if (!isHeldReference(written.trim())) return null;
-  return resolvedHeldReference(written.trim(), context);
+  const reference = stripOuterParens(written).trim();
+  return isHeldReference(reference) ? resolvedHeldReference(reference, context) : null;
 }
 
 // LET(name1, value1, [name2, value2, …], calculation): each value may use the names before it.
@@ -228,9 +230,12 @@ const letHandler: FunctionHandler = (args, context) => {
   if (!pairs.every(({ name, written }) => isValidName(name) && !hasInvalidParameter(written))) return NAME_ERROR;
   // Excel takes no LET without its calculation: one written empty is the call left too short.
   if (isWrittenEmpty(args.at(-1) ?? "")) throw tooFewArgumentsError(context.functionName, args.length);
+  // A LET binding the name LET or a drawing function's would rebind the LET a LAMBDA call binding its draws is written as.
+  const drawsAsWritten = pairs.some(({ name }) => namesDrawOrLet(name, EVALUATOR_QUOTES));
   return withHoldings((holdings) => {
     const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => {
-      bound.push(bindingFor(name, substituteNames(written, bound), context, holdings));
+      const binding = bindingFor(name, substituteNames(written, bound), context, holdings);
+      bound.push("lambda" in binding ? { ...binding, drawsAsWritten } : binding);
       return bound;
     }, []);
     return shapedValueOf(substituteNames(args.at(-1) ?? "", bindings), context);

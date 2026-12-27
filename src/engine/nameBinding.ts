@@ -11,7 +11,7 @@ import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
-import { callsDraw } from "./drawingArgument";
+import { answersValue, bindsDrawOnce, LET_MOST_NAMES, namesDrawOrLet } from "./drawingArgument";
 import { boundTextInPlace, standsBesideRangeOperator } from "./boundReferenceText";
 import { characterBefore, characterBeforeSpaces, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
@@ -35,7 +35,9 @@ export interface WrittenLambda {
  *  call of the name is left as written: a defined name spelled as a function is the name, and its call the function.
  *  With `keepsLineRanges`, an end of a column range spelled as the name (`A` of `A:A`) is left as the column. With
  *  `standsForReference`, the name spaced from a bracket after it (`x (y)`) is an intersection operand, not a call. */
-export type Binding = ({ name: string; text: string; keepsCalls?: boolean; standsForReference?: boolean } | { name: string; lambda: Lambda }) & {
+export type Binding = (
+  { name: string; text: string; keepsCalls?: boolean; standsForReference?: boolean } | { name: string; lambda: Lambda; drawsAsWritten?: boolean }
+) & {
   keepsLineRanges?: boolean;
 };
 
@@ -143,15 +145,15 @@ const bracketedOnce = (argument: string, form: TextForm): string => `(${stripOut
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
  *  out by the omitted call, or null when the LAMBDA does not take that many arguments or has too many parameters
  *  (a defined name's LAMBDA, written in by its call before the formula is read). */
-function inlinedCall(lambda: Lambda, writtenArguments: string[], form: TextForm): string | null {
+function inlinedCall(lambda: Lambda, writtenArguments: string[], form: TextForm, drawsAsWritten = false): string | null {
   if (exceedsLambdaParameters(lambda.params.length)) return null;
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT, form) }));
-  const drawn = drawnArguments(lambda, argumentTexts, form);
+  const drawn = drawsAsWritten ? [] : drawnArguments(lambda, argumentTexts, form);
   if (drawn.length === 0) return asCalledText(substituteNames(lambda.body, bindings, form), form);
   const written = bindings.filter((_, index) => !drawn.includes(index));
-  const bound = drawn.flatMap((index) => [lambda.params[index]?.name ?? "", argumentTexts[index] ?? ""]);
+  const bound = drawn.flatMap((index) => [lambda.params[index]?.name ?? "", stripOuterParens(argumentTexts[index] ?? "", form.quotes)]);
   return `(LET(${[...bound, substituteNames(lambda.body, written, form)].join(", ")}))`;
 }
 
@@ -162,13 +164,16 @@ const PARAMETER_MARK = "\u0000";
 const namesParameter = (text: string, lambda: Lambda, form: TextForm): boolean =>
   lambda.params.some(({ name }) => substituteName(text, { name, text: PARAMETER_MARK }, form).includes(PARAMETER_MARK));
 
-/** The positions of the arguments a call of `lambda` binds once, as LET binds them, because they draw (drawingArgument.ts);
- *  none when the body is a LAMBDA, which a LET could not hand on to a call, or when an argument names a parameter,
- *  which a LET around the body would rebind. */
+/** Whether `lambda` names two of its parameters alike, the later one standing for the name. */
+const namesParameterTwice = (lambda: Lambda): boolean => new Set(lambda.params.map(({ name }) => name.toUpperCase())).size < lambda.params.length;
+
+/** The positions of the arguments a call of `lambda` binds once, as LET binds them (drawingArgument.ts); none where a LET
+ *  would read otherwise than the arguments written in: a body answering a reference, too many names for one LET, two
+ *  parameters named alike, or an argument naming a parameter, which a LET around the body would rebind. */
 function drawnArguments(lambda: Lambda, argumentTexts: readonly string[], form: TextForm): number[] {
-  const drawn = argumentTexts.flatMap((text, index) => (callsDraw(text) && loneLambda(text, form) === null ? [index] : []));
-  const rebinds = argumentTexts.some((text) => namesParameter(text, lambda, form));
-  return drawn.length === 0 || rebinds || loneLambda(lambda.body, form) !== null ? [] : drawn;
+  const drawn = argumentTexts.flatMap((text, index) => (bindsDrawOnce(text, form.quotes) ? [index] : []));
+  if (drawn.length === 0 || drawn.length > LET_MOST_NAMES || !answersValue(lambda.body, form.quotes) || namesParameterTwice(lambda)) return [];
+  return argumentTexts.some((text) => namesParameter(text, lambda, form)) ? [] : drawn;
 }
 
 /** The name a LET or LAMBDA argument in a name's position binds (`[y]` binds y). */
@@ -202,6 +207,7 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
       binding.lambda,
       args.map((arg) => substituteName(arg, binding, form)),
       form,
+      binding.drawsAsWritten,
     );
     return { replacement: inlined ?? REFUSED_CALL, end };
   }
@@ -337,7 +343,8 @@ export function unbracketCalledLambdas(text: string): string {
 /** `text` with every `LAMBDA(…)(…)` call replaced by the LAMBDA's body over the arguments, or by
  *  #VALUE! when it does not take those arguments. A LAMBDA not called is left as written; brackets
  *  around a LAMBDA, and a LAMBDA a call answers, do not keep it from being called. */
-export const inlineLambdaCalls = (text: string): string => inlinedFrom(overLimitLambdasRefused(unbracketCalledLambdas(text)), 0);
+export const inlineLambdaCalls = (text: string): string =>
+  inlinedFrom(overLimitLambdasRefused(unbracketCalledLambdas(text)), 0, namesDrawOrLet(text, EVALUATOR_FORM.quotes));
 
 /** `text` with each LAMBDA written with more parameters than a LAMBDA takes, and the call written right after it,
  *  written as #VALUE! before anything reads it as a LAMBDA, a function value or a call. */
@@ -419,17 +426,17 @@ function pastCharacter(text: string, index: number, brackets: OpenBracket[], fou
 }
 
 // A loop rather than a recursion per LAMBDA: a formula can hold more LAMBDAs than the stack has frames.
-function inlinedFrom(text: string, from: number): string {
+function inlinedFrom(text: string, from: number, drawsAsWritten: boolean): string {
   const state = { text, from };
   for (;;) {
-    const step = inlinedStep(state.text, state.from);
+    const step = inlinedStep(state.text, state.from, drawsAsWritten);
     if (step === null) return state.text;
     Object.assign(state, step);
   }
 }
 
 /** `text` with the first LAMBDA from `from` inlined if it is called, and where to look next; null when there is none. */
-function inlinedStep(text: string, from: number): { text: string; from: number } | null {
+function inlinedStep(text: string, from: number, drawsAsWritten: boolean): { text: string; from: number } | null {
   const start = nextLambda(text, from);
   if (start === -1) return null;
   const open = text.indexOf("(", start);
@@ -438,7 +445,9 @@ function inlinedStep(text: string, from: number): { text: string; from: number }
   const lambda = parseLambda(written);
   if (text[close] !== "(" || writtenLambda(written) === null) return { text, from: open + 1 };
   const end = endOfBracket(text, close);
-  const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1)), EVALUATOR_FORM) ?? REFUSED_CALL) : INVALID_PARAMETER;
+  const inlined = lambda
+    ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1)), EVALUATOR_FORM, drawsAsWritten) ?? REFUSED_CALL)
+    : INVALID_PARAMETER;
   const calledAfter = text[end] === "(" ? endOfBracket(text, end) : end;
   return { text: text.slice(0, start) + splicedCall(inlined, text.slice(end, calledAfter)) + text.slice(calledAfter), from: start };
 }

@@ -1,6 +1,7 @@
-// A LAMBDA call's argument that draws is evaluated once, before the body, as LET binds a value (#680): every use of
-// its parameter reads the one draw, and a drawing reference stays a reference. A LET binding a drawing OFFSET or
-// INDIRECT binds the reference it names. The generated check rerun with LAMBDA_DRAW_SEED=<seed>.
+// A LAMBDA call's argument that draws is evaluated once, before the body, as LET binds a value (#680), where the body
+// answers a value (drawingArgument.ts): every use of its parameter reads the one draw, and a drawing reference stays a
+// reference. A LET binding a drawing OFFSET or INDIRECT binds the reference it names. The generated check rerun with
+// LAMBDA_DRAW_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -25,25 +26,26 @@ describe("a LAMBDA call's drawing argument is drawn once", () => {
     expectMeasured([
       ["LAMBDA(x,x+x)(RAND())", 0.6, 1],
       [`LAMBDA(x,x+x)(${DRAWN_FILTER})`, 2, 1],
-      ["LAMBDA(x,x+x)(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0)))", 2, 1],
       ['LAMBDA(x,x&x)(TEXT(RAND(),"0.0"))', "0.30.3", 1],
       ["LAMBDA(x,y,x+x+y)(RAND(),A1)", 1.6, 1],
-      ["LAMBDA(x,[y],IF(ISOMITTED(y),x+x,0))(RAND())", 0.6, 1],
+      ["LAMBDA(x,[y],x+x+N(ISOMITTED(y)))(RAND())", 1.6, 1],
+      ["LAMBDA(x,x+x)((RAND()))", 0.6, 1],
     ]);
   });
 
   it("draws it in its turn, before the body's own draws, as LET does", () => {
     expectMeasured([
-      ["LAMBDA(x,IF(RAND()<0.5,x,-x))(RAND())", -0.3, 2],
+      ["LAMBDA(x,RAND()-x)(RAND())", 0.5, 2],
       ["LAMBDA(x,y,x-y)(RAND(),RAND())", -0.5, 2],
-      ["LAMBDA(x,1)(RAND())+RAND()", 1.8, 2],
-      ["LET(x,RAND(),1)+RAND()", 1.8, 2],
+      ["LAMBDA(x,y,y+1)(RAND(),1)+RAND()", 2.8, 2],
+      ["LET(x,RAND(),y,1,y+1)+RAND()", 2.8, 2],
     ]);
   });
 
   it("keeps a drawing reference a reference", () => {
     expectMeasured([
       ["LAMBDA(x,x+x)(OFFSET(A1,RAND()*2,0))", 2, 1],
+      ["LAMBDA(x,x+x)((OFFSET(A1,RAND()*2,0)))", 2, 1],
       ["LAMBDA(x,ISREF(x))(OFFSET(A1,RAND()*2,0))", true, 1],
       ["LAMBDA(x,ROW(x)+ROW(x))(OFFSET(A1,RAND()*2,0))", 2, 1],
       ["LAMBDA(x,ROWS(x))(OFFSET(A1:A3,RAND(),0))", 3, 1],
@@ -74,16 +76,41 @@ describe("a LAMBDA call's drawing argument is drawn once", () => {
     assert.deepEqual(named("DOUBLE(RAND())"), [0.6, 1]);
     assert.deepEqual(named("DOUBLE(OFFSET(A1,RAND()*2,0))"), [2, 1]);
     assert.deepEqual(named("TWICE(DOUBLE,RAND())"), [1.2, 1]);
-    assert.deepEqual(named("FACT(3+RAND()*0)"), [6, 1]);
+    assert.deepEqual(named('DOUBLE(LEN("\\")*0+RAND())'), [0.6, 1]);
+    assert.deepEqual(named('DOUBLE(LEN("RAND()")*0)'), [0, 0]);
+  });
+
+  it("binds as many drawing arguments as one LET takes names", () => {
+    const most = 126;
+    const call = (count: number): string => {
+      const params = Array.from({ length: count }, (_, at) => `_x${String(at)}`);
+      return `LAMBDA(${params.join(",")},_x0+_x0)(${params.map(() => "RAND()").join(",")})`;
+    };
+    assert.deepEqual(measured(call(most)), [0.6, most]);
+    assert.deepEqual(measured(call(most + 1)), [1.1, 2]);
   });
 });
 
-describe("a LAMBDA call is inlined as written where binding its draws once would change its names", () => {
-  it("leaves an argument naming a parameter, a LAMBDA body and a LAMBDA argument as before", () => {
+describe("a LAMBDA call is inlined as written where a LET would read it otherwise", () => {
+  it("leaves a body or an argument that may answer a reference as before", () => {
+    expectMeasured([
+      ["ISREF(LAMBDA(x,x)(OFFSET(A1,RAND(),0)))", true, 1],
+      ["LAMBDA(x,IF(RAND()<0.5,x,-x))(RAND())", 0.8, 2],
+      ["LAMBDA(x,x+x)(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0)))", 12, 2],
+      ["LAMBDA(x,x+x)(INDEX(A1:A5,RANDBETWEEN(1,5)))", 52, 2],
+      ["LAMBDA(x,SUM(x)+SUM(x))((OFFSET(A1,RAND()*2,0),B1))", 16, 2],
+    ]);
+  });
+
+  it("leaves names a LET would rebind as before", () => {
     expectMeasured([
       ["LAMBDA(x,LAMBDA(y,x+y))(RAND())(1)", 1.3, 1],
       ["LAMBDA(f,f()+f())(LAMBDA(RAND()))", 1.1, 2],
-      ["LET(x,5,LAMBDA(y,y+x)(RAND()))", 5.3, 1],
+      ["LET(x,5,LAMBDA(x,x+x)(x+RAND()))", 11.1, 2],
+      ["LAMBDA(x,x,x+x)(5,RAND())", 1.1, 2],
+      ["LET(LET,LAMBDA(a,b,c,42),LAMBDA(x,x+x)(RAND()))", 1.1, 2],
+      ["LET(LET,LAMBDA(a,b,c,42),f,LAMBDA(x,x+x),f(RAND()))", 1.1, 2],
+      ["LET(RAND,LAMBDA(A1),LAMBDA(x,ISREF(x))(RAND()))", true, 0],
     ]);
   });
 });
@@ -92,6 +119,7 @@ describe("a LET binding a drawing reference call binds its reference", () => {
   it("reads as the reference, drawn once", () => {
     expectMeasured([
       ["LET(a,OFFSET(A1,RAND(),0),ISREF(a))", true, 1],
+      ["LET(a,(OFFSET(A1,RAND(),0)),ISREF(a))", true, 1],
       ["LET(a,OFFSET(A11,RAND(),0),PRODUCT(a,2))", 2, 1],
       ["LET(a,OFFSET(A1,RAND()*2,0),a+a)", 2, 1],
       ['LET(a,INDIRECT("A"&RANDBETWEEN(2,2)),ROW(a))', 2, 1],
@@ -109,7 +137,8 @@ describe("a LET binding a drawing reference call binds its reference", () => {
 
 // RAND alone draws, so the oracle can write each drawing argument in as the number it drew (scriptedDraws.ts).
 const ARGUMENTS = ["RAND()", "RAND()*3", "5", "A2", "OFFSET(A1,RAND()*2,0)", "OFFSET(A11,RAND(),0)", "-2"];
-const BODIES = ["x+x", "x*y", "x-y+x", "IF(x>y,x,y)", "x&y&x", "ISREF(x)", "PRODUCT(x,2)+y", "ROW(y)+y", "y", "1"];
+// Bodies answering values, as a LET's answer is read; `y*1` and `1+0` leave a parameter unread.
+const BODIES = ["x+x", "x*y", "x-y+x", "IF(x>y,x,y)+0", "x&y&x", "ISREF(x)", "PRODUCT(x,2)+y", "ROW(y)+y", "y*1", "1+0", "RAND()-x"];
 const GENERATED_CALLS = 60;
 const SCRIPT_LENGTH = 4;
 // A literal past 15 significant digits is read rounded, so the script's numbers are short enough to write in exactly.
@@ -126,8 +155,9 @@ function drawnFirst(body: string, args: readonly string[], script: readonly numb
   const counts = args.map((argument) => argument.split(DRAW).length - 1);
   const starts = counts.map((_, index) => counts.slice(0, index).reduce((sum, count) => sum + count, 0));
   const written = args.map((argument, index) => drawnIn(argument, script, starts[index] ?? 0));
-  const [value, laterDraws] = measured(`LAMBDA(x,y,${body})(${written.join(",")})`, script.slice(starts.at(-1) ?? 0));
-  return [value, (starts.at(-1) ?? 0) + (counts.at(-1) ?? 0) + laterDraws];
+  const drawn = counts.reduce((sum, count) => sum + count, 0);
+  const [value, laterDraws] = measured(`LAMBDA(x,y,${body})(${written.join(",")})`, script.slice(drawn));
+  return [value, drawn + laterDraws];
 }
 
 describe(`a LAMBDA call reads as its drawing arguments drawn first (seed ${baseSeed})`, () => {

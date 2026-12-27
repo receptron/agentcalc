@@ -12,6 +12,7 @@ import { isOnExcelGrid } from "./excelGrid";
 import { stripOuterParens } from "./outerParens";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
+import { namesDrawOrLet } from "./drawingArgument";
 import { CELL_FORM, EVALUATOR_FORM, type TextForm } from "./textForm";
 import {
   hasNames,
@@ -161,7 +162,12 @@ function expandedText(text: string, expansion: Expansion): string {
   const hidden = hiddenBindings(tokens, expansion);
   if (used.length === 0 && hidden.length === 0) return text;
   const bound = [...expansion.scope.seen.values()].filter((defined) => used.includes(defined));
-  const written = bound.filter((defined) => !isOpen(defined, expansion)).map((defined) => bindingOf(defined, expansion));
+  // A formula binding the name LET or a drawing function's would rebind the LET a call binding its draws is written as.
+  const drawsAsWritten = namesDrawOrLet(text, expansion.form.quotes);
+  const written = bound
+    .filter((defined) => !isOpen(defined, expansion))
+    .map((defined) => bindingOf(defined, expansion))
+    .map((binding) => ("lambda" in binding ? { ...binding, drawsAsWritten } : binding));
   return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, expansion), expansion), [...hidden, ...written], expansion.form);
 }
 
