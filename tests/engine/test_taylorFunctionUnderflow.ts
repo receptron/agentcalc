@@ -110,17 +110,18 @@ describe("TAYLOR's guard reading a function's lost coefficient through other nod
     );
   });
 
-  // Equal or opposite calls carry independent bounds, so a difference that cancels them is refused too: a conservative
-  // refusal, as the guard's bounds hold no correlation.
+  // A call's bound carries its route's allowance, so a near cancellation against it, by an equal call or a normal
+  // operand, is refused: conservative, as the guard's bounds hold no correlation.
   it("refuses a consumer's cancellation of two lost coefficients", () => {
     assert.deepEqual(answerOf("EXP(-709+x)-EXP(-709+x)", 1), NUM);
     assert.deepEqual(answerOf("SIN(1E-308*x)+SIN(-1E-308*x)", 1), NUM);
+    assert.deepEqual(answerOf("2^-1022-SIN(2^-1022-2^-1042+x)", 1), NUM);
   });
 
   // A carried bound is carried however small: a quotient's steps, or a chain of factors, can lift it from any depth.
   it("refuses a lift from deep below the doubles", () => {
     assert.deepEqual(answerOf("EXP(-5800)/(1E-300+x)", 7), NUM);
-    assert.deepEqual(answerOf("1E300*1E300*1E300*1E300*1E300*1E300*1E300*1E300*EXP(-5800+x)", 1), NUM);
+    assert.deepEqual(answerOf("EXP(-5800+x)*1E300*1E300*1E300*1E300*1E300*1E300*1E300*1E300", 1), NUM);
   });
 
   // Where a product or whole power of a carried bound leaves the exponent range the bounded steps take in, it is refused:

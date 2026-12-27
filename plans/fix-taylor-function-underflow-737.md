@@ -31,8 +31,11 @@ double).
   Where a product or whole power of it leaves the exponent range the bounded steps take in, the consumer refuses
   (`EXP(-400000+x)^4`, `(EXP(-800+x)^64)^64`): conservative, as those true coefficients round to 0. Only a call whose
   route bounds nothing at all (its start already past that range) stands as on main.
-- Equal or opposite calls carry independent bounds, so a consumer's cancellation of two lost coefficients
-  (`EXP(-709+x)-EXP(-709+x)`) is refused: conservative, pinned by a test.
+- A consumer's near cancellation against a lost coefficient is refused, whether by an equal call
+  (`EXP(-709+x)-EXP(-709+x)`) or by a normal operand (`2^-1022-SIN(2^-1022-2^-1042+x)`, which loses main's correct
+  nonzero answer): the call's bound carries its route's allowance and no correlation. Conservative, pinned by tests.
+- Normal coefficients formed from a poor subnormal start (`1*EXP(-745+1E300*x)`) are not checked here: they stand as on
+  main and stay with #737.
 - Every other coefficient stays exact, as before. The view is worked only when a coefficient may have been lost.
 - EXP's view is null where its start is past the exact reduction, so no unsupported start reads as an exact 0.
 
