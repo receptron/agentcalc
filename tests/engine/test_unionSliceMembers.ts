@@ -50,6 +50,10 @@ describe("withUnionMembersWritten", () => {
       "=SUM((TAKE(A1:A2,1),1))",
       "=SUM((A1,A3))",
       "=SUM(( (A1, A3) , A2 ))",
+      "=計(TAKE(A1:A2,1),A3)",
+      "=LET(TAKE,LAMBDA(x,y,1),SUM((TAKE(A1:A2,1),A3)))",
+      "=MAP({1},LAMBDA(INDEX,SUM((INDEX(A1:A2,1),A3))))",
+      "=LET(drop,LAMBDA(x,y,1),SUM((DROP(A1:A2,1),A3)))",
       "=SUM(TAKE(A1:A2,1),A3)",
       "=(TAKE(A1:A2,1))",
       "=SUM((TAKE(A1:A2,1)))",
@@ -57,10 +61,10 @@ describe("withUnionMembersWritten", () => {
   });
 });
 
-describe("a union holding a slice in a sheet", () => {
-  const ROWS = [[2], [5], [7]];
-  const answer = (formula: string): unknown => valueBelow(ROWS, `=${formula}`);
+const ROWS = [[2], [5], [7]];
+const answer = (formula: string): unknown => valueBelow(ROWS, `=${formula}`);
 
+describe("a union holding a slice in a sheet", () => {
   it("answers as the union written with the slices' references (#574)", () => {
     [
       ["TAKE(A1:A2,1)", "A1"],
@@ -110,6 +114,21 @@ describe("a union holding a slice in a sheet", () => {
     ["SUM((TAKE(A1:A2,1+0*RAND()),A3))", "SUM((INDEX(A1:A2,1+0*RAND()),A3))"].forEach((formula) => {
       const { answer: answered, draws } = withScriptedDraws([0.5], () => answer(formula));
       assert.deepEqual([answered, draws], [0, 1], formula);
+    });
+  });
+});
+
+describe("a member name bound or beside a call in another script", () => {
+  // Main's answers: a member's name a LET binds, or a call named in another script, is read as written.
+  it("reads a bound member name and a call named in another script as before", () => {
+    [
+      ["LET(TAKE,LAMBDA(x,y,RAND()),SUM((TAKE(A1:A2,1),A3)))", "#VALUE!", 1],
+      ["LET(DROP,LAMBDA(x,y,3),SUM((DROP(A1:A2,1),A3)))", "#VALUE!", 0],
+      ["LET(INDEX,LAMBDA(x,y,3),SUM((INDEX(A1:A2,1),A3)))", "#VALUE!", 0],
+      ["LET(計,LAMBDA(x,y,x+y),TAKE,LAMBDA(x,y,RAND()),計(TAKE(A1:A2,1),A3))", 7.5, 1],
+    ].forEach(([formula = "", expected, draws]) => {
+      const run = withScriptedDraws([0.5], () => answer(String(formula)));
+      assert.deepEqual([run.answer, run.draws], [expected, draws], String(formula));
     });
   });
 });

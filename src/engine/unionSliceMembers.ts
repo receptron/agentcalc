@@ -5,7 +5,8 @@
  * as written. Pure: the evaluator supplies the reference a member answers and the formula's own cell.
  */
 import { blankedLiterals } from "./percentOperator";
-import { closingBracket } from "./referenceCalls";
+import { closingBrackets } from "./referenceCalls";
+import { characterBeforeSpaces, NAME_CHARACTERS } from "./nameCharacters";
 import { parseFunctionArgs } from "./expressionText";
 import { wholeCall } from "./heldDecisions";
 import { stripOuterParens } from "./outerParens";
@@ -23,7 +24,10 @@ export interface MemberReading {
 const MEMBER_CALLS = new Set(["TAKE", "DROP", "INDEX"]);
 const LITERAL_POSITION = /^[+-]?\d+$/;
 // A bracket opened right after a name, a cell or a closing bracket is a call's, not a grouping.
-const CALLS_BRACKET = /[\w.$)\]]$/;
+const CALLS_BRACKET = new RegExp(`^[${NAME_CHARACTERS}$)\\]]$`, "u");
+const MEMBER_CALL = /(?<![\p{L}\p{N}_.$])(?:TAKE|DROP|INDEX)\s*\(/iu;
+// A member name not opening a call is one a LET or LAMBDA binds, so a call to it may be the bound function.
+const MEMBER_NAME_BOUND = /(?<![\p{L}\p{N}_.$])(?:TAKE|DROP|INDEX)(?![\p{L}\p{N}_.$]|\s*\()/iu;
 
 /** Whether `text` is a TAKE, DROP or INDEX of one written reference, not holding the own cell, at literal positions. */
 export function isLiteralMemberCall(text: string, reachesOwnCell: (reference: string) => boolean): boolean {
@@ -54,13 +58,33 @@ function writtenUnion(formula: string, open: number, close: number, reading: Mem
   return members.every((member): member is string => member !== null) ? `(${members.join(",")})` : null;
 }
 
-/** `formula` with each union holding a literal member call written with its members' references, innermost first. */
+/** The grouping brackets of `blanked` (literal-blanked), by where each opens. */
+const groupingOpens = (blanked: string): number[] =>
+  [...blanked.matchAll(/\(/g)].map((match) => match.index).filter((at) => !CALLS_BRACKET.test(characterBeforeSpaces(blanked, at)));
+
+/** `formula` with the union grouped at `open` (`blanked` its literal-blanked text, `closes` its brackets' closes)
+ *  written with its members' references, or as it was. */
+function withUnionAt(formula: string, blanked: string, closes: readonly number[], open: number, reading: MemberReading): string {
+  const close = closes[open] ?? -1;
+  if (close < 0 || !MEMBER_CALL.test(blanked.slice(open, close))) return formula;
+  const union = writtenUnion(formula, open, close, reading);
+  return union === null ? formula : formula.slice(0, open) + union + formula.slice(close + 1);
+}
+
+/** `formula` with each union holding a literal member call written with its members' references, innermost first; a
+ *  formula binding a member's name is left as written. The brackets are found again only after a union is written. */
 export function withUnionMembersWritten(formula: string, reading: MemberReading): string {
   const blanked = blankedLiterals(formula);
-  const opens = [...blanked.matchAll(/\(/g)].map((match) => match.index).filter((at) => !CALLS_BRACKET.test(blanked.slice(0, at).trimEnd()));
-  return opens.reduceRight((text, open) => {
-    const close = closingBracket(blankedLiterals(text), open);
-    const union = close < 0 ? null : writtenUnion(text, open, close, reading);
-    return union === null ? text : text.slice(0, open) + union + text.slice(close + 1);
-  }, formula);
+  if (!MEMBER_CALL.test(blanked) || MEMBER_NAME_BOUND.test(blanked)) return formula;
+  const scan = { text: formula, blanked, closes: closingBrackets(blanked) };
+  groupingOpens(blanked)
+    .toReversed()
+    .forEach((open) => {
+      const written = withUnionAt(scan.text, scan.blanked, scan.closes, open, reading);
+      if (written === scan.text) return;
+      scan.text = written;
+      scan.blanked = blankedLiterals(written);
+      scan.closes = closingBrackets(scan.blanked);
+    });
+  return scan.text;
 }

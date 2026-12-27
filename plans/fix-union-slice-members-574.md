@@ -28,6 +28,10 @@ Left as main reads it:
 - a calculated or drawn position (`TAKE(A1:A2,1+0*RAND())`): reading it ahead would take its draw;
 - a member that is a table (`TAKE({2;5},1)`) or answers an error (`INDEX(A1:A2,3)`, `TAKE(A1:A2,0)`);
 - a slice as a range end (`TAKE(A1:A2,1):A3`), the second half of #574.
+- a formula where `TAKE`, `DROP` or `INDEX` is written other than as a call, since a `LET` or `LAMBDA` may bind it.
+
+A bracket counts as a grouping unless a name character (any script), `$`, `)` or `]` stands before it. The brackets are
+scanned once and again only after a union is written, so a formula of many groups is read in one pass.
 
 ## Tests
 
