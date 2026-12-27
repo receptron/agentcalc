@@ -276,6 +276,9 @@ describe("drawnIndexArea and callsOneDrawUnskipped on deep formulas", () => {
     assert.equal(readers.slice(drawnIndexArea(readers)?.start, drawnIndexArea(readers)?.end), "RAND()");
     assert.equal(callsOneDrawUnskipped(`${"ABS(".repeat(deep)}RAND()${")".repeat(deep)}`), false);
     assert.equal(drawnIndexArea(`INDEX(${"(".repeat(deep)}A1:A4${")".repeat(deep)},1,1,RAND())`), null);
+    assert.equal(drawnIndexArea(`INDEX(${"(A1,".repeat(deep)}A2${")".repeat(deep)},1,1,RAND())`), null);
+    assert.equal(drawnIndexArea(`INDEX(${"(".repeat(deep)}"))",A1${")".repeat(deep)},1,1,RAND())`), null);
+    assert.equal(drawnIndexArea("INDEX((A1,'S'!A2),1,1,RAND())"), null);
   });
 });
 

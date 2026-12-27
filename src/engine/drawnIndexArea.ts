@@ -88,7 +88,7 @@ function indexCallIn({ text, closes }: ScannedFormula, span: CallSpan): CallSpan
 function drawnAreaOf(formula: ScannedFormula, call: CallSpan): CallSpan | null {
   const args = argumentsOf(formula, call.start + INDEX_NAME_LENGTH, call);
   const [reference = "", row = "", column = "", area = ""] = args?.map(({ start, end }) => formula.text.slice(start, end)) ?? [];
-  const pieces = nestsShallowly(reference) ? unionPieces(reference) : null;
+  const pieces = nestsShallowly(reference) && !/["']/.test(reference) ? unionPieces(reference) : null;
   if (args?.length !== INDEX_MOST_ARGUMENTS || pieces === null || !pieces.every(isBoundedOnGrid)) return null;
   return [row, column].every(isPlainPosition) && callsOneDrawUnskipped(area) ? (args[INDEX_AREA_ARGUMENT] ?? null) : null;
 }
