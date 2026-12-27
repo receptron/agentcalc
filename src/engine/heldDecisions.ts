@@ -265,6 +265,9 @@ const drawsNothing = (text: string, reader: DecisionReader): boolean =>
 
 const NAMES_SAMPLER = new RegExp(String.raw`(?<![\w.])(?:${[...SAMPLERS.keys()].map((name) => name.replace(".", String.raw`\.`)).join("|")})(?![\w.])`, "i");
 
+/** Whether `text` names a sampler anywhere outside quoted text, called or not (a helper handed it, a LET name hiding it). */
+export const namesSampler = (text: string): boolean => NAMES_SAMPLER.test(blankedLiterals(text));
+
 const OPEN = /\(/g;
 
 /** Whether `blanked` (literals blanked) has a bracket that is no call's holding a comma outside its inner brackets and

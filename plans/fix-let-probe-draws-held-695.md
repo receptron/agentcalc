@@ -14,7 +14,7 @@ Carry the probe's draws to the evaluation by holding them, as LET itself holds a
 
 - `letWithLeadingDrawsHeld` (letDrawsHeld.ts, pure): a LET's leading run of bindings, as PERMITTED forms, each naming
   no earlier binding of the LET: a direct draw (`isDirectDraw`, heldDecisions.ts: RAND, RANDBETWEEN or RANDARRAY whose
-  arguments draw nothing), held and written as its held value; a reference or a union as written, which the probe and
+  arguments draw nothing and name no sampler, which draws from the cell's stream), held and written as its held value; a reference or a union as written, which the probe and
   LET both read on past without evaluating, left as written. The run stops at anything else (a LAMBDA, a binding naming
   an earlier one), and after a draw the probe does not write in as LET reads it (an error, or a table, which the probe
   writes in as one value). Since no earlier name is written into a later binding, the probe's and LET's different ways

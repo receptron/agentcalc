@@ -95,6 +95,18 @@ const holding = (readsOn = true): DrawHolding & { held: string[] } => {
   return { held, isDirectDraw: (text) => DRAW.test(text), hold: (written) => (held.push(written), { text: `H${held.length}`, readsOn }) };
 };
 
+// main's answer, the probe and LET each drawing the sampler from the cell's stream ahead of the sibling RAND.
+const RAND_AFTER_TWO_SAMPLES = 0.15854852250777185;
+
+describe("a draw whose arguments may sample the cell's stream", () => {
+  it("is LET's own, read as before", () => {
+    ["MAP({2},{1},SAMPLE)", "LET(MAX,SAMPLE,MAX(A1:A2,1))", "LET(x,SAMPLE(A1:A2,1),SAMPLE,1,x)"].forEach((inner) => {
+      const formula = `=SUM(LET(v,RANDBETWEEN(1,SUM(${inner})),IF(TRUE,0,(A1,B1))),RAND())`;
+      assert.equal(answer(formula), RAND_AFTER_TWO_SAMPLES, formula);
+    });
+  });
+});
+
 describe("letWithLeadingDrawsHeld", () => {
   it("holds each leading draw naming no earlier binding, and passes a reference or a union", () => {
     const cases: readonly (readonly [string, string, string[]])[] = [

@@ -3,7 +3,7 @@
  * value is evaluated once, in the order the decisions are written, as an outer LET binds its values.
  */
 
-import { decisionSpans, isDirectDraw, withDecisionsHeld } from "./heldDecisions";
+import { decisionSpans, isDirectDraw, namesSampler, withDecisionsHeld } from "./heldDecisions";
 import { askedCalls, type UnionAnswer } from "./unionArguments";
 import { isCellArray } from "./cellArray";
 import { bindsDrawFirst, letWithLeadingDrawsHeld, type DrawHolding } from "./letDrawsHeld";
@@ -53,7 +53,8 @@ export function withLetProbesHolding(
 ): FormulaValue {
   if (!mayHoldDecisions() || !LET_CALL.test(formula)) return evaluate(probe);
   const reader = decisionReader(context.sheetNames);
-  const isDraw = (text: string): boolean => isDirectDraw(text, reader);
+  // A sampler draws from the cell's stream, and `drawsNothing` misses one handed to a helper or hidden by a LET name.
+  const isDraw = (text: string): boolean => isDirectDraw(text, reader) && !namesSampler(text);
   const probed = (call: string): boolean => answersUnion(call) && bindsDrawFirst(call, isDraw);
   if (!askedCalls(formula).some(probed)) return evaluate(probe);
   return withHoldingScope((hold) => {
