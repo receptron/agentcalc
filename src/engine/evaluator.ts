@@ -403,9 +403,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     return withHoldingScope((hold) =>
       withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
     );
+  // A union of literal member calls reads as its members' references written in their place, the cell's own formula too.
+  const unions = unionMembersWrittenIn(inlined, context);
+  if (unions !== inlined) return evaluateNamed(unions, context.rootFormula?.trim() === inlined.trim() ? { ...context, rootFormula: unions } : context);
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
-  // Its unions are written first, so a decision is found in the formula as the written union reads.
-  const held = evaluatedWithDecisionsHeld(unionMembersWrittenIn(inlined, context), context, keepingBlanksIn(context));
+  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
   if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.

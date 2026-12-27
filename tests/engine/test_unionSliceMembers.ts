@@ -275,3 +275,21 @@ describe("a union beside a decision a draw makes", () => {
     });
   });
 });
+
+describe("a union beside a range end a draw decides", () => {
+  // The cell's own formula reads as the written union, so a range end it decides is held, or read, as written.
+  it("answers and draws as the written union", () => {
+    const slices = ["TAKE(A1:A2,1)", "DROP(A1:A2,-1)", "INDEX(A1:A2,1)"];
+    const shapes = [
+      (member: string) => `SUM(A1:IF(RAND()<0.5,1,A2))+SUM((${member},A3))`,
+      (member: string) => `SUM((${member},A3))+SUM(A1:IF(RAND()<0.5,1,A2))`,
+      (member: string) => `COUNT(A1:INDEX(A1:A3,IF(RAND()<0.5,3,1)),ABS((${member},A3)))`,
+      (member: string) => `COUNTA(A1:INDEX(A1:A3,IF(RAND()<0.5,3,1)),ABS((${member},A3)))`,
+    ];
+    const measure = (formula: string): unknown => {
+      const { answer: answered, draws } = withScriptedDraws([0.2, 0.9], () => answer(formula));
+      return [answered, draws];
+    };
+    shapes.forEach((shape) => slices.forEach((slice) => assert.deepEqual(measure(shape(slice)), measure(shape("A1")), shape(slice))));
+  });
+});
