@@ -196,21 +196,24 @@ describe("seeded draws are tables decided ahead, as on main, and take nothing fr
 
 const SAMPLERS = ["SAMPLE", "LHS", "RANDOM.DRAW"];
 
-/** `measured`, with how many draws the samplers took from the cell's stream: a nested sampler's draws are counted once,
- *  in the outermost sampler's interval. */
+/** `measured`, with how many draws the samplers took from the cell's stream themselves: every function is wrapped, and
+ *  each call's own draws are its stream advance less its nested calls', so an argument's draws are not the sampler's. */
 function measuredWithSamples(formula: string): [unknown, number, number] {
-  const originals = SAMPLERS.flatMap((name) => functionRegistry.get(name) ?? []);
-  const sampled = { count: 0, depth: 0 };
+  const originals = functionRegistry.getAllFunctions();
+  const sampled = { count: 0 };
+  const nested: number[] = [];
   const counted = (definition: FunctionDefinition): FunctionDefinition => ({
     ...definition,
     handler: (args, context) => {
       const before = randomCallsMade(context.currentCell);
-      sampled.depth += 1;
+      nested.push(0);
       try {
         return definition.handler(args, context);
       } finally {
-        sampled.depth -= 1;
-        if (sampled.depth === 0) sampled.count += randomCallsMade(context.currentCell) - before;
+        const advance = randomCallsMade(context.currentCell) - before;
+        const own = advance - (nested.pop() ?? 0);
+        if (SAMPLERS.includes(definition.name)) sampled.count += own;
+        if (nested.length > 0) nested[nested.length - 1] = (nested.at(-1) ?? 0) + advance;
       }
     },
   });
@@ -235,6 +238,8 @@ describe("an unseeded sampler's table before a later range error answers as boun
     ["SAMPLE({1;2;3},2)+RANDARRAY(2)", ["#REF!", 1, 1]],
     ["IF(RAND()<0.5,NA(),LHS(1,2))", ["#N/A", 1, 0]],
     ["SAMPLE(LHS(1,2),1)", ["#REF!", 0, 2]],
+    ["LHS(1,RANDBETWEEN(0,0))", ["#NUM!", 1, 0]],
+    ["SAMPLE(RANDARRAY(2),1)", ["#REF!", 1, 1]],
   ];
   cases.forEach(([table, expected]) => {
     it(`SUMIF(${table},1,#REF!) and XLOOKUP(1,${table},#REF!)`, () => {
