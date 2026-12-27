@@ -82,8 +82,13 @@ describe("filterOccurrences", () => {
 const held = (formula: string): string[] => heldOccurrences(formula).map(({ start, end }) => formula.slice(start, end));
 
 const XLOOKUP_REFUSED = [
-  "XLOOKUP(RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
-  "XLOOKUP(1+(RAND()>0.5)*98,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(SUM(RAND()),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(1+((RAND()>0.5))*98,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(A1:A2+RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  'XLOOKUP("a""b"&RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))',
+  "XLOOKUP(RANDARRAY(1),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
+  "XLOOKUP(RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0),RAND(1))",
+  "POWER(XLOOKUP(RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0)),XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))",
   "XLOOKUP(A1:A2+0,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP((A1:A2),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP(Sheet2!A1:A2,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
@@ -94,7 +99,6 @@ const XLOOKUP_REFUSED = [
   "XLOOKUP(1,A1:A2,{1;2},OFFSET(A1,RAND(),0))",
   "XLOOKUP(1,Sheet2!A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
   "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND()+A13,0))",
-  "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),RAND()*0)",
   "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),0.5)",
   "XLOOKUP(1,A1:A2,A1:A2)",
   "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),0,1,1)",
@@ -119,6 +123,18 @@ describe("heldOccurrences", () => {
       ['XLOOKUP($A$1:B2,A1:A2,A1:A2,OFFSET(A1,RAND(),0):A3,0)&"|"&RAND()', "OFFSET(A1,RAND(),0):A3"],
       ["ROW(XLOOKUP(A3:A4,A1:A2,A1:A2,A1:INDEX(A1:A12,RAND()*3)))", "A1:INDEX(A1:A12,RAND()*3)"],
     ].forEach(([formula = "", fallback]) => assert.deepEqual(held(formula), [fallback], formula));
+  });
+
+  it("finds a lookup value and modes that draw, as values, beside the fallback, in the order written", () => {
+    [
+      ["XLOOKUP(RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))", ["RAND()", "OFFSET(A1,RAND(),0)"]],
+      [
+        'XLOOKUP(1+(RAND()>0.5)*98,A1:A2,A1:A2,OFFSET(A1,RAND(),0),RAND()*0,(RAND()<0.5)*2-1)&"|"&RAND()',
+        ["1+(RAND()>0.5)*98", "OFFSET(A1,RAND(),0)", "RAND()*0", "(RAND()<0.5)*2-1"],
+      ],
+      ['ISREF(XLOOKUP("a"&RANDBETWEEN(1,2),A1:A2,A1:A2,OFFSET(A1,RAND(),0),0,-1))', ['"a"&RANDBETWEEN(1,2)', "OFFSET(A1,RAND(),0)"]],
+      ["SUM(XLOOKUP(A2:A3,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0),-RAND()*0))", ["OFFSET(A1,RAND()*2,0)", "-RAND()*0"]],
+    ].forEach(([formula, spans]) => assert.deepEqual(held(String(formula)), spans, String(formula)));
   });
 
   it("finds each of two XLOOKUPs written alike, in order, and a FILTER's as before", () => {

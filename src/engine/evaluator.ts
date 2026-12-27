@@ -80,6 +80,7 @@ import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VAL
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
+import { writtenValue } from "./aggregateCalculated";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
@@ -91,11 +92,10 @@ import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula,
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
-import { holdsTable, shapedValueOf, withReferenceHoldings } from "./functions/let-lambda";
-import { heldOccurrences, withSpansWritten, writtenAs } from "./filterOccurrences";
+import { holdsTable, shapedValueOf, withHoldingScope, withReferenceHoldings } from "./functions/let-lambda";
+import { heldOccurrences, withSpansWritten, writtenAs, type HeldSpan } from "./filterOccurrences";
 import { resolvedHeldReference } from "./heldReferenceResolution";
 import type { ReferenceResolver } from "./heldOccurrences";
-import type { Span } from "./heldDecisions";
 import {
   computedRangeError,
   drawnTableReading,
@@ -309,9 +309,23 @@ const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: rea
   refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
   takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
 
-/** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read. */
-function withOccurrencesHeld(formula: string, spans: readonly Span[], reserve: (resolve: ReferenceResolver) => string, context: EvaluatorContext): string {
-  return withSpansWritten(formula, spans, (fallback) => reserve(() => resolvedHeldReference(fallback, context)));
+/** How `withOccurrencesHeld` holds a value it calculated, and a reference unread. */
+interface Holders {
+  hold: (value: FormulaValue, written?: string) => string;
+  reserve: (resolve: ReferenceResolver) => string;
+}
+
+/** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read,
+ *  and each selector there calculated now, in the order written, and written as its value. */
+function withOccurrencesHeld(formula: string, spans: readonly HeldSpan[], holders: Holders, context: EvaluatorContext): string {
+  const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);
+  const heldText = (text: string, kind: HeldSpan["kind"]): string => {
+    if (kind === "reference") return holders.reserve(() => resolvedHeldReference(text, context));
+    const value = evaluateShaped(text);
+    return writtenValue(value) ?? holders.hold(value, text);
+  };
+  const kinds = spans.map(({ kind }) => kind);
+  return withSpansWritten(formula, spans, (text) => heldText(text, kinds.shift() ?? "reference"));
 }
 
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
@@ -321,9 +335,13 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
-  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read.
+  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read;
+  // a lookup value or mode that draws is decided first, as LET binds it.
   const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
-  if (occurrences.length > 0) return withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, reserve, context), context));
+  if (occurrences.length > 0)
+    return withHoldingScope((hold) =>
+      withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
+    );
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
   if (held !== null) return held;
