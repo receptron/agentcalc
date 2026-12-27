@@ -26,6 +26,7 @@ import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames
 import type { ErrorElements } from "./arrayEvaluation";
 import type { TableShape } from "./arrayExpression";
 import { parseFunctionArgs } from "./expressionText";
+import { parseRangeBounds } from "./formulaRefs";
 import { generalNumberText } from "./generalNumberText";
 import { scalarOf } from "./cellArray";
 import { blankElementRead } from "./blankElement";
@@ -316,8 +317,16 @@ function decidingPlaces(name: string, call: string): readonly number[] {
   return decidingArgumentPlaces(name, parseFunctionArgs(inner).length);
 }
 
-/** The array operands written in the arguments that decide a choosing function's `call`. */
-export const decidingOperands = (name: string, call: string): ArrayOperand[] => argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call));
+/** Whether `operand` is a range written over one cell of one sheet (`A1:A1`), which names that cell as `A1` does. */
+function isOneCellRange({ kind, text }: ArrayOperand): boolean {
+  const bounds = kind === "range" ? parseRangeBounds(text) : null;
+  return bounds !== null && !bounds.sheetPrefix.includes(":") && bounds.startRow === bounds.endRow && bounds.startCol === bounds.endCol;
+}
+
+/** The array operands written in the arguments that decide a choosing function's `call`: a range over one cell
+ *  decides once on that cell's value, as the cell's own reference does. */
+export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
+  argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !isOneCellRange(operand));
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
