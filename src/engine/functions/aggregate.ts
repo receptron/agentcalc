@@ -21,8 +21,8 @@ import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
 import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
-import { drawnPlaces } from "../aggregateDrawnValues";
-import { shapedValueOf, withValuesHeld } from "./let-lambda";
+import { drawnPlan, type DrawnPlace } from "../aggregateDrawnValues";
+import { shapedValueOf, withHoldingScope } from "./let-lambda";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -240,17 +240,29 @@ const aggregateHandler: FunctionHandler = (written, context) => {
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const args = takesArrayAndK(functionNumber) ? withReaderK(written) : written;
   const call = { functionNumber, optionsNumber, context };
-  const places = takesArrayAndK(functionNumber) ? [] : drawnPlaces(args, LEADING_ARGS);
+  const places = takesArrayAndK(functionNumber) ? [] : drawnPlan(args, LEADING_ARGS);
   if (places.length === 0) return aggregateOver(call, args);
-  // As LET binds them: each drawn argument calculated once, in written order, before the call reads anything.
-  const values = places.map((index) => shapedValueOf(args[index] ?? "", context));
-  return withValuesHeld(values, (held) =>
-    aggregateOver(
+  // As LET binds them: each drawn argument, or a drawn choice's decider, calculated once in written order before the call reads anything.
+  return withHoldingScope((holdValue) => {
+    const held = new Map(places.map((place) => [place.index, heldArgument(place, args, context, holdValue)]));
+    return aggregateOver(
       call,
-      args.map((arg, index) => held[places.indexOf(index)] ?? arg),
-    ),
-  );
+      args.map((arg, index) => held.get(index) ?? arg),
+    );
+  });
 };
+
+/** The text standing for a planned argument, as LET binds it: its value held, or its choice with the decider's value held. */
+function heldArgument(
+  place: DrawnPlace,
+  args: readonly string[],
+  context: FunctionContext,
+  holdValue: (value: FormulaValue, written?: string) => string,
+): string {
+  const { index, choice } = place;
+  if (choice === null) return holdValue(shapedValueOf(args[index] ?? "", context));
+  return `${choice.name}(${[holdValue(shapedValueOf(choice.decider, context), choice.decider), ...choice.rest].join(",")})`;
+}
 
 /** AGGREGATE over its written arguments, its function and options numbers already read. */
 function aggregateOver(call: AggregateCall, args: string[]): FormulaValue {
