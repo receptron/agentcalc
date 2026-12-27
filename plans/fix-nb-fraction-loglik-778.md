@@ -22,5 +22,6 @@ y ≤ ¼ comes from its series over y (`logGammaOnePlusOverB`). The new pure mod
 ## Tests
 
 `tests/tools/generate_nb_log_term_reference.py` appends fractional cases (fixed ones from #778, then draws from a
-stream of their own, so the earlier cases keep their values) and `test_nbLogTerm.ts` holds every case to a relative
-share; GLM over four counts of 1E-20 answers four times the single term.
+stream of their own, so the earlier cases keep their values) and `test_nbLogTerm.ts` holds every case to
+|error| ≤ 1e-13·|expected| + 2·MIN_VALUE: a term below the normal doubles sums four non-positive parts each rounded
+to the subnormal grid, so it keeps its sign and is within two of the grid's steps; GLM over four counts of 1E-20 answers four times the single term.

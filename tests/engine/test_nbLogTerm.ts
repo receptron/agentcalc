@@ -12,6 +12,9 @@ import { spilledBeside } from "./formulaAnswers.ts";
 
 // The Stirling remainders and the logarithms beside the half deviance each round once; nothing in their sum cancels.
 const LOG_TERM_TOLERANCE = 1e-13;
+// A fractional count's term below the normal doubles sums parts each rounded to the subnormal grid; every part is
+// non-positive, so it keeps its sign and is held to |error| ≤ 1e-13·|expected| + two grid steps.
+const SUBNORMAL_STEPS = 2 * Number.MIN_VALUE;
 
 interface LogTermCase {
   alpha: number;
@@ -27,7 +30,10 @@ const isLogTermCase = (value: unknown): value is LogTermCase => ["alpha", "y", "
 describe("the negative binomial's log-likelihood term", () => {
   it("matches mpmath to a relative share, however small the term", () => {
     referenceCases("nb-log-term-reference.json", isLogTermCase).forEach(({ alpha, y, mean, logLikelihood }) =>
-      assert.ok(isClose(familyOf("negativebinomial", alpha).logLikelihood(y, mean, 1, 1), logLikelihood, LOG_TERM_TOLERANCE, 0), `${alpha} ${y} ${mean}`),
+      assert.ok(
+        isClose(familyOf("negativebinomial", alpha).logLikelihood(y, mean, 1, 1), logLikelihood, LOG_TERM_TOLERANCE, SUBNORMAL_STEPS),
+        `${alpha} ${y} ${mean}`,
+      ),
     );
   });
 
