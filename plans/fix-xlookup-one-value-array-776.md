@@ -24,7 +24,7 @@ Decided with Codex: no recording exists for XLOOKUP or XMATCH; public notes repo
 ## Change
 
 - `lookupReading.ts`: `isOneValueLookupArray` (one value, no reference, no range chain with a computed end, not
-  left out, not decided by a choice, LET or reference call);
+  left out, not a union, not decided by a choice, LET or reference call);
   `lookupCells` reads such an argument as a 1×1 table through `getCalledTableKeepingBlanks`, the reader `{1}` takes,
   so a blank element stays a blank cell and a kept reading is not calculated again.
 - `xlookup.ts`: `lookupArrayBounds` gives such an array the bounds of one cell, read without calculating it, where the

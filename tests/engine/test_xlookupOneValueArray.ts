@@ -49,7 +49,7 @@ describe("a one-value lookup array searched by XLOOKUP and XMATCH", () => {
   it("answers as the array constant of its value does, in every match mode and whatever reads the answer", () => {
     const forms = ["1", "A1+0", "SUM(A1)", "TRUE", '"1"', "-1"].flatMap((lookupArray) =>
       ["0", "1", "-1"].flatMap((mode) =>
-        ["B4", "A4", "A1:B2", "B3:B4", "{5}"].map((ret) => ({ lookupArray, call: `XLOOKUP(2,${lookupArray},${ret},99,${mode})` })),
+        ["B4", "A4", "A1:B2", "B3:B4", "{5}", "{1,10;2,20}"].map((ret) => ({ lookupArray, call: `XLOOKUP(2,${lookupArray},${ret},99,${mode})` })),
       ),
     );
     const value = (lookupArray: string): string => answersOnS([`=${lookupArray}`]).map((v) => JSON.stringify(v))[0] ?? "";
@@ -72,6 +72,10 @@ describe("a one-value lookup array searched by XLOOKUP and XMATCH", () => {
   it("searches a lookup array left out as before, and an empty text written in its place as one cell", () => {
     const formulas = ['=XLOOKUP("",,B4,99)', '=XMATCH("",)', "=XLOOKUP(1,,B4,99,1)", '=XLOOKUP("","",B4,99)', '=XMATCH("","")'];
     assert.deepEqual(answersOnS(formulas), [99, "#N/A", 99, 40, 1]);
+  });
+
+  it("searches a union of references as before", () => {
+    assert.deepEqual(answersOnS(["=XMATCH(1,(A1,A2),1)", "=XMATCH(1,(A1,A2))", "=XLOOKUP(1,(A1,A2),B4,99,1)"]), ["#N/A", "#N/A", "#VALUE!"]);
   });
 
   it("calculates the lookup array once, alone and under SUM, on a match and on a miss, and leaves the fallback uncalculated on a match", () => {
