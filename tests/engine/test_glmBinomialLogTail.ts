@@ -5,7 +5,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { failureShares, tailedPearsonPart } from "../../src/engine/functions/glm-tail-math.ts";
+import { failureShares, snappedShares, tailedPearsonPart } from "../../src/engine/functions/glm-tail-math.ts";
+import { mergedRows } from "../../src/engine/functions/glm-rows-math.ts";
 
 interface ReferenceCase {
   name: string;
@@ -69,6 +70,69 @@ describe("GLM's constant-only binomial log-link fit with a tiny failure share", 
     // −expm1(0) is −0, as on main.
     assert.ok(value("Pseudo R-squ. (CS)") === 0);
     assertNear(value("Log-Likelihood"), PERFECT_LOG_LIKELIHOOD, "Log-Likelihood");
+  });
+});
+
+// Rows (successes, x, trials) whose fit is perfect: every fitted share is exactly its row's own.
+const ONE_SHARE = PERFECT_TRIALS - 2 ** 105;
+const PERFECT_FITS: { name: string; formula: string; rows: number[][]; logLikelihood: number }[] = [
+  {
+    name: "a constant and a slope of 0",
+    formula: '=GLM(A1:A3,B1:B3,"binomial","log",TRUE,,,C1:C3)',
+    rows: [0, 1, 2].map((x) => [ONE_SHARE, x, PERFECT_TRIALS]),
+    logLikelihood: PERFECT_LOG_LIKELIHOOD,
+  },
+  {
+    name: "two groups, each fitted exactly",
+    formula: '=GLM(A1:A4,B1:B4,"binomial","log",TRUE,,,C1:C4)',
+    rows: [0, 0, 1, 1].map((x) => [PERFECT_TRIALS - 2 ** (105 + x), x, PERFECT_TRIALS]),
+    logLikelihood: -149.92980636994193,
+  },
+  {
+    name: "a share of 0.8 whose weighted mean rounds up",
+    formula: '=GLM(A1:A3,B1:B3,"binomial","log",FALSE,,,C1:C3)',
+    rows: [0, 1, 2].map(() => [0.8 * PERFECT_TRIALS, 1, PERFECT_TRIALS]),
+    logLikelihood: -129.97303975898132,
+  },
+  {
+    name: "trials whose total passes the doubles",
+    formula: '=GLM(A1:A3,B1:B3,"binomial","log",FALSE,,,C1:C3)',
+    rows: [0, 1, 2].map(() => [5e307, 1, 1e308]),
+    logLikelihood: -1064.4716870211832,
+  },
+];
+
+describe("GLM's binomial log-link fit where it is perfect: main's summary, each row's shares its own", () => {
+  PERFECT_FITS.forEach(({ name, formula, rows, logLikelihood }) => {
+    it(name, () => {
+      const table = spilledBeside(formula, rows);
+      const value = (label: string): unknown => table.find((row) => row[0] === label)?.[1];
+      assert.equal(value("Deviance"), 0, JSON.stringify(table[0]));
+      assert.equal(value("Pearson chi2"), 0);
+      assertNear(value("Log-Likelihood"), logLikelihood, "Log-Likelihood");
+    });
+  });
+});
+
+describe("mergedRows with failure shares", () => {
+  it("keeps a group apart where its outcomes merge but its failure shares do not, the two staying paired", () => {
+    const outcomesAlone = mergedRows([0, 1], [2 ** 30, 0.75], [[1, 1]]);
+    assert.deepEqual(outcomesAlone.counts, [2]);
+    const both = mergedRows([0, 1], [2 ** 30, 0.75], [[1, 1]], [1, 0]);
+    assert.deepEqual(both, { failures: [1, 0], ys: [0, 1], weights: [2 ** 30, 0.75], design: [[1, 1]], counts: [1, 1] });
+  });
+});
+
+describe("snappedShares", () => {
+  it("takes y and f where the fitted share is within the row's rounding, and keeps the fit elsewhere", () => {
+    const data = { ys: [1 - 2 ** -20, 0.5], failures: [2 ** -20, 0.5] };
+    const fitted = [2 ** -20 * (1 + Number.EPSILON), 0.25];
+    const snapped = snappedShares(data, [1 - 2 ** -20, 0.75], fitted, [Number.EPSILON, Number.EPSILON]);
+    assert.deepEqual(snapped, { means: [1 - 2 ** -20, 0.75], fitted: [2 ** -20, 0.25] });
+  });
+
+  it("gives empty arrays for no rows", () => {
+    assert.deepEqual(snappedShares({ ys: [] }, [], [], []), { means: [], fitted: [] });
   });
 });
 

@@ -23,8 +23,10 @@ every other family and link takes the paths it took before.
   - the observed check, end slope and likelihood gain take f;
   - deviance, Pearson χ², log-likelihood and the null log-likelihood take both shares (the null model's fitted
     share is the weighted mean of f).
-  - a constant-only fit's summary takes the weighted mean outcome and failure share, its exact maximum, as the null
-    model does: e^η of the rounded constant misses it by a rounding a tiny failure share magnifies into a residual;
+  - the summary is permitted to take a row's fitted shares only where they differ from the row's own by more than
+    its predictor's rounding; within it the row takes y and f themselves (`snappedShares`). A rounded predictor
+    misses an exact fit by μ·δη, which a row's trials magnify into a residual the fit does not have;
+  - the null model's failure share is the rows' common one where they share it, else their weighted mean;
   - the fitted failure shares are formed only for this model, so no other model takes an extra pass over the design.
 - `glm-rows-math.ts`: `mergedRows` merges the failure shares in the same groups, keeping a group apart unless both
   its outcomes and its failure shares merge.

@@ -42,3 +42,23 @@ export function failureShares(successes: readonly number[], trials: readonly num
     return count >= HALF * total ? (total - count) / total : 1 - count / total;
   });
 }
+
+/** Means and fitted failure shares where each row whose fitted share q lies within its own rounding of the observed
+ *  share f takes y and f themselves: q from a rounded predictor misses an exact fit by μ·δη, and a row's trials, past
+ *  any size, magnify that miss into a residual the fit does not have. δη is the predictor's rounding. */
+export function snappedShares(
+  data: Shares,
+  means: readonly number[],
+  fitted: readonly number[],
+  roundings: readonly number[],
+): { means: number[]; fitted: number[] } {
+  const snapped = fitted.map((share, row) => {
+    const observed = failureOf(data, row);
+    const room = (means[row] ?? Number.NaN) * (roundings[row] ?? Number.NaN) + Number.EPSILON * share;
+    return Math.abs(share - observed) <= room;
+  });
+  return {
+    means: means.map((mean, row) => (snapped[row] === true ? (data.ys[row] ?? Number.NaN) : mean)),
+    fitted: fitted.map((share, row) => (snapped[row] === true ? failureOf(data, row) : share)),
+  };
+}

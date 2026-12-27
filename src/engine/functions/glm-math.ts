@@ -34,7 +34,7 @@ import { countScores, type ScaledScores } from "./glm-count-score-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { SMALLEST_NORMAL } from "./survreg-scaling";
 import { countRows, countsSeparate, mergedRows, type MergedRows } from "./glm-rows-math";
-import { failureOf, tailedPearsonPart, type FittedFailures, type Tails, tailsOf } from "./glm-tail-math";
+import { failureOf, snappedShares, tailedPearsonPart, type FittedFailures, type Tails, tailsOf } from "./glm-tail-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -439,6 +439,10 @@ function irls(data: GlmData, model: GlmModel, starts: readonly number[], average
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
+/** The outcomes' common value where they share one, which a weighted mean of rounded sums need not give back; else
+ *  their weighted mean. */
+const sharedOrAverage = (data: GlmData): number => (data.ys.every((y) => y === data.ys[0]) ? (data.ys[0] ?? Number.NaN) : weightedAverage(data));
+
 /** The outcomes' mean, each weighted by its trials. */
 const weightedAverage = ({ ys, weights }: GlmData): number => sum(ys.map((y, row) => y * (weights[row] ?? 1))) / sum(weights);
 
@@ -602,18 +606,18 @@ const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => m
 const equalCountsFit = (data: GlmData, model: GlmModel): number[] | null =>
   model.countRange === true && data.ys.every((y) => y === data.ys[0]) ? constantFit(data, model, data.ys[0] ?? Number.NaN) : null;
 
-/** Whether the design is one column of a single nonzero entry: a constant-only fit. */
-const constantOnly = (design: readonly (readonly number[])[]): boolean =>
-  design.length === 1 && (design[0] ?? []).every((entry) => entry !== 0 && entry === design[0]?.[0]);
-
-/** The means and fitted failure shares the summary takes. A constant-only fit's maximum is exactly the weighted mean
- *  outcome and failure share, which e^η of its rounded constant misses by a rounding that a tiny failure share
- *  magnifies into a residual; it takes those means, as the null model does. */
+/** The means and fitted failure shares the summary takes: where the model takes them from η, a row whose fitted failure
+ *  share lies within its predictor's rounding of the observed one takes the observed shares (snappedShares). */
 function fittedShares(model: GlmModel, data: GlmData, coefficients: readonly number[], means: number[]): { means: number[]; fitted: FittedFailures } {
-  if (model.fittedFailure === undefined) return { means, fitted: null };
-  if (!constantOnly(data.design)) return { means, fitted: fittedFailuresAt(model, data.design, coefficients) };
-  const [average, failureAverage] = [weightedAverage(data), weightedAverage({ ...data, ys: data.ys.map((_, row) => failureOf(data, row)) })];
-  return { means: means.map(() => average), fitted: means.map(() => failureAverage) };
+  const fitted = fittedFailuresAt(model, data.design, coefficients);
+  if (fitted === null) return { means, fitted };
+  const roundings = means.map((_, row) =>
+    predictorRounding(
+      data.design.map((column) => column[row] ?? 0),
+      coefficients,
+    ),
+  );
+  return snappedShares(data, means, fitted, roundings);
 }
 
 /** The maximum-likelihood fit, or #NUM!. */
@@ -647,7 +651,7 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
  *  the outcomes, at the fitted model's scale. */
 function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number): number {
   const average = averageOf(model, data);
-  const failureAverage = data.failures === undefined ? null : weightedAverage({ ...data, ys: data.failures });
+  const failureAverage = data.failures === undefined ? null : sharedOrAverage({ ...data, ys: data.failures });
   const tails = (row: number): Tails | undefined => (failureAverage === null ? undefined : { observed: failureOf(data, row), fitted: failureAverage });
   return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale, tails(row))));
 }
