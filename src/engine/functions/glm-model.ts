@@ -15,4 +15,8 @@ export const glmModel = (name: FamilyName, linkName: LinkName, alpha: number): G
   observed: observedFor(name, linkName, alpha),
   concave: linkName === "identity" && (name === "binomial" || name === "poisson"),
   countRange: name === "poisson" && linkName === "log",
+  ...(binomialLog(name, linkName) ? { fittedFailure: (eta: number) => -Math.expm1(eta) } : {}),
 });
+
+/** The binomial's log link, whose means near 1 keep their failure shares from the counts and from η. */
+const binomialLog = (name: FamilyName, linkName: LinkName): boolean => name === "binomial" && linkName === "log";

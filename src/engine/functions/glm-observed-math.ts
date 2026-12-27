@@ -29,10 +29,11 @@ export interface ObservedTerm {
 export interface ObservedModel {
   coordinate: (eta: number, mean: number) => number;
   edgeDistance: (coordinate: number) => number;
-  terms: (y: number, eta: number, mean: number, weight: number) => ObservedTerm;
+  /** `failure` is the row's observed failure share where its counts give it more closely than 1 − y. */
+  terms: (y: number, eta: number, mean: number, weight: number, failure?: number) => ObservedTerm;
   /** The row's log-likelihood gain when its predictor moves by `move` from a place, taken from the move itself rather
    *  than by subtracting two log-likelihoods or two rounded predictors. */
-  gain: (y: number, from: Place, move: number, weight: number) => number;
+  gain: (y: number, from: Place, move: number, weight: number, failure?: number) => number;
   concave: boolean;
 }
 
@@ -70,17 +71,20 @@ const binomialIdentity: ObservedModel = {
 };
 
 // The binomial's log link reaches its upper edge, μ = 1, at η = 0; 1 − μ is taken from η, as 1 − e^η loses it near 1,
-// and the score is y − (1 − y)·μ/(1 − μ), which keeps μ where 1 − μ rounds to 1.
+// and the score is y − f·μ/(1 − μ), f the failure share, which keeps μ where 1 − μ rounds to 1.
+const HALF_MEAN = 0.5;
 const binomialLog: ObservedModel = {
   coordinate: (eta) => eta,
   edgeDistance: (eta) => -eta,
-  terms: (y, eta, mean, weight) => {
-    const failure = -Math.expm1(eta);
-    const failureOdds = ratio(1 - y, failure) * mean;
-    return { score: weight * (y - failureOdds), curvature: (weight * failureOdds) / failure };
+  terms: (y, eta, mean, weight, failure = 1 - y) => {
+    const fittedFailure = -Math.expm1(eta);
+    const failureOdds = ratio(failure, fittedFailure) * mean;
+    // y − f·μ/q is (q − f)/q, which keeps the failure shares' difference where y and f·μ/q both round near 1.
+    const score = mean > HALF_MEAN ? (fittedFailure - failure) / fittedFailure : y - failureOdds;
+    return { score: weight * score, curvature: (weight * failureOdds) / fittedFailure };
   },
   // ln(1 − e^η′) − ln(1 − e^η) = ln(1 − e^η·(e^(η′ − η) − 1)/(1 − e^η)).
-  gain: (y, from, move, weight) => weight * (y * move + timesLogOnePlus(1 - y, (-from.mean * Math.expm1(move)) / -Math.expm1(from.eta))),
+  gain: (y, from, move, weight, failure = 1 - y) => weight * (y * move + timesLogOnePlus(failure, (-from.mean * Math.expm1(move)) / -Math.expm1(from.eta))),
   concave: true,
 };
 
