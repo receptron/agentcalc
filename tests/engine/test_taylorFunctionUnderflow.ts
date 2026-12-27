@@ -251,6 +251,12 @@ describe("TAYLOR of SQRT, bounded by Miller's recurrence (#737)", () => {
     assert.deepEqual(answerOf("SQRT(1+1E-200*x)", 2), [1, 5e-201, 0]);
     assert.deepEqual(answerOf("1*SQRT(4+(1E-160*1E-160)*x)", 1), [2, 2.5e-321]);
   });
+
+  it("refuses a lifted nonzero subnormal its bound does not hold", () => assert.deepEqual(answerOf("1E300*SQRT(1+1E-159*x)", 2), NUM));
+
+  // Only the reading with TAN's route and not SQRT's refuses this lift, and that refusal stays.
+  it("keeps the refusal the circular quotients' generation makes", () =>
+    assert.deepEqual(answerOf("1E280*(TAN(1+2*2^-1074*x)+SQRT(1E36+1.47194367588695E-306*x))", 1), NUM));
 });
 
 describe("boundedQuotientSeries", () => {
@@ -273,12 +279,14 @@ describe("hasBoundedRoute", () => {
     assert.deepEqual(["IF", "POWER", "TANH", "ATAN", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
-  it("reads each generation of routes on its own, each extending the one before and the last naming every route", () => {
+  // Every generation is a reading of its own: dropping one would drop the refusals only it makes.
+  it("reads each generation of routes on its own, each extending the one before by the next family", () => {
     ROUTE_GENERATIONS.forEach((routes, g) => {
       assert.deepEqual(routes.filter(hasBoundedRoute), routes);
       assert.deepEqual(routes.slice(0, ROUTE_GENERATIONS[g - 1]?.length ?? 0), ROUTE_GENERATIONS[g - 1] ?? []);
     });
-    assert.deepEqual(ROUTE_GENERATIONS.at(-1), ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC", "SQRT"]);
+    const added = ROUTE_GENERATIONS.map((routes, g) => routes.slice(ROUTE_GENERATIONS[g - 1]?.length ?? 0));
+    assert.deepEqual(added, [["EXP", "LN", "SIN", "COS", "SINH", "COSH"], ["LOG", "LOG10"], ["TAN", "COT", "SEC", "CSC"], ["SQRT"]]);
   });
 
   it("gives functionView no rule for an inherited name", () =>
