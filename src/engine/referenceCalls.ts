@@ -34,7 +34,7 @@ import {
 } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
-import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, liftsOverPositions } from "./indexRangeEnds";
+import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, liftsOverPositions, positionsDrawOnce } from "./indexRangeEnds";
 import type { CellValue, FormulaValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { trimModeOf, trimmedBounds, type TrimMode } from "./trimRange";
@@ -613,15 +613,19 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
 }
 
 /** Whether an INDEX range end (its arguments `args`) is read ahead as the area it picks rather than one cell: over a
- *  reference written alone, or over a bracketed reference or union on this sheet whose picks draw nothing, or draw once
- *  where nothing else in the formula (`around` it) draws, so the read takes no draw out of turn. */
-function picksAreaAtRangeEnd(around: string, args: readonly string[]): boolean {
+ *  reference written alone, or over a bracketed reference or union on this sheet whose picks draw nothing, or call one
+ *  draw among number functions where the cell's whole formula (`whole`) draws nothing else (`around` it), so the read
+ *  takes no draw out of turn. */
+function picksAreaAtRangeEnd(args: readonly string[], around: string, whole: boolean): boolean {
   const [base = "", ...picks] = args;
   if (isCellReferenceArgument(base)) return true;
   if (unionPieces(base) === null || base.includes("!") || picks.some((pick) => pick.includes("{"))) return false;
-  const drawingPicks = picks.filter((pick) => !answersAlikeAhead(pick)).length;
-  return drawingPicks === 0 || (drawingPicks === 1 && answersAlikeAhead(around));
+  return picks.every(answersAlikeAhead) || (whole && positionsDrawOnce(picks) && answersAlikeAhead(around));
 }
+
+/** Whether `formula` is the cell's whole formula as written, not a piece of it read again on its own. */
+const isWholeCell = (formula: string, context: EvaluatorContext): boolean =>
+  context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
 
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
  *  by the reference it picks: there INDEX answers a reference, as in Excel, not that cell's value. From a
@@ -639,7 +643,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const around = formula.slice(0, match.index) + formula.slice(close + 1);
-    const reference = indexReference(args, context, picksAreaAtRangeEnd(around, args) ? "area" : "cell");
+    const reference = indexReference(args, context, picksAreaAtRangeEnd(args, around, isWholeCell(formula, context)) ? "area" : "cell");
     if (reference === null) return text;
     return joinedAtRangeOperator(
       text.slice(0, match.index),

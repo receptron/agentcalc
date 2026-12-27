@@ -199,7 +199,7 @@ function positionsPlain(written: readonly string[]): boolean {
 }
 
 /** Whether an INDEX call's positions (`written`) call one draw beside scalar functions only, naming nothing else. */
-function positionsDrawOnce(written: readonly string[]): boolean {
+export function positionsDrawOnce(written: readonly string[]): boolean {
   const positions = blankedLiterals(written.join(","));
   if (positions.includes("{")) return false;
   const names = Array.from(positions.matchAll(NAME_RUN), (run) => ({

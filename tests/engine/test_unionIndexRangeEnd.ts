@@ -41,6 +41,9 @@ describe("a range ending at an INDEX over a union or a bracketed reference", () 
       `=SUM(${drawnEnd},RAND())`,
       `=SUM(${drawnEnd},A1:INDEX(A1:A4,1+INT(3*RAND())))`,
       `=SUM(${drawnEnd},OFFSET(A1,INT(2*RAND()),0))`,
+      `=SUM(${drawnEnd})+RAND()`,
+      `=RAND()+SUM(${drawnEnd})`,
+      "=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())+INT(RAND())))",
     ];
     besideOtherDraws.forEach((formula) => [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.equal(drawnAnswer(formula, script).answer, "#VALUE!", formula)));
   });
