@@ -56,25 +56,26 @@ export function keepsReadingOf(written: WrittenName): boolean {
 }
 
 // Built-ins whose calculation over literals reads no cell, draws no chart and answers any failure as an error value.
-const CELL_FREE_CALLS: ReadonlySet<string> = new Set(["IF", "CHOOSE", "IFERROR", "IFNA", "AND", "OR", "NOT", "RAND", "RANDBETWEEN"]);
+export const CELL_FREE_CALLS: ReadonlySet<string> = new Set(["IF", "CHOOSE", "IFERROR", "IFNA", "AND", "OR", "NOT", "RAND", "RANDBETWEEN"]);
 
 // A name glued to a letter, digit, dot or dollar before it is read another way (`1B2`, `A.IF(`), so it is no call.
 const NAME_START = "(?<![\\p{L}\\p{N}_.$])";
-const CELL_FREE_CALL_OPEN = new RegExp(`${NAME_START}(?:${[...CELL_FREE_CALLS].join("|")})\\s*\\(`, "giu");
 const LOGICAL_WORD = new RegExp(`${NAME_START}(?:TRUE|FALSE)(?![\\p{L}\\p{N}_.$(])`, "giu");
 const BLANKED_TEXT_LITERAL = /"_*"/g;
 const LITERAL_PUNCTUATION = /^[\d.,;+\-*/^&=<>%(){}\s]*$/;
 
-/** Whether `blanked` (string literals blanked) is only literals, operators and allowlisted call openings: any other
- *  token (a bracket, a glued name, a sheet or error sign) may be read by the evaluator as a reference or a call. A text
- *  literal stands as a digit, so a name glued to it is no allowlisted opening either. */
-const writesOnlyLiteralsAndCalls = (blanked: string): boolean =>
-  LITERAL_PUNCTUATION.test(blanked.replace(BLANKED_TEXT_LITERAL, "0").replace(CELL_FREE_CALL_OPEN, "(").replace(LOGICAL_WORD, ""));
+/** Whether `blanked` (string literals blanked) is only literals, operators and openings of `calls`: any other token (a
+ *  bracket, a glued name, a sheet or error sign) may be read by the evaluator as a reference or a call. A text literal
+ *  stands as a digit, so a name glued to it is no such opening either. */
+function writesOnlyLiteralsAndCalls(blanked: string, calls: ReadonlySet<string>): boolean {
+  const callOpen = new RegExp(`${NAME_START}(?:${[...calls].join("|")})\\s*\\(`, "giu");
+  return LITERAL_PUNCTUATION.test(blanked.replace(BLANKED_TEXT_LITERAL, "0").replace(callOpen, "(").replace(LOGICAL_WORD, ""));
+}
 
-/** Whether a call written at `written` in `text` is one of `CELL_FREE_CALLS` given an argument count it takes. */
-function isCellFreeCall(text: string, blanked: string, written: WrittenName): boolean {
+/** Whether a call written at `written` in `text` is one of `calls` given an argument count it takes. */
+function isCellFreeCall(text: string, blanked: string, written: WrittenName, calls: ReadonlySet<string>): boolean {
   const name = written.name.toUpperCase();
-  const definition = CELL_FREE_CALLS.has(name) ? functionRegistry.get(name) : undefined;
+  const definition = calls.has(name) ? functionRegistry.get(name) : undefined;
   const close = closingBracket(blanked, written.callOpen);
   return (
     definition !== undefined && close > written.callOpen && takesArgumentCount(definition, parseFunctionArgs(text.slice(written.callOpen + 1, close)).length)
@@ -82,13 +83,13 @@ function isCellFreeCall(text: string, blanked: string, written: WrittenName): bo
 }
 
 /** Whether calculating `text` has no effect but its value: it is written only with literals, operators and the
- *  choosing, logical or drawing built-ins of `CELL_FREE_CALLS`, each given an argument count it takes. It then reads no
- *  cell, draws no chart and throws nothing, so when it is calculated decides no other cell's answer or diagnostic. */
-export function isCellFreeChoice(text: string): boolean {
+ *  built-ins of `calls` (by default `CELL_FREE_CALLS`), each given an argument count it takes. It then reads no cell,
+ *  draws no chart and throws nothing, so when it is calculated decides no other cell's answer or diagnostic. */
+export function isCellFreeChoice(text: string, calls: ReadonlySet<string> = CELL_FREE_CALLS): boolean {
   const blanked = blankedLiterals(text);
-  if (!writesOnlyLiteralsAndCalls(blanked)) return false;
+  if (!writesOnlyLiteralsAndCalls(blanked, calls)) return false;
   return writtenNames(text).every(
-    (written) => !written.isReference && !isBareName(written) && (written.callOpen === -1 || isCellFreeCall(text, blanked, written)),
+    (written) => !written.isReference && !isBareName(written) && (written.callOpen === -1 || isCellFreeCall(text, blanked, written, calls)),
   );
 }
 
