@@ -84,6 +84,8 @@ const [INSIDE_SCALED, OUTSIDE_SCALED] = [1.9e-7, 2.1e-7];
 const PAST_ZERO_AGREEMENT = 1e-15;
 // An integral of x over [0, 1] slipped just inside the agreement, so pieces' budgets would refuse it, and just past it.
 const [JUST_INSIDE, JUST_PAST] = ["0.500000099*x^2", "0.50000015*x^2"];
+// The same either side of the agreement scaled by an integral of 2, where scaling by the candidate would pass both.
+const [SCALED_JUST_INSIDE, SCALED_JUST_PAST] = ["2.000000199*x", "2.00000020000001*x"];
 
 describe("the check of F(b) − F(a) against INTEGRATE", () => {
   it("passes the right text where INTEGRATE over the whole interval misses, and fails a text off by as much", () => {
@@ -108,7 +110,9 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
     const slipped = right.replace(RIGHT_X_TERM, SLIPPED_X_TERM);
     assert.ok(!integralMatches(BOTH_COUNTS_BODY, slipped, -BOTH_COUNTS_END, BOTH_COUNTS_END), slipped);
   });
+});
 
+describe("the confirmation of a miss on pieces", () => {
   it("confirms a miss only where every count's sum agrees, from pieces that do not cancel", () => {
     const [agreeing, other] = [
       { sum: 2, errorBudget: 1e-9 },
@@ -121,6 +125,7 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
     assert.ok(!confirmedByPieces(2, [agreeing, { sum: 2, errorBudget: 1e-6 }]));
     assert.ok(!confirmedByPieces(Number.NaN, [agreeing]));
     assert.ok(!confirmedByPieces(SELF_SCALED_FOUND, [agreeing, agreeing]));
+    assert.ok(!confirmedByPieces(-agreeing.sum, [agreeing, agreeing]));
     assert.ok(!confirmedByPieces(2, [{ sum: Number.NaN, errorBudget: Number.NaN }]));
     // Off by less than the agreement, but not by less than the agreement less the budget.
     const budgeted = { sum: 0, errorBudget: BOUNDARY_BUDGET };
@@ -137,6 +142,8 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
   it("takes INTEGRATE's whole answer within the agreement, and passes a body INTEGRATE answers no number for", () => {
     assert.ok(integralMatches("x", JUST_INSIDE, 0, 1));
     assert.ok(!integralMatches("x", JUST_PAST, 0, 1));
+    assert.ok(integralMatches("2", SCALED_JUST_INSIDE, 0, 1));
+    assert.ok(!integralMatches("2", SCALED_JUST_PAST, 0, 1));
     assert.ok(integralMatches("1/0", "x", 0, 1));
   });
 
