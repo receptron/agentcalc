@@ -115,12 +115,12 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 export const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
-/** Whether `arg` may hand the call `name` a callback: a ToolPak function takes none, so a whole LET argument of one
- *  hands its own names as values. */
+/** Whether `arg` may hand the call `name` a callback, as every sibling check of a ToolPak call asks it: such a function
+ *  takes none, so a whole LET argument of one hands its own names as values, and a draw handed to a helper only draws. */
 const handsCallbackTo =
   (name: string) =>
   (arg: string): boolean =>
-    mayHandCallback(arg) && !(isToolPakFunction(name) && isWholeLet(arg));
+    mayHandCallback(arg) && !(isToolPakFunction(name) && (isWholeLet(arg) || handsDrawOnly(arg)));
 
 function drawsAnew(arg: string): boolean {
   const blanked = blankedLiterals(arg);

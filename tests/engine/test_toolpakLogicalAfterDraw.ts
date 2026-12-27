@@ -67,8 +67,11 @@ describe("a ToolPak function after a drawing argument", () => {
       const bound = `LET(v_1,LET(f,RAND(),3),${shape.replace("$c", sibling).replace("$", "v_1")})`;
       assert.deepEqual(measured(formula), measured(bound), formula);
     });
-    // WORKDAY reads its first argument twice here, as on main; only the refusal is pinned.
-    assert.equal(measured("WORKDAY(LET(f,RAND(),3),TRUE,LET(g,1,2))")[0], refused);
+    assert.deepEqual(measured("WORKDAY(LET(f,RAND(),3),TRUE,LET(g,1,2))"), [refused, 1]);
+    ["COUPNUM(45000,46000,IF(FALSE,REDUCE(1,2,RANDBETWEEN),3),$)", "EDATE($,IF(TRUE,REDUCE(1,2,RANDBETWEEN),0))"].forEach((call) => {
+      const formula = call.replace("$", "LET(f,RAND(),INT(100*f))");
+      assert.deepEqual(measured(formula), measured(`LET(v_1,LET(f,RAND(),INT(100*f)),${call.replace("$", "v_1")})`), formula);
+    });
   });
 
   it("reads a LET inside a larger argument as before, once (#708 review 1)", () => {

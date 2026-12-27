@@ -14,7 +14,7 @@ For a ToolPak function, where an argument is one LET call written whole, `keepsD
 the LET binds and that is spelled as no built-in, as `callsOnlyPureFunctions` does. A ToolPak function hands no
 callback, so such a name is the LET's own value. The argument is then read once ahead, kept for the call, and the scan
 goes on to the logical. A whole LET argument also hands no callback to its siblings, in every check that asks (`handsCallbackTo`: the
-kept keys, `operandKeeper` and `keepsDrawnArgument`), so a draw beside it is kept, and read, once (`EDATE(LET(f,RAND(),3),RAND()>0)`). A LET inside a larger argument (`LET(f,RAND(),3)+1`) keeps main's rule, since only a whole
+kept keys, `operandKeeper` and `keepsDrawnArgument`), so a draw beside it is kept, and read, once; a draw handed to a helper is treated alike in all three (`EDATE(LET(f,RAND(),3),RAND()>0)`). A LET inside a larger argument (`LET(f,RAND(),3)+1`) keeps main's rule, since only a whole
 argument is kept and a read of the larger one could draw it again. Every other call keeps its rule; the scan's
 stopping rule is unchanged.
 
@@ -27,8 +27,7 @@ Where a drawing argument follows the logical, the call now refuses before drawin
 (`WORKDAY(LET(f,RAND(),3),TRUE,OFFSET(A1,RAND(),0))` draws once), as `refusedFrom` stops at the logical; the same call
 with the LET outside, or with `RAND()*100` in its place, draws that argument too. The answer (#VALUE!) agrees.
 A LET inside a larger argument before a logical (`EDATE(LET(f,RAND(),3)+1,TRUE)`) still reads the logical as 1, as on
-main. `WORKDAY(LET(f,RAND(),3),TRUE,LET(g,1,2))` now refuses but still draws its first argument twice, as main
-already did.
+main.
 
 ## Unchanged elsewhere
 
