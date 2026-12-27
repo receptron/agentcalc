@@ -315,10 +315,6 @@ describe("TAYLOR of a constant power, bounded by Miller's recurrence (#737)", ()
       assert.deepEqual(answerOf(body, 2), [1e300, 0, 1.0864618449742195e-11], body),
     );
     assert.deepEqual(answerOf("1E300*((1+2^-530*x)^-1-1023*2^-1070*x^2)", 2), [1e300, -2.8451311993408993e140, 7.905050333459945e-23]);
-    const [, exactDerivative] = viewPowerSeries([2, 3], -1060);
-    const [, roundedDerivative] = viewPowerSeries([2, 1 / 3], 3);
-    assert.equal(exactDerivative?.uncertainty.mantissa, 0);
-    assert.ok((roundedDerivative?.uncertainty.mantissa ?? 0) > 0);
   });
 
   it("leaves a constant base's power as an input double, exact subnormal powers included", () => {
@@ -562,5 +558,22 @@ describe("functionView of LOG and LOG10", () => {
     const SHIFT = 1000;
     const lifted = lost === undefined ? Number.NaN : plainValue({ ...lost.value, exponent: lost.value.exponent + SHIFT });
     assert.ok(isNear(lifted, (-1e-100 / (2 * Math.LN10)) * (1e-300 * 2 ** SHIFT)), String(lifted));
+  });
+});
+
+describe("TAYLOR's power view, certified from exact rationals", () => {
+  it("rounds a coefficient once from exact rationals where the start, or its square, is an exact quotient", () => {
+    const bothSpellings = (base: string, exponent: string, rest: string): string[] => [
+      `1E300*((${base})^${exponent}${rest})`,
+      `1E300*(POWER(${base},${exponent})${rest})`,
+    ];
+    const lifted = (bodies: string[], expected: number[]): void => bodies.forEach((body) => assert.deepEqual(answerOf(body, 1), expected, body));
+    lifted(bothSpellings("3+9*2^-1030*x", "-1", "+1023*2^-1040*x"), [3.3333333333333335e299, -8.48798316386109e-14]);
+    lifted(bothSpellings("1+(1-2^-30)*2^-1030*x", "(1+2^-30)", "-1023*2^-1040*x"), [1e300, 8.48798316386109e-14]);
+    lifted(bothSpellings("1+2^-29+(1+2^-30)*2^-1029*x", "0.5", "-1023*2^-1040*x"), [1.0000000009313226e300, 8.48798316386109e-14]);
+    const [, exactDerivative] = viewPowerSeries([2, 3], -1060);
+    const [, roundedDerivative] = viewPowerSeries([2, 1 / 3], 3);
+    assert.equal(exactDerivative?.uncertainty.mantissa, 0);
+    assert.ok((roundedDerivative?.uncertainty.mantissa ?? 0) > 0);
   });
 });
