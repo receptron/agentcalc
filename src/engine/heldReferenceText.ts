@@ -1,6 +1,7 @@
 /**
- * The reference texts a FILTER's if_empty may hold back (filterOccurrences.ts), found by their writing alone. Permitted,
- * and nothing else, each written on the grid of the formula's own sheet with no sheet named:
+ * The reference texts a FILTER's if_empty or an XLOOKUP's if_not_found may hold back (filterOccurrences.ts), found by
+ * their writing alone. Permitted, and nothing else, each written on the grid of the formula's own sheet with no sheet
+ * named:
  * - a whole drawing call: `OFFSET(cell or range, rows, cols)` or `INDIRECT("text"&draw)`;
  * - a range `end:end`, each end a cell or a drawing call that names one cell (`OFFSET(cell,rows,cols)`,
  *   `INDIRECT("text"&draw)`, `INDEX(range,draw[,cols])`), one at least a call.
@@ -72,7 +73,7 @@ export function referenceEnds(text: string): string[] {
   return [-1, ...cuts].map((cut, at) => text.slice(cut + 1, cuts[at] ?? text.length).trim());
 }
 
-/** Whether `text` is a reference a FILTER's if_empty may hold back. */
+/** Whether `text` is a reference a FILTER's if_empty or an XLOOKUP's if_not_found may hold back. */
 export function isHeldReference(text: string): boolean {
   const ends = referenceEnds(text);
   if (ends.length === 1) return isDrawingCall(text.trim(), (base) => isGridReference(base, false) || isGridReference(base, true), false);
