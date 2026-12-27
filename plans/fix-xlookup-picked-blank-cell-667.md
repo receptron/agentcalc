@@ -21,6 +21,8 @@ reaching it first, as the call alone does:
   followed there: around a cell holding an error it answers its fallback. Beside any other lookup value (a
   calculation, `IF(A1=1,A4)`, `IFNA(A3,A4)`) both stay written, as on main. A bare cell, and a lookup value beside an
   array that is no reference, are not probed.
+- A return array whose text names a missing sheet in any branch leaves the call whole, as it answers `#REF!` alone
+  whatever it picks; checking only the resolved reference let a newly picked hit hide it.
 - A miss without a fallback is left to the whole call, as on main: the picker cannot tell a provisional miss (both
   arguments left written) from a final one. Under an aggregate that reads the arguments again, as main does for every
   such miss.

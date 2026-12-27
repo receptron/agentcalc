@@ -140,6 +140,8 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
 export const xlookupChosenArgument = (args: string[], context: FunctionContext): string | null => {
   const [lookupArg = "", , returnArray = ""] = args;
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
+  // The call alone reads every branch of its return array, so one naming a missing sheet answers #REF! whatever it picks.
+  if (writesMissingSheet(returnArray, context.sheetNames)) return null;
   const returnReference = referenceNamedBy(returnArray, context) ?? returnArray;
   const returnBounds = writesMissingSheet(returnReference, context.sheetNames) ? null : writtenBounds(returnReference);
   if (returnBounds === null) return null;

@@ -56,3 +56,18 @@ describe("an aggregate over XLOOKUP whose return array names a sheet", () => {
     );
   });
 });
+
+// A pick reaching a hit through an empty cell a catcher names still keeps the #REF! of an unused missing-sheet branch.
+describe("an aggregate over XLOOKUP picking through an empty cell beside a return array naming a missing sheet", () => {
+  it("answers #REF! as the call alone does, with and without a fallback", () => {
+    const data = [
+      [{ v: 1 }, { v: 10 }],
+      [{}, { v: 40 }],
+    ];
+    const calls = ["XLOOKUP(1,IFNA(A2,0),IF(TRUE,B2,Missing!A1),,1)", "XLOOKUP(IFNA(A2,0),A2,CHOOSE(1,B2,Missing!B1),,0)"];
+    const formulas = calls.flatMap((call) => [call, call.replace(",,", ",99,")]).flatMap((call) => [`=${call}`, `=SUM(${call})`, `=ROWS(${call})`]);
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...data, ...formulas.map((formula) => [{ v: formula }])] }]);
+    const answers = formulas.map((_, row) => sheet?.data[data.length + row]?.[0]);
+    answers.forEach((answer, at) => assert.equal(answer, "#REF!", formulas[at]));
+  });
+});
