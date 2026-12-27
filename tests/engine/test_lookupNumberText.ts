@@ -62,6 +62,7 @@ const call = (overrides: Partial<LiftedCall>): LiftedCall => ({
   evaluate: (arg) => Number(arg),
   writableAsValue: () => true,
   onKnownSheets: () => true,
+  isPublicBuiltIn: () => true,
   ...overrides,
 });
 
@@ -110,8 +111,18 @@ describe("matchCallOverArray", () => {
     assert.equal(matchCallOverArray(call({ evaluate: () => true })), "MATCH(A1:A2,D1:D3,(true))");
   });
 
-  it("leaves an error match type to the call", () => {
-    assert.equal(matchCallOverArray(call({ evaluate: () => DIV_ZERO_ERROR })), null);
+  it("writes an error match type as its literal, for MATCH to answer it", () => {
+    assert.equal(matchCallOverArray(call({ evaluate: () => DIV_ZERO_ERROR })), "MATCH(A1:A2,D1:D3,#DIV/0!)");
+  });
+
+  it("leaves an error match type naming a missing sheet to the call", () => {
+    assert.equal(matchCallOverArray(call({ evaluate: () => DIV_ZERO_ERROR, writableAsValue: () => false })), null);
+  });
+
+  it("leaves an error match type that may read it through a reference to the call, which answers #REF! for it", () => {
+    ["F1", "(F1)", "IF(TRUE,F1)", "INDEX(F1:F2,1)", "F1#", "Sheet2!F1", "IF(RAND()<2,F1)", "IF(RAND()<2,NA(),F1)", "LET(x,F1,x)", "SINGLE(F1)", "@F1"].forEach(
+      (matchType) => assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3", matchType], evaluate: () => DIV_ZERO_ERROR })), null, matchType),
+    );
   });
 });
 
@@ -153,6 +164,18 @@ describe("MATCH's match type over an array of lookup values", () => {
     );
   });
 
+  it("answers an error the first draw makes of the match type, and leaves the next draw to the RAND after the call", () => {
+    // The other answer of each choice is a value whatever it reads: a cell in a sum, or a LET inside a call.
+    ["2", "SUM(LET(x,1,x))", "Z9+1", "CHOOSE(1,2)", "SINGLE(Z9+1)", "@(Z9+1)", "@SUM(Z9,1)"].forEach((otherAnswer) => {
+      const drawnError = `IF(RAND()<=${String(first)},NA(),${otherAnswer})`;
+      ["{2}", "{2;2}"].forEach((lookup) => {
+        const inline = `=AND(ISNA(MATCH(${lookup},{1;3},${drawnError})))&"|"&RAND()`;
+        assert.equal(formulaValue(inline), `TRUE|${String(second)}`, `${lookup} ${otherAnswer}`);
+        assert.equal(formulaValue(`=LET(m,${drawnError},AND(ISNA(MATCH(${lookup},{1;3},m))))&"|"&RAND()`), formulaValue(inline), otherAnswer);
+      });
+    });
+  });
+
   it("uses the one drawn match type for every lookup value", () => {
     const one = answeredWith("{2}", (draw) => 2.4 * draw, first);
     const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: "=MATCH({2;2},{1;3},2.4*RAND())" }]] }]);
@@ -161,6 +184,25 @@ describe("MATCH's match type over an array of lookup values", () => {
       [one, one],
     );
     assert.equal(formulaValue('=SUM(MATCH({2;2},{1;3},2.4*RAND()))&"|"&RAND()'), `${String(2 * Number(one))}|${String(second)}`);
+  });
+});
+
+describe("MATCH's match type referring to an error cell over an array of lookup values", () => {
+  it("answers #REF! for a match type referring to an error cell, as one lookup value does", () => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+      {
+        name: "S",
+        data: [
+          [{ v: "=1/0" }, { v: "=MATCH({2;2},{1;3},A1)" }],
+          [{ v: "" }, { v: "" }],
+          [{ v: "" }, { v: "=MATCH({2},{1;3},IF(TRUE,A1))" }],
+        ],
+      },
+    ]);
+    assert.deepEqual(
+      (sheet?.data ?? []).map((row) => row[1]),
+      ["#REF!", "#REF!", "#REF!"],
+    );
   });
 });
 
