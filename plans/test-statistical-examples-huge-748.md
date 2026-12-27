@@ -14,7 +14,10 @@ function or example reading such a reference the old way would go unnoticed.
 - The swaps owned by other issues are listed with their owner and left out: the one-value x of `INTERP`, `SPLINE` and
   `KDE`, lifted element by element (#736, whose answer is an owner decision); an operator or nested `TRANSPOSE` over
   the reference (#850). A listed swap the registry no longer writes fails the suite, so the list only shrinks.
-- Every function #748 named must be reached by a swap, so a changed example cannot drop a family from the sweep.
+- Every function #748 named must be handed the reference directly, as a whole argument of one call to it, by a swap the
+  suite calculates, so a changed example cannot drop a family from the sweep.
+- The example's other ranges are read on the empty sheet: on the formula's own sheet a range holding its cell is circular
+  and answers #REF! before the reader runs.
 
 ## Not changed
 
