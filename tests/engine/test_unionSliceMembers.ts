@@ -256,3 +256,22 @@ describe("a union beside an earlier drawn table that fails", () => {
     });
   });
 });
+
+describe("a union beside a decision a draw makes", () => {
+  // The decision is found in the formula as the written union reads, so the same IF is held, or left, in both.
+  it("answers and draws as the written union", () => {
+    [
+      ["SUM(ISBLANK(IF(RAND()<2,A11,NOW())),(TAKE(A1:A2,+1),A3))", "SUM(ISBLANK(IF(RAND()<2,A11,NOW())),(A1,A3))"],
+      ["SUM(ISBLANK(IF(RAND()<2,A11,NOW())),(INDEX(A1:A2,+1),A3))", "SUM(ISBLANK(IF(RAND()<2,A11,NOW())),(A1,A3))"],
+      ["SUM(ISBLANK(IF(RAND()<2,A11,NOW())),(DROP(A1:A2,+1),A3))", "SUM(ISBLANK(IF(RAND()<2,A11,NOW())),(A2,A3))"],
+      ["SUM(ISBLANK(IF(RAND()<SUM((TAKE(A1:A2,1),A3)),A11,NOW())),A1,A3)", "SUM(ISBLANK(IF(RAND()<SUM((A1,A3)),A11,NOW())),A1,A3)"],
+      ["SUM(ISBLANK(IF(RAND()<AREAS((INDEX(A1:A2,1),A3)),A11,NOW())),A1,A3)", "SUM(ISBLANK(IF(RAND()<AREAS((A1,A3)),A11,NOW())),A1,A3)"],
+    ].forEach(([sliced = "", written = ""]) => {
+      const measure = (formula: string): unknown => {
+        const { answer: answered, draws } = withScriptedDraws([0.2], () => answer(formula));
+        return [answered, draws];
+      };
+      assert.deepEqual(measure(sliced), measure(written), sliced);
+    });
+  });
+});

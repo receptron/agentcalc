@@ -24,7 +24,7 @@ const memberReading = (context: EvaluatorContext): MemberReading => ({
 });
 
 /** `formula` with each union holding a literal member call written with its members' references. */
-const unionMembersWrittenIn = (formula: string, context: EvaluatorContext): string => withUnionMembersWritten(formula, memberReading(context));
+export const unionMembersWrittenIn = (formula: string, context: EvaluatorContext): string => withUnionMembersWritten(formula, memberReading(context));
 
 /** `inlined` with its choice ranges and its OFFSET, INDIRECT and other reference calls replaced by the references they
  *  name (a TRIMRANGE's range read kept in `ranges`), its unions written before those calls take them and again after;

@@ -18,7 +18,7 @@ import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, read
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
-import { withReferenceCallsResolved } from "./unionMemberReading";
+import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
@@ -404,7 +404,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
     );
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
-  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
+  // Its unions are written first, so a decision is found in the formula as the written union reads.
+  const held = evaluatedWithDecisionsHeld(unionMembersWrittenIn(inlined, context), context, keepingBlanksIn(context));
   if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
