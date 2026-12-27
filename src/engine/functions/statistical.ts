@@ -37,6 +37,9 @@ import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 import { chosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
+import { failureAsValue } from "../argumentFailure";
+import { namesOnlyKnownSheets } from "../valueCallRangeEnd";
+import { sheetNameMatching } from "../sheetNames";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
 import { stripOuterParens } from "../outerParens";
@@ -67,11 +70,24 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
     return followsToHandingChoice(arg, chosen.text) ? choiceArgumentValues(chosen.text, context, readRange) : argumentValues(chosen.text, context, readRange);
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
-  if (chosen || isCellReferenceArgument(arg) || answersTable(arg)) {
-    const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
-    return readRange(arg).map((value) => ({ value, isScalar: false, fromArrayConstant }));
-  }
+  if (chosen || isCellReferenceArgument(arg)) return rangeArgumentValues(arg, readRange(arg));
+  if (answersTable(arg)) return rangeArgumentValues(arg, calledCellsOrFailure(arg, context, readRange));
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
+}
+
+/** The cells read for `arg`, as a range's; a failure read in their place as a value written there. */
+function rangeArgumentValues(arg: string, cells: CellValue[] | SpreadsheetError): ArgumentValue[] {
+  if (!Array.isArray(cells)) return [{ value: cells, isScalar: true }];
+  const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
+  return cells.map((value) => ({ value, isScalar: false, fromArrayConstant }));
+}
+
+/** The cells of the call `arg`, or the error its calculation fails with, so an earlier argument's error still answers
+ *  first (`SUM(NA(),SORT(1/0))` is #N/A, as with LET). One naming a missing sheet keeps failing the whole call. */
+function calledCellsOrFailure(arg: string, context: FunctionContext, readRange: RangeGetter): CellValue[] | SpreadsheetError {
+  const sheets = context.sheetNames;
+  const isSheet = (sheet: string): boolean => sheets === undefined || sheetNameMatching(sheets, sheet) !== null;
+  return namesOnlyKnownSheets(arg, isSheet) ? failureAsValue(readRange)(arg) : readRange(arg);
 }
 
 /** `argumentValues` of a choice whose decision may hand its tables on, its deciding and calculating sharing one scope

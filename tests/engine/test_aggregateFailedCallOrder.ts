@@ -1,0 +1,61 @@
+// An aggregate reading a call that may answer a table, whose calculation fails, reads that failure in the call's place:
+// an earlier argument's error still answers first, as the failure bound by LET gives, the call drawn once (#817).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { answer } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+
+const DRAWN = [0.4, 0.7];
+
+/** What `formula` answers and how many draws it takes, RAND answering `DRAWN` in turn. */
+const drawn = (formula: string) => withScriptedDraws(DRAWN, () => answer(formula));
+
+const AGGREGATES = ["SUM", "AVERAGE", "MAX", "MIN", "COUNT", "COUNTA", "PRODUCT", "MEDIAN", "STDEV", "AVERAGEA", "SUMSQ", "GEOMEAN"];
+// E8 holds #N/A; "x" is #VALUE! where a number is read.
+const BESIDE = ["NA()", "1/0", "1", "A1:A2", "E8", '"x"'];
+const FAILING_BASES = ["RAND()/0", "1/0", "NA()+RAND()"];
+const failingCalls = (base: string): string[] => [
+  `TRIMRANGE(${base})`,
+  `INDEX(${base},1)`,
+  `SORT(${base})`,
+  `TRANSPOSE(${base})`,
+  `FILTER(A1:A2,${base})`,
+  `ANCHORARRAY(${base})`,
+];
+
+/** `name` over `beside` and `call`, in that order or the other, and the same with `call` bound by LET first. */
+const withLetForm = (name: string, beside: string, call: string, callFirst: boolean): [string, string] => {
+  const args = (bound: string): string => (callFirst ? `${bound},${beside}` : `${beside},${bound}`);
+  return [`=${name}(${args(call)})`, `=LET(b,${call},${name}(${args("b")}))`];
+};
+
+describe("an aggregate over a call that fails", () => {
+  it("answers the issue's formulas as their LET forms, one draw each", () => {
+    assert.deepEqual(drawn("=SUM(NA(),TRIMRANGE(RAND()/0))"), { answer: "#N/A", draws: 1 });
+    assert.deepEqual(drawn("=SUM(NA(),TRIMRANGE(RAND()/0))"), drawn("=LET(b,TRIMRANGE(RAND()/0),SUM(NA(),b))"));
+    assert.deepEqual(drawn("=SUM(NA(),SORT(1/0))"), { answer: "#N/A", draws: 0 });
+    assert.deepEqual(drawn("=SUM(TRIMRANGE(RAND()/0),NA())"), { answer: "#DIV/0!", draws: 1 });
+    assert.deepEqual(drawn("=COUNT(1,SORT(1/0))"), { answer: 1, draws: 0 });
+    assert.deepEqual(drawn("=COUNTA(1,SORT(1/0))"), { answer: 2, draws: 0 });
+  });
+
+  it("answers as the call bound by LET, beside every kind of argument, in either order", () => {
+    AGGREGATES.forEach((name) =>
+      BESIDE.forEach((beside) =>
+        FAILING_BASES.flatMap(failingCalls).forEach((call) =>
+          [false, true].forEach((callFirst) => {
+            const [formula, letForm] = withLetForm(name, beside, call, callFirst);
+            assert.deepEqual(drawn(formula), drawn(letForm), formula);
+          }),
+        ),
+      ),
+    );
+  });
+
+  it("keeps a missing sheet's #REF! ahead of an earlier error, written alone or inside the call", () => {
+    assert.equal(answer("=SUM(NA(),SORT(Nope!A1))"), "#REF!");
+    assert.equal(answer("=COUNT(NA(),Nope!A1)"), "#REF!");
+    assert.equal(answer("=COUNT(1,FILTER(A1:A2,Nope!A1))"), "#REF!");
+  });
+});
