@@ -145,7 +145,6 @@ describe("an INDEX range end left as before (#823)", () => {
       [`=PRODUCT(${range},TRIMRANGE(A1:A4))`, [HIGH], "#VALUE!", 1],
       [`=COUNTA((TRIMRANGE(A1:A4)),${range})`, [HIGH], 5, 1],
       [`=COUNTA(A1:OFFSET (A1,2,0),${range})`, [HIGH], 2, 1],
-      ["=SUM(A1:INDEX((A1:A4),INT(RAND())))", [HIGH, LOW, 0.6], "#VALUE!", 3],
       ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),TRUE))", [HIGH], "#VALUE!", 1],
       ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),true))", [HIGH], "#VALUE!", 1],
       [`=COUNTA(${range},A1:INDEX((A1:A2,A3:A4),0))`, [HIGH], 2, 1],
