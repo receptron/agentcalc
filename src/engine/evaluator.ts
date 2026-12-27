@@ -88,7 +88,7 @@ import {
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
-import { READS_INDEX_ENDS, soleIndexEnd } from "./indexRangeEnds";
+import { READS_INDEX_ENDS, soleIndexEnd, standsBesideReadEnds } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
@@ -233,8 +233,8 @@ export function rangeEndsWritten(arg: string, context: EvaluatorContext): string
 
 /** The arguments `argsStr` of a reader of range values (`name`) with each argument ending its range at one INDEX call
  *  (`soleIndexEnd`) written as the reference it picks, left to right, up to the first other argument that may answer
- *  anew when read again (a draw); null when none is, the call reads none of its arguments, or one names a sheet the
- *  workbook lacks. */
+ *  anew when read again (a draw); null when none is, the call reads none of its arguments, one names a sheet the
+ *  workbook lacks, or another argument calls what may answer a reference (`standsBesideReadEnds`). */
 function withIndexEndsRead(name: string, func: FunctionDefinition, argsStr: string, context: EvaluatorContext): string | null {
   if (!READS_INDEX_ENDS.has(name)) return null;
   const args = parseFunctionArgs(argsStr);
@@ -242,8 +242,7 @@ function withIndexEndsRead(name: string, func: FunctionDefinition, argsStr: stri
   const endsAt = args.map((arg) => soleIndexEnd(arg, answersAlikeAgain) !== null);
   const barrier = args.findIndex((arg, at) => !endsAt[at] && !answersAlikeAgain(arg));
   const readsAt = (at: number): boolean => (barrier === -1 || at < barrier) && endsAt[at] === true;
-  // A range end left unread beside one read would count its cells otherwise than its sibling's: then neither is read.
-  if (args.some((arg, at) => !readsAt(at) && rangeAwaitsCall(arg))) return null;
+  if (args.some((arg, at) => !readsAt(at) && !standsBesideReadEnds(arg))) return null;
   const read = args.map((arg, at) => (readsAt(at) ? indexEndsRead(arg, context) : arg));
   return read.some((arg, at) => arg !== args[at]) ? read.join(",") : null;
 }
@@ -263,7 +262,8 @@ function callReadOn(
   formula: string,
   context: EvaluatorContext,
 ): { formula: string; argsStr: string } {
-  const read = withIndexEndsRead(funcName.toUpperCase(), func, argsStr, context);
+  // Only the cell's whole formula: a piece of it may be evaluated once per element of an enclosing lift.
+  const read = isCellFormula(formula, context) ? withIndexEndsRead(funcName.toUpperCase(), func, argsStr, context) : null;
   if (read === null) return { formula, argsStr };
   const rewritten = `${funcName}(${read})`;
   carryReadAheadThroughRewrite(context.currentCell, formula, rewritten, rekeyedCall(funcName, argsStr, rewritten));

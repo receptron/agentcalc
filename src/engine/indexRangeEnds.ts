@@ -184,3 +184,13 @@ function positionsDrawOnce(call: string): boolean {
   const permitted = names.every(({ name, called }) => (called ? SCALAR_CALLS.has(name) || DRAWS.has(name) : WRITTEN_LOGICALS.has(name)));
   return permitted && names.filter(({ name, called }) => called && DRAWS.has(name)).length === 1;
 }
+
+// What an argument left unread beside a read INDEX end may call: draws and number functions, none answering a reference.
+const BESIDE_READ_ENDS = new Set([...DRAWS, "NA", "INT", "ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC", "ABS", "MOD", "SIGN"]);
+
+/** Whether `arg`, left unread beside an argument whose INDEX end is read, calls only what answers numbers
+ *  (`BESIDE_READ_ENDS`): a call answering a reference (`TRIMRANGE`, `IF`, `OFFSET`) would be read otherwise beside it. */
+export const standsBesideReadEnds = (arg: string): boolean => {
+  const blanked = blankedLiterals(arg);
+  return Array.from(blanked.matchAll(NAME_RUN)).every((run) => blanked[(run.index ?? 0) + run[0].length] !== "(" || BESIDE_READ_ENDS.has(run[0].toUpperCase()));
+};

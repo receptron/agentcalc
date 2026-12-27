@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { indexRangeEnd, picksWrittenReference, soleIndexEnd } from "../../src/engine/indexRangeEnds.ts";
+import { indexRangeEnd, picksWrittenReference, soleIndexEnd, standsBesideReadEnds } from "../../src/engine/indexRangeEnds.ts";
 
 const spelled = (text: string): string | null => {
   const span = indexRangeEnd(text);
@@ -112,5 +112,19 @@ describe("soleIndexEnd", () => {
       "A1:INDEX(A1:A4,IF(RAND()<0.5,1,2)+NOW())",
       "A1:INDEX(A1:A4,2)+1",
     ].forEach((text) => assert.equal(sole(text), null, text));
+  });
+});
+
+describe("standsBesideReadEnds", () => {
+  it("permits references, values, draws and number functions", () => {
+    ["A1:A4", "B2*2", "RAND()", "ABS(B2)+NA()", '"TRIMRANGE(A1)"', "{1;2}", "Sheet2!A1:A4"].forEach((arg) =>
+      assert.equal(standsBesideReadEnds(arg), true, arg),
+    );
+  });
+
+  it("refuses every other call, a reference call or choice above all", () => {
+    ["TRIMRANGE(A1:A4)", "(TRIMRANGE(A1:A4))", "IF(TRUE,A1:A4)", "A1:OFFSET(A1,2,0)", "A1:INDEX(A1:A4,3)", "SUM(A1:A2)", "MyFn(1)"].forEach((arg) =>
+      assert.equal(standsBesideReadEnds(arg), false, arg),
+    );
   });
 });

@@ -96,7 +96,7 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
       return withScriptedDraws([HIGH, LOW], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2] ?? null);
     };
     assert.deepEqual(twoColumns(`=TREND(B1:B4,A1:A4,${range})`, NUMBERS), { answer: 10, draws: 1 });
-    assert.deepEqual(twoColumns(`=SUM(LARGE(${range},{1;2}))`, NUMBERS), { answer: 5, draws: 1 });
+    assert.deepEqual(twoColumns(`=LARGE(${range},2)`, NUMBERS), { answer: 2, draws: 1 });
     assert.deepEqual(twoColumns(`=AVERAGEA(${range})`, [1, '=""', 3, 4]), { answer: 4 / 3, draws: 1 });
     assert.deepEqual(twoColumns(`=MINA(${range})`, [1, '=""', 3, 4]), { answer: 0, draws: 1 });
     assert.deepEqual(twoColumns(`=LARGE(${range},NA())`, [1, "=1/0", 3, 4]), { answer: "#N/A", draws: 1 });
@@ -136,6 +136,10 @@ describe("an INDEX range end left as before (#823)", () => {
       ["=COUNTA(INDEX(A1:A4,9):INDEX(A1:A4,IF(RAND()<0.5,1,3)))+RAND()", [HIGH, LOW], 1.9, 1],
       [`=COUNTA(${range},S!A1:INDEX(A1:A4,3))`, [HIGH], 2, 1],
       [`=COUNTA(A1:OFFSET(A1,2,0),${range})`, [HIGH], 2, 1],
+      [`=SUM(LARGE(${range},{1;2}))`, [HIGH, LOW], "#VALUE!", 2],
+      ["=SUM(LARGE(SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))),{1;1}))+RAND()", [HIGH, LOW, 0.6], "#VALUE!", 2],
+      [`=PRODUCT(${range},TRIMRANGE(A1:A4))`, [HIGH], "#VALUE!", 1],
+      [`=COUNTA((TRIMRANGE(A1:A4)),${range})`, [HIGH], 5, 1],
       ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], "#VALUE!", 2],
       ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], "#VALUE!", 4],
     ];

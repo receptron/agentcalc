@@ -18,8 +18,10 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
   to. `liftsOverPositions` moves here from referenceCalls.ts unchanged; `wholeChainAwaitingCall` is added to
   rangeOperands.ts.
 - `withIndexEndsRead` (evaluator.ts), at the call, before lifting and every read ahead, in one pass: for a listed
-  reader that reads its arguments, none of whose arguments names a missing sheet, and with no other argument ending a
-  range at a call that this pass would leave unread, each argument `soleIndexEnd`
+  reader that is the cell's whole formula (`isCellFormula`; a piece may be evaluated once per element of an enclosing
+  lift), reads its arguments, none of whose arguments names a missing sheet, and whose arguments left unread call
+  only draws and number functions (`standsBesideReadEnds`; a reference call or choice is read otherwise beside a read
+  end), each argument `soleIndexEnd`
   permits, up to the first other argument that may draw, is written as the reference its INDEX call picks
   (`indexCallReference`, joined by `joinedAtRangeOperator`), sheets named and the chain bounded as the evaluator does;
   a failed pick as its error code. The call goes on from there as rewritten (`callReadOn`), its kept values rekeyed
