@@ -8,7 +8,6 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { activeSetSearch, constraintMultipliers, type ActiveSetProblem, type Constraint, type SearchState } from "./active-set-math";
 import { symmetricEigen } from "./eigen-math";
 import { scaleExponent } from "./equilibration";
-import { exactDot } from "./exact-residual-math";
 import { exactMultipliers } from "./exact-multiplier-sign-math";
 import { exactObjective } from "./exact-objective-math";
 import { isExactlySemidefinite } from "./exact-semidefinite-math";
@@ -17,6 +16,7 @@ import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { feasibleStart, onEveryRow, scalesLosslessly, unitScaled } from "./quadratic-feasibility-math";
 import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
+import { objectiveAt } from "./quadratic-objective-math";
 import { meetsEveryRowAtScale } from "./quadratic-row-miss-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -60,21 +60,6 @@ function semidefinite(q: Matrix): Curvature | SpreadsheetError {
   const lowest = eigen.values[0] ?? 0;
   const scale = Math.max(Math.abs(lowest), Math.abs(eigen.values.at(-1) ?? 0));
   return lowest < -ROUNDING_SHARE * scale ? NUM_ERROR : { q: symmetric, scale };
-}
-
-/** u·v summed exactly with u and v each shifted by a power of two to a largest entry near 1, then shifted back: it
- *  overflows only when the sum does, and terms that cancel cancel exactly. */
-function shiftedDot(u: readonly number[], v: readonly number[]): number {
-  const uExponent = scaleExponent(u);
-  const vExponent = scaleExponent(v);
-  const shift = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
-  return timesPowerOfTwo(exactDot(shift(u, uExponent), shift(v, vExponent)), uExponent + vExponent);
-}
-
-/** ½·xᵀ·Q·x + c·x as one exact sum, x·(Q·x/2) and c·x together. */
-function objectiveAt(q: Matrix, c: readonly number[], x: readonly number[]): number {
-  const halfCurvature = q.map((row) => shiftedDot(row, x) / 2);
-  return shiftedDot([...x, ...x], [...halfCurvature, ...c]);
 }
 
 /** Each variable's box, narrowed to the one value of a box side the working set holds it on. */

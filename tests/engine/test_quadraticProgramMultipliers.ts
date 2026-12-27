@@ -11,7 +11,7 @@ import {
   type QuadraticProgramSpec,
   type SolveOptions,
 } from "../../src/engine/functions/quadratic-program-math.ts";
-import { activeSetSearch, type Constraint } from "../../src/engine/functions/active-set-math.ts";
+import { activeSetSearch, type ActiveSetProblem, type Constraint } from "../../src/engine/functions/active-set-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { dot, generatedProblem, times } from "./quadraticProgramGenerator.ts";
 import { scaleOf, SLACK, spilled } from "./quadraticProgramChecks.ts";
@@ -327,6 +327,37 @@ describe("the active-set search's releases at one point", () => {
       { x: [0, 0, 0, 0], drift: [0, 0, 0, 0] },
     );
     assert.deepEqual([found, checked], [NUM_ERROR, [[0, 4, 9, 10]]]);
+  });
+});
+
+const unit7 = (at: number, sign: number): number[] => Array.from({ length: 7 }, (_, k) => (k === at ? sign : 0));
+
+/** x0, x1 and x2 held at 1 ahead of #356's rows on the last four coordinates, then a row x0 meets within rounding. */
+function heldAheadOfCycling(isExactProgram: () => boolean): ActiveSetProblem {
+  const lifted = [0, 4, 9, 10].map((index): Constraint => {
+    const { normal, rhs, equality } = CYCLING_ROWS[index] ?? { normal: [], rhs: 0, equality: false };
+    return { normal: [0, 0, 0, ...normal], rhs, equality };
+  });
+  const constraints: Constraint[] = [
+    { normal: unit7(0, -1), rhs: -1, equality: false },
+    { normal: unit7(1, 1), rhs: 1, equality: true },
+    { normal: unit7(2, 1), rhs: 1, equality: true },
+    ...lifted,
+    { normal: [1, 2 ** -54, -1, 0, 0, 0, 0], rhs: 2 ** -54, equality: false },
+  ];
+  return { q: [0, 1, 2, 3, 4, 5, 6].map((at) => unit7(at, 1)), scale: 1, c: [-2, -1, -1, 0, -5, 0, 0], constraints, isExactProgram };
+}
+
+describe("QUADPROG's search asks whether the program is exact once", () => {
+  it("asks once where a held row's step and a release certificate both reach an exact vertex", () => {
+    const asked = { count: 0 };
+    const problem = heldAheadOfCycling(() => {
+      asked.count += 1;
+      return true;
+    });
+    const found = activeSetSearch(problem, { x: [1, 1, 1, 0, 0, 0, 0], drift: Array.from({ length: 7 }, () => 1e-14) });
+    assert.ok(typeof found === "object" && !isSpreadsheetErrorValue(found), JSON.stringify(found));
+    assert.deepEqual([found.certified, asked.count], [true, 1]);
   });
 });
 
