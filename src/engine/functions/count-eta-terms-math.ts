@@ -1,8 +1,10 @@
 /**
  * A Poisson log fit's per-row log-likelihood, half deviance and Pearson part, from the linear predictor η as well as
  * the mean μ = e^η. Where μ is a normal double they are the usual saddle-point forms; below the normal doubles μ has
- * lost its digits (or rounded to 0) while η has not, so a positive count's terms are formed from η and μ/y.
- * Pure numerics.
+ * lost its digits (or rounded to 0) while η has not, so a positive count's terms are formed from η and μ/y. Each term is
+ * held to a few units in its last place, and a subnormal one to a step of the subnormal grid; the summaries add rows as
+ * they are rounded, so a total of a few grid steps may round to 0, and a Pearson χ² within a few units of the largest
+ * double may land on either side of it. Pure numerics.
  */
 
 import { deviance, poissonLogTerm } from "./binomialTerm";

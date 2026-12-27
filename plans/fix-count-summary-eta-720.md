@@ -20,6 +20,13 @@ and (y − μ)²/μ are ∞ or NaN, so the four summary rows are #NUM! though th
 - `GlmFit` carries `etas`; `fitGlm` keeps the final rows' predictors; the count path of `logLikelihood`,
   `totalDeviance` and `pearsonChiSquare` and `poissonRows` read them.
 
+## Contract
+
+Each term below the normal doubles is held to a few units in its last place, and a subnormal one to a step of the
+subnormal grid. The summaries add rows as they are rounded, so a total of a few grid steps per row may round to 0 (as
+on main). A Pearson χ² within a few units of the largest double may answer either its neighbour or #NUM!; further past
+it is #NUM! and further below it finite. Settled with Codex in review round 2 instead of a higher-precision fallback.
+
 ## Scope
 
 Only the summary rows. The units-dependent verdict of #720's main ask (fits that are #NUM! in some units of x) is left
