@@ -319,8 +319,6 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
 const QUOTIENT_ANSWERED: [string, number, number[]][] = [
   // (2 − 2)/0.5 at x⁴: the divisor has no odd term to carry the lost x coefficient there.
   ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 0, 2, 0, 0]],
-  // The same through SIN's view of its lost x coefficient (#737).
-  ["SIN(2^-1023*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 2 ** -1022, 2, -(2 ** -1021), 0]],
   // The lost constant is read at even indices only: 1 − 1 at x³ stands.
   ["(2^(-1030)+x+x^3)/(1+x^2)", 3, [2 ** -1030, 1, -(2 ** -1030), 0]],
   // Main's answer: x³'s plain 0, two roundings below the normal doubles, is checked through the bounds #618 gave it.
@@ -333,8 +331,14 @@ const QUOTIENT_ANSWERED: [string, number, number[]][] = [
 const QUOTIENT_REFUSED: [string, number][] = [
   // q₃ reads the lost q₁ through 1E300·x², which lifts it to about 1E−100.
   ["(1E-200*1E-200*x)/(1+1E300*x^2)", 3],
-  // b₀ is read by every step.
-  ["1E200/(1E-100+(1E-200*x)*1E-200)", 1],
+  // b₀, 1 plain but 2 in its bound, is read by every step: q₁ is checked though q₀ = 0.
+  ["x/(1+2^-550*2^-550*2^1000*2^100)", 1],
+  // A function of an argument that lost x³ hides that loss from b₃, which 2^1000 lifts to −1 at x³.
+  ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+SIN(2^-550*2^-550*x^3)*2^100)", 3],
+  // The same past a sum #618 bounds at x² only, which leaves x³ unbounded and so vouches for it neither way.
+  ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+SIN(2^-550*2^-550*x^3)*2^100+2^-1030*x^2)", 3],
+  // So a function reading a coefficient it does not trust is checked as #618 checks it: conservative, the series is exact.
+  ["SIN(2^-1023*x+x^2+2*x^4)/(0.5+x^2)", 4],
   // b₀ = 1 + 0·(1/(2^−100 − 2^−100)) has no bound: that quotient is no number.
   ["x/(1+x*(1/(2^(-100)-2^(-550)*2^(-550)*2^1000)))", 1],
   // q₀ = 0 does not absorb b₂, whose bound, about e^−1453000, leaves the range the bounds carry: conservative.

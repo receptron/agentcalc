@@ -218,14 +218,24 @@ interface ViewReading {
   viewOf: (node: Expr) => SeriesView;
 }
 
-/** One reading of every node's view, its kept views stored in its own map; `readsCalls` takes a call's bounded view. */
+/** One reading of every node's view, its kept views stored in its own map; `readsCalls` takes a call's bounded view. A
+ *  node that reads a child not trusted as a plain double vouches for none of its coefficients: it may hide a loss (#802). */
 function viewReading(evaluate: (node: Expr) => Outcome, steady: Predicate, readsCalls: boolean): ViewReading {
   const views = new Map<number, SeriesView>();
+  const hiding = new Map<number, boolean>();
+  const hidesLoss = (node: Expr): boolean => {
+    const known = hiding.get(node.id) ?? strictChildren(node).some((child) => isSeries(evaluate(child)) && viewOf(child).trusted.includes(false));
+    hiding.set(node.id, known);
+    return known;
+  };
   const viewOf = (node: Expr): SeriesView => {
+    const stored = views.get(node.id);
+    if (stored !== undefined) return stored;
     const plain = evaluate(node);
     const series = isSeries(plain) ? plain : [];
     const called = (): SeriesView | null => (readsCalls ? calledView(node, series, evaluate) : null);
-    return views.get(node.id) ?? derivedView(node, series, viewOf, evaluate, steady) ?? called() ?? plainView(series);
+    const view = derivedView(node, series, viewOf, evaluate, steady) ?? called() ?? plainView(series);
+    return hidesLoss(node) ? { ...view, vouched: series.map(() => false) } : view;
   };
   return { views, viewOf };
 }

@@ -89,7 +89,11 @@ export const plainView = (plain: Series): SeriesView => ({ plain, trusted: plain
 const unboundedView = (plain: Series): SeriesView => ({ plain, trusted: plain.map(() => false), bounds: () => plain.map(() => UNBOUNDED) });
 
 const vouchedOf = (view: SeriesView): readonly boolean[] => view.vouched ?? view.trusted;
-const unchanged = (plain: Series): RangeKept => ({ answer: plain, strictAnswer: plain, view: plainView(plain) });
+/** The plain answer, vouched for except where `hidden` marks a step that reads a loss no bound carries. */
+const unchanged = (plain: Series, hidden: readonly boolean[] = []): RangeKept => {
+  const view = hidden.includes(true) ? { ...plainView(plain), vouched: plain.map((_, k) => hidden[k] !== true) } : plainView(plain);
+  return { answer: plain, strictAnswer: plain, view };
+};
 const unbounded = (plain: Series): RangeKept => ({ answer: null, strictAnswer: null, view: unboundedView(plain) });
 
 const boundedSum = (a: BoundedSeries, b: BoundedSeries, sign: number): BoundedSeries =>
@@ -230,7 +234,8 @@ const allKept = (plain: Series, reading: readonly Reading[]): Series | null => (
 
 /** The answers and view from per-coefficient taint and bounded values. Every coefficient keeps its plain value. #618's
  *  reading checks every tainted coefficient and carries its bound; the answer checks only those `checked` also marks.
- *  A coefficient read as exact is carried as its plain value, any other through its bound. */
+ *  One `checked` marks that #618 left unbounded is vouched for by neither. A coefficient read as exact is carried as its
+ *  plain value, any other through its bound. */
 function keptFrom(
   plain: Series,
   tainted: readonly boolean[],
@@ -247,7 +252,8 @@ function keptFrom(
   );
   const exactly = (k: number): boolean => tainted[k] !== true && readExactly[k] !== false;
   const carried = (): BoundedSeries => plain.map((value, k) => (exactly(k) ? exact(value) : at(bounded(), k)));
-  const view = { plain, trusted: strict.map(({ exact }) => exact), vouched: relaxed.map(({ exact }) => exact), bounds: carried };
+  const vouched = relaxed.map(({ exact }, k) => exact && (checked[k] !== true || tainted[k] === true));
+  const view = { plain, trusted: strict.map(({ exact }) => exact), vouched, bounds: carried };
   return { answer: allKept(plain, relaxed), strictAnswer: allKept(plain, strict), view };
 }
 
@@ -277,7 +283,7 @@ function rangeKeptQuotient(plain: Series, numerator: SeriesView, divisor: Series
       lost,
     ),
   );
-  if (!tainted.includes(true)) return unchanged(plain);
+  if (!tainted.includes(true)) return unchanged(plain, anyUpTo(taintedAt(true, intactIn(plain, [numerator, divisor], vouchedOf), lost)));
   const step = quotientStep(numerator.bounds(), divisor.bounds());
   if (step === null) return unbounded(plain);
   const [aVouched, bVouched] = [vouchedOf(numerator), vouchedOf(divisor)];
@@ -301,10 +307,11 @@ export function rangeKeptOperation(operator: RationalOperator, plain: Series, op
     intactIn(plain, operands, ({ trusted }) => trusted),
     lost,
   );
-  if (!tainted.includes(true)) return unchanged(plain);
+  const checked = taintedAt(operator === "*", intactIn(plain, operands, vouchedOf), lost);
+  if (!tainted.includes(true)) return unchanged(plain, checked);
   const [a, b] = [left.bounds(), right.bounds()];
   const bounded = operator === "*" ? boundedProduct(a, b) : boundedSum(a, b, operator === "+" ? 1 : -1);
-  return keptFrom(plain, tainted, () => bounded, [], taintedAt(operator === "*", intactIn(plain, operands, vouchedOf), lost));
+  return keptFrom(plain, tainted, () => bounded, [], checked);
 }
 
 interface PlainPower {
@@ -377,12 +384,13 @@ export function rangeKeptPower(plain: Series, base: SeriesView, n: number): Rang
   const tainted = taintedBy(base.trusted);
   const exactlyRead = fromZero ? [] : exactlyReadPower(base.plain, plain, n);
   const readExactly = plain.map((_, k) => fromZero || exactlyRead[k] === true);
-  if (!tainted.includes(true) && !readExactly.includes(false)) return unchanged(plain);
+  const checked = taintedBy(vouchedOf(base));
+  if (!tainted.includes(true) && !readExactly.includes(false)) return unchanged(plain, checked);
   return keptFrom(
     plain,
     tainted,
     once(() => boundedWholePower(base.bounds(), n)),
     readExactly,
-    taintedBy(vouchedOf(base)),
+    checked,
   );
 }
