@@ -15,17 +15,19 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
   (`picksWrittenReference`), and where the first stands. Such a call always names a reference or an error.
   `READS_INDEX_ENDS` lists the readers of range values this applies to. `liftsOverPositions` moves here from
   referenceCalls.ts unchanged; `wholeChainAwaitingCall` is added to rangeOperands.ts.
-- `withIndexEndsRead` (evaluator.ts), at the call, before lifting and every read ahead: for a listed reader that reads
-  its arguments, the first argument `indexRangeEnd` permits, when no earlier argument may answer anew (a draw), is
-  written as the reference its INDEX calls pick, left to right (`indexCallReference`, joined by
-  `joinedAtRangeOperator`), sheets named and the chain bounded as the evaluator does; a failure as its error code, a
-  missing sheet the call refuses whole thrown. The call is then evaluated again as rewritten, its kept values rekeyed
-  (`carryReadAheadThroughRewrite`), so a later such argument is read in its turn. Every reader path (the served grid,
-  text counts, the error order, a lift) then reads one plain reference.
+- `withIndexEndsRead` (evaluator.ts), at the call, before lifting and every read ahead, in one pass: for a listed
+  reader that reads its arguments and none of whose arguments names a missing sheet, each argument `indexRangeEndCalls`
+  permits with at most one INDEX end that may draw, up to the first other argument that may draw, is written as the
+  reference its INDEX calls pick, left to right (`indexCallReference`, joined by `joinedAtRangeOperator`), sheets named
+  and the chain bounded as the evaluator does; a failure as its error code. The call goes on from there as rewritten
+  (`callReadOn`), its kept values rekeyed (`carryReadAheadThroughRewrite`), so siblings keep their order and the
+  call is parsed once. Every reader path (the served grid, text counts, the error order, a lift) then reads one plain
+  reference.
 
 ## Left out (follow-ups, one family each)
 
-- An argument after one that may draw, read as before.
+- An argument after one that may draw, a call with an argument naming a missing sheet, and a chain with two ends that
+  each may draw (their order is the evaluator's own to settle): read as before.
 - Other readers of a range argument (resolving at every call would change lazy choices such as `IF(FALSE,R,…)`): COUNTIF/SUMIF and the lookups, SUBTOTAL/AGGREGATE, AND/OR/CONCAT/TEXTJOIN, the
   table and matrix readers, the cash-flow readers.
 - OFFSET and INDIRECT range ends, and choosing calls as range ends.
@@ -35,7 +37,7 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
 ## Verification
 
 - `tests/engine/test_indexRangeEndDrawnChoice.ts`: the issue's rows, both draw directions; every listed reader against the range with the decision written as its value, over a number, a blank, a formula's "", numeric
-  text; draw order with a draw before and after, two occurrences, two drawn ends, a nested INDEX; chains bounded and
+  text; draw order with a draw before and after, two occurrences, a nested INDEX, siblings drawing after; the reader list pinned by name; chains bounded and
   sheet-named as written; failed picks and a missing sheet; every listed reader against the written form; TREND, the
   `A` forms with a formula's "", the error order of `LARGE` and a lifted `LARGE`, each in one draw.
   Red on main.

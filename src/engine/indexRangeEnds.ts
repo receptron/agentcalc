@@ -115,15 +115,18 @@ export const READS_INDEX_ENDS: ReadonlySet<string> = new Set([
   "TRIMMEAN",
 ]);
 
-/** The span of the first INDEX call among the operands of `text` when the whole of it, without spaces at either end, is
- *  one range chain waiting on a call whose operands are references and INDEX calls written alone that
+/** The spans of the INDEX calls among the operands of `text`, left to right, when the whole of it, without spaces at
+ *  either end, is one range chain waiting on a call whose operands are references and INDEX calls written alone that
  *  `picksWrittenReference` permits; null for any other text, which is read as before. */
-export function indexRangeEnd(text: string): CallSpan | null {
+export function indexRangeEndCalls(text: string): CallSpan[] | null {
   if (!text.includes(":") || !NAMES_INDEX.test(text) || text !== text.trim()) return null;
   const tokens = formulaTokens(blankedLiterals(text), SPREADSHEET_ERRORS);
   const calls = wholeChainAwaitingCall(tokens)?.filter((operand) => operand.kind !== "reference") ?? [];
   const starts = tokenStarts(tokens);
   const spans = calls.map((call) => (call.kind === "call" && !call.bracketed && call.sheet === null ? operandSpan(call, tokens, starts) : null));
-  const permitted = spans.every((span) => span !== null && picksWrittenReference(text.slice(span.start, span.end)));
-  return permitted ? (spans[0] ?? null) : null;
+  const permitted = spans.length > 0 && spans.every((span) => span !== null && picksWrittenReference(text.slice(span.start, span.end)));
+  return permitted ? spans.filter((span) => span !== null) : null;
 }
+
+/** The first of `indexRangeEndCalls`, or null. */
+export const indexRangeEnd = (text: string): CallSpan | null => indexRangeEndCalls(text)?.[0] ?? null;

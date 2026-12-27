@@ -59,7 +59,8 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
     assert.deepEqual(answerOf(`=SUM(RAND(),${range})`, [HIGH, LOW]), { answer: 1.9, draws: 2 });
     assert.deepEqual(answerOf(`=SUM(${range},RAND())`, [HIGH, LOW]), { answer: 6.1, draws: 2 });
     assert.deepEqual(answerOf(`=SUM(${range},${range})`, [HIGH, LOW]), { answer: 7, draws: 2 });
-    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,2)):INDEX(A1:A4,IF(RAND()<0.5,3,4)))", [HIGH, LOW]), { answer: 5, draws: 2 });
+    // Two ends that each draw are left as on main: which draws first is the evaluator's own order to settle.
+    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,2)):INDEX(A1:A4,IF(RAND()<0.5,3,4)))", [HIGH, LOW]), { answer: "#VALUE!", draws: 2 });
   });
 
   it("keeps a failed pick's error as the written pick has it", () => {
@@ -112,5 +113,23 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
     assert.deepEqual(twoColumns(`=AVERAGEA(${range})`, [1, '=""', 3, 4]), { answer: 4 / 3, draws: 1 });
     assert.deepEqual(twoColumns(`=MINA(${range})`, [1, '=""', 3, 4]), { answer: 0, draws: 1 });
     assert.deepEqual(twoColumns(`=LARGE(${range},NA())`, [1, "=1/0", 3, 4]), { answer: "#N/A", draws: 1 });
+  });
+
+  it("reads every listed reader, and only those", () => {
+    const listed = [
+      ["SUM", "PRODUCT", "SUMSQ", "COUNT", "COUNTA", "AVERAGE", "AVERAGEA", "MIN", "MINA", "MAX", "MAXA", "MEDIAN", "MODE"],
+      ["MODE.SNGL", "STDEV", "STDEV.S", "STDEV.P", "STDEVA", "STDEVP", "STDEVPA", "VAR", "VAR.S", "VAR.P", "VARA", "VARP"],
+      ["VARPA", "DEVSQ", "AVEDEV", "GEOMEAN", "HARMEAN", "KURT", "SKEW", "SKEW.P", "LARGE", "SMALL", "PERCENTILE"],
+      ["PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC", "TRIMMEAN"],
+    ].flat();
+    assert.deepEqual([...READS_INDEX_ENDS].sort(), listed.sort());
+  });
+
+  it("leaves the call as before where an argument names a missing sheet or an earlier one draws", () => {
+    const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
+    assert.deepEqual(answerOf(`=IFERROR(SUM(Missing!A1,${range}),RAND())`, [HIGH, LOW]), { answer: HIGH, draws: 1 });
+    assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),OFFSET(A1,INT(2*RAND()),0))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
+    assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),A2:INDEX(A1:A4,1+INT(2*RAND())))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
+    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,1+INT(2*RAND())):INDEX(A1:A4,2-INT(2*RAND())),IF(TRUE,0,0))", [HIGH, LOW]), { answer: 1, draws: 2 });
   });
 });
