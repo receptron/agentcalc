@@ -1,0 +1,69 @@
+// A LET beside `:` whose names are bound to a choosing call or a reference call answers the reference it names, as a
+// LET bound to that reference written plainly does (#789). The generated check: each such LET at a range end answers
+// what the reference written in its place answers. Rerun with LET_CHOICE_END_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { cellAt } from "./cellAccess.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+const baseSeed = Number(process.env["LET_CHOICE_END_SEED"] ?? Date.now() % 1_000_000);
+const SAMPLES = 60;
+
+// A1:A5 hold 1 to 5, B3 `=1/0`, C1 and C2 are blank: the sheet #789 was observed on.
+const SHEET = [[{ v: 1 }, { v: "" }, { v: "" }], [{ v: 2 }], [{ v: 3 }, { v: "=1/0" }], [{ v: 4 }], [{ v: 5 }]];
+
+/** What each formula answers, written below the sheet one per row. */
+function answers(formulas: readonly string[]): CellValue[] {
+  const data = [...SHEET, ...formulas.map((formula) => [{ v: formula }])];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  assert.ok(sheet, "the sheet is calculated");
+  return formulas.map((_, at) => cellAt(sheet.data, SHEET.length + at, 0));
+}
+
+const expectPairs = (pairs: readonly (readonly [string, string])[]): void => {
+  const values = answers(pairs.flat());
+  pairs.forEach(([formula, written], at) => assert.deepEqual(values[2 * at], values[2 * at + 1], `${formula} answers as ${written}`));
+};
+
+describe("a LET bound to a choice at a range end", () => {
+  it("answers the blank cell it names as that cell, not as a time", () => {
+    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,C1,A1),x):A5)", "=SUM(LET(x,IFERROR(C1,5),x):A5)"]), ["#DIV/0!", "#DIV/0!"]);
+  });
+
+  it("answers the filled cell it names as that cell", () => {
+    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2,A1),x):A5)", "=SUM(A1:LET(x,CHOOSE(2,A1,A3),y,x,y))", "=ROWS(LET(n,2,x,INDEX(A1:A5,n),x):A5)"]), [14, 6, 4]);
+  });
+
+  it("still reads a LET answering a value, an error deciding it, or a drawn decision as before", () => {
+    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2),x+0):A5)", "=SUM(LET(x,IF(1/0,C1,A1),x):A5)", "=SUM(LET(x,IF(RAND()>2,A3,A2),x):A5)"]), [
+      "#VALUE!",
+      "#DIV/0!",
+      "#VALUE!",
+    ]);
+  });
+});
+
+// References named, binding forms around one, LET shapes around a binding and places for a range end.
+const REFERENCES = ["C1", "C2", "A2", "A4", "A1:A2"];
+const BINDINGS = [(r: string) => `IF(TRUE,${r},A1)`, (r: string) => `CHOOSE(2,A1,${r})`, (r: string) => `IFS(FALSE,A1,TRUE,${r})`, (r: string) => `SWITCH(1,1,${r})`, (r: string) => `IF(A1>0,${r},A3)`];
+const CELL_BINDINGS = [(r: string) => `IFERROR(${r},5)`, (r: string) => `IFNA(${r},5)`];
+const LETS = [(b: string) => `LET(x,${b},x)`, (b: string) => `LET(k,1,x,${b},x)`, (b: string) => `LET(x,${b},y,x,y)`, (b: string) => `LET(x,${b},LET(y,x,y))`];
+const PLACES = [(end: string) => `=SUM(${end}:A5)`, (end: string) => `=SUM(A1:${end})`, (end: string) => `=ROWS(${end}:A5)`, (end: string) => `=SUM(B1:B2,${end}:A5)`];
+
+/** A generated LET range end and the same formula with its reference written in the LET's place. */
+function generatedPair(random: Random): [string, string] {
+  const reference = pick(random, REFERENCES);
+  const binding = pick(random, reference.includes(":") ? BINDINGS : [...BINDINGS, ...CELL_BINDINGS])(reference);
+  const place = pick(random, PLACES);
+  return [place(pick(random, LETS)(binding)), place(reference)];
+}
+
+describe(`a generated LET range end bound to a choice (seed ${baseSeed})`, () => {
+  it("answers what the reference it names answers written in its place", () => {
+    const random = seededRandom(baseSeed);
+    expectPairs(Array.from({ length: SAMPLES }, () => generatedPair(random)));
+  });
+});

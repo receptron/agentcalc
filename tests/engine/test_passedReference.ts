@@ -13,7 +13,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
-import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
+import { isPlainReference, plainLetReference, readsBoundNameAsColumn } from "../../src/engine/plainLetReference.ts";
 import { answersAgree } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -45,7 +45,10 @@ const STUB_CELLS: Readonly<Record<string, FormulaValue>> = {
   "RAND()/0": DIV_ZERO_ERROR,
   "RAND()": 0.5,
   "RANDARRAY(2)/0": [[DIV_ZERO_ERROR], [DIV_ZERO_ERROR]],
+  "LET(x,IF(TRUE,A11,B2),x)": BLANK_ELEMENT,
 };
+// The reference a LET deciding a choice answers, as answeredReferences.ts reads it; the first answers what A11 does.
+const WRITTEN_LET_REFERENCES: Readonly<Record<string, string>> = { "LET(x,IF(TRUE,A11,B2),x)": "A11", "LET(DISAGREE,IF(TRUE,B2),DISAGREE)": "B2" };
 const stubEvaluate = (text: string): FormulaValue => {
   const passed = text.includes("DISAGREE") ? null : plainLetReference(text, takes);
   return STUB_CELLS[(passed ?? text).trim()] ?? 0;
@@ -53,6 +56,7 @@ const stubEvaluate = (text: string): FormulaValue => {
 const STUB_READER: PassingReader = {
   evaluateKeepingTables: stubEvaluate,
   takesLetArguments: takes,
+  letReference: (text) => WRITTEN_LET_REFERENCES[text] ?? null,
   namesMissingSheet: (text) => text.startsWith("Missing!"),
   answersAlike: (text) => !text.includes("RAND"),
   answersValue: (text) => answersValueByGrammar(text, (name) => functionRegistry.isBuiltIn(name)),
@@ -93,6 +97,12 @@ describe("directlyPassed", () => {
     assert.equal(directlyPassed("LET(x,B2,y,x,y)", reader), "B2");
     assert.equal(directlyPassed("LET(DISAGREE,B2,C3)", reader), null);
     assert.equal(directlyPassed("LET(x,F8,x)", reader), null);
+  });
+
+  it("passes the reference a LET answers with its choices decided, when the LET answers what it does", () => {
+    assert.equal(directlyPassed("LET(x,IF(TRUE,A11,B2),x)", reader), "A11");
+    assert.equal(directlyPassed("LET(DISAGREE,IF(TRUE,B2),DISAGREE)", reader), null);
+    assert.equal(directlyPassed("LET(x,IF(TRUE,B2),x+1)", reader), null);
   });
 
   it("passes nothing for any other form", () => {
@@ -201,6 +211,26 @@ describe("passedThrough", () => {
   });
 });
 
+describe("readsBoundNameAsColumn", () => {
+  it("finds a range end read from a name a LET binds, nested LETs included", () => {
+    assert.equal(readsBoundNameAsColumn("LET(x,B2,x:x)", "X1:X13"), true);
+    assert.equal(readsBoundNameAsColumn("LET(x,B2,x:x)", "x:x"), true);
+    assert.equal(readsBoundNameAsColumn("LET(x,B2,LET(y,x:x,y))", "X1:X13"), true);
+    assert.equal(readsBoundNameAsColumn("LET(x,B2,LET(Y,x,y:y))", "y1:y13"), true);
+  });
+
+  it("finds none in a cell, a range from another row, a column no LET binds, or text that is no LET", () => {
+    assert.equal(readsBoundNameAsColumn("LET(x,B2,X2)", "X2"), false);
+    assert.equal(readsBoundNameAsColumn("LET(x,B2,x)", "B2"), false);
+    assert.equal(readsBoundNameAsColumn("LET(x,B2,X2:X5)", "X2:X5"), false);
+    assert.equal(readsBoundNameAsColumn("LET(x,B2,Y1:Y13)", "Y1:Y13"), false);
+    assert.equal(readsBoundNameAsColumn("LET(x,\"LET(y,1,y)\",B1:B3)", "B1:B3"), false);
+    assert.equal(readsBoundNameAsColumn("IF(TRUE,X1:X3)", "X1:X3"), false);
+    assert.equal(readsBoundNameAsColumn("LET(", "X1:X3"), false);
+    assert.equal(readsBoundNameAsColumn("", ""), false);
+  });
+});
+
 describe("plainLetReference", () => {
   it("passes a plain reference through names bound to plain references, shadowing included", () => {
     assert.equal(plainLetReference("LET(x,B2,x)", takes), "B2");
@@ -285,6 +315,9 @@ describe("the issue's formulas", () => {
       ["=SUM(A1:IFERROR(B2,1))", A1_B2],
       ["=SUM(A1:IFNA(B2,1))", A1_B2],
       ["=SUM(A1:LET(x,B2,x))", A1_B2],
+      ["=SUM(A1:LET(x,B2,LET(y,x,y)))", A1_B2],
+      ["=SUM(A1:LET(x,7,B2))", A1_B2],
+      ["=ROWS(A1:LET(x,ATAN2,B2))", 2],
       ["=COUNTBLANK(A11:LET(x,B12,x))", 4],
       ["=SUM(A1:IF(TRUE,B2))", A1_B2],
       ["=COUNTBLANK(A11:IF(TRUE,B12))", 4],
@@ -369,10 +402,9 @@ describe("forms outside the permitted ones", () => {
       ["=ROWS(A1:CHOOSE(1,IFERROR(B2,1)))", "#VALUE!"],
       ["=COLUMNS(IF(TRUE,LET(x,C3,x)):A1)", "#VALUE!"],
       ["=SUM(A1:IFERROR(IF(TRUE,B2),1))", "#VALUE!"],
-      ["=SUM(A1:LET(x,B2,LET(y,x,y)))", "#VALUE!"],
-      ["=SUM(A1:LET(x,7,B2))", "#VALUE!"],
       ["=SUM(A1:LET(x,RAND(),B2))", "#VALUE!"],
       ["=COLUMNS(A1:LET(x,B2,x:x))", "#VALUE!"],
+      ["=COLUMNS(A1:LET(x,B2,LET(y,x:x,y)))", "#VALUE!"],
       ["=SUM(A1:IFERROR(Sheet2!B2,1))", "#VALUE!"],
       ["=ROWS(A1:IFNA(Missing!B2,D5))", "#REF!"],
       ["=SUM(A1:IFERROR(B2,Missing!A1))", "#REF!"],
@@ -390,7 +422,6 @@ describe("forms outside the permitted ones", () => {
       ["=ROWS(IFERROR (B2,Sheet2!A1):(A1))", "#NAME?"],
       ["=ROWS(IFNA (B2,Sheet2!A1):D5:(A1))", "#NAME?"],
       ["=ROWS(A1:IFERROR(ATAN2,D5))", 1],
-      ["=ROWS(A1:LET(x,ATAN2,B2))", "#VALUE!"],
       ["=ROWS(A1:IFERROR(XFE1,1))", "#VALUE!"],
       ["=ROWS(A1:B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
       ["=ROWS(A1:$B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],

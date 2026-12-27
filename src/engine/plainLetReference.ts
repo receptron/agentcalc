@@ -6,12 +6,17 @@
  */
 
 import { callParts } from "./unionCalls";
+import { closingBracket } from "./referenceCalls";
+import { blankedLiterals } from "./percentOperator";
 import { isValidName } from "./boundNames";
 import { isSoleReference } from "./spillCandidate";
 import { isOnExcelGrid } from "./excelGrid";
 
 /** Each bound name, upper-cased, and the plain reference it stands for. */
 type Scope = ReadonlyMap<string, string>;
+
+/** Bound names, upper-cased, as a range end is checked against them. */
+type BoundNames = Pick<Scope, "has">;
 
 /** Whether LET takes `count` arguments, as its registration says. */
 export type TakesLetArguments = (count: number) => boolean;
@@ -34,7 +39,7 @@ const ARGUMENTS_PER_BINDING = 2;
 
 /** Whether an end of the range `text` reads a bound name: written as the name (`x:x`), or as a column bounded
  *  from one (`X1:X13`, which the whole-column bounding writes for `x:x` before this rule reads it). */
-function endNamesBound(text: string, scope: Scope): boolean {
+function endNamesBound(text: string, scope: BoundNames): boolean {
   const ends = text.slice(text.lastIndexOf(SHEET_MARK) + 1).split(RANGE_MARK);
   if (ends.length < 2) return false;
   const parts = ends.map((end) => RANGE_END.exec(end.trim()));
@@ -72,3 +77,19 @@ export function plainLetReference(text: string, takes: TakesLetArguments): strin
   const scope = letScope(call.args.slice(0, -1));
   return scope === null ? null : referenceIn(call.args.at(-1) ?? "", scope);
 }
+
+const LET_CALL = /(?<![\w.$])LET\s*\(/gi;
+
+/** Every name a LET call in `text` binds, upper-cased, nested ones included. */
+function namesBoundIn(text: string): Set<string> {
+  const blanked = blankedLiterals(text);
+  const names = [...blanked.matchAll(LET_CALL)].flatMap((match) => {
+    const start = match.index;
+    const call = callParts(text.slice(start, closingBracket(blanked, start + match[0].length - 1) + 1));
+    return (call?.args.slice(0, -1) ?? []).filter((_, at) => at % ARGUMENTS_PER_BINDING === 0).map((name) => name.trim().toUpperCase());
+  });
+  return new Set(names);
+}
+
+/** Whether an end of the range `reference` reads a name a LET in `text` binds (`LET(x,B2,x:x)` read as X1:X13). */
+export const readsBoundNameAsColumn = (text: string, reference: string): boolean => endNamesBound(reference, namesBoundIn(text));

@@ -11,18 +11,20 @@
  *   first is calculated once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches its one value,
  *   the second when it holds no error; else the error the range end then answers (the call's own error, #NUM! past the
  *   doubles, else #VALUE!), so the first is never calculated again.
- * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts),
- *   when the LET answers what that reference does.
+ * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
+ *   else the reference the injected `letReference` reads with its names written in place and its choosing calls
+ *   decided (`LET(x,IF(c,C1,A1),x)`), when the LET answers what that reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
- * evaluated, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.
- * Pure: evaluation, LET's argument count, whether a text answers alike or a value and the sheet check are injected.
+ * evaluated here, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.
+ * Pure: evaluation, LET's argument count and written reference, whether a text answers alike or a value and the sheet
+ * check are injected.
  */
 
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { answersAgree, holdsNoError } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
-import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
+import { isPlainReference, plainLetReference, readsBoundNameAsColumn, type TakesLetArguments } from "./plainLetReference";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
@@ -34,6 +36,8 @@ export interface PassingReader {
   evaluateKeepingTables: Evaluate;
   takesLetArguments: TakesLetArguments;
   namesMissingSheet: (text: string) => boolean;
+  /** The reference a LET call answers with its names written in place, its choosing calls decided; null for none. */
+  letReference: (text: string) => string | null;
   /** Whether `text` answers alike however often it is calculated: no draw, clock read or unknown function. */
   answersAlike: (text: string) => boolean;
   /** Whether `text` answers a value, never a reference, by its grammar (valueGrammar.ts). */
@@ -113,9 +117,15 @@ export function endErrorCode(value: FormulaValue | null): string {
   return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;
 }
 
-/** LET's plain reference, when the LET answers what the reference does. */
+/** The reference the LET `text` answers written in place, unless a name it binds was read as a column there. */
+function writtenLetReference(text: string, reader: PassingReader): string | null {
+  const written = reader.letReference(text);
+  return written === null || readsBoundNameAsColumn(text, written) ? null : written;
+}
+
+/** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does. */
 function letPassed(text: string, reader: PassingReader): string | null {
-  const passed = plainLetReference(text, reader.takesLetArguments);
+  const passed = plainLetReference(text, reader.takesLetArguments) ?? writtenLetReference(text, reader);
   if (passed === null) return null;
   return answersAgree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
 }
