@@ -179,6 +179,14 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
     assertAsBound([`AGGREGATE(9,6,${choice},RAND())`, `LET(b,RAND(),a,${choice},AGGREGATE(9,6,a,b))`]);
   });
 
+  it("refuses a drawn choice of a callable written with a count its call does not take before drawing it", () => {
+    const formula = "=AGGREGATE(9,6,IF(RAND()<0.5,5,LAMBDA(2),3),RAND())";
+    assert.deepEqual(
+      withScriptedDraws([0.3, 0.8, 0.6], () => answer(formula)),
+      { answer: "#ERROR!", draws: 1 },
+    );
+  });
+
   it("reads a text calling a function it does not know, or a name fragment, as before", () => {
     [
       'IFERROR(#N/A/FOO(1),"2")',
