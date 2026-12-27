@@ -196,18 +196,21 @@ describe("seeded draws are tables decided ahead, as on main, and take nothing fr
 
 const SAMPLERS = ["SAMPLE", "LHS", "RANDOM.DRAW"];
 
-/** `measured`, with how many draws the samplers took from the cell's stream. */
+/** `measured`, with how many draws the samplers took from the cell's stream: a nested sampler's draws are counted once,
+ *  in the outermost sampler's interval. */
 function measuredWithSamples(formula: string): [unknown, number, number] {
   const originals = SAMPLERS.flatMap((name) => functionRegistry.get(name) ?? []);
-  const sampled = { count: 0 };
+  const sampled = { count: 0, depth: 0 };
   const counted = (definition: FunctionDefinition): FunctionDefinition => ({
     ...definition,
     handler: (args, context) => {
       const before = randomCallsMade(context.currentCell);
+      sampled.depth += 1;
       try {
         return definition.handler(args, context);
       } finally {
-        sampled.count += randomCallsMade(context.currentCell) - before;
+        sampled.depth -= 1;
+        if (sampled.depth === 0) sampled.count += randomCallsMade(context.currentCell) - before;
       }
     },
   });
@@ -231,6 +234,7 @@ describe("an unseeded sampler's table before a later range error answers as boun
     ['RANDOM.DRAW("normal",{0,1},0)', ["#NUM!", 0, 0]],
     ["SAMPLE({1;2;3},2)+RANDARRAY(2)", ["#REF!", 1, 1]],
     ["IF(RAND()<0.5,NA(),LHS(1,2))", ["#N/A", 1, 0]],
+    ["SAMPLE(LHS(1,2),1)", ["#REF!", 0, 2]],
   ];
   cases.forEach(([table, expected]) => {
     it(`SUMIF(${table},1,#REF!) and XLOOKUP(1,${table},#REF!)`, () => {
@@ -247,6 +251,7 @@ describe("an unseeded sampler's table before a later range error answers as boun
   });
   it("a seeded sampler, or one a LET in the table binds, is still left to the call", () => {
     assert.deepEqual(measuredWithSamples("SUMIF(LHS(1,3,7),1,#REF!)"), ["#REF!", 0, 0]);
+    assert.deepEqual(measuredWithSamples("SUMIF(LHS(1,2)+SAMPLE({1;2},3,7),1,#REF!)"), ["#REF!", 0, 0]);
     assert.deepEqual(measuredWithSamples("SUMIF(LET(SAMPLE,1,LHS(1,2)),1,#REF!)"), ["#REF!", 0, 0]);
   });
 });
@@ -259,8 +264,15 @@ describe("isDrawnTable over samplers", () => {
     );
   });
   it("refuses a seeded sampler, one a LET binds, one in a call refused for its count, and a sampler handed by name", () => {
-    ["LHS(1,3,7)", "RANDARRAY(2)+SAMPLE({1;2},1,7)", "LET(SAMPLE,1,LHS(1,2))", "LHS(1,2,3,4,5,6)", "REDUCE(1,{2},LHS)", "SAMPLE(A1:A3,2)"].forEach((text) =>
-      assert.equal(isDrawnTable(text, isBuiltIn), false, text),
-    );
+    [
+      "LHS(1,3,7)",
+      "RANDARRAY(2)+SAMPLE({1;2},1,7)",
+      "LHS(1,2)+SAMPLE({1;2},3,7)",
+      "SAMPLE({1;2},3,7)+LHS(1,2)",
+      "LET(SAMPLE,1,LHS(1,2))",
+      "LHS(1,2,3,4,5,6)",
+      "REDUCE(1,{2},LHS)",
+      "SAMPLE(A1:A3,2)",
+    ].forEach((text) => assert.equal(isDrawnTable(text, isBuiltIn), false, text));
   });
 });
