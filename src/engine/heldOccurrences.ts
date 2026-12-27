@@ -7,6 +7,7 @@
 
 import { HELD_VALUE } from "./boundNames";
 import { isFormulaError } from "./formulaError";
+import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./outerParens";
 import { REF_ERROR } from "./spreadsheet-errors";
 
@@ -20,6 +21,7 @@ const occurrences = new Map<number, Entry>();
 const HELD_CALL = HELD_VALUE.replace(".", String.raw`\.`);
 const TOKEN = new RegExp(String.raw`^${HELD_CALL}\(\s*-(\d+)\s*\)$`, "i");
 const TOKEN_AT = new RegExp(String.raw`${HELD_CALL}\(\s*-\d+\s*\)`, "iy");
+const TOKEN_ANYWHERE = new RegExp(String.raw`${HELD_CALL}\(\s*-\d+\s*\)`, "i");
 
 /** The text standing for a reference held as `id`, resolved by `resolve` when first read. */
 export function reserveReference(id: number, resolve: ReferenceResolver): string {
@@ -38,6 +40,9 @@ export function writesOccurrenceAt(blanked: string, at: number): boolean {
   TOKEN_AT.lastIndex = at;
   return TOKEN_AT.test(blanked);
 }
+
+/** Whether a held reference is written anywhere in `text`, literals aside. */
+export const writesOccurrence = (text: string): boolean => TOKEN_ANYWHERE.test(blankedLiterals(text));
 
 /** The number of the held reference that `text` is whole, brackets around it aside, or null. */
 export function occurrenceNumber(text: string): number | null {
