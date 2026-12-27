@@ -79,6 +79,11 @@ export function dyadicScaledSum(pieces: readonly (readonly [number, number])[]):
       return { integer: exact.integer, power: exact.power + power };
     }),
   );
+  return dyadicScaled(total);
+}
+
+/** An exact value rounded once to 53 bits, as mantissa · 2^exponent with no range limit. */
+export function dyadicScaled(total: Dyadic): { mantissa: number; exponent: number } {
   if (total.integer === 0n) return { mantissa: 0, exponent: 0 };
   const magnitude = total.integer < 0n ? -total.integer : total.integer;
   const kept = bitLength(magnitude) - PRECISION + total.power;

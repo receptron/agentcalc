@@ -93,6 +93,8 @@ const twoColumnFormula = (rows: number): string => `=GLM(A1:A${rows},B1:C${rows}
 const POLISHED_INTERCEPT = 7.237488871900438e-16;
 // #535's round-8 group: y = −1 and 1 at x = s, whose mean 0 a log or inverse link reaches only at an infinite predictor.
 const SCALES = [1, 3, 1e-6, 1e6];
+// Units of x a cancelling group's verdict must not depend on, powers of two and not, far from 1 included.
+const UNIT_SCALES = [...SCALES, 7, 2 ** -20, 1e-100, 1e100];
 const ZERO_MEAN_GROUP = [-1, 1];
 const POSITIVE_GROUP = [-1, 1.5];
 const BASE_OUTCOME = 4;
@@ -126,20 +128,21 @@ const POSITIVE_TRIPLE = [1.5, 1, 1.5];
 // The positive triple's mean 4/3 against the base's 4: log slope·s = ln(1/3), inverse slope·s = 3/4 − 1/4.
 const TRIPLE_LOG_SLOPE = Math.log(1 / 3);
 const TRIPLE_INVERSE_SLOPE = 0.5;
-// Triples whose sum cancels to 2^−k: the outcomes fix their mean 2^−k/3 only to the cancellation's share
-// ε·Σ|y|/|Σy|, a half at k = 50 and about 5e−7 at k = 30, so where GLM answers, its mean is within that share.
+// Triples whose sum cancels to 2^−k: the outcomes' cancellation share ε·Σ|y|/|Σy| is a half at k = 50 and about 5e−7
+// at k = 30, yet exact scores leave the fitted mean at their exact mean 2^−k/3 to this share, in every unit of x.
 const UNRESOLVED_SHARE = 2 ** -50;
 const RESOLVED_SHARE = 2 ** -30;
-const cancellationShare = (outcomes: readonly number[]): number =>
-  (Number.EPSILON * outcomes.reduce((total, y) => total + Math.abs(y), 0)) / Math.abs(outcomes.reduce((total, y) => total + y, 0));
+const EXACT_MEAN_SHARE = 1e-12;
+// Outcomes whose Gaussian log fit without a constant puts its covariance near the largest double.
+const TINY_OUTCOMES = [2e-147, 8e-155];
 // The group's fitted mean from its slope·s against the base group's mean 4: e^(b·s)·4 for log, 1/(1/4 + b·s) inverse.
 const fittedMean = (link: string, slopeTimesScale: number): number =>
   link === "log" ? BASE_OUTCOME * Math.exp(slopeTimesScale) : 1 / (1 / BASE_OUTCOME + slopeTimesScale);
-const meanWithin = (link: string, slopeTimesScale: number, outcomes: readonly number[]): boolean => {
-  const exact = outcomes.reduce((total, y) => total + y, 0) / outcomes.length;
-  return Math.abs(fittedMean(link, slopeTimesScale) - exact) <= cancellationShare(outcomes) * exact;
-};
 const cancellingTriple = (share: number): number[] => [0.5, -1 + share, 0.5];
+const meanExact = (link: string, slopeTimesScale: number, outcomes: readonly number[]): boolean => {
+  const exact = outcomes.reduce((total, y) => total + y, 0) / outcomes.length;
+  return Math.abs(fittedMean(link, slopeTimesScale) - exact) <= EXACT_MEAN_SHARE * exact;
+};
 // Fits a single row's tiny mean does not decide, the other rows identifying the slope (no constant):
 // Poisson log's root of 190 − 2e^b + 10e^(−10b), Gaussian log's ln 0.2, and binomial logit's slope with its SE.
 const POISSON_ROOT = 4.553876891600541;
@@ -388,16 +391,33 @@ describe("GLM's copied rows whose weights pass the doubles", () => {
 });
 
 describe("GLM's Gaussian log and inverse fits over a nearly cancelling group", () => {
-  it("answers, where it answers, a mean within the outcomes' cancellation share, in every unit of x", () => {
+  it("answers in every unit of x the outcomes' exact mean, not only within their cancellation share", () => {
     [UNRESOLVED_SHARE, RESOLVED_SHARE].forEach((share) =>
       ["log", "inverse"].forEach((link) =>
-        SCALES.forEach((scale) => {
+        UNIT_SCALES.forEach((scale) => {
           const table = spilledBeside(`=GLM(A1:A6,B1:C6,"gaussian","${link}")`, tripleRows(cancellingTriple(share), scale));
           const slope = table.find((row) => row[0] === "x1")?.[1];
-          const answers = typeof slope === "number" && meanWithin(link, slope * scale, cancellingTriple(share));
-          assert.ok(answers || (share === UNRESOLVED_SHARE && table[0]?.[0] === "#NUM!"), `${share}, ${link} at ${scale}: ${slope}`);
+          assert.ok(typeof slope === "number" && meanExact(link, slope * scale, cancellingTriple(share)), `${share}, ${link} at ${scale}: ${slope}`);
         }),
       ),
+    );
+  });
+});
+
+describe("GLM's Gaussian log fit whose covariance is near the top of the doubles", () => {
+  it("answers ln(1.5y) for the slope·s of tiny outcomes y, y, 2y without a constant, in every unit of x", () => {
+    // A score far below 1 against a covariance near the largest double: neither its product with the score's mantissa
+    // nor their sum may pass the doubles before the score's power of two is applied.
+    TINY_OUTCOMES.forEach((outcome) =>
+      [...SCALES, 0.5, 1.5].forEach((scale) => {
+        const rows = [
+          [outcome, 0],
+          [outcome, scale],
+          [2 * outcome, scale],
+        ];
+        const slope = slopeRow(`=GLM(A1:A3,B1:B3,"gaussian","log",FALSE)`, rows)[1];
+        assert.ok(isNear(Number(slope) * scale, Math.log(1.5 * outcome)), `${outcome} at ${scale}: ${slope}`);
+      }),
     );
   });
 });
@@ -459,15 +479,14 @@ describe("GLM's fits beside signed and zero outcomes, as main", () => {
     });
   });
 
-  it("answers a cancelling Gaussian group's mean, where it answers, within the cancellation's share", () => {
+  it("answers a cancelling Gaussian group's exact mean in every unit of x", () => {
     [ZERO_RANK_TAIL, NEGLIGIBLE_TAIL].forEach((tail) =>
       ["log", "inverse"].forEach((link) =>
-        SCALES.forEach((scale) => {
+        UNIT_SCALES.forEach((scale) => {
           const rows = [...FIVE_X.map((x) => [BASE_OUTCOME, 0, x]), ...tail.map((y, row) => [y, scale, FIVE_X[row] ?? 0])];
           const table = spilledBeside(`=GLM(A1:A10,B1:C10,"gaussian","${link}")`, rows);
           const slope = table.find((row) => row[0] === "x1")?.[1];
-          const answers = typeof slope === "number" && meanWithin(link, slope * scale, tail);
-          assert.ok(answers || table[0]?.[0] === "#NUM!", `${link} at ${scale}: ${slope}`);
+          assert.ok(typeof slope === "number" && meanExact(link, slope * scale, tail), `${link} at ${scale}: ${slope}`);
         }),
       ),
     );
