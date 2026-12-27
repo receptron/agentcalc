@@ -22,6 +22,12 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
     C1_STATES.forEach((c1) => assert.equal(answerOf("=SUM(IFERROR(Missing!A1,IF(TRUE,7,C1)))", c1), 7));
   });
 
+  it("reads a caught area or match type once, as over the error cell", () => {
+    ["=INDEX((A1:A2,B1:B2),1,1,IFERROR(Missing!A1,2))", "=MATCH(5,{1;5},IFERROR(Missing!A1,0))", "=SUM(IFERROR(Missing!A1,C1))"].forEach((formula) =>
+      C1_STATES.forEach((c1) => assert.deepEqual(answerOf(formula, c1), answerOf(formula.replace("Missing!A1", "D1"), c1), formula)),
+    );
+  });
+
   it("answers as the same call over a cell holding a missing sheet's #REF!", () => {
     const outers = ["SUM(#)", "#", "COUNTA(#)", "ISBLANK(#)", "ROWS(#)", "N(#)", "LEN(#)", "ISREF(#)"];
     const calls = ["IFERROR(@,X)", "IFERROR(IF(TRUE,@,X),X)", "IFERROR(IF(FALSE,@,X),X)", "IFERROR(@,IFERROR(D1,X))"];
@@ -38,7 +44,7 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
     );
   });
 
-  it("still answers #REF! where nothing catches it, the first argument may answer a table, or the call may draw", () => {
+  it("still answers #REF! where nothing catches it, the first argument may answer a table, or the cell may draw", () => {
     const formulas = [
       "=SUM(IFNA(Missing!A1,IF(TRUE,7,C1)))",
       "=SUM(IF(TRUE,Missing!A1,C1))",
@@ -51,6 +57,8 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
       "=SUM(IF(TRUE,IFERROR(Missing!A1,1),1))",
       "=SUM(IFERROR(Missing!A1,IFERROR(Missing!A1,7)))",
       "=SUM(IF(FALSE,B1,IFERROR(Missing!A1,1)))",
+      "=SUM(IFERROR(Missing!A1,1),RAND())",
+      "=SUM(IFERROR(Missing!A1,1))+NOW()",
       "=SUM(CHOOSE(2,B1,IFERROR(Missing!A1,1)))",
     ];
     formulas.forEach((formula) => C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)));

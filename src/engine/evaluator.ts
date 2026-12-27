@@ -26,15 +26,7 @@ import {
 } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import {
-  answersAlikeAgain,
-  argumentsAsReferences,
-  blankAnswerFor,
-  blankChosenBy,
-  calledReferenceOf,
-  readsArgumentsAsReferences,
-  referencedOperands,
-} from "./answeredReferences";
+import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
@@ -46,7 +38,6 @@ import {
   isFunctionValueName,
   liftedOperands,
   answersChosenArgument,
-  answersTable,
   tooFewArgumentsError,
   type FunctionDefinition,
 } from "./registry";
@@ -116,7 +107,6 @@ import {
   readsFirstAt,
 } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
-import { withCaughtFirstArgumentsBlanked } from "./caughtFirstArguments";
 import { sheetNameMatching } from "./sheetNames";
 import { isCellFormula, resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
@@ -180,14 +170,7 @@ function readAheadOr(funcName: string, args: string[], context: EvaluatorContext
 
 function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
   const onKnownSheets = (text: string): boolean =>
-    namesOnlyKnownSheets(
-      withCaughtFirstArgumentsBlanked(text, {
-        readsAsReferences: (name) => functionRegistry.get(name) !== undefined && readsArgumentsAsReferences(name),
-        answersTable,
-        answersAlike: answersAlikeAgain,
-      }),
-      (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null,
-    );
+    namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null);
   return {
     name: funcName,
     args: parseFunctionArgs(argsStr),

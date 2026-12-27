@@ -198,19 +198,10 @@ describe("INDEX over a union with an array of positions and an area that does no
   it("a position naming a sheet the workbook lacks keeps its fallback's draws", () => {
     const fallbackOf = (row: string, column: string): string => `=IFERROR(INDEX((A1:A2,A3:A4),${row},${column},${DRAWN_AREA}),RAND())`;
     assert.deepEqual(drawnBelow(fallbackOf("{1,2}", "IF(TRUE,1,XX!A1)"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
+    assert.deepEqual(drawnBelow(fallbackOf("IFERROR(XX!A1,1)", "{1,2}"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
   });
-  it("an area or position whose missing sheet IFERROR catches reads its fallback, the area drawn once (#847)", () => {
+  it("an area whose missing sheet IFERROR catches reads its fallback in a cell that draws nothing (#847)", () => {
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IFERROR(XX!A1,2))`, []), { answer: [[3, 4]], draws: 0 });
-    const formula = `=IFERROR(INDEX((A1:A2,A3:A4),IFERROR(XX!A1,1),{1,2},${DRAWN_AREA}),RAND())`;
-    assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer: [[3, LOW]], draws: 2 });
-    const underOperator = `=IFERROR(INDEX((A1:A2,A3:A4),IFERROR(XX!A1,1)+0,{1,2},${DRAWN_AREA}),RAND())`;
-    assert.deepEqual(drawnBelow(underOperator, [HIGH, LOW, LOW, HIGH]), { answer: [[LOW, HIGH]], draws: 4 });
-    const underChoice = `=INDEX((A1:A2,A3:A4),{1,2},IF(TRUE,IFERROR(XX!A1,1),1),${DRAWN_AREA})`;
-    assert.deepEqual(drawnBelow(underChoice, [HIGH, LOW, LOW]), { answer: [["#REF!", "#REF!"]], draws: 0 });
-    const pastBlank = `=INDEX((A1:A2,A3:A4),{1,2},IF(FALSE,B1,IFERROR(XX!A1,1)),${DRAWN_AREA})`;
-    assert.deepEqual(drawnBelow(pastBlank, [HIGH, LOW, LOW]), { answer: [["#REF!", "#REF!"]], draws: 0 });
-    const inReader = `=INDEX((A1:A2,A3:A4),{1,2},1,SUM(IFERROR(XX!A1,0),${DRAWN_AREA}-1))`;
-    assert.deepEqual(drawnBelow(inReader, [HIGH, LOW, LOW]), { answer: [[1, 2]], draws: 1 });
   });
   it("a position naming a sheet whose name is a function's still reads the area once", () => {
     const formula = `=INDEX(${UNION},{1,2},DSUM!A1,${DRAWN_AREA})`;

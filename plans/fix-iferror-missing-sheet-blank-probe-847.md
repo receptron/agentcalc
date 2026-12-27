@@ -15,29 +15,25 @@ those as `#REF!` under the missing-sheet precedence, so they are left as they ar
 - `blankChoice.ts`: `caughtAt` gives the first argument, where it answers no table and the reader sets `untoldCaught`,
   of an IFERROR that is the text read, emptiness readers that read a cell whose emptiness cannot be told (a formula
   error) as filled. Such a cell answers its error, never a blank, and IFERROR then answers its fallback as written.
-  Below that call (an IFERROR inside `IF`, `LET`, a fallback) nothing is caught.
-- `answeredReferences.ts`: `argumentsAsReferences` sets `untoldCaught` for an argument that answers alike again (no
-  draw: the held-decision machinery still vetoes a formula naming a missing sheet, so a drawing call would decide
-  otherwise). Array operands and the evaluator's range-operator path do not, so those are `#REF!` as before.
-- `caughtFirstArguments.ts` (pure): the same rule as a text walk. Every IFERROR that is, whole, an argument of a call
-  that reads its arguments as references (`readsArgumentsAsReferences`, shared with `argumentsAsReferences`) and
-  catches there has its first argument blanked before the lifted INDEX / MATCH read-ahead (`onKnownSheets` in
-  evaluator.ts) looks for missing sheets, so the area or match type is read once wherever the sheet is caught, and
-  refused as before wherever it is not.
+  Below that call (an IFERROR inside `IF`, `LET`, a chosen answer, a fallback) nothing is caught.
+- `answeredReferences.ts`: `argumentsAsReferences` sets `untoldCaught` for an argument that answers alike again, in
+  a cell whose own formula answers alike again. With a draw anywhere in the cell, held decisions and the lifted INDEX /
+  MATCH read-ahead still refuse a formula naming a sheet the workbook lacks, so a catch there would read the draw
+  otherwise; such a cell answers as before. Array operands and the evaluator's range-operator path do not catch.
 
 ## Left out
 
 - A missing sheet in a branch not taken, in `CHOOSE`/`IFS`/`SWITCH`, in an IFERROR inside a choosing call, a `LET` or
   another IFERROR's fallback, as a range end, under an operator (`&`, `+0`), in an IFERROR whose first argument may
-  answer a table, or in a call that may draw: as before.
+  answer a table, or in a cell that may draw: as before. Lifting that last limit needs the held-decision veto and the
+  lifted read-ahead to tell a caught sheet from one that fails the call.
 
 ## Verification
 
 - `tests/engine/test_blankChoiceMissingSheet.ts`: the issue's rows; a generated set of readers × IFERROR shapes ×
   fallbacks × C1 states answers as the same call over a cell holding a missing sheet's `#REF!`; the left-out shapes
   still `#REF!`; `blankChosen` in both directions.
-- `tests/engine/test_caughtFirstArguments.ts`: the blanking in both directions.
 - `test_liftedOperandReadOnce.ts` and `test_indexAreaReadOnce.ts` pinned the `#REF!` for an IFERROR-caught match type,
-  area and position; they now pin the oracle's answers and the single draw.
+  area in a cell that draws nothing; they now pin the oracle's answers. Their drawing cases are unchanged.
 - Differential against main over readers × choosing calls × missing references × fallbacks × C1 states: every answer
-  that changed equals the error-cell oracle's.
+  that changed equals the error-cell oracle's; every reviewed formula that draws answers and draws as on main.

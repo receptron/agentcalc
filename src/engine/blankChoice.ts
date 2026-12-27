@@ -80,8 +80,7 @@ function mayAnswerBlank(text: string, cells: Cells): boolean {
 
 /** `cells` for the argument at `at` of `call`: where `untoldCaught`, the first argument, answering no table, of an
  *  IFERROR that is the text read catches the #REF! of a cell whose emptiness cannot be told (on a sheet the workbook
- *  lacks), so there such a cell is read as filled, answering its error, never a blank. Below that call nothing is caught,
- *  as the lifted INDEX and MATCH read ahead only past an IFERROR that is the whole argument (caughtFirstArguments.ts). */
+ *  lacks), so there such a cell is read as filled, answering its error, never a blank. Below that call nothing is caught. */
 function caughtAt({ name, args }: CallParts, at: number, cells: Cells): Cells {
   if (!cells.untoldCaught) return cells;
   const below = { ...cells, untoldCaught: false };
