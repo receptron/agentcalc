@@ -8,7 +8,7 @@
  */
 
 import { ddAdd, ddDivideBy, ddOf, ddValue, twoSum } from "./double-double-math";
-import { nearestOf, over, ratio, UNIT_EXPONENT, unitsOf } from "./exactRational";
+import { nearestOf, over, type Rational, ratio, UNIT_EXPONENT, unitsOf } from "./exactRational";
 import { constantEntry } from "./glm-settle-math";
 
 /** The design's first constant column and its entry, through which 1 = entry · (1/entry) enters the predictor. */
@@ -49,10 +49,14 @@ export const successCoefficients = (failureCoefficients: readonly number[], { co
 // 1/entry carried to twice the doubles' digits, so a coefficient near it keeps its difference and rounds once.
 const reciprocalLess = (entry: number, coefficient: number): number => ddValue(ddAdd(ddDivideBy(ddOf(1), entry), ddOf(-coefficient)));
 
-/** A constant-only fit's coefficient from its count totals, Σs / (ΣT·entry) exactly, rounded once in the scaled
- *  column's units: mapped back from the failures' it would round in the failure share and again in 1/entry less it. */
-export function constantOnlyCoefficient(successes: readonly number[], trials: readonly number[], entry: number): number {
+/** A constant-only fit's coefficient from its count totals, Σs / (ΣT·entry), exactly. */
+export function constantOnlyShare(successes: readonly number[], trials: readonly number[], entry: number): Rational {
   const total = (values: readonly number[]): bigint => values.reduce((sum, value) => sum + unitsOf(value), 0n);
   const [successUnits, trialUnits] = [total(successes), total(successes.map((_, row) => trials[row] ?? 1))];
-  return nearestOf(over(ratio(successUnits << BigInt(UNIT_EXPONENT), 1n), ratio(trialUnits * unitsOf(entry), 1n)), 0);
+  return over(ratio(successUnits << BigInt(UNIT_EXPONENT), 1n), ratio(trialUnits * unitsOf(entry), 1n));
 }
+
+/** constantOnlyShare rounded once in the scaled column's units: mapped back from the failures' it would round in the
+ *  failure share and again in 1/entry less it. */
+export const constantOnlyCoefficient = (successes: readonly number[], trials: readonly number[], entry: number): number =>
+  nearestOf(constantOnlyShare(successes, trials, entry), 0);
