@@ -1,7 +1,8 @@
 // An INDEX over a union taken element by element whose area draws without a choice, read for a reference outside any
 // reader's scope (TRIMRANGE's range, or standing as a range end), is left for the scoped read that keeps its draw: the
 // area is drawn once and the answer follows that draw, as the area written as a choice already does. That holds where the
-// cell's formula is the TRIMRANGE call or the range, alone or under SUM, COUNTA or SINGLE; every other formula, and one
+// cell's formula is the TRIMRANGE call or the range, alone or under SUM, COUNTA or SINGLE (whose range end is
+// read twice, #803); every other formula, and one
 // whose area draws nothing, reads it as before.
 
 import { describe, it } from "node:test";

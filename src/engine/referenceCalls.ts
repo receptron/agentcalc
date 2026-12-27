@@ -230,7 +230,7 @@ export function liftedIndexCall(base: string): string | null {
   return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
 }
 
-// Readers that read a range whole in a scope keeping the draw of a lifted INDEX in it.
+// Readers that read a range in a scope; SINGLE still reads a range end twice in its own (#803).
 const KEEPING_READER = /^(?:SUM|COUNTA|SINGLE)\(/i;
 // A TRIMRANGE mode written as a whole number, or left out.
 const PLAIN_MODE = /^\s*\d*\s*$/;
