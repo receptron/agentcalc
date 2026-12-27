@@ -1,7 +1,7 @@
 /**
  * Whether a formula, as written, holds a bracketed operand beside any range operator (`(A1):B2`, `A1:(B2)`,
  * `OFFSET(A1,ROWS((A1):B2),0)`), at any depth. A chain naming a sheet keeps such brackets, and a reference written in
- * for a LET there would leave them round one operand, so no LET is rewritten from such a formula.
+ * for an IFERROR, IFNA or LET there would leave them round one operand, so none is rewritten from such a formula.
  * Brackets right after a name are its arguments (`ATAN2(1,2):A1`). After a space they group behind a name spelled as a
  * cell on the grid (`B1 (A1)`, `$B$5 (A1)`, `LOG10 (A1)`, intersections), and are arguments behind any other name
  * (`OFFSET (A1,0,0):B2`). Pure: reads the formula's tokens, literals blanked.

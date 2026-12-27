@@ -356,21 +356,13 @@ describe("a drawn first argument in the engine", () => {
   });
 });
 
-describe("IFERROR and IFNA in a formula keeping a bracketed range operand", () => {
-  it("answer as their IF spelling", () => {
+describe("IFERROR and IFNA beside a bracketed range operand", () => {
+  it("answer as their IF spelling where the brackets drop", () => {
     [
       ["=ROWS((A1):IFERROR(B2,Sheet2!A1))", "=ROWS((A1):IF(TRUE,B2,Sheet2!A1))", 2],
       ["=ROWS(IFNA(B2,Sheet2!A1):(A1))", "=ROWS(IF(TRUE,B2,Sheet2!A1):(A1))", 2],
       ["=ROWS((A1):IFERROR(S!B2,1))", "=ROWS((A1):IF(TRUE,S!B2,1))", 2],
-      ["=ROWS(A1:OFFSET(A1,ROWS((A1):IFERROR(B2,Sheet2!A1)),0))", "=ROWS(A1:OFFSET(A1,ROWS((A1):IF(TRUE,B2,Sheet2!A1)),0))", 2],
-      ["=ROWS(IFERROR (B2,Sheet2!A1):(A1))", "=ROWS(IF (TRUE,B2,Sheet2!A1):(A1))", 1],
-      ["=ROWS(IFNA (B2,Sheet2!A1):D5:(A1))", "=ROWS(IF (TRUE,B2,Sheet2!A1):D5:(A1))", 4],
-      ["=ROWS(A1:B5 (A1):IFERROR(B2,Sheet2!A1))", "=ROWS(A1:B5 (A1):IF(TRUE,B2,Sheet2!A1))", 5],
-      ["=ROWS(A1:$B5 (A1):IFERROR(B2,Sheet2!A1))", "=ROWS(A1:$B5 (A1):IF(TRUE,B2,Sheet2!A1))", 5],
-      ["=ROWS(A1:B$5 (A1):IFNA(B2,Sheet2!A1))", "=ROWS(A1:B$5 (A1):IF(TRUE,B2,Sheet2!A1))", 5],
       ["=SUM((B2):IFNA(A11,Sheet2!A1))", "=SUM((B2):IF(TRUE,A11,Sheet2!A1))", B2_A11],
-      ["=SUM((Sheet2!A1):IFERROR(Sheet2!B2,0))", "=SUM((Sheet2!A1):IF(TRUE,Sheet2!B2,0))", 26],
-      ["=SUM((Sheet2!A1):(IFNA(Sheet2!B2,0)))", "=SUM((Sheet2!A1):(IF(TRUE,Sheet2!B2,0)))", 26],
       ["=SUM((A1):IFERROR(1/0,Sheet2!B2))", "=SUM((A1):IF(FALSE,1/0,Sheet2!B2))", "#VALUE!"],
     ].forEach(([formula, spelled, expected]) => {
       assert.deepEqual(answer(String(formula)), expected, String(formula));
@@ -380,6 +372,26 @@ describe("IFERROR and IFNA in a formula keeping a bracketed range operand", () =
 
   it("leave LET as on main", () => {
     expectAnswers([["=SUM((Sheet2!A1):LET(y,Sheet2!B2,y))", "#VALUE!"]]);
+  });
+
+  // Where the brackets stay, replacing the catcher by its cell would read a grouped operand as one cell.
+  it("answer as on main where the brackets stay", () => {
+    expectAnswers([
+      ["=ROWS(A1:OFFSET(A1,ROWS((A1):IFERROR(B2,Sheet2!A1)),0))", "#VALUE!"],
+      ["=ROWS((A1):IFNA(B2, Sheet2!A1))", "#VALUE!"],
+      ["=ROWS((A1):IFERROR(B2,LET(y,Sheet2!A1,y)))", "#VALUE!"],
+      ["=ROWS((A1):IFERROR(B2,IFNA(Sheet2!A1,1)))", "#VALUE!"],
+      ["=ROWS((A1):IFERROR(B2,Sheet2!A1+RAND()))", "#VALUE!"],
+      ["=ROWS(LAMBDA(x,A1)(1):IFNA(B2,0))", "#VALUE!"],
+      ["=ROWS(LAMBDA(x,A1)(1):IFERROR(B2,0))", "#VALUE!"],
+      ["=ROWS(IFERROR (B2,Sheet2!A1):(A1))", "#NAME?"],
+      ["=ROWS(IFNA (B2,Sheet2!A1):D5:(A1))", "#NAME?"],
+      ["=ROWS(A1:B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
+      ["=ROWS(A1:$B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
+      ["=ROWS(A1:B$5 (A1):IFNA(B2,Sheet2!A1))", "#VALUE!"],
+      ["=SUM((Sheet2!A1):IFERROR(Sheet2!B2,0))", "#VALUE!"],
+      ["=SUM((Sheet2!A1):(IFNA(Sheet2!B2,0)))", "#VALUE!"],
+    ]);
   });
 });
 

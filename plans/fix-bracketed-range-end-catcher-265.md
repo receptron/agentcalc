@@ -16,23 +16,25 @@ So `=SUM((B2):IFNA(A11,Sheet2!A1))` was #VALUE! where `=SUM((B2):IF(TRUE,A11,She
 
 ## Fix
 
-- `READ_AS_REFERENCE` and `ANSWERING_POSITION` list IFERROR and IFNA of two arguments, either of which may answer, so
-  their chains drop brackets exactly where IF's do.
-- `resolvedAt` refuses only a LET in a bracketed formula. With the bracket reading now shared, the formula an IFERROR
-  or IFNA reaches this reader in is the one its IF spelling reaches it in, and IF's rewrite there is the existing one.
-- LET stays out of both: a formula binding names is left out of the bracket reading (`bindsNames`), so its
-  reference written in would still leave the brackets round one operand (`ROWS((A1):LET(x,Sheet2!A1,B2))` would read
-  one row). LET is left as on main.
+- `READ_AS_REFERENCE` and `ANSWERING_POSITION` (rangeOperandBrackets.ts) list IFERROR and IFNA of two arguments, either
+  of which may answer, so a plain two-operand chain with one drops the bracketed operand's brackets as IF's does.
+- `resolvedAt` (choiceRanges.ts) keeps refusing an IFERROR, IFNA or LET in a formula still holding a bracketed range
+  operand. Where the brackets stay (a spaced or nested fallback, an intersection, a sheet-qualified bracketed operand,
+  a LAMBDA invocation beside `:`), writing the catcher's cell in would read the grouped operand as one cell, a silent
+  wrong row count; #VALUE! as on main is kept there.
+- LET stays out of both, as on main.
 
 The first argument's own contract (`passedReference.ts`: a plain cell) is unchanged, so a range first argument
 answers as on main.
 
 ## Checked
 
-- Tests: the formerly pinned rows now equal their IF spelling, with expected values; the bracket drop over IFERROR
-  and IFNA chains; a catcher with a wrong argument count kept.
-- Mutations: dropping either half of the change turns tests red.
-- Generated differential against main over bracketed and sheet-qualified operands on either side, catchers caught
-  and not, bracketed calls, wrappers (SUM, ROWS, COLUMNS, AREAS, COUNT, OFFSET, IFERROR, an intersection) and another
-  bracketed chain elsewhere in the formula: every changed row equals its IF spelling, the IF spellings are unchanged,
-  and the only rows still differing from the IF spelling have a range first argument (outside the passing contract).
+- Tests: rows whose brackets drop answer the range (and match their constant IF spelling); rows whose brackets stay
+  answer as on main; the bracket drop over IFERROR and IFNA chains, including an argument holding `:` in answering
+  position; a catcher with a wrong argument count kept.
+- Mutations: dropping the `READ_AS_REFERENCE` or the `ANSWERING_POSITION` entries turns tests red.
+- Generated differential against main, each formula beside the same chain with the brackets removed and the catcher
+  replaced by the argument it chooses, over bracketed and sheet-qualified operands, spaced and nested fallbacks, an
+  intersection, a LAMBDA invocation, and wrappers: every changed row equals that bracket-free form.
+- Main's IF spellings in a kept-bracket chain answer silent wrong counts (`ROWS(A1:B5 (A1):IF(TRUE,B2,Sheet2!A1))`,
+  `ROWS((A1):IF(ISNA(B2),Sheet2!A1,B2))`); left to #265.

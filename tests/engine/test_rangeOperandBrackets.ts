@@ -68,6 +68,8 @@ describe("withRangeOperandBracketsDropped: brackets dropped", () => {
     ["SUM((B2):IFNA(A11,Sheet2!A1))", "SUM(B2:IFNA(A11,Sheet2!A1))"],
     ["SUM((B2):IFERROR(A11,Sheet2!A1))", "SUM(B2:IFERROR(A11,Sheet2!A1))"],
     ["SUM(IFERROR(A11,Sheet2!A1):(B2))", "SUM(IFERROR(A11,Sheet2!A1):B2)"],
+    ["ROWS((A1):IFNA(Sheet2!B2:C3,0))", "ROWS(A1:IFNA(Sheet2!B2:C3,0))"],
+    ["ROWS((A1):IFERROR(Sheet2!E8,B2:C3))", "ROWS(A1:IFERROR(Sheet2!E8,B2:C3))"],
   ];
   dropped.forEach(([body, expected]) => {
     it(`${body} reads ${expected}`, () => assert.equal(withRangeOperandBracketsDropped(body), expected));
