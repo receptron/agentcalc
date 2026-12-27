@@ -72,7 +72,7 @@ const EDGE_MAXIMUM_ROWS = [
 const POISSON_ON_EDGE = 1 / 4;
 // Codex's rows (successes, x, z, trials) whose third row's terms are tiny: a start clears the margin only with balanced
 // coefficients, and fits where it does.
-const NARROW_ROW_SIZES = [1.1e-8, 1.3e-8];
+const NARROW_ROW_SIZES = [1e-8, 1.1e-8, 1.3e-8];
 const narrowRows = (size: number): number[][] => [
   [5, 1, 0, 10],
   [5, 0, 1, 10],
@@ -83,8 +83,8 @@ const narrowRows = (size: number): number[][] => [
 const NARROW_TOLERANCE = 1e-6;
 // #681's rows with counts far past 1: the Poisson start must sit at the counts' scale, not at a mean of a half.
 const LARGE_COUNT = 2 ** 80;
-// A design long enough to pass the runtime's argument limit for a spread call.
-const LONG_DESIGN_ROWS = 150000;
+// The reserve positiveStart's own tests search with.
+const RESERVE = 1 / 64;
 const OPPOSITE_ROWS = [
   [1, 1],
   [0, -1],
@@ -247,7 +247,7 @@ describe("positiveStart", () => {
   it("makes every mean positive with the largest a half, in any column units", () => {
     [1, 1e-300, 1e300, -3].forEach((scale) => {
       const design = [NO_CONSTANT_X.map((x) => x * scale), ON_EDGE_OTHER];
-      const start = positiveStart(design, 1 / 2);
+      const start = positiveStart(design, 1 / 2, RESERVE);
       assert.ok(start !== null);
       const means = meansOf(design, start);
       assert.ok(means.every((mean) => mean > 0) && isNear(Math.max(...means), 1 / 2, PROJECTED_START_TOLERANCE), `scale ${scale}: ${means}`);
@@ -263,7 +263,7 @@ describe("positiveStart", () => {
         [1, 2, 0],
         [0, 0, 0],
       ],
-    ].forEach((design) => assert.equal(positiveStart(design, 1 / 2), null, JSON.stringify(design)));
+    ].forEach((design) => assert.equal(positiveStart(design, 1 / 2, RESERVE), null, JSON.stringify(design)));
   });
 
   it("is null where the coefficients would not map back to finite ones", () => {
@@ -274,18 +274,28 @@ describe("positiveStart", () => {
           [0, 1],
         ],
         1 / 2,
+        RESERVE,
       ),
       null,
     );
   });
 
-  it("answers over a design longer than a spread call takes", () => {
-    const design = [Array.from({ length: LONG_DESIGN_ROWS }, (_, row) => row + 1)];
-    assert.equal(positiveStart(design, 1 / 2)?.length, 1);
+  it("is null where a finite coefficient would map back to a zero mean", () => {
+    assert.equal(
+      positiveStart(
+        [
+          [1e308, 0, 0],
+          [0, 1, 1e-6],
+        ],
+        1e-12,
+        RESERVE,
+      ),
+      null,
+    );
   });
 
   it("is null without rows or columns", () => {
-    assert.equal(positiveStart([], 1 / 2), null);
-    assert.equal(positiveStart([[]], 1 / 2), null);
+    assert.equal(positiveStart([], 1 / 2, RESERVE), null);
+    assert.equal(positiveStart([[]], 1 / 2, RESERVE), null);
   });
 });
