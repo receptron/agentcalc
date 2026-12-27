@@ -15,6 +15,7 @@ import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
 import { isCellArray } from "./cellArray";
+import { isFormulaError } from "./formulaError";
 import type { CellArray, CellValue } from "./types";
 
 const FALLBACK_ARGUMENTS = 2;
@@ -138,7 +139,25 @@ const readAhead =
  *  reference (`IF(TRUE,D1)` → `D1` when D1 is empty), or null: for any other call, for a filled cell
  *  chosen, and when nothing decides, a deciding argument that may answer differently when evaluated
  *  again included. */
-export function blankChosen(text: string, { evaluate, isBuiltIn, ...cells }: BlankChoiceReader): string | null {
+export function blankChosen(text: string, { evaluate, isBuiltIn, ...written }: BlankChoiceReader): string | null {
+  const cells: Cells = {
+    ...written,
+    isCellEmpty: filledWhereUntold(written.isCellEmpty),
+    mayBeCellEmpty: written.mayBeCellEmpty && filledWhereUntold(written.mayBeCellEmpty),
+  };
   if ((choosingCall(text) === null && !isReferenceCall(text)) || !mayAnswerBlank(text, cells)) return null;
   return answeredBlank(text, readAhead(evaluate, isBuiltIn), cells);
 }
+
+/** `isEmpty`, a cell whose emptiness fails to be told (on a sheet the workbook lacks) read as filled: it answers its
+ *  error, never a blank, and the call's own evaluation answers that error where, and only where, it reads the cell. */
+const filledWhereUntold =
+  (isEmpty: IsCellEmpty): IsCellEmpty =>
+  (ref) => {
+    try {
+      return isEmpty(ref);
+    } catch (failure) {
+      if (isFormulaError(failure)) return false;
+      throw failure;
+    }
+  };
