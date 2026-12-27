@@ -80,7 +80,7 @@ import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VAL
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
-import { indexRangeEnd } from "./indexRangeEnds";
+import { indexRangeEnd, READS_INDEX_ENDS } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
@@ -88,7 +88,15 @@ import { spreadUnionArguments, type UnionAnswer } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { mayAnswerUnion } from "./unionReach";
-import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls, resolvedCall } from "./referenceCalls";
+import {
+  answersAlikeReadAhead,
+  indexCallReference,
+  joinedAtRangeOperator,
+  liftedIndexCall,
+  ownFormula,
+  resolveReferenceCalls,
+  resolvedCall,
+} from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
@@ -114,7 +122,7 @@ import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { liftedSpreadingDraws, operandsSpreadingDraws, type SpreadScan } from "./drawnOperands";
-import { percentAsDivision } from "./percentOperator";
+import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -226,14 +234,20 @@ function indexEndsJoined(arg: string, context: EvaluatorContext): string {
   return indexEndsJoined(joinedAtRangeOperator(arg.slice(0, end.start), reference, arg.slice(end.end), context.currentSheet), context);
 }
 
-/** `rangeEndsWritten` for a function's reader, a failure written as its error code; one at a missing sheet `failsWhole`
- *  refuses is thrown, as the reader's own evaluation throws it. */
-const rangeEndsReader =
-  (context: EvaluatorContext, failsWhole: (text: string) => boolean) =>
-  (arg: string): string => {
-    const written = failureAsValue((text: string) => rangeEndsWritten(text, context), failsWhole)(arg);
-    return typeof written === "string" ? written : written.code;
-  };
+/** The call `name(argsStr)` of a reader of range values with the first argument that ends its range at INDEX calls
+ *  written as the reference they pick (a failure as its error code), read in its turn: null when no argument does, the
+ *  call reads none of its arguments, or an earlier argument may answer anew when read again (a draw). */
+function withIndexEndsRead(name: string, func: FunctionDefinition, argsStr: string, context: EvaluatorContext): string | null {
+  if (!READS_INDEX_ENDS.has(name)) return null;
+  const args = parseFunctionArgs(argsStr);
+  const at = args.findIndex((arg) => indexRangeEnd(arg) !== null);
+  if (at === -1 || !readsArguments(name, func, args) || !args.slice(0, at).every(answersAlikeAgain)) return null;
+  const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+  const read = failureAsValue((arg: string) => rangeEndsWritten(arg, context), failsWhole)(args[at] ?? "");
+  return `${name}(${args.with(at, typeof read === "string" ? read : read.code).join(",")})`;
+}
+
+const answersAlikeAgain = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
 
 /** The failure of a range `decided` by an operand that is a value or an error: that operand's error when it evaluates
  *  to one (`A1:(1/0)`), else #VALUE!. */
@@ -410,6 +424,12 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
     const func = functionRegistry.get(normalizedFuncName);
 
     if (func && isValidFunction) {
+      // An argument ending its range at an INDEX call is read as the reference it picks, in turn, before anything reads it.
+      const withIndexEnds = withIndexEndsRead(normalizedFuncName, func, argsStr, context);
+      if (withIndexEnds !== null) {
+        carryReadAheadThroughRewrite(context.currentCell, formula, withIndexEnds, rekeyedCall(funcName, argsStr, withIndexEnds));
+        return evaluateKeepingBlanks(withIndexEnds, context);
+      }
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedSpreadingDraws(
         normalizedFuncName,
@@ -507,7 +527,6 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
             getSparseRangeValues: context.getSparseRangeValues,
             getRowLocalExpression: context.getRowLocalExpression,
             countFilledCells: context.countFilledCells,
-            rangeEndsWritten: rangeEndsReader(context, failsWhole),
             evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
             evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),

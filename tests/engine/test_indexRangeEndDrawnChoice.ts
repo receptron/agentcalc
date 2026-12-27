@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { READS_INDEX_ENDS } from "../../src/engine/indexRangeEnds.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const [HIGH, LOW] = [0.9, 0.1];
@@ -37,16 +38,17 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
     assert.deepEqual(answerOf("=SUM(INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)):A4)", [LOW, HIGH]), { answer: 10, draws: 1 });
   });
 
-  it("answers as the range with the decision written as its value, for every aggregate reading the cells", () => {
-    const readers = ["SUM", "COUNTA", "COUNT", "AVERAGE", "MIN", "MAX", "PRODUCT", "MEDIAN", "SUMSQ"];
+  it("answers as the range with the decision written as its value, for every reader of range values", () => {
+    const after: Readonly<Record<string, string>> = { LARGE: ",2", SMALL: ",2", TRIMMEAN: ",0.4" };
+    const tail = (reader: string): string => after[reader] ?? (reader.startsWith("PERCENTILE") ? ",0.5" : reader.startsWith("QUARTILE") ? ",1" : "");
     const picks: readonly (readonly [number, number])[] = [
       [HIGH, 3],
       [LOW, 5],
     ];
-    readers.forEach((reader) =>
+    [...READS_INDEX_ENDS].forEach((reader) =>
       picks.forEach(([draw, row]) => {
-        const drawn = answerOf(`=${reader}(A1:INDEX(A1:A5,IF(RAND()<0.5,5,3)))`, [draw], MIXED);
-        const written = answerOf(`=${reader}(A1:INDEX(A1:A5,${row}))`, [], MIXED);
+        const drawn = answerOf(`=${reader}(A1:INDEX(A1:A5,IF(RAND()<0.5,5,3))${tail(reader)})`, [draw], MIXED);
+        const written = answerOf(`=${reader}(A1:INDEX(A1:A5,${row})${tail(reader)})`, [], MIXED);
         assert.deepEqual(drawn, { answer: written.answer, draws: 1 }, `${reader} at row ${row}`);
       }),
     );
@@ -97,5 +99,18 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
   it("leaves an end picking from a whole column or row read as before", () => {
     assert.deepEqual(answerOf("=COUNTA(A1:INDEX(Missing!A:A,1,1,IF(RAND()<1,1,1)))", [HIGH]), { answer: 1, draws: 1 });
     assert.deepEqual(answerOf("=SUM(A1:INDEX((Missing!A:A,A1:A4),1,1,IF(RAND()<0.5,2,1)))", [HIGH]), { answer: "#REF!", draws: 1 });
+  });
+
+  it("reads the picked range wherever the reader reads its argument, drawing once", () => {
+    const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
+    const twoColumns = (formula: string, column: readonly (string | number)[]): { answer: CellValue; draws: number } => {
+      const data = column.map((v, row) => [{ v }, { v: (row + 1) * 10 }, { v: row === 0 ? formula : null }]);
+      return withScriptedDraws([HIGH, LOW], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2] ?? null);
+    };
+    assert.deepEqual(twoColumns(`=TREND(B1:B4,A1:A4,${range})`, NUMBERS), { answer: 10, draws: 1 });
+    assert.deepEqual(twoColumns(`=SUM(LARGE(${range},{1;2}))`, NUMBERS), { answer: 5, draws: 1 });
+    assert.deepEqual(twoColumns(`=AVERAGEA(${range})`, [1, '=""', 3, 4]), { answer: 4 / 3, draws: 1 });
+    assert.deepEqual(twoColumns(`=MINA(${range})`, [1, '=""', 3, 4]), { answer: 0, draws: 1 });
+    assert.deepEqual(twoColumns(`=LARGE(${range},NA())`, [1, "=1/0", 3, 4]), { answer: "#N/A", draws: 1 });
   });
 });

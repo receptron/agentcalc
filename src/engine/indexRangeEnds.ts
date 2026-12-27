@@ -69,6 +69,52 @@ const operandSpan = (operand: RangeOperand, tokens: readonly FormulaToken[], sta
 
 const NAMES_INDEX = /INDEX\(/i;
 
+/** The readers of range values whose arguments ending at INDEX calls are read as the reference they pick, in turn. */
+export const READS_INDEX_ENDS: ReadonlySet<string> = new Set([
+  "SUM",
+  "PRODUCT",
+  "SUMSQ",
+  "COUNT",
+  "COUNTA",
+  "AVERAGE",
+  "AVERAGEA",
+  "MIN",
+  "MINA",
+  "MAX",
+  "MAXA",
+  "MEDIAN",
+  "MODE",
+  "MODE.SNGL",
+  "STDEV",
+  "STDEV.S",
+  "STDEV.P",
+  "STDEVA",
+  "STDEVP",
+  "STDEVPA",
+  "VAR",
+  "VAR.S",
+  "VAR.P",
+  "VARA",
+  "VARP",
+  "VARPA",
+  "DEVSQ",
+  "AVEDEV",
+  "GEOMEAN",
+  "HARMEAN",
+  "KURT",
+  "SKEW",
+  "SKEW.P",
+  "LARGE",
+  "SMALL",
+  "PERCENTILE",
+  "PERCENTILE.INC",
+  "PERCENTILE.EXC",
+  "QUARTILE",
+  "QUARTILE.INC",
+  "QUARTILE.EXC",
+  "TRIMMEAN",
+]);
+
 /** The span of the first INDEX call among the operands of `text` when the whole of it, without spaces at either end, is
  *  one range chain waiting on a call whose operands are references and INDEX calls written alone that
  *  `picksWrittenReference` permits; null for any other text, which is read as before. */

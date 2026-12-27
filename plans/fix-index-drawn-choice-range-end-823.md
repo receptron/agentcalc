@@ -8,24 +8,25 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
 `A1:INDEX(…)` for a reference and evaluates it, so the range's cells come back as a table that `scalarOf` turns into
 `#VALUE!`, and COUNTA counts that one error.
 
-## Change (design settled with Codex on the issue)
+## Change (design settled with Codex on the issue and in the PR's round 2)
 
-- `indexRangeEnds.ts` (pure): whether an argument is one range chain waiting on a call whose operands are each a
-  reference or an INDEX call written alone picking from a reference or union written in it, its positions answering no
-  table, each area bounded (`picksWrittenReference`), and where the first stands. Such a call always names a
-  reference or an error.
-  `liftsOverPositions` moves here from referenceCalls.ts unchanged; `wholeChainAwaitingCall` is added to rangeOperands.ts.
-- `rangeEndsWritten` (evaluator.ts) writes each such call, left to right, as the reference it picks
-  (`indexCallReference`, joined by `joinedAtRangeOperator`), then names sheets and bounds the chain as the evaluator
-  does for a written chain. A failure is written as its error code; one at a missing sheet the call refuses whole is thrown, as
-  `failureAsValue` does for the reader's own evaluation.
-- The function context carries it as `rangeEndsWritten`; `argumentValues` and `countaOf` read an argument through it
-  where they reach the argument, so the draw is taken in the argument's turn, once, and the existing reference reads
-  (`getFilledRangeValues`, `countFilledCells`) read the picked reference.
+- `indexRangeEnds.ts` (pure): whether an argument is one range chain waiting on calls that are each an INDEX call
+  written alone picking from a reference or union written in it, each area bounded, its positions answering no table
+  (`picksWrittenReference`), and where the first stands. Such a call always names a reference or an error.
+  `READS_INDEX_ENDS` lists the readers of range values this applies to. `liftsOverPositions` moves here from
+  referenceCalls.ts unchanged; `wholeChainAwaitingCall` is added to rangeOperands.ts.
+- `withIndexEndsRead` (evaluator.ts), at the call, before lifting and every read ahead: for a listed reader that reads
+  its arguments, the first argument `indexRangeEnd` permits, when no earlier argument may answer anew (a draw), is
+  written as the reference its INDEX calls pick, left to right (`indexCallReference`, joined by
+  `joinedAtRangeOperator`), sheets named and the chain bounded as the evaluator does; a failure as its error code, a
+  missing sheet the call refuses whole thrown. The call is then evaluated again as rewritten, its kept values rekeyed
+  (`carryReadAheadThroughRewrite`), so a later such argument is read in its turn. Every reader path (the served grid,
+  text counts, the error order, a lift) then reads one plain reference.
 
 ## Left out (follow-ups, one family each)
 
-- Other readers of a range argument: COUNTIF/SUMIF and the lookups, SUBTOTAL/AGGREGATE, AND/OR/CONCAT/TEXTJOIN, the
+- An argument after one that may draw, read as before.
+- Other readers of a range argument (resolving at every call would change lazy choices such as `IF(FALSE,R,…)`): COUNTIF/SUMIF and the lookups, SUBTOTAL/AGGREGATE, AND/OR/CONCAT/TEXTJOIN, the
   table and matrix readers, the cash-flow readers.
 - OFFSET and INDIRECT range ends, and choosing calls as range ends.
 - INDEX over a whole column or row (`A1:INDEX(A:A,…)`): the whole reference is cut to the data before the call is
@@ -33,10 +34,10 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
 
 ## Verification
 
-- `tests/engine/test_indexRangeEndDrawnChoice.ts`: the issue's rows, both draw directions; every aggregate of the
-  family against the range with the decision written as its value, over a number, a blank, a formula's "", numeric
+- `tests/engine/test_indexRangeEndDrawnChoice.ts`: the issue's rows, both draw directions; every listed reader against the range with the decision written as its value, over a number, a blank, a formula's "", numeric
   text; draw order with a draw before and after, two occurrences, two drawn ends, a nested INDEX; chains bounded and
-  sheet-named as written; failed picks and a missing sheet.
+  sheet-named as written; failed picks and a missing sheet; every listed reader against the written form; TREND, the
+  `A` forms with a formula's "", the error order of `LARGE` and a lifted `LARGE`, each in one draw.
   Red on main.
 - `tests/engine/test_indexRangeEnds.ts`: the predicate in both directions.
 - `test_indexAreaReadOnce.ts` pinned the `#VALUE!` this fixes; it now pins the written form's answer.

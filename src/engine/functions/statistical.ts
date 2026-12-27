@@ -66,8 +66,6 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   if (chosen?.kind === "argument")
     return followsToHandingChoice(arg, chosen.text) ? choiceArgumentValues(chosen.text, context, readRange) : argumentValues(chosen.text, context, readRange);
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
-  const written = chosen === null ? (context.rangeEndsWritten?.(arg) ?? arg) : arg;
-  if (written !== arg) return argumentValues(written, context, readRange);
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
   if (chosen || isCellReferenceArgument(arg) || answersTable(arg)) {
     const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
@@ -249,8 +247,7 @@ const isFilledValue = (value: CellValue): boolean => value !== null && value !==
  *  from a blank. */
 const countaOf = (written: string, context: FunctionContext): number => {
   // A call answering a reference (`TAKE(A1:A3,2)`) is counted as that reference, its blank cells skipped.
-  const inPlace = writtenInPlace(written, context);
-  const arg = context.rangeEndsWritten?.(inPlace) ?? inPlace;
+  const arg = writtenInPlace(written, context);
   if (isCellReferenceArgument(arg) && context.countFilledCells) return context.countFilledCells(arg);
   // A table has no blank cells: empty text in one is text, and COUNTA counts every cell.
   if (answersTable(arg) && context.evaluateValue) return cellsOf(context.evaluateValue(arg)).length;
