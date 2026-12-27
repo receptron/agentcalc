@@ -1,0 +1,176 @@
+// A choosing function decided by a LET name answers as the name's text written in its place: whole when no array, range or
+// call that may answer a table stands in that text, element by element over every argument otherwise.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { answer, expectAnswers } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+import { withHoldingScope } from "../../src/engine/functions/let-lambda.ts";
+import { isOneValueHold } from "../../src/engine/oneValueHolds.ts";
+
+const SCRIPT = [0.3, 0.8, 0.6];
+
+const measured = (formula: string): { answer: unknown; draws: number } => withScriptedDraws(SCRIPT, () => answer(formula));
+
+const CHOICES: readonly ((decider: string) => string)[] = [
+  (decider) => `IF(${decider},{1;2;3},{1;2})`,
+  (decider) => `IF(${decider},A1:A3,SEQUENCE(2))`,
+  (decider) => `IF(${decider},RANDARRAY(3),RANDARRAY(2))`,
+  (decider) => `CHOOSE(${decider}+1,{1;2;3},{1;2})`,
+  (decider) => `SWITCH(${decider},0,{1;2;3},{1;2})`,
+  (decider) => `IFS(${decider},{1;2;3},TRUE,{1;2})`,
+  (decider) => `IFERROR(${decider},{1;2;3})`,
+];
+
+const READERS: readonly ((choice: string) => string)[] = [
+  (choice) => `ROWS(${choice})`,
+  (choice) => `INDEX(${choice},3)`,
+  (choice) => `ROWS(${choice}+0)`,
+  (choice) => `SUM(${choice})`,
+];
+
+// A binding the engine calculates, and the value it answers, written as a literal.
+const BOUND: readonly (readonly [string, string])[] = [
+  ["1>2", "FALSE"],
+  ["1<2", "TRUE"],
+  ["ABS(0)", "0"],
+  ["0+1", "1"],
+];
+
+// Bindings whose text may answer a table, or whose value is one (a trimmed range has no array operand): each reads as
+// that text written in place.
+const TABLE_CAPABLE = ["INDEX({1,0},2)", "TAKE({0;1},1)", "REDUCE(1,{1},LAMBDA(a,b,a+b))", "{0}", "SEQUENCE(1)-1", "A1.:.A3>1"];
+
+// Bindings that draw one value, directly or through a decision of their own, as LET holds each.
+const DRAWN = ["RAND()>0.5", "RAND()", "RANDBETWEEN(0,1)", "IF(RAND()>0.5,1,0)", "IF(RAND()>0.5,0,1)+0"];
+
+const literalOf = (value: unknown): string => (typeof value === "boolean" ? String(value).toUpperCase() : String(value));
+
+describe("a choice decided by a LET name bound to one value", () => {
+  it("answers as the value written in the name's place, and draws only the argument it chooses", () => {
+    BOUND.forEach(([binding, literal]) =>
+      CHOICES.forEach((choice) =>
+        READERS.forEach((reader) => {
+          const formula = `=LET(t,${binding},${reader(choice("t"))})`;
+          assert.deepEqual(measured(formula), measured(`=${reader(choice(literal))}`), formula);
+        }),
+      ),
+    );
+  });
+
+  it("answers the chosen argument's shape", () => {
+    expectAnswers([
+      ["=LET(t,1>2,ROWS(IF(t,A1:A3,{1;2})))", 2],
+      ["=LET(t,0.3>0.5,ROWS(IF(t,A1:A3,SEQUENCE(2))))", 2],
+      ["=LET(t,1<2,ROWS(IF(t,{1;2},A1:A3)))", 2],
+      ["=LET(t,1>2,u,t,ROWS(IF(u,A1:A3,{1;2})))", 2],
+      ["=ROWS(LET(t,1>2,IF(t,A1:A3,{1;2})))", 2],
+      ["=LET(t,1>2,INDEX(IF(t,{1;2;3},{1;2}),3))", "#REF!"],
+    ]);
+  });
+
+  it("answers as LET binding a drawn decider", () => {
+    const [drawn, bound] = ["=ROWS(IF(RAND()>0.5,A1:A3,SEQUENCE(2)))", "=LET(t,RAND()>0.5,ROWS(IF(t,A1:A3,SEQUENCE(2))))"];
+    assert.deepEqual(measured(drawn), { answer: 2, draws: 1 });
+    assert.deepEqual(measured(bound), measured(drawn));
+  });
+});
+
+// Readers of a choice picking a volatile answer beside a range answer.
+const RANGE_READERS: readonly ((choice: string) => string)[] = [
+  (choice) => `ROWS(${choice})`,
+  (choice) => `COUNTA(TRIMRANGE(${choice}))`,
+  (choice) => `SUMIF(A1:A12,">0",${choice})`,
+  (choice) => `SORT(${choice})`,
+  (choice) => `ISREF(${choice})`,
+  (choice) => `ROWS(${choice}+0)`,
+  (choice) => `INDEX(${choice},1)`,
+  (choice) => `TOCOL(${choice})`,
+  (choice) => `ROWS(TAKE(${choice},5))`,
+  (choice) => `MATCH(0.3,${choice},0)`,
+];
+
+describe("a choice decided by a drawn LET name, picking a volatile answer beside a range", () => {
+  it("reads the volatile answer once, as the literal decision does, after the name's own draw", () => {
+    RANGE_READERS.forEach((reader) => {
+      const literal = measured(`=${reader("SWITCH(1,1,RAND(),A1:A12)")}`);
+      const formula = `=LET(t,RANDBETWEEN(1,1),${reader("SWITCH(t,1,RAND(),A1:A12)")})`;
+      assert.deepEqual(measured(formula), { answer: literal.answer, draws: literal.draws + 1 }, formula);
+    });
+  });
+});
+
+describe("a choice decided by a LET name, beside the name's text written in its place", () => {
+  it("answers and draws alike, through a name bound to another", () => {
+    [...BOUND.map(([binding]) => binding), ...TABLE_CAPABLE].forEach((binding) =>
+      CHOICES.forEach((choice) =>
+        READERS.forEach((reader) => {
+          const inPlace = measured(`=${reader(choice(`(${binding})`))}`);
+          [`=LET(t,${binding},${reader(choice("t"))})`, `=LET(s,${binding},t,s,${reader(choice("t"))})`].forEach((formula) =>
+            assert.deepEqual(measured(formula), inPlace, formula),
+          );
+        }),
+      ),
+    );
+  });
+});
+
+describe("a choice decided by a LET name bound to a draw", () => {
+  it("answers as the value drawn written in the name's place, the binding drawn once", () => {
+    DRAWN.forEach((binding) => {
+      const literal = literalOf(measured(`=${binding}`).answer);
+      CHOICES.forEach((choice) =>
+        READERS.forEach((reader) => {
+          const formula = `=LET(t,${binding},${reader(choice("t"))})`;
+          assert.deepEqual(measured(formula), measured(`=LET(t,${binding},${reader(choice(literal))})`), formula);
+        }),
+      );
+    });
+  });
+});
+
+describe("a drawn decision inside a binding", () => {
+  it("binds as the decision written with its value, as a name deciding it does", () => {
+    const literal = measured("=LET(x,IFERROR(IF(TRUE,A11,A1),5),ISBLANK(x))").answer;
+    ["=LET(x,IFERROR(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))", "=LET(t,RAND()<0.5,LET(x,IFERROR(IF(t,A11,A1),5),ISBLANK(x)))"].forEach((formula) =>
+      assert.deepEqual(measured(formula), { answer: literal, draws: 1 }, formula),
+    );
+  });
+});
+
+describe("a drawn choice bound by LET", () => {
+  it("answers the shape of the argument it picks, drawn once", () => {
+    assert.deepEqual(measured("=LET(x,IF(RAND()>0.5,A1:A3,SEQUENCE(2)),ROWS(x))"), { answer: 2, draws: 1 });
+  });
+});
+
+describe("a held value standing for a table", () => {
+  it("is never marked as answering one value, whatever its text", () => {
+    withHoldingScope((holdValue) => {
+      [holdValue([[1], [2]], "A1#+0"), holdValue([[1]], "1")].forEach((held) => assert.equal(isOneValueHold(held), false, held));
+      assert.equal(isOneValueHold(holdValue(1, "1")), true);
+      return 0;
+    });
+  });
+});
+
+describe("a choice decided by a LET call", () => {
+  it("reads as before, lifted over every argument", () => {
+    assert.deepEqual(measured("=ROWS(IF(LET(u,RAND(),u>0.5)*1,{1;2;3},{1;2}))"), { answer: 3, draws: 2 });
+    assert.deepEqual(measured("=ROWS(IF(LET(t,1>2,t),{1;2;3},{1;2}))"), { answer: 3, draws: 0 });
+  });
+});
+
+describe("a choice decided by a LET name bound to a one-cell array", () => {
+  it("still answers element by element over every argument", () => {
+    expectAnswers([
+      ["=LET(t,{0},ROWS(IF(t,{1;2;3},{1;2})))", 3],
+      ["=LET(t,SEQUENCE(1)-1,ROWS(IF(t,{1;2;3},{1;2})))", 3],
+      ["=ROWS(IF(LET(t,{0},t),{1;2;3},{1;2}))", 3],
+      ["=LET(t,{0},INDEX(IF(t,{1;2;3},{1;2}),3))", "#N/A"],
+      ["=ROWS(IF({0},{1;2;3},{1;2}))", 3],
+      ["=ROWS(IF(TAKE({0;1},1),{1;2;3},{1;2}))", 3],
+      ["=LET(t,TAKE({0;1},1),ROWS(IF(t,{1;2;3},{1;2})))", 3],
+    ]);
+  });
+});
