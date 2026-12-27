@@ -59,32 +59,29 @@ describe("a whole LET argument of a ToolPak function (#708)", () => {
     assert.equal(drawnArgumentKeys("EDATE", ["LET(f,RAND(),3)+1", "TRUE"]).size, 0);
   });
 
-  it("keeps it only where every sibling check agrees: a draw handed to a helper beside it refuses (#708 review 5)", () => {
-    const handed = ["IF(FALSE,REDUCE(1,2,RANDBETWEEN),3)", "IF(TRUE,REDUCE(1,2,RANDBETWEEN),0)+0"];
-    handed.forEach((sibling) => {
-      const keys = [...drawnArgumentKeys("COMPLEX", [sibling, "LET(f,RAND(),INT(f*100))"]).keys()];
-      assert.equal(
-        keys.some((key) => key.includes("LET(")),
-        false,
-        sibling,
-      );
+  it("keeps it only where its siblings neither draw nor hand a callback (#708 reviews 5 and 6)", () => {
+    const letKept = (name: string, args: readonly string[]): boolean => [...drawnArgumentKeys(name, args).keys()].some((key) => key.includes("LET("));
+    const drawing = "LET(f,RAND(),INT(f*100))";
+    ["IF(FALSE,REDUCE(1,2,RANDBETWEEN),3)", "IF(TRUE,REDUCE(1,2,RANDBETWEEN),0)+0", "REDUCE(1,2,RANDBETWEEN)", "RAND()>0", "RAND()*100"].forEach((sibling) => {
+      assert.equal(letKept("COMPLEX", [sibling, drawing]), false, sibling);
+      // A sibling handing no callback lets main's rule keep the argument whole already; only a helper vetoes it.
+      assert.equal(keepsDrawnArgument("EDATE", [drawing, sibling], drawing), !sibling.includes("REDUCE"), sibling);
     });
-    assert.equal(keepsDrawnArgument("EDATE", ["LET(f,RAND(),3)", "LET(g,1,TRUE)"], "LET(f,RAND(),3)"), true);
-    assert.equal(keepsDrawnArgument("EDATE", ["LET(f,RAND(),3)", handed[0] ?? ""], "LET(f,RAND(),3)"), false);
+    assert.equal(keepsDrawnArgument("EDATE", [drawing, "LET(g,1,TRUE)"], drawing), true);
+    assert.equal(keepsDrawnArgument("EDATE", [drawing, "LET(g,RAND(),TRUE)"], drawing), false);
     assert.equal(keepsDrawnArgument("SUM", ["RAND()", "LET(g,1,2)"], "RAND()"), false);
-    assert.equal(keepsDrawnArgument("EDATE", ["RAND()", "LET(g,1,2)"], "RAND()"), true);
   });
 
-  it("refuses a logical beside a whole LET argument too (#708 review 2)", () => {
+  it("refuses a logical beside a whole LET argument that draws nothing, reading each draw once (#708 review 2)", () => {
     const refused = answer("=EDATE(3,TRUE)");
-    assert.deepEqual(measured("EDATE(LET(f,RAND(),3),RAND()>0)"), [refused, 2]);
-    assert.deepEqual(measured("EDATE(RAND()*100,LET(g,1,TRUE))"), [refused, 1]);
     const sibling = "COUPNUM(LET(g,1,45000),46000,3,$)";
     ["IFERROR($c,RAND())", "$c"].forEach((shape) => {
       const formula = shape.replace("$c", sibling).replace("$", "LET(f,RAND(),3)");
       const bound = `LET(v_1,LET(f,RAND(),3),${shape.replace("$c", sibling).replace("$", "v_1")})`;
       assert.deepEqual(measured(formula), measured(bound), formula);
     });
+    const drawnBeside = "COUPNUM(LET(f,1,3),46000,3,$)";
+    assert.deepEqual(measured(drawnBeside.replace("$", "RANDARRAY(1)+0")), measured(`LET(v_1,RANDARRAY(1)+0,${drawnBeside.replace("$", "v_1")})`));
     assert.deepEqual(measured("WORKDAY(LET(f,RAND(),3),TRUE,LET(g,1,2))"), [refused, 1]);
   });
 
