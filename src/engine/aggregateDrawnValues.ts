@@ -224,7 +224,9 @@ export function drawnPlan(args: readonly string[], first: number): DrawnPlace[] 
     index >= first && choices[index] === null && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name));
   const drawing = args.flatMap((arg, index) => (isValuePlace(arg, index) ? [index] : []));
   // One helper is calculated as LET binds it, beside no callable choice; a second must pass the checks below.
-  const helperAt = choices.some((choice) => choice !== null) ? -1 : args.findIndex((arg, index) => index >= first && isValueOnlyHelper(arg));
+  const isHelper = (arg: string, index: number): boolean =>
+    index >= first && deepestBracket(blankedLiterals(arg)) <= MAX_BRACKET_DEPTH && isValueOnlyHelper(arg);
+  const helperAt = choices.some((choice) => choice !== null) ? -1 : args.findIndex(isHelper);
   const readsAsWritten = (arg: string, index: number): boolean =>
     index < first || choices[index] !== null || index === helperAt || (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
   if (!args.every(readsAsWritten) || !drawing.every((index) => index === helperAt || isDrawnValue(args[index] ?? ""))) return [];

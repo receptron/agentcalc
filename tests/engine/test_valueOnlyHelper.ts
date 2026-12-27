@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { isValueOnlyHelper } from "../../src/engine/valueOnlyHelper.ts";
+import { drawnPlan } from "../../src/engine/aggregateDrawnValues.ts";
+import { MAX_BRACKET_DEPTH } from "../../src/engine/drawingFallback.ts";
 import "../../src/engine/index.ts";
 
 /** RAND's answers in turn. */
@@ -138,5 +140,11 @@ describe("isValueOnlyHelper", () => {
       "MAP({1;2},LAMBDA(v,v2+RAND()))",
       wideMap(MOST_PARAMETERS + 1),
     ].forEach((text) => assert.equal(isValueOnlyHelper(text), false, text));
+  });
+
+  it("admits a helper only within the bracket depth the drawn plan reads", () => {
+    const wrapped = (depth: number): string => `${"(".repeat(depth)}MAP({1;2},LAMBDA(v,RAND()))${")".repeat(depth)}`;
+    assert.equal(drawnPlan(["9", "4", wrapped(1)], 2).length, 1);
+    assert.deepEqual(drawnPlan(["9", "4", wrapped(MAX_BRACKET_DEPTH)], 2), []);
   });
 });
