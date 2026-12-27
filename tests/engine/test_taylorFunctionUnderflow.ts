@@ -6,7 +6,10 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { functionView, hasBoundedRoute } from "../../src/engine/functions/taylor-function-bounds.ts";
+import { functionView, hasBoundedRoute, ROUTE_GENERATIONS } from "../../src/engine/functions/taylor-function-bounds.ts";
+import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rational-bounds.ts";
+import { exact, rounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
+import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
@@ -180,12 +183,56 @@ describe("TAYLOR keeping a function's lost coefficient its own route bounds (#73
   });
 });
 
+describe("TAYLOR of LOG and LOG10, bounded from their logarithms' quotient (#737)", () => {
+  it("refuses a lifted lost coefficient of the default, an explicit and a varying base", () =>
+    [
+      ["1E300*LOG10(1+1E-200*x)", 2],
+      ["1E300*LOG(1+1E-200*x)", 2],
+      // ln 0.5 < 0: the reciprocal of a negative divisor.
+      ["1E300*LOG(1+1E-200*x,0.5)", 2],
+      // The loss is wholly in the base: x² is 1E−100·(1/(8 ln 2) + 1/(4 ln² 2)).
+      ["1E300*LOG(2,2+1E-200*x)", 2],
+    ].forEach(([body, order]) => assert.deepEqual(answerOf(String(body), Number(order)), NUM, String(body))));
+
+  // x is 1E−296/(1E24·ln 10), a subnormal with too few digits.
+  it("refuses a lifted subnormal", () => assert.deepEqual(answerOf("1E300*LOG10(1E24+1E-296*x)", 1), NUM));
+
+  it("keeps structural zeros and a quotient that is identically 1", () => {
+    assert.deepEqual(answerOf("1E300*LOG10(1+1E-200*x^2)", 3), [0, 0, (1e300 / Math.LN10) * 1e-200, 0]);
+    assert.deepEqual(answerOf("1E300*LOG(2+x,2+x)", 2), [1e300, 0, 0]);
+  });
+
+  it("keeps the unlifted call, whose lost x² is below the doubles", () => assert.deepEqual(answerOf("LOG10(1+1E-200*x)", 2), [0, 1e-200 / Math.LN10, 0]));
+
+  // The two routes' bounds together vouch for the sum's x, but the earlier routes alone refuse it, and that refusal stays.
+  it("keeps the refusal the earlier routes make", () =>
+    assert.deepEqual(answerOf("1E300*(LN(1E24+2.964393875047479E-300*x)+LOG10(1E24+4.55051276429812E-300*x))", 1), NUM));
+});
+
+describe("boundedQuotientSeries", () => {
+  it("carries the divisor's rounding into the quotient, and is null where the divisor's bound reaches 0", () => {
+    const divisor = rounded(scaledOf(Math.LN10), Number.EPSILON);
+    const [quotient] = boundedQuotientSeries([exact(1)], [divisor]) ?? [];
+    assert.ok(quotient !== undefined && quotient.uncertainty.mantissa > 0);
+    assert.equal(boundedQuotientSeries([exact(1)], [{ value: scaledOf(1), uncertainty: scaledOf(1) }]), null);
+    assert.equal(boundedQuotientSeries([exact(1)], [exact(0)]), null);
+  });
+});
+
 describe("hasBoundedRoute", () => {
   // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
   it("names the rules with a bounded route, and no other call", () => {
-    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH"];
+    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10"];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
-    assert.deepEqual(["IF", "POWER", "TAN", "LOG", "toString", "constructor"].filter(hasBoundedRoute), []);
+    assert.deepEqual(["IF", "POWER", "TAN", "SQRT", "toString", "constructor"].filter(hasBoundedRoute), []);
+  });
+
+  it("reads each generation of routes on its own, each extending the one before and the last naming every route", () => {
+    ROUTE_GENERATIONS.forEach((routes, g) => {
+      assert.deepEqual(routes.filter(hasBoundedRoute), routes);
+      assert.deepEqual(routes.slice(0, ROUTE_GENERATIONS[g - 1]?.length ?? 0), ROUTE_GENERATIONS[g - 1] ?? []);
+    });
+    assert.deepEqual(ROUTE_GENERATIONS.at(-1), ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10"]);
   });
 
   it("gives functionView no rule for an inherited name", () =>
@@ -250,6 +297,65 @@ describe("functionView", () => {
   it("bounds a subnormal coefficient and trusts one the route cannot bound", () => {
     assert.deepEqual(functionView("EXP", [[-745, 1]], [Math.exp(-745), Math.exp(-745)])?.trusted, [false, false]);
     assert.deepEqual(functionView("EXP", [[-1e6, 1]], [0, 0])?.trusted, [true, true]);
+  });
+
+  it("takes LOG of one or two arguments and LOG10 of one only", () => {
+    const [a, plain] = [
+      [1, 1e-200, 0],
+      [0, 4.3429448190325175e-201, 0],
+    ];
+    assert.ok(functionView("LOG", [a], plain) !== null);
+    assert.ok(functionView("LOG", [a, [10, 0, 0]], plain) !== null);
+    assert.ok(functionView("LOG10", [a], plain) !== null);
+    assert.equal(functionView("LOG10", [a, [10, 0, 0]], plain), null);
+    assert.equal(functionView("LOG", [a, [10, 0, 0], [10, 0, 0]], plain), null);
+    assert.equal(functionView("LOG", [], plain), null);
+  });
+
+  it("is null for LOG where either logarithm is not defined or the base's logarithm reaches 0", () => {
+    assert.equal(
+      functionView(
+        "LOG",
+        [
+          [-1, 1, 0],
+          [10, 0, 0],
+        ],
+        [0, 0, 0],
+      ),
+      null,
+    );
+    assert.equal(
+      functionView(
+        "LOG",
+        [
+          [2, 1, 0],
+          [0, 1, 0],
+        ],
+        [0, 0, 0],
+      ),
+      null,
+    );
+    assert.equal(
+      functionView(
+        "LOG",
+        [
+          [2, 1, 0],
+          [1, 0, 0],
+        ],
+        [0, 0, 0],
+      ),
+      null,
+    );
+  });
+
+  it("bounds LOG10's lost coefficient as the base's rounded logarithm leaves it", () => {
+    const view = functionView("LOG10", [[1, 1e-200, 0]], [0, 4.3429448190325175e-201, 0]);
+    assert.deepEqual(view?.trusted, [true, true, false]);
+    const lost = view?.bounds()[2];
+    // x² is −1E−400/(2 ln 10), read here lifted by 2^SHIFT out of the doubles' range.
+    const SHIFT = 1000;
+    const lifted = lost === undefined ? Number.NaN : plainValue({ ...lost.value, exponent: lost.value.exponent + SHIFT });
+    assert.ok(isNear(lifted, (-1e-100 / (2 * Math.LN10)) * (1e-300 * 2 ** SHIFT)), String(lifted));
   });
 
   it("is null for EXP whose start is past the exact reduction", () => {
