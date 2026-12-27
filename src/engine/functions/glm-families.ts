@@ -5,11 +5,12 @@
  * family has a weight of 1. Gaussian and Gamma estimate their scale; the rest have a scale of 1.
  */
 
-import { binomialLogTerm, binomialLogTermOfDeviances, deviance as bd0, negativeBinomialLogTerm, poissonLogTerm, smallTrialsLogTerm } from "./binomialTerm";
+import { binomialLogTerm, binomialLogTermOfDeviances, deviance as bd0, negativeBinomialLogTerm, poissonLogTerm, smallCountLogTerm } from "./binomialTerm";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import { negativeBinomialFractionLogTerm } from "./nb-fraction-log-term-math";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
+import { SMALL_SHAPE } from "./small-shape-past-turn-math";
 import { logGamma } from "./special-functions";
 import { tailedHalfDeviances, type Tails } from "./glm-tail-math";
 
@@ -104,12 +105,9 @@ function binomialLogLikelihood(y: number, mean: number, weight: number, _scale: 
   if (tails === undefined) return binomialLogTerm(weight * y, weight, mean, 1 - mean);
   const [successes, failures] = [weight * y, weight * tails.observed];
   if (tails.residual === undefined || failures <= 0 || successes <= 0) return binomialLogTerm(successes, weight, mean, tails.fitted, failures);
-  if (weight < ONE_TRIAL) return smallTrialsLogTerm(successes, failures, mean, tails.fitted);
+  if (Math.min(successes, failures) <= SMALL_SHAPE) return smallCountLogTerm(successes, failures, mean, tails.fitted);
   return binomialLogTermOfDeviances(successes, failures, weight, tailedHalfDeviances(y, mean, weight, tails, tails.residual));
 }
-
-// Below one trial the saddle point's Stirling remainders cancel to the log-likelihood's own size.
-const ONE_TRIAL = 1;
 
 /** The negative binomial family with variance μ + αμ², α fixed. */
 function negativeBinomial(alpha: number): Family {

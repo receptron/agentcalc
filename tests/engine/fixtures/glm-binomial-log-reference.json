@@ -406,6 +406,50 @@
       "deviance": 0.0,
       "pearson": 0.0,
       "pseudoR2": 0.0
+    },
+    {
+      "name": "tinyCountMidpoint",
+      "successes": [5.551115123125783e-17, 5.551115123125784e-17],
+      "trials": [1, 1],
+      "coefficients": [-37.42994775023705],
+      "standardErrors": [94906265.62425154],
+      "logLikelihood": -4.155558980282975e-15,
+      "deviance": 1.3684555315672042e-48,
+      "pearson": 1.3684555315672042e-48,
+      "pseudoR2": 0.0
+    },
+    {
+      "name": "tinyCountEqual",
+      "successes": [5.551115123125783e-17, 5.551115123125783e-17],
+      "trials": [1, 1],
+      "coefficients": [-37.42994775023705],
+      "standardErrors": [94906265.62425154],
+      "logLikelihood": -4.155558980282975e-15,
+      "deviance": 0.0,
+      "pearson": 0.0,
+      "pseudoR2": 0.0
+    },
+    {
+      "name": "quarterCount",
+      "successes": [0.25, 0.25],
+      "trials": [0.75, 0.75],
+      "coefficients": [-1.0986122886681098],
+      "standardErrors": [1.1547005383792515],
+      "logLikelihood": -0.6854653463690735,
+      "deviance": 0.0,
+      "pearson": 0.0,
+      "pseudoR2": 0.0
+    },
+    {
+      "name": "pastQuarterCount",
+      "successes": [0.25000000000000006, 0.25000000000000006],
+      "trials": [0.75, 0.75],
+      "coefficients": [-1.0986122886681096],
+      "standardErrors": [1.1547005383792512],
+      "logLikelihood": -0.6854653463690736,
+      "deviance": 0.0,
+      "pearson": 0.0,
+      "pseudoR2": 0.0
     }
   ]
 }

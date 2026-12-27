@@ -70,6 +70,13 @@ CONSTANT_ONLY_CASES = [
     # equal arguments.
     ("tinySuccesses", [0.51 * 2.0**-53] * 2, [0.507438] * 2),
     ("tinyFailures", [0.475303 - 2.0**-54] * 2, [0.475303] * 2),
+    # Tiny success counts on one trial: a midpoint, and a log-likelihood whose sign the saddle point loses.
+    ("tinyCountMidpoint", [2.0**-54, 2.0**-54 + 2.0**-106], [1, 1]),
+    ("tinyCountEqual", [2.0**-54] * 2, [1, 1]),
+    # Three quarters of a trial with a quarter of successes, then just past a quarter: either side of the smaller
+    # count's series reach.
+    ("quarterCount", [0.25] * 2, [0.75] * 2),
+    ("pastQuarterCount", [0.25 + 2.0**-54] * 2, [0.75] * 2),
 ]
 CASES = [
     # #675's rows: #601's, under the log link.

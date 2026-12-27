@@ -10,7 +10,7 @@
 import { log1pmx } from "./log1pmx";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import { logGamma, stirlingCorrection, stirlingCorrectionRiseOverB } from "./special-functions";
-import { logGammaOnePlusOverB, logGammaRiseOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
+import { logGammaOnePlusOverB, logGammaRiseOverB } from "./small-shape-past-turn-math";
 
 const HALF = 0.5;
 const LN_2PI = Math.log(2 * Math.PI);
@@ -115,20 +115,17 @@ export function binomialLogTerm(x: number, n: number, p: number, q: number, fail
 export const binomialLogTermOfDeviances = (x: number, rest: number, n: number, deviances: number): number =>
   saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
 
-/** ln Γ(1 + b)/b for b > 0, through its series where b is small, so a tiny count keeps its digits. */
-const logGammaOnePlusRatio = (b: number): number => (b <= SMALL_SHAPE ? logGammaOnePlusOverB(b) : logGamma(1 + b) / b);
-
-/** ln C(x + rest, x) for counts below one trial: b·((ln Γ(1 + a + b) − ln Γ(1 + a))/b − ln Γ(1 + b)/b) for the smaller
- *  count b, so log-gammas at nearly equal arguments are never subtracted. */
+/** ln C(a + b, b) for the smaller count b ≤ SMALL_SHAPE, as b·((ln Γ(1 + a + b) − ln Γ(1 + a))/b − ln Γ(1 + b)/b): no
+ *  log-gammas at nearly equal arguments are subtracted. */
 function smallLogChoose(x: number, rest: number): number {
   const [small, large] = x < rest ? [x, rest] : [rest, x];
-  if (small > SMALL_SHAPE) return (x + rest) * logGammaOnePlusRatio(x + rest) - x * logGammaOnePlusRatio(x) - rest * logGammaOnePlusRatio(rest);
   return small * (logGammaRiseOverB(1 + large, small, stirlingCorrectionRiseOverB) - logGammaOnePlusOverB(small));
 }
 
-/** ln(C(n, x) pˣ q^rest) for 0 < x, rest and n = x + rest below one trial, from the log-binomial coefficient and the
- *  two weighted log probabilities: there the Stirling remainders grow like −½ ln n and cancel to the term's size. */
-export const smallTrialsLogTerm = (x: number, rest: number, p: number, q: number): number =>
+/** ln(C(x + rest, x) pˣ q^rest) where the smaller of x and rest is at most SMALL_SHAPE, from the log-binomial
+ *  coefficient and the two weighted log probabilities: there the saddle point's Stirling remainders grow like
+ *  −½ ln of that count and cancel to the term's size. */
+export const smallCountLogTerm = (x: number, rest: number, p: number, q: number): number =>
   smallLogChoose(x, rest) + logEdgePower(x, p, q) + logEdgePower(rest, q, p);
 
 /** C(n, x) pˣ qⁿ⁻ˣ, as binomialLogTerm. */
