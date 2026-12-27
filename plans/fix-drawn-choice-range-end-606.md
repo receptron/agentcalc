@@ -18,8 +18,8 @@ answer is the one the same decision bound by `LET` gives.
 The rule says what is PERMITTED (`plainDecision.ts`), and anything else is left as before; it deliberately refuses
 some safe forms. Permitted: IF, IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and
 whose other arguments are each a written value or one cell, with no array constant, range, sheet mark, percent or
-spaced bracket in it; the range's other end one cell touching the operator, the range standing alone as an argument (only a bracket, a
-comma or the formula's edge on either side); the text
+spaced bracket in it; the range's other end one cell touching the operator, the range the whole formula or a whole argument of SUM, ROWS,
+COLUMNS, COUNT, COUNTA, AVERAGE, MIN, MAX or PRODUCT; the text
 read around the call drawing nothing and miscounting no call; and no missing sheet named in the call.
 
 ## Tests

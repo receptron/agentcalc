@@ -82,6 +82,10 @@ describe("a choice read as before", () => {
     ["ERROR.TYPE(SUM(foo:IF(RAND()<2,2,A1):A3))", 5, 5],
     ["ERROR.TYPE(SUM(名A1:IF(RAND()<2,2,A1)))", 5, 5],
     ["ERROR.TYPE(SUM(IF(RAND()<2,2,A1):A1 %))", 3, 5],
+    ["IFNA(SUM(NA() (IF(RAND()<2,2,A2):A3)),42)", 42, 2],
+    ["IFNA(ROWS((NA(),IF(RAND()<2,2,A2):A3)),42)", 42, 2],
+    ["IFNA(SUM(NA() OFFSET(IF(RAND()<2,2,A2):A3,0,0):A3),42)", 42, 2],
+    ['ERROR.TYPE(SUM(INDIRECT("foo") OFFSET(IF(RAND()<2,2,A2):A3,0,0):A3))', 4, 3],
   ];
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));

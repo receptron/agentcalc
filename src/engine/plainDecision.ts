@@ -3,7 +3,7 @@
  * permitted is listed, and anything else is left to the range's own reading, so some safe forms are refused too: IF,
  * IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and whose other arguments are each
  * a written value or a cell, with no array constant, range or spaced bracket in it; and the range's other end one cell,
- * the range standing alone as an argument.
+ * the range the whole formula or a whole argument of SUM, ROWS or another plain reader.
  */
 
 import { takesOwnCount } from "./heldDecisions";
@@ -19,8 +19,11 @@ const UNPLAIN_MARKS = /[{:!%]|[\w.]\s+\(/;
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const CELL_BEFORE = /\$?[A-Z]{1,3}\$?\d+$/i;
 const CELL_AFTER = /^\$?[A-Z]{1,3}\$?\d+/i;
-const OPENS = ["", "(", ",", "="];
-const CLOSES = ["", ")", ","];
+const OPENS = ["(", ","];
+const CLOSES = [")", ","];
+// The calls a range standing as their whole argument is read by alone, before any other argument's error matters.
+const READERS: ReadonlySet<string> = new Set(["SUM", "ROWS", "COLUMNS", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"]);
+const CALL_NAME_BEFORE = /(?<![\w.])[A-Z][\w.]*$/i;
 
 /** Whether `arg` is a written value or one cell. */
 const isPlainArm = (arg: string): boolean => isWrittenValue(arg) || CELL.test(arg.trim());
@@ -38,8 +41,8 @@ export function isPlainDecision(parts: { name: string; args: readonly string[] }
 }
 
 /** Whether the call at `start` to `end` (exclusive) of `text` ends a range whose other end is one cell, the operator
- *  touching both, and the range stands alone as an argument: nothing but a bracket, a comma or the formula's edge on
- *  either side, so no intersection, chain, percent or name glued to it. */
+ *  touching both, and the range is the whole formula or a whole argument of a listed reader, so no intersection, union,
+ *  chain, percent or name is glued to it. */
 export function endsBesideOneCell(text: string, start: number, end: number): boolean {
   if (text[end] === ":") {
     const cell = CELL_AFTER.exec(text.slice(end + 1))?.[0];
@@ -49,8 +52,27 @@ export function endsBesideOneCell(text: string, start: number, end: number): boo
   return cell !== undefined && standsAlone(text, start - 1 - cell.length, end);
 }
 
-/** Whether `text` from `start` to `end` (exclusive) has only a bracket, a comma or the edge on either side. */
-const standsAlone = (text: string, start: number, end: number): boolean => OPENS.includes(text[start - 1] ?? "") && CLOSES.includes(text[end] ?? "");
+/** Whether `text` from `start` to `end` (exclusive) is the whole formula, or a whole argument of a call `READERS` lists. */
+function standsAlone(text: string, start: number, end: number): boolean {
+  const blanked = blankedLiterals(text);
+  const reader = enclosingCallName(blanked, start);
+  if (reader === "") return (start === 0 || (start === 1 && text[0] === "=")) && end === text.length;
+  return reader !== null && READERS.has(reader) && OPENS.includes(blanked[start - 1] ?? "") && CLOSES.includes(blanked[end] ?? "");
+}
+
+/** The name of the call whose bracket holds position `at` of `blanked` (uppercased), "" at the top level, or null where
+ *  the bracket is no call's (a group or a union). */
+function enclosingCallName(blanked: string, at: number): string | null {
+  const depth = { value: 0 };
+  const open = [...blanked.slice(0, at)].reverse().findIndex((char) => {
+    if (char === ")") depth.value += 1;
+    else if (char === "(" && depth.value-- === 0) return true;
+    return false;
+  });
+  if (open === -1) return "";
+  const name = CALL_NAME_BEFORE.exec(blanked.slice(0, at - open - 1))?.[0];
+  return name === undefined ? null : name.toUpperCase();
+}
 
 /** Whether every call written in `text` is given an argument count it takes (`takesArguments`): a miscounted one fails
  *  the whole formula, which a decision taken out of it must not turn into a later error. */
