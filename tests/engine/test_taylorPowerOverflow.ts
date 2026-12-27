@@ -281,7 +281,7 @@ describe("a start whose power is below the normal numbers (#503)", () => {
   const PLAIN_LINEAR = 2.154199736365079e-46;
   const PLATFORM_ULPS = 4;
   it("keeps the plain series before its first lost step where the start's power is subnormal and not formed exactly", () => {
-    // generate_taylor_power_underflow_reference.py; main answered -0 for x², as the step's quotient by 2·a_0 overflowed.
+    // generate_taylor_power_underflow_reference.py; main answered -0 for x², as the denominator 2·a_0 overflowed.
     assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -4.9996459144337e-309]);
     // The plain route rests on Math.pow, whose last digit differs between platforms' math libraries.
     const start = 4.469444793151709e-247;

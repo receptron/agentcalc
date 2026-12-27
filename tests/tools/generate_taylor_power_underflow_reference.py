@@ -3,7 +3,7 @@
 # dependencies = ["mpmath==1.3.0"]
 # ///
 """Reference Taylor coefficients for tests/engine/test_taylorPowerUnderflow.ts and test_taylorPowerOverflow.ts: a constant power a(x)^r of a series whose
-start's power a_0^r is below the doubles, though later coefficients need not be.
+start's power a_0^r is below the normal doubles, though later coefficients need not be.
 
 Each series is worked in mpmath at PRECISION_DIGITS digits from the doubles the formula's literals round to, by the
 truncated-series recurrence p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Prints each case's coefficients
