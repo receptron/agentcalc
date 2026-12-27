@@ -373,6 +373,9 @@ function projection(data: GlmData, model: GlmModel, average: number): number[] |
   return isSpreadsheetErrorValue(solved) ? null : solved.map((coefficient, j) => coefficient / (largest[j] || 1));
 }
 
+// A positive start's largest mean in a range bounded by 1; an unbounded one starts at the outcomes' average.
+const BOUNDED_START_MEAN = 0.5;
+
 /** The point the first step is halved toward, and which points on the way count as inside: the constant-only fit, or
  *  without a constant column and for a concave log-likelihood (where an interior stationary point is the maximum),
  *  the projection, or where it is not clearly inside a point with every mean positive, whose path admits only points
@@ -387,7 +390,7 @@ function startAnchor(data: MergedRows, model: GlmModel, average: number): { poin
   const projected = projection(data, model, average);
   if (projected !== null && inside(projected)) return { point: projected, inside };
   // A projection on the edge says nothing of the maximum: any point with every mean positive is a start inside.
-  const positive = positiveStart(data.design);
+  const positive = positiveStart(data.design, model.family.validMean(1) ? average : BOUNDED_START_MEAN);
   return positive === null ? null : { point: positive, inside };
 }
 

@@ -70,6 +70,21 @@ const EDGE_MAXIMUM_ROWS = [
 ];
 // The Poisson identity fit on the same rows: each score is 1/coefficient − 4, so both are a quarter.
 const POISSON_ON_EDGE = 1 / 4;
+// Codex's rows (successes, x, z, trials) whose third row's terms are tiny: a start clears the margin only with balanced
+// coefficients, and fits where it does.
+const NARROW_ROW_SIZES = [1.1e-8, 1.3e-8];
+const narrowRows = (size: number): number[][] => [
+  [5, 1, 0, 10],
+  [5, 0, 1, 10],
+  [0, size, size / 2, 10],
+  [160, 0, 0.5, 200],
+];
+// The narrow fits differ only through the third row's tiny terms.
+const NARROW_TOLERANCE = 1e-6;
+// #681's rows with counts far past 1: the Poisson start must sit at the counts' scale, not at a mean of a half.
+const LARGE_COUNT = 2 ** 80;
+// A design long enough to pass the runtime's argument limit for a spread call.
+const LONG_DESIGN_ROWS = 150000;
 const OPPOSITE_ROWS = [
   [1, 1],
   [0, -1],
@@ -202,6 +217,20 @@ describe("GLM's start without a constant column where the projected start lies o
     });
   });
 
+  it("fits where only balanced coefficients clear the margin beside a row of tiny terms", () => {
+    const fits = NARROW_ROW_SIZES.map((size) => spilledBeside('=GLM(A1:A4,B1:C4,"binomial","identity",FALSE,,,D1:D4)', narrowRows(size)));
+    const coefficients = fits.map((table) => [table[1]?.[COEFFICIENT_COLUMN], table[2]?.[COEFFICIENT_COLUMN]].map(Number));
+    coefficients[1]?.forEach((value, at) => assertNear(coefficients[0]?.[at] ?? Number.NaN, value, NARROW_TOLERANCE, "narrow"));
+  });
+
+  it("fits a Poisson identity fit with counts far past 1 from a start at their scale", () => {
+    const rows = ON_EDGE_ROWS(1).map(([y = 0, x = 0, z = 0]) => [y * LARGE_COUNT, x, z]);
+    const table = spilledBeside('=GLM(A1:A4,B1:C4,"poisson","identity",FALSE)', rows);
+    [table[1]?.[COEFFICIENT_COLUMN], table[2]?.[COEFFICIENT_COLUMN]].forEach((value) =>
+      assertNear(Number(value), POISSON_ON_EDGE * LARGE_COUNT, PROJECTED_START_TOLERANCE, "large counts"),
+    );
+  });
+
   it("fits a Poisson identity fit whose projected start is on the edge", () => {
     const rows = ON_EDGE_ROWS(1).map(([y = 0, x = 0, z = 0]) => [y, x, z]);
     const table = spilledBeside('=GLM(A1:A4,B1:C4,"poisson","identity",FALSE)', rows);
@@ -218,7 +247,7 @@ describe("positiveStart", () => {
   it("makes every mean positive with the largest a half, in any column units", () => {
     [1, 1e-300, 1e300, -3].forEach((scale) => {
       const design = [NO_CONSTANT_X.map((x) => x * scale), ON_EDGE_OTHER];
-      const start = positiveStart(design);
+      const start = positiveStart(design, 1 / 2);
       assert.ok(start !== null);
       const means = meansOf(design, start);
       assert.ok(means.every((mean) => mean > 0) && isNear(Math.max(...means), 1 / 2, PROJECTED_START_TOLERANCE), `scale ${scale}: ${means}`);
@@ -234,11 +263,29 @@ describe("positiveStart", () => {
         [1, 2, 0],
         [0, 0, 0],
       ],
-    ].forEach((design) => assert.equal(positiveStart(design), null, JSON.stringify(design)));
+    ].forEach((design) => assert.equal(positiveStart(design, 1 / 2), null, JSON.stringify(design)));
+  });
+
+  it("is null where the coefficients would not map back to finite ones", () => {
+    assert.equal(
+      positiveStart(
+        [
+          [1e-310, 0],
+          [0, 1],
+        ],
+        1 / 2,
+      ),
+      null,
+    );
+  });
+
+  it("answers over a design longer than a spread call takes", () => {
+    const design = [Array.from({ length: LONG_DESIGN_ROWS }, (_, row) => row + 1)];
+    assert.equal(positiveStart(design, 1 / 2)?.length, 1);
   });
 
   it("is null without rows or columns", () => {
-    assert.equal(positiveStart([]), null);
-    assert.equal(positiveStart([[]]), null);
+    assert.equal(positiveStart([], 1 / 2), null);
+    assert.equal(positiveStart([[]], 1 / 2), null);
   });
 });
