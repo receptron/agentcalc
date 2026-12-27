@@ -11,6 +11,7 @@ import { calinskiHarabasz, clusterCountFailure, daviesBouldin, silhouetteSamples
 import { distanceOver, EUCLIDEAN, MAX_DISTANCE_PAIRS, type Metric } from "./distance-metrics-math";
 import { labelClasses } from "./label-classes-math";
 import { labelOf, type Label } from "./metric-pairs-math";
+import { cellAt, denseCells, type SparseCells } from "../sparseCells";
 
 export const CLUSTER_SCORES = ["silhouette", "silhouette_samples", "calinski_harabasz", "davies_bouldin"] as const;
 export type ClusterScore = (typeof CLUSTER_SCORES)[number];
@@ -23,14 +24,19 @@ interface PairedRows {
 
 /** The data rows holding a number in every column and a label beside them: the first error cell (data first),
  *  #N/A for labels of another length than the data's rows, #CALC! when no row is left. */
-export function labelledRows(grid: CellArray, labelCells: readonly CellValue[]): PairedRows | SpreadsheetError {
-  const data = completeRows(grid);
+export const labelledRows = (grid: CellArray, labelCells: readonly CellValue[]): PairedRows | SpreadsheetError =>
+  labelledCompleteRows(completeRows(grid), denseCells(labelCells));
+
+/** labelledRows of the data's complete rows and the labels as stored cells, so a labelling too large to lay out
+ *  is read only at its kept places. */
+export function labelledCompleteRows(data: CompleteRows | SpreadsheetError, labelCells: SparseCells): PairedRows | SpreadsheetError {
   if (isSpreadsheetErrorValue(data)) return data;
-  const failed = labelCells.find((cell) => isSpreadsheetErrorValue(cell));
+  const failed = labelCells.values.find((cell) => isSpreadsheetErrorValue(cell));
   if (failed) return failed;
-  if (labelCells.length !== data.height) return NA_ERROR;
+  if (labelCells.size !== data.height) return NA_ERROR;
+  const labelAt = cellAt(labelCells);
   const used = data.kept.flatMap((row, at) => {
-    const cell = labelCells[row] ?? "";
+    const cell = labelAt(row);
     const label = cell === "" ? null : labelOf(cell);
     return label === null ? [] : [{ row, values: data.rows[at] ?? [], label }];
   });
