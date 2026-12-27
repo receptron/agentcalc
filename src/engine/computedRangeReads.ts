@@ -1,16 +1,21 @@
 import { blankElementsAsZero } from "./blankElement";
+import { parseFunctionArgs } from "./expressionText";
+import { FUNCTION_NAME_SOURCE } from "./functionName";
+import { closesBeforeEnd } from "./callExtent";
 import { bindingScopes, isBoundAt } from "./bindingScopes";
+import { isPermittedValueLet } from "./permittedValueLet";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { stripOuterParens } from "./outerParens";
 import { callParts } from "./unionCalls";
+import type { WrittenCall } from "./topLevelCalls";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
-import { holdsChoiceHandingDraw } from "./drawnChoiceText";
+import { blankedWords, holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
 import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
@@ -179,10 +184,16 @@ export function keepsDrawnArgument(name: string, args: readonly string[], text: 
 /** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
  *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, `keepsOperand`
  *  permits it (it also sees a name right after `:`), and no other argument may hand a callback that could read like it. */
-const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, ownNames: boolean): boolean =>
-  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg, ownNames && isWholeLet(arg)) && keepsOperand(arg);
+const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, ownNames: boolean, permitsValueLet: boolean): boolean =>
+  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg, ownNames && isWholeLet(arg), permitsValueLet) && keepsOperand(arg);
 
 const WHOLE_LET = /^LET\(/i;
+
+/** Whether the call `name` of `args` is one of `cellCalls`, those the cell's formula writes at its top. */
+export const isCellCall = (name: string, args: readonly string[], cellCalls: () => readonly WrittenCall[]): boolean =>
+  cellCalls().some(
+    (call) => call.name === name && call.args.length === args.length && call.args.every((arg, place) => keptKey(arg) === keptKey(args[place] ?? "")),
+  );
 
 /** Whether `arg` is one LET call written whole, so the read that keeps it is the one that evaluates it. */
 const isWholeLet = (arg: string): boolean => {
@@ -191,8 +202,10 @@ const isWholeLet = (arg: string): boolean => {
 };
 
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback,
- *  unless `ownNames` and a LET in `text` binds it, spelled as no built-in. */
-function keepsDrawnNames(text: string, ownNames: boolean): boolean {
+ *  unless `ownNames` and a LET in `text` binds it, spelled as no built-in. Where `permitsValueLet`, a LET
+ *  permittedValueLet.ts permits is kept too. */
+function keepsDrawnNames(text: string, ownNames: boolean, permitsValueLet: boolean): boolean {
+  if (permitsValueLet && isWholeLet(text) && !WRITES_TEXT.test(text) && isPermittedValueLet(blankedWords(text.trim()), LET_RULES)) return true;
   const handsDraw = handsDrawOnly(text);
   const scopes = ownNames ? bindingScopes(text) : [];
   const boundInText = (written: WrittenName): boolean =>
@@ -204,14 +217,39 @@ function keepsDrawnNames(text: string, ownNames: boolean): boolean {
   );
 }
 
+// A permitted LET is read again, so its calls are only those answering from numbers, logicals and errors alone: no
+// reference, sampler, clock or text, which may read as a date in the year the second read sees.
+const NUMERIC_CALLS = new Set(
+  "IF IFS IFERROR IFNA CHOOSE SWITCH AND OR NOT XOR NA ISERROR ISERR ISNA ISNUMBER ABS SIGN INT TRUNC ROUND ROUNDUP ROUNDDOWN MOD POWER SQRT EXP LN LOG LOG10 MIN MAX SUM PRODUCT".split(
+    " ",
+  ),
+);
+// A string literal or a joining `&` writes text.
+const WRITES_TEXT = /["&]/;
+
+const LET_RULES = {
+  isPermittedCall: (name: string): boolean => NUMERIC_CALLS.has(name) && keptCall(name),
+  isBuiltIn: (name: string): boolean => functionRegistry.isBuiltIn(name),
+};
+
 /** The drawn arguments a call keeps, by key, each saying whether it stands at one of the call's range places. */
 export type DrawnKeys = ReadonlyMap<string, boolean>;
 
 const NO_KEYS: DrawnKeys = new Map();
 
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
- *  first, so a call drawing nothing scans no sibling. */
-export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnKeys => {
+ *  first, so a call drawing nothing scans no sibling. A permitted LET is kept only at a range place of a call that is
+ *  `isCellCall`, since a call around it may read it again, each read drawing anew, and only as the call's one drawing
+ *  argument as written (taken from `handedArgs`, before a range is settled into a value), since a reader or a probe may
+ *  take another draw before it. */
+export const drawnArgumentKeys = (
+  name: string,
+  args: readonly string[],
+  isCellCall: () => boolean = () => false,
+  handedArgs: readonly string[] = args,
+): DrawnKeys => {
+  const firstDrawing = firstDrawingPlace(handedArgs);
+  const drawingArguments = handedArgs.filter(drawsAnew).length;
   const drawing = args.map(drawsAnew);
   if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
@@ -221,9 +259,48 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
   const ownNames = letNamesAreValues(name, args);
   // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
   const kept = (arg: string, place: number): boolean =>
-    drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0), ownNames);
+    drawing[place] === true &&
+    keepsDrawn(
+      arg,
+      joined,
+      callbacks > (handsCallback[place] === true ? 1 : 0),
+      ownNames,
+      place === firstDrawing && drawingArguments === 1 && places.has(place) && isWholeLet(arg) && isCellCall(),
+    );
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
+
+/** Whether `rewritten`, a call rewritten whole from one written with `argsText`, keeps as many drawing arguments: a
+ *  rewrite that read a draw ahead (a lifted MATCH's match type) has taken it before the range reader could. */
+export function keepsDrawingArguments(argsText: string, rewritten: string): boolean {
+  const drawingIn = (args: readonly string[]): number => args.filter(drawsAnew).length;
+  const rewrittenArgs = rewritten.slice(rewritten.indexOf("(") + 1, rewritten.lastIndexOf(")"));
+  return drawingIn(parseFunctionArgs(argsText)) === drawingIn(parseFunctionArgs(rewrittenArgs));
+}
+
+/** The place of the first of `args` that draws, or -1. */
+export const firstDrawingPlace = (args: readonly string[]): number => args.findIndex(drawsAnew);
+
+const SOLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "is");
+
+/** Whether `text` is one call written whole, nothing outside its brackets, that writes a LET it may keep
+ *  (`writesRangeLet`): only such a call is read again unpadded, any other keeping its padded reading. */
+export function isSoleRangeLetCall(text: string): boolean {
+  const [, name, argsText] = text.match(SOLE_CALL) ?? [];
+  return name !== undefined && argsText !== undefined && !closesBeforeEnd(argsText) && writesRangeLet(name.toUpperCase(), parseFunctionArgs(argsText));
+}
+
+/** Whether `name`'s call writes a whole LET as its one drawing argument, at a range place: the only LET
+ *  `drawnArgumentKeys` may keep. */
+export function writesRangeLet(name: string, args: readonly string[]): boolean {
+  const firstDrawing = firstDrawingPlace(args);
+  return (
+    firstDrawing >= 0 &&
+    args.filter(drawsAnew).length === 1 &&
+    rangeArgumentPlaces(name, args.length).includes(firstDrawing) &&
+    isWholeLet(args[firstDrawing] ?? "")
+  );
+}
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 
