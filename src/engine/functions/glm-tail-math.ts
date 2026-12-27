@@ -6,9 +6,6 @@
 import { deviance as countHalfDeviance } from "./binomialTerm";
 import { log1pmx } from "./log1pmx";
 
-// Above this share a mean's failure share is the smaller, and the one 1 − μ would lose.
-export const UPPER_HALF = 0.5;
-
 /** A row's observed failure share and its fitted one, and q − f where the caller has it more accurately than their
  *  difference. */
 export interface Tails {
@@ -17,11 +14,11 @@ export interface Tails {
   residual?: number;
 }
 
-/** q − f: the residual the caller gave, else the shares' difference. */
-const residualOf = (tails: Tails): number => tails.residual ?? tails.fitted - tails.observed;
-
 /** Each row's fitted failure share, or null where the model forms 1 − μ from the mean. */
 export type FittedFailures = readonly number[] | null;
+
+// Above this share a mean's failure share is the smaller, and the one 1 − μ would lose.
+const HALF = 0.5;
 
 /** Data as a fit reads it: outcomes and, where the counts give them, failure shares. */
 interface Shares {
@@ -71,14 +68,10 @@ export const tailsOf = (data: Shares, fitted: FittedFailures, row: number, mean:
 /** The null model's tails for a row, as rowTails with the null model's mean and failure share. */
 export const nullTailsOf = (data: Shares, row: number, mean: number, failure: number): Tails | undefined => rowTails(data, row, mean, failure);
 
-/** Whether the summary reads a row's residual as q − f: where the caller gave it, or above ½ where q keeps the digits
- *  1 − μ would lose. */
-export const readsTails = (mean: number, tails: Tails): boolean => tails.residual !== undefined || mean > UPPER_HALF;
-
-/** The two half deviances T·y·ln(y/μ) − T(y − μ) and T·f·ln(f/q) − T(f − q) of a share from d = q − f = y − μ, so
- *  neither reads the rounded mean where it is close to the share; far from it, the ratio reads `mean` itself. */
-export function tailedHalfDeviances(y: number, mean: number, weight: number, tails: Tails): number {
-  const difference = residualOf(tails);
+/** The two half deviances T·y·ln(y/μ) − T(y − μ) and T·f·ln(f/q) − T(f − q) of a share from the residual
+ *  d = q − f = y − μ the caller gave, so neither reads the rounded mean where it is close to the share; far from it,
+ *  the ratio reads `mean` itself. */
+export function tailedHalfDeviances(y: number, mean: number, weight: number, tails: Tails, difference: number): number {
   const success = halfDevianceFrom(weight, y, mean, difference);
   return success + halfDevianceFrom(weight, tails.observed, tails.fitted, -difference);
 }
@@ -94,9 +87,10 @@ function halfDevianceFrom(weight: number, share: number, fit: number, difference
   return Math.abs(-weight * share * log1pmx(-difference / share));
 }
 
-/** (y − μ)² / (μ(1 − μ)) for one trial, the residual from the tails where they carry it, the variance from both. */
+/** (y − μ)² / (μ(1 − μ)) for one trial, the residual the tails carry, else from the failure shares above ½, the
+ *  variance from both tails. */
 export function tailedPearsonPart(y: number, mean: number, tails: Tails): number {
-  const residual = readsTails(mean, tails) ? residualOf(tails) : y - mean;
+  const residual = tails.residual ?? (mean > HALF ? tails.fitted - tails.observed : y - mean);
   return residual ** 2 / (mean * tails.fitted);
 }
 
@@ -105,6 +99,6 @@ export function tailedPearsonPart(y: number, mean: number, tails: Tails): number
 export function failureShares(successes: readonly number[], trials: readonly number[]): number[] {
   return successes.map((count, row) => {
     const total = trials[row] ?? 1;
-    return count >= UPPER_HALF * total ? (total - count) / total : 1 - count / total;
+    return count >= HALF * total ? (total - count) / total : 1 - count / total;
   });
 }

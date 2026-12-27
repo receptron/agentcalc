@@ -24,11 +24,12 @@ NEWTON_STEPS = 40
 FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "glm-binomial-log-reference.json"
 BIG = 1e15
 HUGE = 2**125
-# The third group's failures in steps of 2^72: HUGE·(1 − 2^-9)²/(1 − 2^-10) rounded to that grid.
-LINE_THIRD_STEPS = 26379680735224
 STEP = 2**72
 NEAR_ONE = HUGE - 2**115
 THIRTY_SECOND = HUGE - 2**120
+# Trials fewer than HUGE by a power of two, and the step of μ's on them.
+FEWER = 2**100
+FEWER_STEP = 2**47
 # Trials that are not a power of two, so a failure share (T − s)/T rounds where the counts do not.
 ODD_HUGE = 5 * 2**123
 # Constant-only fits (no constant column, x = 1) as (name, successes, trials): their maximum likelihood mean, the
@@ -70,21 +71,6 @@ CASES = [
         "trials": [HUGE] * 4,
         "xs": [0.0, 0.0, 1.0, 1.0],
     },
-    # Three such groups, the third's share the double nearest the line through the first two's logarithms: the fit is
-    # not saturated, and its residuals are a few steps of μ's.
-    {
-        "name": "halfwayLine",
-        "successes": [
-            HUGE - 2**115,
-            HUGE - 2**115 + 2**72,
-            HUGE - 2**116,
-            HUGE - 2**116 + 2**72,
-            HUGE - LINE_THIRD_STEPS * 2**72,
-            HUGE - LINE_THIRD_STEPS * 2**72 + 2**72,
-        ],
-        "trials": [HUGE] * 6,
-        "xs": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
-    },
     # Two groups of the same two rows: the slope is 0 and every summary is the null model's.
     {
         "name": "mirroredGroups",
@@ -125,6 +111,13 @@ CASES = [
         "name": "nearGroups",
         "successes": [HUGE // 8, 3 * HUGE // 8, HUGE // 8, 3 * HUGE // 8 + STEP],
         "trials": [HUGE] * 4,
+        "xs": [0.0, 0.0, 1.0, 1.0],
+    },
+    # The same shares on fewer trials, whose gain gives a fractional pseudo R².
+    {
+        "name": "nearGroupsFewer",
+        "successes": [FEWER // 8, 3 * FEWER // 8, FEWER // 8, 3 * FEWER // 8 + FEWER_STEP],
+        "trials": [FEWER] * 4,
         "xs": [0.0, 0.0, 1.0, 1.0],
     },
 ]

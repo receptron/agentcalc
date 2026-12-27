@@ -37,11 +37,6 @@ const SUMMARY_LABELS: [string, "logLikelihood" | "deviance" | "pearson" | "pseud
   ["Pseudo R-squ. (CS)", "pseudoR2"],
 ];
 
-// A fit that is not saturated takes q through rounded coefficients, a few ulps of q off residuals hundreds of them
-// wide; its summary is stationary at the fit, so it moves by about the square of that share.
-const STATIONARY_TOLERANCE = 1e-4;
-const SUMMARY_TOLERANCES: Record<string, number> = { halfwayLine: STATIONARY_TOLERANCE };
-
 const assertNear = (value: unknown, reference: number, label: string, tolerance = RELATIVE_TOLERANCE, floor = 0): void =>
   assert.ok(
     typeof value === "number" && Math.abs(value - reference) <= Math.max(tolerance * Math.abs(reference), floor),
@@ -67,8 +62,7 @@ describe("GLM's binomial log-link fit with means near 1, against high-precision 
       reference.standardErrors.forEach((value, j) => assertNear(table[j + 1]?.[ERROR_COLUMN], value, `standard error ${j}`));
     });
     it(`${reference.name}: log-likelihood, deviance, Pearson χ² and pseudo R²`, () => {
-      const tolerance = SUMMARY_TOLERANCES[reference.name] ?? RELATIVE_TOLERANCE;
-      SUMMARY_LABELS.forEach(([label, key]) => assertNear(table.find((row) => row[0] === label)?.[1], Number(reference[key]), label, tolerance));
+      SUMMARY_LABELS.forEach(([label, key]) => assertNear(table.find((row) => row[0] === label)?.[1], Number(reference[key]), label));
     });
   });
 });

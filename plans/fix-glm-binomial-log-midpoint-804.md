@@ -10,7 +10,7 @@ residual rounds to 0 and the other's to a whole step, and the summary is about t
 
 ## Change
 
-Settled with Codex in a design consult on the issue, and reshaped after review rounds 1 and 2. The summary decisions
+Settled with Codex in a design consult on the issue, and reshaped after review rounds 1 to 4. The summary decisions
 live in `glm-summary-tails-math.ts` (pure).
 
 - **Where the counts fix the maximum**: the rows are grouped by their design row. The fit's maximum is known from the
@@ -24,15 +24,12 @@ live in `glm-summary-tails-math.ts` (pure).
 - **The likelihood gain**: where the counts fix the maximum, the fit carries the log-likelihood it gains over the null
   model, Σ T·KL(share at the maximum ‖ P), formed from the shares' exact difference. The pseudo R² reads it, because
   the difference of two rounded log-likelihoods can lose or reverse a gain far below their ulps.
-- **Any other fit**: a row also takes its tails where q − f holds the residual that y − μ lost. That means past q's
-  rounding (the predictor's rounding Σ|x·β| through dq/dη = −μ, plus −expm1's) and away from y − μ by more than that
-  rounding and √ε of itself. It is decided once for all rows that share a fitted share, so the rows about one fitted
-  mean take one arithmetic. Within the predictor's rounding an exact fit keeps main's arithmetic, even where the slope
-  cancels most of the constant. Where every mean is its row's share, the fit is exact as μ reads it; q's distance
-  from f is then the coefficients' error, and nothing is recovered.
-- **The null model** has its mean from the pooled share rounded once. A row is read from the counts at that share
-  wherever the fit's row took tails, so the fit and the null model read a row alike and the pseudo R² stays finite.
-- Where a row carries an exact residual, or above ½ with tails, the deviance and the log-likelihood take both half
+- **Any other fit** keeps main's summary: #675's tails, the fit's means, and the pseudo R² from the two
+  log-likelihoods. Rounds 3 and 4 found that recovering residuals from q against y − μ, or reading the null model
+  exactly, broke fits that are not resolved to the residuals' scale: the decision mixed roundings across rows and a
+  better null model turned the pseudo R² into #NUM!. The rounded coefficients cannot tell a residual from their own
+  error, so only fits whose maximum the counts fix change.
+- Where a row carries an exact residual, the deviance and the log-likelihood take both half
   deviances from d = q − f = y − μ. Each side x against its fit m is −T·x·log1pmx(−(x − m)/x) where m is within a
   factor of two of x, and otherwise the counts' own deviance, which reads m itself and gives T·m at x = 0. Pearson's part takes the
   same residual. `binomialTerm.ts` exposes the saddle-point term from given half deviances.
@@ -48,17 +45,13 @@ live in `glm-summary-tails-math.ts` (pure).
   - three groups sharing one share beside a constant, at 31/32 and at 3/4, whose pseudo R² is 0;
   - three symmetric groups whose shares differ but whose slope score vanishes, whose pseudo R² is 0;
   - two saturated groups a step of μ's apart, whose pseudo R² is 1;
-  - a mean far below one row's share;
-  - a three-group line that is not saturated. Its q comes through rounded coefficients, so it is compared to a
-    tolerance set by the square of q's rounding over the residual.
+  - the same at fewer trials, whose pseudo R² is a fraction;
+  - a mean far below one row's share.
 - An exact two-group fit whose slope cancels most of the constant: deviance and Pearson 0, and main's log-likelihood.
 - An exact geometric fit outside the known maxima: deviance and Pearson 0, as on main.
 - `tests/engine/test_glmSummaryTails.ts`:
-  - the predictor's rounding keeping an exact fit;
-  - one decision per fitted share;
   - the exact shares and residuals, either side of a rounded mean and with trials that are not a power of two;
   - when the counts fix the maximum (vanishing scores included), and when they do not, with the likelihood gain;
-  - no recovery where every mean is its row's share;
   - a row without successes.
 - #798's exact-fit and near-perfect tests are unchanged, except its means near 0: those now match the reference to
   the last bit, one ulp from main.

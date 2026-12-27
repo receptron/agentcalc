@@ -46,8 +46,9 @@ import {
   type FittedFailures,
   type GatedFailures,
   type Tails,
+  tailsOf,
 } from "./glm-tail-math";
-import { exactMaximum, fittedTails, type KnownMaximum, knownFit, pooledShare, type RowTails } from "./glm-summary-tails-math";
+import { knownFit, type RowTails } from "./glm-summary-tails-math";
 import { positiveStart, signedStart, START_MARGIN_SHARE } from "./glm-positive-start-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -483,6 +484,10 @@ function irls(data: GlmData, model: GlmModel, starts: readonly number[], average
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
+/** The outcomes' common value where they share one, which a weighted mean of rounded sums need not give back; else
+ *  their weighted mean. */
+const sharedOrAverage = (data: GlmData): number => (data.ys.every((y) => y === data.ys[0]) ? (data.ys[0] ?? Number.NaN) : weightedAverage(data));
+
 /** The outcomes' mean, each weighted by its trials. */
 const weightedAverage = ({ ys, weights }: GlmData): number => sum(ys.map((y, row) => y * (weights[row] ?? 1))) / sum(weights);
 
@@ -679,22 +684,14 @@ interface SummaryReading {
   likelihoodGain?: number;
 }
 
-/** The means and tails the summary takes: each row's from the counts where they fix the fit's maximum; else the fit's
- *  means, with #675's tails and those where q − f holds the residual y − μ lost beyond the predictor's rounding. */
+/** The means and tails the summary takes: each row's from the counts where they fix the fit's maximum, with the
+ *  likelihood gain; else the fit's means with #675's tails, main's arithmetic. */
 function summaryReading(data: GlmData, coefficients: readonly number[], means: number[], fitted: FittedFailures): SummaryReading {
   if (fitted === null) return { means, tails: null };
   const known = knownFit(data, data.design, coefficients.length);
-  if (known !== null) {
-    const { maxima, likelihoodGain } = known;
-    return { means: maxima.map(({ mean }) => mean), tails: maxima.map(({ tail }) => tail), likelihoodGain };
-  }
-  const roundings = data.ys.map((_, row) =>
-    predictorRounding(
-      data.design.map((column) => column[row] ?? 0),
-      coefficients,
-    ),
-  );
-  return { means, tails: fittedTails(data, fitted, means, roundings) };
+  if (known === null) return { means, tails: means.map((mean, row) => tailsOf(data, fitted, row, mean)) };
+  const { maxima, likelihoodGain } = known;
+  return { means: maxima.map(({ mean }) => mean), tails: maxima.map(({ tail }) => tail), likelihoodGain };
 }
 
 /** The maximum-likelihood fit, or #NUM!. */
@@ -730,27 +727,18 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
 
 /** The constant-only model's log-likelihood, statsmodels' llnull: every mean the weighted mean of
  *  the outcomes, at the fitted model's scale. */
-function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number, fitTails: RowTails | null): number {
-  if (data.successes !== undefined) return countNullLogLikelihood(model, data, data.successes, scale, fitTails);
-  const average = averageOf(model, data);
+function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number): number {
+  // With failure shares from the counts, a common outcome is the null mean itself, not a weighted mean rounded off it.
+  const average = data.failures === undefined ? averageOf(model, data) : sharedOrAverage(data);
   if (model.countRange === true) return sum(data.ys.map((y) => countLogTerm(y, average, Math.log(average))));
-  return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale)));
+  const failureAverage = data.failures === undefined ? null : sharedOrAverage({ ...data, ys: data.failures });
+  const tails = (row: number): Tails | undefined => (failureAverage === null ? undefined : nullTailsOf(data, row, average, failureAverage));
+  return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale, tails(row))));
 }
 
-/** The null model's log-likelihood from the counts: its mean the pooled share rounded once; a row read from the
- *  counts exactly at that share where the fit's row took tails, so the fit and the null model read a row alike;
- *  elsewhere #675's at the null model's mean. */
-function countNullLogLikelihood(model: GlmModel, data: GlmData, successes: readonly number[], scale: number, fitTails: RowTails | null): number {
-  const share = pooledShare(
-    successes,
-    data.weights,
-    data.ys.map((_, row) => row),
-  );
-  const maximumAt = (row: number): KnownMaximum => exactMaximum(successes[row] ?? Number.NaN, data.weights[row] ?? Number.NaN, share);
-  const { mean, failure } = maximumAt(0);
-  const tails = (row: number): Tails | undefined => (fitTails?.[row] === undefined ? nullTailsOf(data, row, mean, failure) : maximumAt(row).tail);
-  return sum(data.ys.map((y, row) => model.family.logLikelihood(y, mean, data.weights[row] ?? 1, scale, tails(row))));
-}
+/** The null model's log-likelihood less the fit's: minus the gain where the fit carries it, else the difference. */
+const nullLoss = (model: GlmModel, data: GlmData, fit: GlmFit): number =>
+  fit.likelihoodGain === undefined ? nullLogLikelihood(model, data, fit.scale) - fit.logLikelihood : -fit.likelihoodGain;
 
 /** The summary rows under the coefficient table: POISSON.REG's, then the scale. */
 export function glmRows(model: GlmModel, data: GlmData, fit: GlmFit): CellValue[][] {
@@ -761,7 +749,7 @@ export function glmRows(model: GlmModel, data: GlmData, fit: GlmFit): CellValue[
     ["Log-Likelihood", fit.logLikelihood],
     ["Deviance", totalDeviance(model, data, fit.means, tails, fit.etas)],
     ["Pearson chi2", pearsonChiSquare(model, data, fit.means, tails, fit.etas)],
-    ["Pseudo R-squ. (CS)", -Math.expm1((-2 * (fit.likelihoodGain ?? fit.logLikelihood - nullLogLikelihood(model, data, fit.scale, tails))) / n)],
+    ["Pseudo R-squ. (CS)", -Math.expm1((2 * nullLoss(model, data, fit)) / n)],
     ["No. Observations", n],
     ["Df Residuals", n - coefficients],
     // statsmodels' GLM takes one degree for a constant whether or not the design has one.

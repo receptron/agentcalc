@@ -1,63 +1,12 @@
-// The tails a binomial log-link fit's summary takes: where q − f holds the residual y − μ lost, decided once per fitted
-// share and never within the predictor's rounding; and, where the counts fix the fit's maximum, every row's from them.
+// The summary of a binomial log-link fit whose maximum the counts fix: every row's mean, failure shares and residual
+// from the counts exactly, and the likelihood gain over the null model.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exactMaximum, fittedTails, knownFit, pooledShare } from "../../src/engine/functions/glm-summary-tails-math.ts";
+import { exactMaximum, knownFit, pooledShare } from "../../src/engine/functions/glm-summary-tails-math.ts";
 import { tailedHalfDeviances } from "../../src/engine/functions/glm-tail-math.ts";
 
-const ULP_OF_Q = 2 ** -62;
-const Q = 2 ** -10;
-// A share's step at μ near 1, and half of it.
-const STEP = 2 ** -53;
+// Half a share's step at μ near ½.
 const HALF_STEP = 2 ** -54;
-// A fitted share a few of its ulps off the observed one, as η's rounding leaves it at an exact fit.
-const NOISY_Q = Q + 4 * ULP_OF_Q;
-// A predictor's rounding past that noise, as where the slope cancels most of the constant.
-const CANCELLED_ROUNDING = 2 ** -56;
-
-const row = (failure: number): { ys: number[]; failures: number[]; weights: number[] } => ({ ys: [1 - failure], failures: [failure], weights: [1] });
-
-// A second row below ½, its mean a step off its share, so the fit is not exact as μ reads it.
-const QUARTER = 0.25;
-const QUARTER_STEP = 2 ** -54;
-const withOffRow = (failure: number): { ys: number[]; failures: number[]; weights: number[] } => ({
-  ys: [1 - failure, QUARTER],
-  failures: [failure, 1 - QUARTER],
-  weights: [1, 1],
-});
-const OFF_MEAN = QUARTER + QUARTER_STEP;
-
-describe("fittedTails", () => {
-  it("keeps main's arithmetic at an exact fit whose q is off only within the predictor's rounding", () => {
-    const tails = fittedTails(withOffRow(Q), [NOISY_Q, 1 - OFF_MEAN], [1 - Q, OFF_MEAN], [CANCELLED_ROUNDING, 0]);
-    assert.deepEqual(tails, [undefined, undefined]);
-  });
-
-  it("takes q − f where y − μ lost it and the predictor's rounding is below it", () => {
-    const tails = fittedTails(withOffRow(Q), [NOISY_Q, 1 - OFF_MEAN], [1 - Q, OFF_MEAN], [0, 0]);
-    assert.deepEqual(tails, [{ observed: Q, fitted: NOISY_Q }, undefined]);
-  });
-
-  it("keeps main's arithmetic where every mean is its row's share, q's distance then the coefficients' error", () => {
-    assert.deepEqual(fittedTails(row(Q), [NOISY_Q], [1 - Q], [0]), [undefined]);
-  });
-
-  it("decides once for the rows sharing a fitted share, either side of a mean between two doubles", () => {
-    const failures = [Q, Q - STEP, Q - HALF_STEP];
-    const data = { ys: failures.map((failure) => 1 - failure), failures, weights: [1, 1, 1] };
-    const shared = Q - HALF_STEP;
-    const tails = fittedTails(data, [shared, shared, shared], [1 - Q, 1 - Q, 1 - Q], [0, 0, 0]);
-    assert.deepEqual(
-      tails,
-      failures.map((observed) => ({ observed, fitted: shared })),
-    );
-  });
-
-  it("keeps main's arithmetic below a half", () => {
-    const data = { ys: [0.25], failures: [0.75], weights: [1] };
-    assert.deepEqual(fittedTails(data, [0.75 + HALF_STEP], [0.25], [0]), [undefined]);
-  });
-});
 
 // Trials past the doubles' integers, where a pooled share falls between two doubles.
 const HUGE = 2 ** 125;
@@ -135,6 +84,6 @@ describe("tailedHalfDeviances", () => {
     const [trials, mean] = [10, 0.6];
     const tails = { observed: 1, fitted: 1 - mean, residual: -mean };
     const expected = trials * mean + trials * (Math.log(1 / (1 - mean)) - mean);
-    assert.ok(Math.abs(tailedHalfDeviances(0, mean, trials, tails) - expected) < Number.EPSILON * expected);
+    assert.ok(Math.abs(tailedHalfDeviances(0, mean, trials, tails, tails.residual) - expected) < Number.EPSILON * expected);
   });
 });

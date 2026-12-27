@@ -1,59 +1,23 @@
 /**
- * The tails a binomial log-link fit's summary takes, row by row. Beside #675's rows (counts that carry digits 1 − y
- * lost, all-success rows), a row also takes its tails where q − f holds the residual y − μ lost to μ's rounding: the
- * fitted mean falls between two doubles. Where the counts fix the fit's maximum (each group of equal design rows its own
- * coefficient, or every group sharing one share beside a constant column), each row's mean, failure share and residual
- * come from the counts exactly, rounded once, so no rounded mean or share is read. Pure.
+ * A binomial log-link fit's summary where the counts fix its maximum: each group of equal design rows its own
+ * coefficient, or a constant column whose pooled share zeroes every column's score. There each row's mean, failure
+ * shares and residual come from the counts exactly, rounded once, so no rounded mean or share is read where the
+ * fitted mean falls between two doubles; and the log-likelihood the fit gains over the null model is formed from the
+ * shares' exact difference. Any other fit keeps main's arithmetic. Pure.
  */
 
-import { failureOf, tailedHalfDeviances, tailsOf, type Tails, UPPER_HALF } from "./glm-tail-math";
+import { tailedHalfDeviances, type Tails } from "./glm-tail-math";
 import { nearestOf, type Rational, ratio } from "./exactRational";
 import { dyadicOf } from "./dyadic-sum-math";
 
 /** Each row's tails, or undefined where it keeps main's arithmetic. */
 export type RowTails = readonly (Tails | undefined)[];
 
-/** Data as the summary reads it: outcomes, the counts' failure shares, the weights (the trials) and the successes. */
+/** Data as the summary reads it: outcomes, the weights (the trials) and the success counts. */
 interface SummaryShares {
   ys: readonly number[];
-  failures?: readonly number[];
   weights: readonly number[];
   successes?: readonly number[];
-}
-
-// −expm1's own rounding of q, in its ulps, beside the predictor's.
-const EXPM1_ROUNDING_ULPS = 1;
-// The share of q − f that y − μ must miss it by, beyond q − f's rounding: past it y − μ has lost half of its digits.
-const RESIDUAL_LOSS_SHARE = Math.sqrt(Number.EPSILON);
-
-/** A row's shares both above ½ and both failure shares positive, where q − f and y − μ are the same residual. */
-const upperShares = (y: number, mean: number, observed: number, fitted: number): boolean => mean > UPPER_HALF && y > UPPER_HALF && observed > 0 && fitted > 0;
-
-/** Whether q − f holds the residual y − μ lost: past q's rounding (the predictor's through dq/dη = −μ, and −expm1's),
- *  and y − μ missing it by more than that rounding and RESIDUAL_LOSS_SHARE of it. At an exact fit q − f is that
- *  rounding alone, and y − μ is kept. */
-function residualRecovers(y: number, mean: number, observed: number, fitted: number, predictorRounding: number): boolean {
-  const residual = fitted - observed;
-  const rounding = mean * predictorRounding + EXPM1_ROUNDING_ULPS * Number.EPSILON * fitted;
-  const lost = Math.abs(residual - (y - mean)) > Math.max(rounding, RESIDUAL_LOSS_SHARE * Math.abs(residual));
-  return upperShares(y, mean, observed, fitted) && Math.abs(residual) > rounding && lost;
-}
-
-/** Each row's tails in a fit with fitted failure shares `fitted`, means `means` and linear-predictor roundings
- *  `predictorRoundings`: #675's, and where q − f holds the residual y − μ lost. That is decided once for all rows
- *  sharing a fitted share, so the rows about one fitted mean take one arithmetic, whichever side of it they lie. A fit
- *  whose every mean is its row's share is exact as far as μ reads, and q's distance then is the coefficients' error. */
-export function fittedTails(data: SummaryShares, fitted: readonly number[], means: readonly number[], predictorRoundings: readonly number[]): RowTails {
-  const rows = data.ys.map((_, row) => row);
-  const at = (row: number): [number, number, number, number] => [data.ys[row] ?? Number.NaN, means[row] ?? 1, failureOf(data, row), fitted[row] ?? Number.NaN];
-  const exact = rows.every((row) => means[row] === data.ys[row]);
-  const recovers = (row: number): boolean => !exact && residualRecovers(...at(row), predictorRoundings[row] ?? Number.NaN);
-  const recovering = new Set(rows.filter(recovers).map((row) => fitted[row]));
-  const recovered = (row: number): Tails | undefined => {
-    const [y, mean, observed, share] = at(row);
-    return recovering.has(share) && upperShares(y, mean, observed, share) ? { observed, fitted: share } : undefined;
-  };
-  return rows.map((row) => tailsOf(data, fitted, row, means[row] ?? 1) ?? recovered(row));
 }
 
 /** A row's mean and failure share at the fit's maximum, each rounded once from the counts, and its tails there. */
@@ -163,8 +127,9 @@ function fixedGroups(data: CountShares, design: readonly (readonly number[])[], 
  *  deviances between them from their exact difference. */
 function gainPerTrial(share: Rational, pooled: Rational): number {
   const gap = ratio(share.numerator * pooled.denominator - pooled.numerator * share.denominator, share.denominator * pooled.denominator);
-  const tails = { observed: complementOf(share), fitted: complementOf(pooled), residual: nearestOf(gap, 0) };
-  return tailedHalfDeviances(nearestOf(share, 0), nearestOf(pooled, 0), 1, tails);
+  const residual = nearestOf(gap, 0);
+  const tails = { observed: complementOf(share), fitted: complementOf(pooled), residual };
+  return tailedHalfDeviances(nearestOf(share, 0), nearestOf(pooled, 0), 1, tails, residual);
 }
 
 /** The fit's maximum where the counts fix it (see fixedGroups); null for any other fit or without counts. */
