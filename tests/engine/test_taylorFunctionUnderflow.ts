@@ -11,7 +11,7 @@ import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rationa
 import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { recoveryPowerSeries, reducedPowerStart, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
-import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
+import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
@@ -604,7 +604,18 @@ describe("functionView of ATAN and ATANH", () => {
       null,
     );
     assert.equal(functionView("ATANH", [[1, 1e-200, 0]], [0, 0, 0]), null);
+    assert.equal(functionView("ATANH", [[2, 1]], [0, 0]), null);
   });
+
+  it("bounds a subnormal start by the worksheet's value and its rounding, not as exact", () =>
+    ["ATAN", "ATANH"].forEach((name) => {
+      const a = [2 ** -1060, 1];
+      const view = functionView(name, [a], a);
+      const [start] = view?.bounds() ?? [];
+      assert.equal(view?.trusted[0], false, name);
+      const inUnitsOf = (power: number, scaled: ScaledNumber | undefined): number => (scaled ? scaled.mantissa * 2 ** (scaled.exponent - power) : NaN);
+      assert.deepEqual([inUnitsOf(-1060, start?.value), inUnitsOf(-1110, start?.uncertainty)], [1, 1], name);
+    }));
 });
 
 describe("functionView of ASIN, ACOS, ASINH and ACOSH", () => {
