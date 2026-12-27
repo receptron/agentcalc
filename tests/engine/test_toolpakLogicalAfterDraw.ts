@@ -49,7 +49,9 @@ describe("a ToolPak function after a drawing argument", () => {
     assert.deepEqual(measured("EDATE(LET(f,RAND(),1/0),TRUE)"), [answer("=1/0"), 1]);
     assert.deepEqual(measured("EDATE(LET(f,RAND(),3),1)"), [answer("=EDATE(3,1)"), 1]);
   });
+});
 
+describe("a whole LET argument of a ToolPak function (#708)", () => {
   it("keeps a whole LET argument's names as values only for a ToolPak function", () => {
     assert.equal(drawnArgumentKeys("EDATE", ["LET(f,RAND(),3)", "TRUE"]).size, 1);
     assert.equal(drawnArgumentKeys("EDATE", ["(LET(f,RAND(),3))", "TRUE"]).size, 1);
@@ -81,7 +83,9 @@ describe("a ToolPak function after a drawing argument", () => {
       ),
     );
   });
+});
 
+describe("a ToolPak function whose handler or refusal stops early", () => {
   it("draws the argument as LET does even where the handler would fail on an earlier value", () => {
     ["COUPNUM(45000,46000,3,$)", 'CONVERT("x","m",$)'].forEach((call) =>
       ["RAND()", "RAND()>0"].forEach((draw) =>
