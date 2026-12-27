@@ -406,8 +406,9 @@ describe("TAYLOR's quotient reads a loss only through the terms of its steps (#8
     it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
   });
 
-  it("reads a cell and a 64th power as inputs it sees, as the bounded power takes powers to 64", () => {
+  it("reads a cell and its 0th to 64th powers as inputs it sees, as the bounded power takes those", () => {
     const quotientOver = (power: number): string => `=TAYLOR(LAMBDA(x,(1E-200*1E-200*x+x^2+2*x^4)/(A1^${power}/2+x^2)),0,4)`;
+    assert.deepEqual(spilledColumnBeside(quotientOver(0), [[1]]), [0, 0, 2, 0, 0]);
     assert.deepEqual(spilledColumnBeside(quotientOver(64), [[1]]), [0, 0, 2, 0, 0]);
     assert.deepEqual(spilledColumnBeside(quotientOver(65), [[1]]), ["#NUM!"]);
   });
