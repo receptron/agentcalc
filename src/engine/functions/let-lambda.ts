@@ -53,6 +53,8 @@ import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
 import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
+import { isHeldReference } from "../heldReferenceText";
+import { resolvedHeldReference } from "../heldReferenceResolution";
 import { committedOccurrence, releaseOccurrence, reserveReference, type ReferenceResolver } from "../heldOccurrences";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
@@ -169,7 +171,7 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
   const union = writesUnion(decided) && answersUnion(decided) ? unionAnsweredBy(decided, (text) => valueOf(text, context), answersUnion) : null;
   if (union !== null) return { name, text: union.trim() };
-  const reference = boundReference(decided, context);
+  const reference = boundReference(decided, context) ?? drawnReference(decided, context);
   if (reference !== null) return { name, text: reference };
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
   if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
@@ -210,6 +212,13 @@ function drawnChoiceBinding(name: string, written: string, context: FunctionCont
 function boundReference(written: string, context: FunctionContext): string | null {
   const reference = alikeReferenceOf(context)(written);
   return reference !== null && isSoleReference(reference) ? reference : null;
+}
+
+/** The reference a bound drawing reference call (heldReferenceText.ts) names, resolved once now, or the error code it
+ *  fails with; null for any other text. */
+function drawnReference(written: string, context: FunctionContext): string | null {
+  if (!isHeldReference(written.trim())) return null;
+  return resolvedHeldReference(written.trim(), context);
 }
 
 // LET(name1, value1, [name2, value2, …], calculation): each value may use the names before it.

@@ -85,7 +85,8 @@ describe("a FILTER outside the held whole formulas reads as on main", () => {
 
   it("reads the names a LET around it binds", () => {
     assert.deepEqual(measured(`LET(RAND,LAMBDA(1),${DRAWN_FILTER})`), [21, 0]);
-    assert.deepEqual(measured(`LET(OFFSET,LAMBDA(x,y,z,7),${DRAWN_FILTER})`), [7, 0]);
+    // A LAMBDA call draws its drawing argument as LET binds it, used or not (test_lambdaArgumentDrawnOnce.ts).
+    assert.deepEqual(measured(`LET(OFFSET,LAMBDA(x,y,z,7),${DRAWN_FILTER})`), [7, 1]);
     assert.deepEqual(measured(`LET(FILTER,LAMBDA(x,y,z,ISREF(z)),${DRAWN_FILTER})`), [true, 1]);
   });
 

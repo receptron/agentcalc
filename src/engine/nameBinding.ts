@@ -11,6 +11,7 @@ import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
+import { callsDraw } from "./drawingArgument";
 import { boundTextInPlace, standsBesideRangeOperator } from "./boundReferenceText";
 import { characterBefore, characterBeforeSpaces, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
@@ -147,7 +148,27 @@ function inlinedCall(lambda: Lambda, writtenArguments: string[], form: TextForm)
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT, form) }));
-  return asCalledText(substituteNames(lambda.body, bindings, form), form);
+  const drawn = drawnArguments(lambda, argumentTexts, form);
+  if (drawn.length === 0) return asCalledText(substituteNames(lambda.body, bindings, form), form);
+  const written = bindings.filter((_, index) => !drawn.includes(index));
+  const bound = drawn.flatMap((index) => [lambda.params[index]?.name ?? "", argumentTexts[index] ?? ""]);
+  return `(LET(${[...bound, substituteNames(lambda.body, written, form)].join(", ")}))`;
+}
+
+// A character no formula holds, written for a parameter to see whether an argument names it.
+const PARAMETER_MARK = "\u0000";
+
+/** Whether `text` uses any of `lambda`'s parameter names. */
+const namesParameter = (text: string, lambda: Lambda, form: TextForm): boolean =>
+  lambda.params.some(({ name }) => substituteName(text, { name, text: PARAMETER_MARK }, form).includes(PARAMETER_MARK));
+
+/** The positions of the arguments a call of `lambda` binds once, as LET binds them, because they draw (drawingArgument.ts);
+ *  none when the body is a LAMBDA, which a LET could not hand on to a call, or when an argument names a parameter,
+ *  which a LET around the body would rebind. */
+function drawnArguments(lambda: Lambda, argumentTexts: readonly string[], form: TextForm): number[] {
+  const drawn = argumentTexts.flatMap((text, index) => (callsDraw(text) && loneLambda(text, form) === null ? [index] : []));
+  const rebinds = argumentTexts.some((text) => namesParameter(text, lambda, form));
+  return drawn.length === 0 || rebinds || loneLambda(lambda.body, form) !== null ? [] : drawn;
 }
 
 /** The name a LET or LAMBDA argument in a name's position binds (`[y]` binds y). */
