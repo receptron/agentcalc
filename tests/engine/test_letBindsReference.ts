@@ -102,6 +102,11 @@ describe("what stays a value", () => {
     assert.equal(below("=OFFSET(IFNA(DROP(B3:B4,-1),5),1,0)"), below("=OFFSET(DROP(B3:B4,-1),1,0)"));
     assert.equal(below("=OFFSET(IFNA(XLOOKUP(1,A1,B3),5),1,0)"), below("=OFFSET(XLOOKUP(1,A1,B3),1,0)"));
     assert.equal(below("=LET(x,IFERROR(INDEX(A1:A5,4),5),ISREF(x))"), below("=ISREF(IFERROR(INDEX(A1:A5,4),5))"));
+    assert.equal(below("=SINGLE(IFERROR(IFERROR(B3,LET(y,,IF(ISBLANK(y),A1,B3))),5))"), 5);
+    assert.equal(below("=SINGLE(IFERROR(IFERROR(B3,LET(y,,IF(ISBLANK(y),A1,B3))),))"), 0);
+    assert.equal(below("=OFFSET(IFNA(IFERROR(B3,TAKE(B3,1)),5),1,0)"), below("=OFFSET(TAKE(B3,1),1,0)"));
+    assert.equal(below("=XLOOKUP(9,A1,IFNA(IFERROR(B3,(A1,A2)),5),42)"), below("=XLOOKUP(9,A1,(A1,A2),42)"));
+    assert.equal(below("=XLOOKUP(9,IFNA(IFERROR(B3,(A1,A2)),5),A1,42)"), below("=XLOOKUP(9,(A1,A2),A1,42)"));
     assert.equal(below("=XLOOKUP(9,A1,IFNA((A1,A2),5),42)"), below("=XLOOKUP(9,A1,(A1,A2),42)"));
     assert.equal(below("=XLOOKUP(1,IFNA((A1,A2),5),A1,42)"), below("=XLOOKUP(1,(A1,A2),A1,42)"));
   });
@@ -160,19 +165,7 @@ describe(`a bound call answers as its reference written (seed ${baseSeed})`, () 
   });
 });
 
-const CAUGHT_NOTHING = [
-  "A2",
-  "B1",
-  "B2",
-  "B4",
-  "B5",
-  "C1",
-  "IF(TRUE,C1,A1)",
-  "CHOOSE(2,A1,B4)",
-  "IFNA(A4,5)",
-  "IFS(FALSE,A1,TRUE,B4)",
-  "SWITCH(2,1,A1,2,C2)",
-];
+const CAUGHT_NOTHING = ["A2", "B1", "B2", "B4", "B5", "C1", "IF(TRUE,C1,A1)", "CHOOSE(2,A1,B4)", "IFS(FALSE,A1,TRUE,B4)", "SWITCH(2,1,A1,2,C2)"];
 const CATCHERS = ["IFERROR", "IFNA"];
 const FALLBACKS = ["5", "A1", "C2", '""', "NA()", ""];
 // A catcher written beside ':' is read by the range operator's own rule (#712), so only the bound form is drawn here.

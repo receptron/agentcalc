@@ -1,4 +1,5 @@
-// Whether a text answers only references written in it: a sole reference, or a choice each of whose answers does.
+// Whether a text answers only references written in it: a sole reference, or a choice each of whose answers does. A
+// catcher is not one: the answer it falls back to is decided again when the reference is read.
 
 import { stripOuterParens } from "./outerParens";
 import { isSoleReference } from "./spillCandidate";
@@ -17,13 +18,11 @@ const ANSWER_PLACES: Readonly<Record<string, AnswerPlaces>> = {
   CHOOSE: afterFirst,
   IFS: oddPlaces,
   SWITCH: switchAnswers,
-  IFERROR: (args) => args.slice(0, 1),
-  IFNA: (args) => args.slice(0, 1),
 };
 
 /** Whether `text` answers only references written in it: a sole reference, or an IF, CHOOSE, IFS or SWITCH whose every
- *  answer does, or a catcher whose first argument does. A decider may be anything; an answer that is any other call, a
- *  LET, a value or empty is not. */
+ *  answer does. A decider may be anything; an answer that is any other call (a catcher included), a LET, a value or
+ *  empty is not. */
 export function answersWrittenReference(text: string): boolean {
   const written = stripOuterParens(text.trim());
   if (isSoleReference(written)) return true;

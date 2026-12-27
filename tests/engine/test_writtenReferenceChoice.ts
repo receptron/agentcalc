@@ -16,13 +16,11 @@ describe("answersWrittenReference", () => {
       "IFS(x,A1,TRUE,B2)",
       "SWITCH(n,1,A1,B2)",
       "SWITCH(n,1,A1,2,B2)",
-      "IFERROR(A1,5)",
-      "IFNA(IF(c,A1,B1),)",
       "IF(c,IF(d,A1,B1),C1)",
     ].forEach((text) => assert.equal(answersWrittenReference(text), true, text));
   });
 
-  it("fails for any other answer: a value, an empty one, another call, a LET, a union", () => {
+  it("fails for any other answer: a value, an empty one, another call or a catcher, a LET, a union", () => {
     [
       "",
       "5",
@@ -37,6 +35,12 @@ describe("answersWrittenReference", () => {
       "TAKE(A1:A2,1)",
       "LET(y,,IF(ISBLANK(y),A1,B1))",
       "IFERROR(INDEX(A1:A5,4),5)",
+      "IFERROR(A1,5)",
+      "IFNA(IF(c,A1,B1),)",
+      "IF(c,IFERROR(A1,B1),C1)",
+      "IFERROR(A1,5)",
+      "IFNA(IF(c,A1,B1),)",
+      "IF(c,IFERROR(A1,B1),C1)",
       "(A1,B1)",
       "IF(c,(A1,B1),A2)",
       "SWITCH(n,1,A1,2)",

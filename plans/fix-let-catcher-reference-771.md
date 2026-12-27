@@ -14,8 +14,8 @@ argument names was lost.
 (`caughtNothingIn`) only where all of these hold, and reads it as before otherwise:
 
 - the first argument answers only references written in it (`answersWrittenReference`, writtenReferenceChoice.ts):
-  a sole reference, or an IF with both branches, CHOOSE, IFS or SWITCH whose every answer does, or a catcher whose
-  first argument does. Any other call (INDEX, OFFSET, TAKE, XLOOKUP, …), a LET, a value or a union is not followed, so
+  a sole reference, or an IF with both branches, CHOOSE, IFS or SWITCH whose every answer does. Any
+  other call (a nested catcher included, whose fallback is decided again when read; INDEX, OFFSET, TAKE, XLOOKUP, …), a LET, a value or a union is not followed, so
   each keeps the reading and the error checks it has today;
 - the value is the first argument's: a fallback written is chosen as an argument, never as a value; one written empty
   is chosen as the value 0, so there the first argument's own outcome, read as the catcher reads it, decides;
@@ -23,10 +23,13 @@ argument names was lost.
   argument is written with no draw (`decidedAlikeAhead`, `readAheadAlike`), which also covers a draw the count cannot
   see, such as one outside a cell.
 
-Codex rounds 1 to 3 each found a first-argument shape whose second reading differed from the first; the rule is
+Codex rounds 1 to 4 each found a first-argument shape whose second reading differed from the first; the rule is
 therefore stated as the shapes PERMITTED, and everything else reads as before.
 
 ## Left out
+
+A LET range end bound to a catcher naming a blank cell is read as a time, as the same end bound to an IF choosing it
+already is on main (#789).
 
 A catcher written beside ':' with a calculated first argument is read by the range operator's own rule (#712).
 A catcher over a reference-returning call (INDEX, OFFSET, TAKE, DROP, XLOOKUP) still answers a value, inline and bound,
