@@ -14,6 +14,8 @@ const FAR_ETA = -800;
 const HALF = 0.5;
 // ln Γ(3/2) = ln(√π / 2).
 const LOG_GAMMA_THREE_HALVES = Math.log(Math.sqrt(Math.PI) / 2);
+// e^η is subnormal here, 0.47 times the smallest double's e^(ln MIN_VALUE).
+const SUBNORMAL_ETA = -745.2;
 // ln Γ(1 + y) → −γy as y → 0.
 const EULER_GAMMA = 0.5772156649015329;
 
@@ -29,9 +31,29 @@ describe("count terms from the linear predictor", () => {
     assert.ok(isNear(countHalfDeviance(HALF, 0, FAR_ETA), HALF * (Math.log(HALF) - FAR_ETA) - HALF));
   });
 
-  it("gives y²·e^(−η) − 2y for Pearson's part, as one exponential, and +∞ where that passes the doubles", () => {
-    assert.ok(isNear(countPearsonPart(1e-300, 0, FAR_ETA), Math.exp(2 * Math.log(1e-300) - FAR_ETA) - 2e-300));
+  it("gives (y − μ)²/μ for Pearson's part from η, and +∞ only where it passes the doubles", () => {
+    assert.ok(isNear(countPearsonPart(1e-300, 0, FAR_ETA), (1e-300 * Math.exp(-FAR_ETA / 2)) ** 2));
     assert.equal(countPearsonPart(1, 0, FAR_ETA), Number.POSITIVE_INFINITY);
+    assert.equal(countPearsonPart(1e308, 0, FAR_ETA), Number.POSITIVE_INFINITY);
+  });
+
+  it("keeps a subnormal count's terms on its grid without rounding parts first", () => {
+    // y·(η + γ) with η = −800.49 is −799.91 steps of the subnormal grid, which rounds to −800.
+    assert.equal(countLogTerm(Number.MIN_VALUE, 0, -800.49), -800 * Number.MIN_VALUE);
+    // μ/y = e^(−0.76): (y − μ)²/μ is 0.606 of a step, which rounds to one.
+    assert.equal(countPearsonPart(Number.MIN_VALUE, Math.exp(SUBNORMAL_ETA), SUBNORMAL_ETA), Number.MIN_VALUE);
+  });
+
+  it("gives 0, never less, where the mean is its count or close to it", () => {
+    const count = 1e-308;
+    [0, 1e-8, -1e-8].forEach((offset) => {
+      const eta = Math.log(count) + offset;
+      const mean = Math.exp(eta);
+      assert.ok(countHalfDeviance(count, mean, eta) >= 0, `${offset}`);
+      assert.ok(countPearsonPart(count, mean, eta) >= 0, `${offset}`);
+    });
+    assert.equal(countHalfDeviance(count, count, Math.log(count)), 0);
+    assert.equal(countPearsonPart(count, count, Math.log(count)), 0);
   });
 
   it("uses the mean's own forms where the mean is a normal double or the count is 0", () => {

@@ -598,6 +598,7 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
  *  the outcomes, at the fitted model's scale. */
 function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number): number {
   const average = averageOf(model, data);
+  if (model.countRange === true) return sum(data.ys.map((y) => countLogTerm(y, average, Math.log(average))));
   return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale)));
 }
 

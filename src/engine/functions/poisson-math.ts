@@ -7,8 +7,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { poissonLogTerm } from "./binomialTerm";
-import { countHalfDeviance, countPearsonPart } from "./count-eta-terms-math";
+import { countHalfDeviance, countLogTerm, countPearsonPart } from "./count-eta-terms-math";
 import type { LogitData, LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
@@ -44,17 +43,11 @@ export function weightedRegression(design: readonly number[][], weights: readonl
   return beta.every(Number.isFinite) ? beta : NUM_ERROR;
 }
 
-/** Σ y ln μ − μ − ln Γ(y + 1). */
-const logLikelihood = (ys: readonly number[], means: readonly number[]): number => ys.reduce((sum, y, row) => sum + poissonLogTerm(y, means[row] ?? 1), 0);
-
 /** The summary rows under the coefficient table, as statsmodels' GLM summary heads them. */
 export function poissonRows({ ys }: LogitData, fit: LogitFit & { means: readonly number[]; etas: readonly number[] }): CellValue[][] {
   const { means, etas } = fit;
   const average = countAverage(ys);
-  const nullLikelihood = logLikelihood(
-    ys,
-    ys.map(() => average),
-  );
+  const nullLikelihood = ys.reduce((sum, y) => sum + countLogTerm(y, average, Math.log(average)), 0);
   const totalDeviance = 2 * ys.reduce((sum, y, row) => sum + countHalfDeviance(y, means[row] ?? 1, etas[row] ?? 0), 0);
   const pearson = ys.reduce((sum, y, row) => sum + countPearsonPart(y, means[row] ?? 1, etas[row] ?? 0), 0);
   return [

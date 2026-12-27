@@ -10,9 +10,13 @@ and (y − μ)²/μ are ∞ or NaN, so the four summary rows are #NUM! though th
 
 - `count-eta-terms-math.ts` (pure): `countLogTerm`, `countHalfDeviance`, `countPearsonPart` take y, μ and η. Where μ is a
   normal double, or y = 0, they are the existing forms (`poissonLogTerm`, bd0, the Pearson part moved here from
-  `poisson-math.ts`). Below the normal doubles a positive count's terms come from η: y·η − μ − ln Γ(1 + y) (Γ through its
-  series for small y), y·(ln y − η) − y + μ, and y²·e^(−η) − 2y + μ as one exponential (y² can underflow and e^(−η)
-  overflow apart).
+  `poisson-math.ts`). Below the normal doubles a positive count's terms come from η and r = μ/y, formed as
+  (e^(η/4)/y)·e^(η/4)·e^(η/4)·e^(η/4) (exact quarters of η, so a subnormal mean is never rounded first):
+  y·(η − ln Γ(1 + y)/y) − μ; y·(r − 1 − ln r) (a series near r = 1, never below 0); y·(r − 1)²/r. Where r leaves the
+  normal doubles (d = η − ln y far below 0) half the deviance is y·(−1 − d) and Pearson's part ((y·e^(−η/4))·e^(−η/4))²,
+  +∞ only where it passes the doubles.
+- The null likelihood of a count fit is taken through the same `countLogTerm` at ln of the average, so an exact fit
+  of equal counts below the normal doubles ties the null model (pseudo r² 0).
 - `GlmFit` carries `etas`; `fitGlm` keeps the final rows' predictors; the count path of `logLikelihood`,
   `totalDeviance` and `pearsonChiSquare` and `poissonRows` read them.
 
@@ -26,5 +30,8 @@ open; it needs the count solve itself redone, which overlaps #637's GLM work.
 - Old and new per-row forms run side by side over generated (y, μ) with μ a normal double or y = 0: identical.
 - `test_poissonUnits.ts`: the issue's table answers the closed forms for both formulas (red on main); the tiny-mean
   Pearson test now expects y²·e^(−η), which the subnormal mean no longer rounds.
-- `test_countEtaTerms.ts`: closed forms at a mean rounded to 0, +∞ where Pearson passes the doubles, and the mean's own
-  forms elsewhere.
+- `test_countEtaTerms.ts`: closed forms at a mean rounded to 0, +∞ where Pearson passes the doubles, a subnormal count's
+  terms on its grid, 0 (never below) at a mean equal or close to its count, and the mean's own forms elsewhere.
+- `test_poissonUnits.ts` also pins equal subnormal counts (deviance, Pearson and pseudo r² 0) and a Pearson χ² just past
+  and just below the largest double.
+- An ad hoc sweep of the three terms against mpmath at 700 digits over generated (y, η) with μ below the normal doubles.

@@ -42,6 +42,15 @@ const SMALL_BESIDE = 1000;
 const HUGE_COUNT = 1e30;
 // Counts whose fitted means or squared residuals reach past the doubles.
 const SMALL_COUNT = 1e-200;
+// Rows after a first count whose fit puts x1 at −800, so that row's Pearson part is y²·e^800.
+const PAST_LARGEST_TAIL = [
+  [Math.exp(8), -0.01],
+  [1, 0],
+];
+const PAST_LARGEST_COUNT = 2.5678226106007137e-20;
+const BELOW_LARGEST_COUNT = 2.5678226106007e-20;
+// y²·e^800 at BELOW_LARGEST_COUNT is the largest double less a share of about 7.6e-16 (mpmath).
+const BELOW_LARGEST_SHARE = 1e-14;
 const LARGE_COUNT = 1e200;
 const LARGEST_EQUAL_COUNT = 1e308;
 // A table whose first fitted mean is near 6E-320 against a count of 1E-10: the residual's ratio to it passes the
@@ -465,26 +474,6 @@ describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles"
       expected.forEach(([label, value]) => assert.ok(isNear(cell(label), value), `${formula} ${label}: ${cell(label)}`));
     }));
 
-  it("answers the summary where a positive count's mean rounds to 0, from that row's linear predictor", () =>
-    formulas.forEach((formula) => {
-      const table = spilledBeside(`=${formula}`, [
-        [SMALL_COUNT, 2],
-        [SMALL_COUNT, 1],
-        [SMALL_COUNT, 0],
-      ]);
-      const cell = (label: string): number => Number(row(table, label)[1]);
-      // The score 2(t − z²) + (t − z) = 0 puts z = e^β near 3t, so the first mean z² is below the doubles; that row adds
-      // t²/z² = 1/9 to Pearson and the row at x = 0, whose mean is 1, gives the rest.
-      assert.ok(isNear(cell("x1"), Math.log(3 * SMALL_COUNT)), `${formula}: ${cell("x1")}`);
-      const expected: [string, number][] = [
-        ["Log-Likelihood", -1],
-        ["Deviance", 2],
-        ["Pearson chi2", 1 + 1 / 9],
-        ["Pseudo R-squ. (CS)", -Math.expm1(2 / 3)],
-      ];
-      expected.forEach(([label, value]) => assert.ok(isNear(cell(label), value), `${formula} ${label}: ${cell(label)}`));
-    }));
-
   it("is #NUM! where every row x marks has a count of 0, as its mean rounds to 0", () =>
     formulas.forEach((formula) =>
       assert.equal(
@@ -514,6 +503,53 @@ describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles"
       assert.equal(spilledBeside(`=${formula}`, besideHuge(0))[0]?.[0], "#NUM!", formula);
       const slope = Number(row(spilledBeside(`=${formula}`, besideHuge(SMALL_SECOND_COUNT)), "x1")[1]);
       assert.ok(isNear(slope * BESIDE_HUGE_X, Math.log(SMALL_SECOND_COUNT)), `${formula}: ${slope}`);
+    }));
+});
+
+describe("GLM's Poisson summary where a positive count's mean is below the normal doubles", () => {
+  const formulas = ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'];
+  const summaryOf = (formula: string, rows: number[][]) => {
+    const table = spilledBeside(`=${formula}`, rows);
+    return (label: string): CellValue => row(table, label)[1];
+  };
+
+  it("answers the summary where a positive count's mean rounds to 0, from that row's linear predictor", () =>
+    formulas.forEach((formula) => {
+      const summary = summaryOf(formula, [
+        [SMALL_COUNT, 2],
+        [SMALL_COUNT, 1],
+        [SMALL_COUNT, 0],
+      ]);
+      const cell = (label: string): number => Number(summary(label));
+      // The score 2(t − z²) + (t − z) = 0 puts z = e^β near 3t, so the first mean z² is below the doubles; that row adds
+      // t²/z² = 1/9 to Pearson and the row at x = 0, whose mean is 1, gives the rest.
+      assert.ok(isNear(cell("x1"), Math.log(3 * SMALL_COUNT)), `${formula}: ${cell("x1")}`);
+      const expected: [string, number][] = [
+        ["Log-Likelihood", -1],
+        ["Deviance", 2],
+        ["Pearson chi2", 1 + 1 / 9],
+        ["Pseudo R-squ. (CS)", -Math.expm1(2 / 3)],
+      ];
+      expected.forEach(([label, value]) => assert.ok(isNear(cell(label), value), `${formula} ${label}: ${cell(label)}`));
+    }));
+
+  it("answers 0 deviance, Pearson and pseudo r² for equal counts below the normal doubles, whose fit is the null model", () =>
+    formulas.forEach((formula) => {
+      const summary = summaryOf(formula, [
+        [SUBNORMAL_COUNT, 1],
+        [SUBNORMAL_COUNT, 1],
+        [SUBNORMAL_COUNT, 1],
+      ]);
+      ["Deviance", "Pearson chi2", "Pseudo R-squ. (CS)"].forEach((label) => assert.ok(summary(label) === 0, `${formula} ${label}: ${String(summary(label))}`));
+    }));
+
+  it("is #NUM! for a Pearson χ² past the largest double, and answers one just below it", () =>
+    formulas.forEach((formula) => {
+      // x1 settles at −800 here, so the first row's part is y²·e^800: just past the largest double, then just below it.
+      const pearsonAt = (count: number): CellValue => summaryOf(formula, [[count, 1], ...PAST_LARGEST_TAIL])("Pearson chi2");
+      assert.equal(pearsonAt(PAST_LARGEST_COUNT), "#NUM!", formula);
+      const below = Number(pearsonAt(BELOW_LARGEST_COUNT));
+      assert.ok(below > Number.MAX_VALUE * (1 - BELOW_LARGEST_SHARE) && below <= Number.MAX_VALUE, `${formula}: ${below}`);
     }));
 });
 
