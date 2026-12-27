@@ -107,9 +107,11 @@ export const keepsOperand = (text: string): boolean => {
   return !namesBeyondSheets(blanked).some(refusesKeeping) && calledNames(blanked).every((name) => keptCall(name.toUpperCase()));
 };
 
-/** Whether `text` is written exactly once across `args`, inside another argument included. */
+/** Whether `text` is written exactly once across `args`, inside another argument included; a copy inside a text
+ *  literal is never calculated, so it does not count. */
 const ARGUMENT_JOINT = "\u0000";
-const writtenOnce = (args: readonly string[], text: string): boolean => args.join(ARGUMENT_JOINT).split(text).length === 2;
+const writtenOnce = (args: readonly string[], text: string): boolean =>
+  args.map(blankedLiterals).join(ARGUMENT_JOINT).split(blankedLiterals(text)).length === 2;
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */

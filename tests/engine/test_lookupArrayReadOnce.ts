@@ -36,6 +36,9 @@ function answerAndCalls(name: string, formula: string): { answer: CellValue; cal
   }
 }
 
+// What main answers where the lookup array is written again as the return array: each place calculates its own.
+const DUPLICATE_ON_MAIN = { answer: "#N/A", calls: 3 };
+
 describe("a one-value lookup array that is a Database call or a chart", () => {
   it("is calculated once and searched as its value (the issue's rows)", () => {
     assert.deepEqual(answerAndCalls("DSUM", "=XLOOKUP(2,DSUM(A1:B2,1,A1:A2),B4,99)"), { answer: 40, calls: 1 });
@@ -43,6 +46,11 @@ describe("a one-value lookup array that is a Database call or a chart", () => {
     assert.deepEqual(answerAndCalls("DSUM", "=XMATCH(2,DSUM(A1:B2,1,A1:A2))"), { answer: 1, calls: 1 });
     assert.deepEqual(answerAndCalls("SPARKLINE", "=XMATCH(1,SPARKLINE(B1:B2))"), { answer: "#N/A", calls: 1 });
     assert.deepEqual(answerAndCalls("DSUM", "=SUM(XLOOKUP(2,DSUM(A1:B2,1,A1:A2),B4,99))"), { answer: 40, calls: 1 });
+  });
+
+  it("is calculated once beside a text that spells it, and as often as written where written twice", () => {
+    assert.deepEqual(answerAndCalls("DSUM", '=XLOOKUP(2,DSUM(A1:B2,1,A1:A2),B4,"DSUM(A1:B2,1,A1:A2)")'), { answer: 40, calls: 1 });
+    assert.deepEqual(answerAndCalls("DSUM", "=XLOOKUP(2,DSUM(A1:B2,1,A1:A2),DSUM(A1:B2,1,A1:A2))"), DUPLICATE_ON_MAIN);
   });
 
   it("answers its error, calculated once", () => {
