@@ -21,20 +21,29 @@ interface ReferenceCase {
   pseudoR2: number;
 }
 
-const REFERENCE: { cases: ReferenceCase[] } = JSON.parse(readFileSync(new URL("./fixtures/glm-binomial-log-reference.json", import.meta.url), "utf8"));
+type ConstantOnlyCase = Omit<ReferenceCase, "xs">;
+
+const REFERENCE: { cases: ReferenceCase[]; constantOnly: ConstantOnlyCase[] } = JSON.parse(
+  readFileSync(new URL("./fixtures/glm-binomial-log-reference.json", import.meta.url), "utf8"),
+);
 // Each answer rounds a few times past the reference's one rounding; main was off by up to about a hundredth.
 const RELATIVE_TOLERANCE = 1e-13;
 const COEFFICIENT_COLUMN = 1;
 const ERROR_COLUMN = 2;
-const SUMMARY_LABELS: [string, keyof ReferenceCase][] = [
+const SUMMARY_LABELS: [string, "logLikelihood" | "deviance" | "pearson" | "pseudoR2"][] = [
   ["Log-Likelihood", "logLikelihood"],
   ["Deviance", "deviance"],
   ["Pearson chi2", "pearson"],
   ["Pseudo R-squ. (CS)", "pseudoR2"],
 ];
 
-const assertNear = (value: unknown, reference: number, label: string): void =>
-  assert.ok(typeof value === "number" && Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference), `${label}: ${String(value)} vs ${reference}`);
+// A slope fit's q comes through rounded coefficients, a few ulps of q off a residual hundreds of them wide; each
+// group's summary is stationary at its fit, so it moves by about the square of that share.
+const STATIONARY_TOLERANCE = 1e-4;
+const SUMMARY_TOLERANCES: Record<string, number> = { halfwayGroups: STATIONARY_TOLERANCE };
+
+const assertNear = (value: unknown, reference: number, label: string, tolerance = RELATIVE_TOLERANCE): void =>
+  assert.ok(typeof value === "number" && Math.abs(value - reference) <= tolerance * Math.abs(reference), `${label}: ${String(value)} vs ${reference}`);
 
 const tableOf = ({ successes, trials, xs }: ReferenceCase): unknown[][] => {
   const n = xs.length;
@@ -50,6 +59,18 @@ describe("GLM's binomial log-link fit with means near 1, against high-precision 
       reference.standardErrors.forEach((value, j) => assertNear(table[j + 1]?.[ERROR_COLUMN], value, `standard error ${j}`));
     });
     it(`${reference.name}: log-likelihood, deviance, Pearson χ² and pseudo R²`, () => {
+      const tolerance = SUMMARY_TOLERANCES[reference.name] ?? RELATIVE_TOLERANCE;
+      SUMMARY_LABELS.forEach(([label, key]) => assertNear(table.find((row) => row[0] === label)?.[1], Number(reference[key]), label, tolerance));
+    });
+  });
+});
+
+describe("GLM's constant-only binomial log-link fit whose mean falls between two doubles", () => {
+  REFERENCE.constantOnly.forEach((reference) => {
+    it(`${reference.name}: the summary at the exact mean, the null model's`, () => {
+      const rows = reference.successes.map((count, row) => [count, 1, reference.trials[row] ?? 0]);
+      const table = spilledBeside('=GLM(A1:A2,B1:B2,"binomial","log",FALSE,,,C1:C2)', rows);
+      assertNear(table[1]?.[COEFFICIENT_COLUMN], reference.coefficients[0] ?? Number.NaN, "coefficient");
       SUMMARY_LABELS.forEach(([label, key]) => assertNear(table.find((row) => row[0] === label)?.[1], Number(reference[key]), label));
     });
   });

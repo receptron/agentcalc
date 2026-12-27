@@ -23,6 +23,10 @@ SCORING_STEPS = 400
 NEWTON_STEPS = 40
 FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "glm-binomial-log-reference.json"
 BIG = 1e15
+HUGE = 2**125
+# Constant-only fits of two rows of HUGE trials whose shares are doubles `steps` steps of μ's apart: the maximum
+# likelihood mean, their weighted mean, falls between two doubles.
+HALFWAY_STEPS = [1, 2, 3]
 CASES = [
     # #675's rows: #601's, under the log link.
     {"name": "issue", "successes": [BIG - 1, 3e14, 4e14], "trials": [BIG] * 3, "xs": [0.0, 1.0, 2.0]},
@@ -34,6 +38,14 @@ CASES = [
     {"name": "allNearOne", "successes": [BIG - 1, BIG - 2, BIG - 5], "trials": [BIG] * 3, "xs": [0.0, 1.0, 2.0]},
     # Ordinary counts, far from either edge.
     {"name": "ordinary", "successes": [3, 5, 8, 9], "trials": [10, 10, 12, 11], "xs": [0.0, 1.0, 2.0, 3.0]},
+    # Two groups each of two rows whose shares are doubles a step of μ's apart, so each group's fitted share falls
+    # halfway between two doubles and y − μ loses the residual that q − f keeps.
+    {
+        "name": "halfwayGroups",
+        "successes": [HUGE - 2**115, HUGE - 2**115 + 2**72, HUGE - 2**116, HUGE - 2**116 + 2**72],
+        "trials": [HUGE] * 4,
+        "xs": [0.0, 0.0, 1.0, 1.0],
+    },
 ]
 
 
@@ -119,10 +131,28 @@ def fitted(case) -> dict:
     }
 
 
+def constant_only(steps) -> dict:
+    """A constant-only fit (no constant column, x = 1): its mean is Σs/ΣT exactly, and the null model's too."""
+    successes = [HUGE - 2**115, HUGE - 2**115 + steps * 2**72]
+    counts = [mpmath.mpf(value) for value in successes]
+    trials = [mpmath.mpf(HUGE)] * 2
+    mean = sum(counts) / sum(trials)
+    information = sum(n * mean / (1 - mean) for n in trials)
+    return {
+        "name": f"halfway-{steps}",
+        "successes": successes,
+        "trials": [HUGE] * 2,
+        "coefficients": [float(mpmath.log(mean))],
+        "standardErrors": [float(1 / mpmath.sqrt(information))],
+        **summary(counts, trials, [mean, mean]),
+    }
+
+
 def main() -> None:
     mpmath.mp.prec = PRECISION_BITS
     cases = [fitted(case) for case in CASES]
-    FIXTURE.write_text(json.dumps({"mpmath": mpmath.__version__, "cases": cases}, indent=2) + "\n")
+    constants = [constant_only(steps) for steps in HALFWAY_STEPS]
+    FIXTURE.write_text(json.dumps({"mpmath": mpmath.__version__, "cases": cases, "constantOnly": constants}, indent=2) + "\n")
 
 
 if __name__ == "__main__":

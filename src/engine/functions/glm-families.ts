@@ -5,13 +5,13 @@
  * family has a weight of 1. Gaussian and Gamma estimate their scale; the rest have a scale of 1.
  */
 
-import { binomialLogTerm, deviance as bd0, negativeBinomialLogTerm, poissonLogTerm } from "./binomialTerm";
+import { binomialLogTerm, binomialLogTermOfDeviances, deviance as bd0, negativeBinomialLogTerm, poissonLogTerm } from "./binomialTerm";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import { negativeBinomialFractionLogTerm } from "./nb-fraction-log-term-math";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
 import { logGamma } from "./special-functions";
-import type { Tails } from "./glm-tail-math";
+import { tailedHalfDeviances, type Tails, UPPER_HALF } from "./glm-tail-math";
 
 export type FamilyName = "gaussian" | "binomial" | "poisson" | "gamma" | "negativebinomial";
 export const FAMILY_NAMES: readonly FamilyName[] = ["gaussian", "binomial", "poisson", "gamma", "negativebinomial"];
@@ -86,12 +86,25 @@ const binomial: Family = {
   validOutcomes: (ys, weights) => ys.every((y, row) => y >= 0 && y <= 1 && (weights[row] ?? 0) > 0 && Number.isFinite(weights[row] ?? 0)),
   validMean: (mean) => mean > 0 && mean < 1,
   start: (y) => halfwayToAverage(y, EVEN_ODDS),
-  deviance: (y, mean, weight, tails) =>
-    2 * (halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (tails?.observed ?? 1 - y), weight * (tails?.fitted ?? 1 - mean))),
+  deviance: (y, mean, weight, tails) => 2 * binomialHalfDeviances(y, mean, weight, tails),
   // ln C(n, ny) μ^(ny) (1 − μ)^(n − ny) by the saddle point: ln Γ of n would cancel away past a million trials.
-  logLikelihood: (y, mean, weight, _scale, tails) =>
-    binomialLogTerm(weight * y, weight, mean, tails?.fitted ?? 1 - mean, tails === undefined ? undefined : weight * tails.observed),
+  logLikelihood: binomialLogLikelihood,
 };
+
+/** A share's two half deviances: from q − f above ½ where it has tails, so the rounded mean is not read; else from
+ *  each side's counts and fitted counts. */
+function binomialHalfDeviances(y: number, mean: number, weight: number, tails: Tails | undefined): number {
+  if (tails !== undefined && mean > UPPER_HALF) return tailedHalfDeviances(y, weight, tails);
+  return halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (tails?.observed ?? 1 - y), weight * (tails?.fitted ?? 1 - mean));
+}
+
+/** A share's log-likelihood; with tails above ½ and failures, from the half deviances q − f gives. */
+function binomialLogLikelihood(y: number, mean: number, weight: number, _scale: number, tails?: Tails): number {
+  if (tails === undefined) return binomialLogTerm(weight * y, weight, mean, 1 - mean);
+  const [successes, failures] = [weight * y, weight * tails.observed];
+  if (mean > UPPER_HALF && failures > 0 && successes > 0) return binomialLogTermOfDeviances(successes, failures, weight, tailedHalfDeviances(y, weight, tails));
+  return binomialLogTerm(successes, weight, mean, tails.fitted, failures);
+}
 
 /** The negative binomial family with variance μ + αμ², α fixed. */
 function negativeBinomial(alpha: number): Family {

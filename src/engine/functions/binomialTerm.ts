@@ -106,9 +106,13 @@ export function binomialLogTerm(x: number, n: number, p: number, q: number, fail
   if (x === n && !(failures !== undefined && failures > 0)) return logEdgePower(n, p, q);
   if (p === 0 || q === 0) return Number.NEGATIVE_INFINITY;
   const rest = failures ?? n - x;
-  const deviances = deviance(x, n * p) + deviance(rest, n * q);
-  return saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
+  return binomialLogTermOfDeviances(x, rest, n, deviance(x, n * p) + deviance(rest, n * q));
 }
+
+/** ln(C(n, x) pˣ qⁿ⁻ˣ) for 0 < x < n with `rest` failures, from D(x; np) + D(rest; nq) where the caller has them more
+ *  accurately than from np and nq. */
+export const binomialLogTermOfDeviances = (x: number, rest: number, n: number, deviances: number): number =>
+  saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
 
 /** C(n, x) pˣ qⁿ⁻ˣ, as binomialLogTerm. */
 export const binomialTerm = (x: number, n: number, p: number, q: number): number => Math.exp(binomialLogTerm(x, n, p, q));

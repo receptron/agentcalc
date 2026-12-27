@@ -47,6 +47,7 @@ import {
   type GatedFailures,
   type Tails,
   tailsOf,
+  UPPER_HALF,
 } from "./glm-tail-math";
 import { positiveStart, signedStart } from "./glm-positive-start-math";
 
@@ -669,14 +670,16 @@ const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => m
 const equalCountsFit = (data: GlmData, model: GlmModel): number[] | null =>
   model.countRange === true && data.ys.every((y) => y === data.ys[0]) ? constantFit(data, model, data.ys[0] ?? Number.NaN) : null;
 
-/** A constant-only fit's exact fitted pair where every row shares its outcome and failure share: the maximum
- *  likelihood mean is that share, which the summary takes rather than one rounded through a coefficient and η. */
-function sharedPair(data: GlmData): { means: number[]; fitted: number[] } | null {
+/** A constant-only fit's exact fitted pair where the counts give failure shares and the mean is above ½: the maximum
+ *  likelihood mean is the outcomes' weighted mean and its failure share the failure shares', the null model's, which
+ *  the summary takes rather than one rounded through a coefficient and η. Below ½, y − μ keeps its digits. */
+function constantOnlyPair(data: GlmData): { means: number[]; fitted: number[] } | null {
   const { ys, failures, design } = data;
-  if (failures === undefined || design.length !== 1) return null;
-  const same = (values: readonly number[]): boolean => values.every((value) => value === values[0]);
-  if (!same(design[0] ?? []) || !same(ys) || !same(failures)) return null;
-  return { means: ys.map((y) => y), fitted: failures.map((failure) => failure) };
+  const column = design[0] ?? [];
+  if (failures === undefined || design.length !== 1 || !column.every((value) => value === column[0])) return null;
+  const [mean, failure] = [sharedOrAverage(data), sharedOrAverage({ ...data, ys: failures })];
+  const shared = ys.every((y) => y === ys[0]) && failures.every((share) => share === failures[0]);
+  return shared || mean > UPPER_HALF ? { means: ys.map(() => mean), fitted: failures.map(() => failure) } : null;
 }
 
 /** The maximum-likelihood fit, or #NUM!. */
@@ -695,7 +698,7 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const fitted = fittedFailuresAt(model, data.design, coefficients);
   const scale = scaleOf(model, data, means, data.ys.length - coefficients.length);
   const covariance = covarianceAt(model, data, means, fitted, scale);
-  const shares = sharedPair(data) ?? { means, fitted };
+  const shares = constantOnlyPair(data) ?? { means, fitted };
   if (isSpreadsheetErrorValue(covariance)) return covariance;
   const logLikelihoodAt = logLikelihood(model, data, shares.means, shares.fitted, scale, etas);
   return {
