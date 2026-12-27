@@ -80,6 +80,7 @@ import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VAL
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
+import { indexRangeEnds } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
@@ -209,6 +210,29 @@ function calledReference(call: string, context: EvaluatorContext): string | null
   if (resolved !== call && isSoleReference(resolved)) return resolved;
   return indexCallReference(call, context, "area");
 }
+
+/** `arg` with the INDEX calls ending its range (`indexRangeEnds`) written, left to right, as the references they pick, each
+ *  read as the range's own evaluation reads it in its turn; `arg` itself for any other text. */
+export function rangeEndsWritten(arg: string, context: EvaluatorContext): string {
+  const [first] = indexRangeEnds(arg) ?? [];
+  if (first === undefined) return arg;
+  const call = arg.slice(first.start, first.end);
+  const [before, after] = [arg.slice(0, first.start), arg.slice(first.end)];
+  const blankCell = blankChosenBy(call, context);
+  if (blankCell !== null) return rangeEndsWritten(before + blankCell + after, context);
+  // `indexRangeEnds` permits only a call naming a reference or an error, so the reference read is never left unread.
+  const reference = calledReference(call, context) ?? call;
+  return rangeEndsWritten(joinedAtRangeOperator(before, reference, after, context.currentSheet), context);
+}
+
+/** `rangeEndsWritten` for a function's reader, a failure written as its error code; one at a missing sheet `failsWhole`
+ *  refuses is thrown, as the reader's own evaluation throws it. */
+const rangeEndsReader =
+  (context: EvaluatorContext, failsWhole: (text: string) => boolean) =>
+  (arg: string): string => {
+    const written = failureAsValue((text: string) => rangeEndsWritten(text, context), failsWhole)(arg);
+    return typeof written === "string" ? written : written.code;
+  };
 
 /** The failure of a range `decided` by an operand that is a value or an error: that operand's error when it evaluates
  *  to one (`A1:(1/0)`), else #VALUE!. */
@@ -482,6 +506,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
             getSparseRangeValues: context.getSparseRangeValues,
             getRowLocalExpression: context.getRowLocalExpression,
             countFilledCells: context.countFilledCells,
+            rangeEndsWritten: rangeEndsReader(context, failsWhole),
             evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
             evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
