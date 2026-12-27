@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
+import { answer, engineValues } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 
@@ -117,6 +117,12 @@ describe("a LET binding a draw at a range place", () => {
     );
   });
 
+  // A written criterion leaves the LET the call's first drawing argument, however late its place.
+  it("fails the call at a later place when no earlier argument draws", () => {
+    assert.deepEqual(measured("SUMIF(A1,2,LET(x,RAND(),IF(x<0.5,NA(),7)))"), ["#N/A", 1]);
+    assert.deepEqual(measured("AVERAGEIF(A1,2,LET(x,RAND(),IF(x<0.5,NA(),7)))"), ["#N/A", 1]);
+  });
+
   it("fails the call before a later argument draws", () => {
     assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),RAND())"), ["#DIV/0!", 1]);
   });
@@ -214,6 +220,15 @@ function streamMeasured(formula: string): [unknown, number] {
   const written = String(answer(`=ISERROR(${formula})&"|"&RAND()`));
   return [answer(`=${formula}`), STREAM_DRAWS.indexOf(written.slice(written.lastIndexOf("|") + 1))];
 }
+
+describe("a LET naming a cell that holds an error", () => {
+  // E8 holds =NA() on the engine's sheet: the cell's error is no failure of the LET, so the call reads as before.
+  it("is read as before", () => {
+    const formula = "COUNTIF(LET(x,E8,y,RAND(),x),1)";
+    const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => engineValues([formula]).get(formula));
+    assert.deepEqual([answered, draws], [0, 1]);
+  });
+});
 
 describe("a LET whose value calls a sampler", () => {
   // A sampler with its seed left out draws from the stream, which only a whole value of the LET may do; main's answers.
