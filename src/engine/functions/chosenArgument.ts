@@ -19,7 +19,7 @@ import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
-import { writesUnion } from "../unionArguments";
+import { answersWrittenReference } from "../writtenReferenceChoice";
 import { randomCallsMade } from "../randomCalls";
 import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
@@ -367,13 +367,13 @@ function chosenText(text: string, context: FunctionContext): string | null {
 }
 
 /** The first argument of the catcher `text` where the catcher answered it, so the reference it names is the one the
- *  catcher answers; null for any other text, for a first argument written with a draw, and for one writing a union
- *  (whose areas the readers check by the text written). */
+ *  catcher answers; null for any other text, for a first argument that does not answer only references written in it
+ *  (`answersWrittenReference`), and for one written with a draw. */
 function caughtNothingIn(text: string, context: FunctionContext): string | null {
   const call = callParts(text);
   const [first, fallback = ""] = call?.args ?? [];
   if (call === null || !CATCHERS.has(call.name) || first === undefined) return null;
-  if (!decidedAlikeAhead(first) || !readAheadAlike(first) || writesUnion(first)) return null;
+  if (!answersWrittenReference(first) || !decidedAlikeAhead(first) || !readAheadAlike(first)) return null;
   // A fallback written empty is chosen as the value 0, so only the first argument's own outcome says which answered.
   return fallback.trim() !== "" || firstAnswered(call.name, call.args, context) ? first : null;
 }

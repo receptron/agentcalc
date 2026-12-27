@@ -11,20 +11,26 @@ argument names was lost.
 ## Fix
 
 `chosenText`, the choice step of `referenceNamedBy`, follows a catcher that answered a value to its first argument
-(`caughtNothingIn`) where:
+(`caughtNothingIn`) only where all of these hold, and reads it as before otherwise:
 
-- the value is the first argument's. A fallback written is chosen as an argument, never as a value; one written empty
+- the first argument answers only references written in it (`answersWrittenReference`, writtenReferenceChoice.ts):
+  a sole reference, or an IF with both branches, CHOOSE, IFS or SWITCH whose every answer does, or a catcher whose
+  first argument does. Any other call (INDEX, OFFSET, TAKE, XLOOKUP, …), a LET, a value or a union is not followed, so
+  each keeps the reading and the error checks it has today;
+- the value is the first argument's: a fallback written is chosen as an argument, never as a value; one written empty
   is chosen as the value 0, so there the first argument's own outcome, read as the catcher reads it, decides;
 - deciding the catcher took no draw (the formula's draw count is unchanged across the decision), and the first
-  argument is written with no draw (`decidedAlikeAhead`, `readAheadAlike`). The count is the rule; the written checks
-  also cover a draw the count cannot see, such as one outside a cell;
-- the first argument writes no union, whose areas XLOOKUP and the range readers check by the text written.
+  argument is written with no draw (`decidedAlikeAhead`, `readAheadAlike`), which also covers a draw the count cannot
+  see, such as one outside a cell.
 
-The reading then goes on through that argument as through any chosen one. Anything else reads as before.
+Codex rounds 1 to 3 each found a first-argument shape whose second reading differed from the first; the rule is
+therefore stated as the shapes PERMITTED, and everything else reads as before.
 
 ## Left out
 
 A catcher written beside ':' with a calculated first argument is read by the range operator's own rule (#712).
+A catcher over a reference-returning call (INDEX, OFFSET, TAKE, DROP, XLOOKUP) still answers a value, inline and bound,
+as on main: `ISREF(IFERROR(TAKE(A2,1),5))` is FALSE.
 
 ## Tests
 
