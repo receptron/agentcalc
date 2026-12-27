@@ -30,9 +30,10 @@ powers keep the prefix rule for their own taint, so a product still refuses what
 
 Which coefficients are vouched for, stated as what is permitted (round 3, after three findings on rules that listed
 what to distrust): only a node whose whole subtree is input doubles (numbers, cells, x), negations, `+ − * /` and powers
-to a written whole number, the nodes whose every loss the rational bounds see. Any other subtree vouches for nothing, so
-every node above it checks what #618 checks. Inside the grammar, a coefficient is vouched for where it is read exactly
-by its operation from vouched operands, or checked and exactly its bound.
+to a written whole number from 0 to 64 (those the bounded power takes), the nodes whose every loss the rational bounds
+see. Any other subtree vouches for nothing, so every node above it checks what #618 checks; and a formula that is not
+itself in the grammar (an IF, a computed power) takes #618's refusals whole (round 4). Inside the grammar, a coefficient
+is vouched for where it is read exactly by its operation from vouched operands, or checked and exactly its bound.
 
 Codex review round 1 showed why every #618 quantity must stay: carrying exact plain values for unchecked steps lost a
 main answer at a subnormal step (`(2^-1030+(2^-51+2^-101)*x)/(2+2^-1022*x^2)`, also through `+0`), and answering a

@@ -68,7 +68,9 @@ function guardedEvaluator(point: TaylorPoint): { evaluate: (node: Expr) => Outco
   const readsRefused = (node: Expr): boolean => readsRefusedChild(node, evaluate, settled, guard.isStrictlyRefused);
   const settled = settledNear(steady, evaluate);
   const guard = rangeGuard(evaluate, steady, settled);
-  return { evaluate, isRefused: guard.isRefused };
+  const inGrammar = rationalGrammar();
+  // A node outside the rational grammar may have picked an arm or exponent from a hidden loss: it keeps #618's refusals.
+  return { evaluate, isRefused: (node) => (inGrammar(node) ? guard.isRefused(node) : guard.isStrictlyRefused(node)) };
 }
 
 /** The root EXP's series on the scaled route where its start e^{a_0} is below the normal doubles
@@ -219,23 +221,30 @@ interface ViewReading {
 }
 
 /** Whether a node alone is one whose every loss the rational bounds see: an input double, a negation, +, −, ·, / or a
- *  power to a written whole number. Any other node may lose a term its plain value and bound hide. */
+ *  power to a written whole number the bounded power takes. Any other node may lose a term its plain value and bound hide. */
 function seesItsLosses(node: Expr): boolean {
-  const operands = powerOperandsOf(node);
-  if (operands !== null) return operands[1].kind === "number";
+  const exponent = powerOperandsOf(node)?.[1];
+  if (exponent !== undefined)
+    return exponent.kind === "number" && Number.isInteger(exponent.value) && exponent.value >= 0 && exponent.value <= MOST_BOUNDED_POWER;
   return node.kind === "number" || node.kind === "variable" || node.kind === "constant" || node.kind === "negate" || node.kind === "arithmetic";
+}
+
+/** Whether every node in a node's subtree sees its losses, worked once per node (#802). */
+function rationalGrammar(): Predicate {
+  const known = new Map<number, boolean>();
+  const inGrammar = (node: Expr): boolean => {
+    const result = known.get(node.id) ?? (seesItsLosses(node) && childrenOf(node).every(inGrammar));
+    known.set(node.id, result);
+    return result;
+  };
+  return inGrammar;
 }
 
 /** One reading of every node's view, its kept views stored in its own map; `readsCalls` takes a call's bounded view. A
  *  node vouches for its coefficients (#802) only where every node below it sees its losses: no bound it reads hides one. */
 function viewReading(evaluate: (node: Expr) => Outcome, steady: Predicate, readsCalls: boolean): ViewReading {
   const views = new Map<number, SeriesView>();
-  const sound = new Map<number, boolean>();
-  const canVouch = (node: Expr): boolean => {
-    const known = sound.get(node.id) ?? (seesItsLosses(node) && childrenOf(node).every(canVouch));
-    sound.set(node.id, known);
-    return known;
-  };
+  const canVouch = rationalGrammar();
   const readView = (node: Expr): SeriesView => {
     const plain = evaluate(node);
     const series = isSeries(plain) ? plain : [];
