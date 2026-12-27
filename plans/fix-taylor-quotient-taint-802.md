@@ -20,15 +20,26 @@ q_k = (a_k − Σ_{j≥1} b_j·q_{k−j})/b₀ is tainted where:
   coefficient) and the other does not absorb it. An exact 0 (trusted, or untainted, with plain value 0) absorbs a lost
   factor only where that factor's bound is one a step can work with; a coefficient with no such bound is never absorbed.
 
-Tainted steps are bounded as before; untainted ones are carried as their plain value. Every answer is still main's
-plain series or `#NUM!`.
+Only the CHECK narrows. #618's prefix rule still chooses which steps are worked on bounds, which bounds a view
+carries, and which nodes a strict reader (a function, a comparison, an IF's condition, an exponent) sees as refused.
+A view carries both readings: `trusted` (#618's, which chooses bounds) and `vouched` (which chooses checks). A sum or
+product checks what it would taint from the vouched coefficients; a quotient applies the term rule above. Checked
+coefficients are always a subset of #618's tainted ones, and they are checked against the same bounds. So every number
+main answered is answered unchanged, and only main's refusals of steps that read no loss become answers. Products and
+powers keep the prefix rule for their own taint, so a product still refuses what reads a checked coefficient after it.
+
+Codex review round 1 showed why every #618 quantity must stay: carrying exact plain values for unchecked steps lost a
+main answer at a subnormal step (`(2^-1030+(2^-51+2^-101)*x)/(2+2^-1022*x^2)`, also through `+0`), and answering a
+quotient let `EXP(700+…)` read its lost coefficient as 0.
 
 ## Tests
 
-- `tests/engine/test_taylorRationalUnderflow.ts`: the issue's formula, its SIN form, and two former refusals whose
-  coefficients never read the loss, now answered; a loss carried across a gap, an untrusted b₀, a b₀ with no bound and a
-  divisor coefficient with no bound stay refused.
-- Mutations: dropping the earlier-coefficient reading, the b₀ reading, the absorption, or the bound condition each turns
-  the suite red.
-- Differential against main over generated quotients with lost coefficients: every answer unchanged or a former
-  `#NUM!` now answered, each of those within 2^−40 of the exact series.
+- `tests/engine/test_taylorRationalUnderflow.ts`, #802 block. Answered: the issue's formula, its SIN form, a former
+  refusal whose odd coefficients never read the loss, and main's answers at a subnormal step (alone and through `+0`).
+  Refused: a loss carried across a gap, an untrusted b₀, a b₀ with no bound, a divisor coefficient with no bound,
+  `EXP(700+…)` of the issue's quotient, and a consumer that reads the quotient through #618's bounds.
+- Mutations: dropping the earlier-coefficient reading, the numerator reading, the b₀ reading, the absorption, the
+  bound condition, #618's bounds in the recurrence or in the view, or the strict reader's refusal each turns the
+  suite red. Dropping the cap of checked coefficients to #618's tainted ones does not: it holds by the subset argument.
+- Differentials against main over generated quotients, consumers and strict readers: no number main answered changes;
+  each newly answered series is the exact series of the doubles the formula forms.

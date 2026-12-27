@@ -26,16 +26,20 @@ import {
 export type BoundedSeries = readonly Bounded[];
 
 /** What a consumer reads of a node: its answered coefficients, which of them it may take as the plain route takes them,
- *  and its bounded series, worked only when asked for. */
+ *  and its bounded series, worked only when asked for. `trusted` is #618's reading, which chooses the steps a consumer
+ *  bounds and the bounds it carries; `vouched` (`trusted` where absent) chooses the steps it checks (#802). */
 export interface SeriesView {
   plain: Series;
   trusted: readonly boolean[];
+  vouched?: readonly boolean[];
   bounds: () => BoundedSeries;
 }
 
-/** An operation's answer (null for #NUM!) and what consumers read of it. */
+/** An operation's answer (null for #NUM!), the answer a strict reader (a function, a comparison) reads, which is #618's
+ *  and refuses whatever it refused, and what rational consumers read of it. */
 export interface RangeKept {
   answer: Series | null;
+  strictAnswer: Series | null;
   view: SeriesView;
 }
 
@@ -83,6 +87,10 @@ export const plainView = (plain: Series): SeriesView => ({ plain, trusted: plain
 
 /** A refused node with no bound: nothing in it is trusted, and every later bound read through it is unbounded. */
 const unboundedView = (plain: Series): SeriesView => ({ plain, trusted: plain.map(() => false), bounds: () => plain.map(() => UNBOUNDED) });
+
+const vouchedOf = (view: SeriesView): readonly boolean[] => view.vouched ?? view.trusted;
+const unchanged = (plain: Series): RangeKept => ({ answer: plain, strictAnswer: plain, view: plainView(plain) });
+const unbounded = (plain: Series): RangeKept => ({ answer: null, strictAnswer: null, view: unboundedView(plain) });
 
 const boundedSum = (a: BoundedSeries, b: BoundedSeries, sign: number): BoundedSeries =>
   a.map((ak, k) => boundedStep({ products: [[ak], [sign > 0 ? at(b, k) : negated(at(b, k))]], divisors: [] }));
@@ -149,13 +157,14 @@ interface Carried {
 /** Whether step k reads a loss through its own earlier coefficients, given those carried so far. */
 type ReadsCarried = (carried: Carried, k: number) => boolean;
 
-/** A recurrence reading its own earlier coefficients, worked on bounds: each step tainted where `tainted` marks it or it
- *  reads a loss through `readsCarried`, and then bounded; each untainted one carried as its plain value. */
-function carriedRecurrence(plain: Series, tainted: readonly boolean[], step: Step, readsCarried: ReadsCarried): Carried {
+/** A recurrence reading its own earlier coefficients: each step tainted where `own` marks it or it reads a loss through
+ *  `readsCarried`. A step `bounded` marks is worked on bounds, any other carried as its plain value. */
+function carriedRecurrence(plain: Series, own: readonly boolean[], bounded: readonly boolean[], step: Step, readsCarried: ReadsCarried): Carried {
   return plain.reduce<Carried>(
     (carried, value, k) => {
-      const lost = tainted[k] === true || readsCarried(carried, k);
-      return { series: [...carried.series, lost ? step(carried.series, k) : exact(value)], tainted: [...carried.tainted, lost] };
+      const lost = own[k] === true || readsCarried(carried, k);
+      const series = [...carried.series, bounded[k] === true ? step(carried.series, k) : exact(value)];
+      return { series, tainted: [...carried.tainted, lost] };
     },
     { series: [], tainted: [] },
   );
@@ -175,11 +184,11 @@ const absorbs = (zero: Read, other: Read): boolean => isExactZero(zero) && other
 /** Whether a term x·y reads a loss: a factor carries one that the other does not absorb. */
 const termReadsLoss = (x: Read, y: Read): boolean => (x.lost && !absorbs(y, x)) || (y.lost && !absorbs(x, y));
 
-/** An operand's coefficients as terms read them, its bounds worked only for a coefficient it does not trust. */
+/** An operand's coefficients as terms read them, its bounds worked only for a coefficient it does not vouch for. */
 function operandReads(view: SeriesView): (k: number) => Read {
   const bounds = once(() => view.bounds());
   return (k) => {
-    const lost = view.trusted[k] === false;
+    const lost = vouchedOf(view)[k] === false;
     return { value: plainAt(view.plain, k), lost, bounded: !lost || isSupportedFactor(at(bounds(), k)) };
   };
 }
@@ -202,15 +211,44 @@ function quotientStep(a: BoundedSeries, b: BoundedSeries): Step | null {
     boundedStep({ products: [[at(a, k), inverse], ...indices(k).map((i) => [negated(at(b, i + 1)), at(series, k - i - 1), inverse])], divisors: [] });
 }
 
-/** The answer and view from per-coefficient taint and bounded values. Every coefficient keeps its plain value; the
- *  answer is null where a tainted one's bound does not keep it. A coefficient is read as exact where it is untainted and
- *  read exactly, or tainted, kept and exactly its bound; any other is read through its bound. */
-function keptFrom(plain: Series, tainted: readonly boolean[], bounded: () => BoundedSeries, readExactly: readonly boolean[] = []): RangeKept {
+interface Reading {
+  kept: boolean;
+  exact: boolean;
+}
+
+/** Per coefficient, with `checked` marking those checked against their bound: whether it is kept, and whether it is read
+ *  as exact, where it is unchecked and read exactly, or checked, kept and exactly its bound. */
+function readingOf(plain: Series, checked: readonly boolean[], bounded: () => BoundedSeries, readExactly: readonly boolean[]): Reading[] {
+  return plain.map((value, k) => {
+    if (checked[k] !== true) return { kept: true, exact: readExactly[k] !== false };
+    const kept = boundKeepsPlain(value, at(bounded(), k));
+    return { kept, exact: kept && isExactlyKept(value, at(bounded(), k)) };
+  });
+}
+
+const allKept = (plain: Series, reading: readonly Reading[]): Series | null => (reading.every(({ kept }) => kept) ? plain : null);
+
+/** The answers and view from per-coefficient taint and bounded values. Every coefficient keeps its plain value. #618's
+ *  reading checks every tainted coefficient and carries its bound; the answer checks only those `checked` also marks.
+ *  A coefficient read as exact is carried as its plain value, any other through its bound. */
+function keptFrom(
+  plain: Series,
+  tainted: readonly boolean[],
+  bounded: () => BoundedSeries,
+  readExactly: readonly boolean[] = [],
+  checked = tainted,
+): RangeKept {
+  const strict = readingOf(plain, tainted, bounded, readExactly);
+  const relaxed = readingOf(
+    plain,
+    plain.map((_, k) => checked[k] === true && tainted[k] === true),
+    bounded,
+    readExactly,
+  );
   const exactly = (k: number): boolean => tainted[k] !== true && readExactly[k] !== false;
-  const kept = plain.map((value, k) => tainted[k] !== true || boundKeepsPlain(value, at(bounded(), k)));
-  const trusted = plain.map((value, k) => exactly(k) || (tainted[k] === true && kept[k] === true && isExactlyKept(value, at(bounded(), k))));
   const carried = (): BoundedSeries => plain.map((value, k) => (exactly(k) ? exact(value) : at(bounded(), k)));
-  return { answer: kept.every(Boolean) ? plain : null, view: { plain, trusted, bounds: carried } };
+  const view = { plain, trusted: strict.map(({ exact }) => exact), vouched: relaxed.map(({ exact }) => exact), bounds: carried };
+  return { answer: allKept(plain, relaxed), strictAnswer: allKept(plain, strict), view };
 }
 
 /** A thunk working its value once, on first call. */
@@ -223,34 +261,50 @@ function once<T>(work: () => T): () => T {
   };
 }
 
-function boundedOperation(operator: "+" | "-" | "*", plain: Series, operands: readonly SeriesView[], tainted: readonly boolean[]): RangeKept {
-  const [a, b] = [operands[0]?.bounds() ?? [], operands[1]?.bounds() ?? []];
-  const bounded = operator === "*" ? boundedProduct(a, b) : boundedSum(a, b, operator === "+" ? 1 : -1);
-  return keptFrom(plain, tainted, () => bounded);
-}
+/** Per coefficient, whether every operand marks it in `flags`. */
+const intactIn = (plain: Series, operands: readonly SeriesView[], flags: (view: SeriesView) => readonly boolean[]): boolean[] =>
+  plain.map((_, k) => operands.every((view) => flags(view)[k] !== false));
 
-/** a/b kept from underflow. q_k is tainted where it lost a term or quotient itself, a_k or b₀ is not trusted, or a term
- *  b_j·q_{k−j} reads a loss; it is then bounded, and every other q_k carried as its plain value. */
+/** a/b kept from underflow. #618's prefix rule bounds every step from the first operand coefficient not trusted or lost
+ *  term on, as before. Of those, q_k is checked only where it lost a term or quotient itself, a_k or b₀ is not vouched
+ *  for, or a term b_j·q_{k−j} reads a loss. */
 function rangeKeptQuotient(plain: Series, numerator: SeriesView, divisor: SeriesView): RangeKept {
   const lost = plainLossAt("/", [numerator.plain, divisor.plain], plain);
-  const own = plain.map((_, k) => lost[k] === true || numerator.trusted[k] === false || divisor.trusted[0] === false);
-  const readsLoss = own.includes(true) || divisor.trusted.slice(1, plain.length).includes(false);
-  if (!readsLoss) return { answer: plain, view: plainView(plain) };
+  const tainted = anyUpTo(
+    taintedAt(
+      true,
+      intactIn(plain, [numerator, divisor], ({ trusted }) => trusted),
+      lost,
+    ),
+  );
+  if (!tainted.includes(true)) return unchanged(plain);
   const step = quotientStep(numerator.bounds(), divisor.bounds());
-  if (step === null) return { answer: null, view: unboundedView(plain) };
-  const quotient = carriedRecurrence(plain, own, step, quotientReadsCarried(operandReads(divisor), plain));
-  return keptFrom(plain, quotient.tainted, () => quotient.series);
+  if (step === null) return unbounded(plain);
+  const [aVouched, bVouched] = [vouchedOf(numerator), vouchedOf(divisor)];
+  const own = plain.map((_, k) => lost[k] === true || aVouched[k] === false || bVouched[0] === false);
+  const quotient = carriedRecurrence(plain, own, tainted, step, quotientReadsCarried(operandReads(divisor), plain));
+  return keptFrom(plain, tainted, () => quotient.series, [], quotient.tainted);
 }
 
 /** +, −, · or / kept from underflow: the plain answer where no coefficient read a value lost to underflow, otherwise
- *  each such coefficient bounded. */
+ *  each such coefficient bounded. A sum or product checks those it would also taint from the coefficients vouched for. */
 export function rangeKeptOperation(operator: RationalOperator, plain: Series, operands: readonly SeriesView[]): RangeKept {
   const [left, right] = [operands[0] ?? plainView([]), operands[1] ?? plainView([])];
   if (operator === "/") return rangeKeptQuotient(plain, left, right);
-  const intact = plain.map((_, k) => operands.every(({ trusted }) => trusted[k] !== false));
-  const plainOperands = operands.map((operand) => operand.plain);
-  const tainted = taintedAt(operator === "*", intact, plainLossAt(operator, plainOperands, plain));
-  return tainted.includes(true) ? boundedOperation(operator, plain, operands, tainted) : { answer: plain, view: plainView(plain) };
+  const lost = plainLossAt(
+    operator,
+    operands.map((operand) => operand.plain),
+    plain,
+  );
+  const tainted = taintedAt(
+    operator === "*",
+    intactIn(plain, operands, ({ trusted }) => trusted),
+    lost,
+  );
+  if (!tainted.includes(true)) return unchanged(plain);
+  const [a, b] = [left.bounds(), right.bounds()];
+  const bounded = operator === "*" ? boundedProduct(a, b) : boundedSum(a, b, operator === "+" ? 1 : -1);
+  return keptFrom(plain, tainted, () => bounded, [], taintedAt(operator === "*", intactIn(plain, operands, vouchedOf), lost));
 }
 
 interface PlainPower {
@@ -308,23 +362,27 @@ const quotientsLostBelowNormal = (base: Series, power: Series, n: number): boole
  *  not the plain route's own cancellation is read through its bound. Every other coefficient is the plain one, read
  *  exactly. */
 export function rangeKeptPower(plain: Series, base: SeriesView, n: number): RangeKept {
-  const intact = plain.map((_, k) => base.trusted[k] !== false);
   const fromZero = plainAt(base.plain, 0) === 0;
   const squaring = fromZero && !squaringStaysNormal(base.plain, n) ? squaringLosses(base.plain, n).lost : [];
   const quotients = fromZero ? [] : quotientsLostBelowNormal(base.plain, plain, n);
-  const lostHere = taintedAt(
-    true,
-    intact,
-    plain.map((value, k) => isBelowNormal(value) || squaring[k] === true || quotients[k] === true),
-  );
-  const tainted = anyUpTo(lostHere);
+  const lost = plain.map((value, k) => isBelowNormal(value) || squaring[k] === true || quotients[k] === true);
+  const taintedBy = (flags: readonly boolean[]): boolean[] =>
+    anyUpTo(
+      taintedAt(
+        true,
+        intactIn(plain, [base], () => flags),
+        lost,
+      ),
+    );
+  const tainted = taintedBy(base.trusted);
   const exactlyRead = fromZero ? [] : exactlyReadPower(base.plain, plain, n);
-  const readExactly = plain.map((_, k) => fromZero || tainted[k] === true || exactlyRead[k] === true);
-  if (!tainted.includes(true) && !readExactly.includes(false)) return { answer: plain, view: plainView(plain) };
+  const readExactly = plain.map((_, k) => fromZero || exactlyRead[k] === true);
+  if (!tainted.includes(true) && !readExactly.includes(false)) return unchanged(plain);
   return keptFrom(
     plain,
     tainted,
     once(() => boundedWholePower(base.bounds(), n)),
     readExactly,
+    taintedBy(vouchedOf(base)),
   );
 }

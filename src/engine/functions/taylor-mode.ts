@@ -65,7 +65,7 @@ function guardedEvaluator(point: TaylorPoint): { evaluate: (node: Expr) => Outco
   };
   const guarded = (node: Expr, plain: Outcome): Outcome => (isSeries(plain) ? guard.kept(node, plain) : plain);
   // Checked before the node reads them, so nothing (an IF's arm included) is worked from a refused value.
-  const readsRefused = (node: Expr): boolean => readsRefusedChild(node, evaluate, settled, guard.isRefused);
+  const readsRefused = (node: Expr): boolean => readsRefusedChild(node, evaluate, settled, guard.isStrictlyRefused);
   const settled = settledNear(steady, evaluate);
   const guard = rangeGuard(evaluate, steady, settled);
   return { evaluate, isRefused: guard.isRefused };
@@ -191,10 +191,11 @@ type Predicate = (node: Expr) => boolean;
  *  and one whose bound cannot keep them is refused. Consumers read an operation's or power's own view, a negation's and
  *  an IF's picked arm's from their operand, and any other node's plain coefficients, trusted and taken as exact. A second
  *  reading takes a function call's view from its rule's bounded route (functionView); a node either reading refuses is
- *  refused, so a function's bound only adds refusals, never answers one the plain reading refused. */
+ *  refused, so a function's bound only adds refusals, never answers one the plain reading refused. A strict reader of a
+ *  node (anything but a rational consumer) sees #618's refusals (strictAnswer); the formula's answer sees the node's own. */
 function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settled: Predicate): Guard {
   const readings = [viewReading(evaluate, steady, false), viewReading(evaluate, steady, true)];
-  const refused = new Set<number>();
+  const [refused, strictlyRefused] = [new Set<number>(), new Set<number>()];
   const kept = (node: Expr, plain: Series): Outcome => {
     const ranges = readings.map(({ views, viewOf }) => {
       const range = keptOf(node, plain, viewOf, evaluate, settled);
@@ -202,10 +203,14 @@ function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settle
       return range;
     });
     if (ranges.some((range) => range?.answer === null)) refused.add(node.id);
+    if (ranges.some((range) => range?.strictAnswer === null)) strictlyRefused.add(node.id);
     return plain;
   };
-  const isRefused = (node: Expr): boolean => refused.has(node.id) || derivedFrom(node, evaluate, steady).some(isRefused);
-  return { kept, isRefused };
+  const refusedIn =
+    (set: Set<number>): Predicate =>
+    (node) =>
+      set.has(node.id) || derivedFrom(node, evaluate, steady).some(refusedIn(set));
+  return { kept, isRefused: refusedIn(refused), isStrictlyRefused: refusedIn(strictlyRefused) };
 }
 
 interface ViewReading {
@@ -228,6 +233,7 @@ function viewReading(evaluate: (node: Expr) => Outcome, steady: Predicate, reads
 interface Guard {
   kept: (node: Expr, plain: Series) => Outcome;
   isRefused: (node: Expr) => boolean;
+  isStrictlyRefused: (node: Expr) => boolean;
 }
 
 /** The operand a negation's or an IF's view is derived from, as derivedView reads it; none for any other node. */
@@ -278,7 +284,7 @@ function wholeExponent(exponent: Expr, evaluate: (node: Expr) => Outcome, settle
 function derivedView(node: Expr, plain: Series, viewOf: (node: Expr) => SeriesView, evaluate: (node: Expr) => Outcome, steady: Predicate): SeriesView | null {
   if (node.kind === "negate") {
     const operand = viewOf(node.operand);
-    return { plain, trusted: operand.trusted, bounds: () => negatedSeries(operand.bounds()) };
+    return { plain, trusted: operand.trusted, vouched: operand.vouched, bounds: () => negatedSeries(operand.bounds()) };
   }
   if (node.kind !== "call" || node.name !== "IF") return null;
   const arm = pickedArm(node.args, evaluate, steady);

@@ -226,6 +226,7 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,(5*2^(-1022)+3*x+3.003*x^2)/(10+10*x)-(3*x+3.003*x^2)/(10+10*x)+1E-20*x^2),0,2)",
   "=TAYLOR(LAMBDA(x,(2^100+2^(-530)*x+1.6*x^3)^2-(2^100+1.6*x^3)^2+x^3),0,3)",
   "=TAYLOR(LAMBDA(x,POWER(2^100+2^(-530)*x+1.6*x^3,2)-POWER(2^100+1.6*x^3,2)+x^3),0,3)",
+  "=TAYLOR(LAMBDA(x,((5*2^(-1022)*x+3*x^2)/10-3*x^2/10)*1E20+x^2),0,2)",
   // A kept value off its bound's centre is read through its bound, which nested powers widen.
   "=TAYLOR(LAMBDA(x,(((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520)^64)^64*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
   "=TAYLOR(LAMBDA(x,POWER(POWER((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520,64),64)*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
@@ -322,8 +323,10 @@ const QUOTIENT_ANSWERED: [string, number, number[]][] = [
   ["SIN(2^-1023*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 2 ** -1022, 2, -(2 ** -1021), 0]],
   // The lost constant is read at even indices only: 1 − 1 at x³ stands.
   ["(2^(-1030)+x+x^3)/(1+x^2)", 3, [2 ** -1030, 1, -(2 ** -1030), 0]],
-  // A divisor without a linear term leaves 3/10's rounding at x² the same twice, so 0 lifted by 1E20 stays 0.
-  ["((5*2^(-1022)*x+3*x^2)/10-3*x^2/10)*1E20+x^2", 2, [0, 2 ** -1023 * 1e20, 1]],
+  // Main's answer: x³'s plain 0, two roundings below the normal doubles, is checked through the bounds #618 gave it.
+  ["(2^-1030+(2^-51+2^-101)*x)/(2+2^-1022*x^2)", 3, [2 ** -1031, 2 ** -52 + 2 ** -102, 0, 0]],
+  // The same through a sum, which carries the inner quotient's bound at x as #618 does.
+  ["(((2^-1030+(2^-51+5*2^-103)*x)/1)+0)/(2+2^-1022*x^2)", 3, [2 ** -1031, 2 ** -52 + 5 * 2 ** -104, 0, 0]],
 ];
 
 // Each body at 0 to its order: a step reading a lost coefficient through a term, or b₀, stays refused.
@@ -336,6 +339,10 @@ const QUOTIENT_REFUSED: [string, number][] = [
   ["x/(1+x*(1/(2^(-100)-2^(-550)*2^(-550)*2^1000)))", 1],
   // q₀ = 0 does not absorb b₂, whose bound, about e^−1453000, leaves the range the bounds carry: conservative.
   ["x/(1+(x*EXP(-726500+x))^2)", 2],
+  // A strict reader sees #618's refusal of the quotient: EXP would lift its lost x coefficient to about 1.5E−27.
+  ["EXP(700+(2^-550*2^-550*x+x^2+2*x^4)/(0.5+x^2))", 4],
+  // A consumer reads the quotient through the bounds #618 gave it, as on main: conservative, the plain series is exact.
+  ["((2^-1054+(2^-58+2^-94)*x+2^-1046*x^2+(2^-57+2^-94)*x^3+2^-1022*x^4)/(0.5+1*x^2+2^-1013*x^4))/(3+2^-1002*x^3)", 4],
 ];
 
 describe("TAYLOR's quotient reads a loss only through the terms of its steps (#802)", () => {
