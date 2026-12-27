@@ -125,6 +125,9 @@ describe("the confirmation of a miss on pieces", () => {
     assert.ok(!confirmedByPieces(2, [agreeing, { sum: 2, errorBudget: 1e-6 }]));
     assert.ok(!confirmedByPieces(Number.NaN, [agreeing]));
     assert.ok(!confirmedByPieces(SELF_SCALED_FOUND, [agreeing, agreeing]));
+    const selfScaled = { ...agreeing, sum: SELF_SCALED_FOUND };
+    assert.ok(!confirmedByPieces(SELF_SCALED_FOUND, [agreeing, selfScaled]));
+    assert.ok(!confirmedByPieces(SELF_SCALED_FOUND, [selfScaled, agreeing]));
     assert.ok(!confirmedByPieces(-agreeing.sum, [agreeing, agreeing]));
     assert.ok(!confirmedByPieces(2, [{ sum: Number.NaN, errorBudget: Number.NaN }]));
     // Off by less than the agreement, but not by less than the agreement less the budget.
