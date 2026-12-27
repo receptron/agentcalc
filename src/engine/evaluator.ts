@@ -81,6 +81,7 @@ import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, resolveRefe
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
+import { isDrawingOffsetCall } from "./drawingOffsetBase";
 import { holdsTable, shapedValueOf } from "./functions/let-lambda";
 import {
   computedRangeError,
@@ -110,7 +111,7 @@ import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 import { withIsOmittedAnswered } from "./isOmittedAnswered";
 
-const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
+const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called)) || isDrawingOffsetCall(inner);
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
 /** The deferred reading of the call `name`, written as `written` and `resolved` once its reference calls were: only for
