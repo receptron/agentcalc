@@ -37,10 +37,10 @@ const SUMMARY_LABELS: [string, "logLikelihood" | "deviance" | "pearson" | "pseud
   ["Pseudo R-squ. (CS)", "pseudoR2"],
 ];
 
-// A slope fit's q comes through rounded coefficients, a few ulps of q off a residual hundreds of them wide; each
-// group's summary is stationary at its fit, so it moves by about the square of that share.
+// A fit that is not saturated takes q through rounded coefficients, a few ulps of q off residuals hundreds of them
+// wide; its summary is stationary at the fit, so it moves by about the square of that share.
 const STATIONARY_TOLERANCE = 1e-4;
-const SUMMARY_TOLERANCES: Record<string, number> = { halfwayGroups: STATIONARY_TOLERANCE };
+const SUMMARY_TOLERANCES: Record<string, number> = { halfwayLine: STATIONARY_TOLERANCE };
 
 const assertNear = (value: unknown, reference: number, label: string, tolerance = RELATIVE_TOLERANCE): void =>
   assert.ok(typeof value === "number" && Math.abs(value - reference) <= tolerance * Math.abs(reference), `${label}: ${String(value)} vs ${reference}`);
@@ -69,7 +69,8 @@ describe("GLM's constant-only binomial log-link fit whose mean falls between two
   REFERENCE.constantOnly.forEach((reference) => {
     it(`${reference.name}: the summary at the exact mean, the null model's`, () => {
       const rows = reference.successes.map((count, row) => [count, 1, reference.trials[row] ?? 0]);
-      const table = spilledBeside('=GLM(A1:A2,B1:B2,"binomial","log",FALSE,,,C1:C2)', rows);
+      const n = rows.length;
+      const table = spilledBeside(`=GLM(A1:A${n},B1:B${n},"binomial","log",FALSE,,,C1:C${n})`, rows);
       assertNear(table[1]?.[COEFFICIENT_COLUMN], reference.coefficients[0] ?? Number.NaN, "coefficient");
       SUMMARY_LABELS.forEach(([label, key]) => assertNear(table.find((row) => row[0] === label)?.[1], Number(reference[key]), label));
     });
@@ -96,6 +97,9 @@ describe("GLM's constant-only binomial log-link fit with a tiny failure share", 
 
 // Rows (successes, x, trials) whose fit is perfect: every fitted share is exactly its row's own.
 const ONE_SHARE = PERFECT_TRIALS - 2 ** 105;
+// Codex's rows: a group at 3/4 beside one at 1 − 2^-10 (main's log-likelihood).
+const NEAR_ONE_SHARE = PERFECT_TRIALS - 2 ** 115;
+const CANCELLING_LOG_LIKELIHOOD = -168.35612399398607;
 const PERFECT_FITS: { name: string; formula: string; rows: number[][]; logLikelihood: number }[] = [
   {
     name: "a constant and a slope of 0",
@@ -108,6 +112,12 @@ const PERFECT_FITS: { name: string; formula: string; rows: number[][]; logLikeli
     formula: '=GLM(A1:A4,B1:B4,"binomial","log",TRUE,,,C1:C4)',
     rows: [0, 0, 1, 1].map((x) => [PERFECT_TRIALS - 2 ** (105 + x), x, PERFECT_TRIALS]),
     logLikelihood: -149.92980636994193,
+  },
+  {
+    name: "two groups fitted exactly, the slope cancelling most of the constant at x = 1",
+    formula: '=GLM(A1:A4,B1:B4,"binomial","log",TRUE,,,C1:C4)',
+    rows: [0, 0, 1, 1].map((x) => [x === 0 ? 0.75 * PERFECT_TRIALS : NEAR_ONE_SHARE, x, PERFECT_TRIALS]),
+    logLikelihood: CANCELLING_LOG_LIKELIHOOD,
   },
   {
     name: "a share of 0.8 whose weighted mean rounds up",

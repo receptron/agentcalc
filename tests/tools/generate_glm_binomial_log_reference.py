@@ -24,9 +24,22 @@ NEWTON_STEPS = 40
 FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "glm-binomial-log-reference.json"
 BIG = 1e15
 HUGE = 2**125
-# Constant-only fits of two rows of HUGE trials whose shares are doubles `steps` steps of μ's apart: the maximum
-# likelihood mean, their weighted mean, falls between two doubles.
-HALFWAY_STEPS = [1, 2, 3]
+# The third group's failures in steps of 2^72: HUGE·(1 − 2^-9)²/(1 − 2^-10) rounded to that grid.
+LINE_THIRD_STEPS = 26379680735224
+STEP = 2**72
+NEAR_ONE = HUGE - 2**115
+THIRTY_SECOND = HUGE - 2**120
+# Constant-only fits (no constant column, x = 1) as (name, successes, trials): their maximum likelihood mean, the
+# weighted mean, falls between two doubles of μ's.
+CONSTANT_ONLY_CASES = [
+    *[(f"halfway-{steps}", [NEAR_ONE, NEAR_ONE + steps * STEP], [HUGE] * 2) for steps in (1, 2, 3)],
+    ("weighted", [NEAR_ONE, 512 * (NEAR_ONE + STEP)], [HUGE, 512 * HUGE]),
+    ("three", [NEAR_ONE, NEAR_ONE + STEP, NEAR_ONE + 2 * STEP], [HUGE] * 3),
+    ("thirtySecond", [THIRTY_SECOND, THIRTY_SECOND + STEP], [HUGE] * 2),
+    ("quarter", [3 * HUGE // 4, 3 * HUGE // 4 + STEP], [HUGE] * 2),
+    # A fitted failure share far below one row's and above the other's 0.
+    ("farTail", [10**15 - 1000001, 2**22 * 10**15], [10**15, 2**22 * 10**15]),
+]
 CASES = [
     # #675's rows: #601's, under the log link.
     {"name": "issue", "successes": [BIG - 1, 3e14, 4e14], "trials": [BIG] * 3, "xs": [0.0, 1.0, 2.0]},
@@ -43,6 +56,28 @@ CASES = [
     {
         "name": "halfwayGroups",
         "successes": [HUGE - 2**115, HUGE - 2**115 + 2**72, HUGE - 2**116, HUGE - 2**116 + 2**72],
+        "trials": [HUGE] * 4,
+        "xs": [0.0, 0.0, 1.0, 1.0],
+    },
+    # Three such groups, the third's share the double nearest the line through the first two's logarithms: the fit is
+    # not saturated, and its residuals are a few steps of μ's.
+    {
+        "name": "halfwayLine",
+        "successes": [
+            HUGE - 2**115,
+            HUGE - 2**115 + 2**72,
+            HUGE - 2**116,
+            HUGE - 2**116 + 2**72,
+            HUGE - LINE_THIRD_STEPS * 2**72,
+            HUGE - LINE_THIRD_STEPS * 2**72 + 2**72,
+        ],
+        "trials": [HUGE] * 6,
+        "xs": [0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
+    },
+    # Two groups of the same two rows: the slope is 0 and every summary is the null model's.
+    {
+        "name": "mirroredGroups",
+        "successes": [THIRTY_SECOND, THIRTY_SECOND + 2**72, THIRTY_SECOND + 2**72, THIRTY_SECOND],
         "trials": [HUGE] * 4,
         "xs": [0.0, 0.0, 1.0, 1.0],
     },
@@ -131,27 +166,26 @@ def fitted(case) -> dict:
     }
 
 
-def constant_only(steps) -> dict:
+def constant_only(name, successes, totals) -> dict:
     """A constant-only fit (no constant column, x = 1): its mean is Σs/ΣT exactly, and the null model's too."""
-    successes = [HUGE - 2**115, HUGE - 2**115 + steps * 2**72]
     counts = [mpmath.mpf(value) for value in successes]
-    trials = [mpmath.mpf(HUGE)] * 2
+    trials = [mpmath.mpf(value) for value in totals]
     mean = sum(counts) / sum(trials)
     information = sum(n * mean / (1 - mean) for n in trials)
     return {
-        "name": f"halfway-{steps}",
+        "name": name,
         "successes": successes,
-        "trials": [HUGE] * 2,
+        "trials": totals,
         "coefficients": [float(mpmath.log(mean))],
         "standardErrors": [float(1 / mpmath.sqrt(information))],
-        **summary(counts, trials, [mean, mean]),
+        **summary(counts, trials, [mean] * len(counts)),
     }
 
 
 def main() -> None:
     mpmath.mp.prec = PRECISION_BITS
     cases = [fitted(case) for case in CASES]
-    constants = [constant_only(steps) for steps in HALFWAY_STEPS]
+    constants = [constant_only(*case) for case in CONSTANT_ONLY_CASES]
     FIXTURE.write_text(json.dumps({"mpmath": mpmath.__version__, "cases": cases, "constantOnly": constants}, indent=2) + "\n")
 
 

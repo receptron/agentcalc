@@ -3,16 +3,22 @@
  * fitted failure share from η, each of which 1 − y and 1 − μ would round away. Pure.
  */
 
+import { deviance as countHalfDeviance } from "./binomialTerm";
 import { log1pmx } from "./log1pmx";
 
 // Above this share a mean's failure share is the smaller, and the one 1 − μ would lose.
 export const UPPER_HALF = 0.5;
 
-/** A row's observed failure share and its fitted one. */
+/** A row's observed failure share and its fitted one, and q − f where the caller has it more accurately than their
+ *  difference. */
 export interface Tails {
   observed: number;
   fitted: number;
+  residual?: number;
 }
+
+/** q − f: the residual the caller gave, else the shares' difference. */
+const residualOf = (tails: Tails): number => tails.residual ?? tails.fitted - tails.observed;
 
 /** Each row's fitted failure share, or null where the model forms 1 − μ from the mean. */
 export type FittedFailures = readonly number[] | null;
@@ -50,27 +56,12 @@ export type GatedFailures = readonly (number | undefined)[] | null;
 /** Whether 1 − μ misses the fitted failure share q by more than TAIL_LOSS_SHARE of it. */
 const complementLoses = (mean: number, fitted: number): boolean => Math.abs(1 - mean - fitted) > TAIL_LOSS_SHARE * fitted;
 
-// A fitted failure share's rounding from η, in its own ulps: a guard, not a proved bound.
-const FITTED_ROUNDING_ULPS = 8;
-
-/** Whether q − f holds the residual y − μ with digits y − μ lost: above ½, past q's own rounding, and away from y − μ
- *  by more than TAIL_LOSS_SHARE of itself. At an exact fit q − f is q's rounding alone and y − μ is kept. */
-function residualRecovers(y: number, mean: number, observed: number, fitted: number): boolean {
-  const residual = fitted - observed;
-  const rounding = FITTED_ROUNDING_ULPS * Number.EPSILON * Math.max(fitted, observed);
-  const above = mean > UPPER_HALF && y > UPPER_HALF && observed > 0 && fitted > 0;
-  return above && Math.abs(residual) > rounding && Math.abs(residual - (y - mean)) > Math.max(rounding, TAIL_LOSS_SHARE * Math.abs(residual));
-}
-
-/** A row's tails beside a fitted failure share: both shares where its counts carry digits 1 − y lost, or where q − f
- *  holds the residual y − μ lost; for an all-success row, its exact 0 beside q where 1 − μ loses q; elsewhere
- *  undefined, main's arithmetic. */
+/** A row's tails beside a fitted failure share: both shares where its counts carry digits 1 − y lost; for an
+ *  all-success row, its exact 0 beside q where 1 − μ loses q; elsewhere undefined, main's arithmetic. */
 function rowTails(data: Shares, row: number, mean: number, fitted: number): Tails | undefined {
   const observed = failureOf(data, row);
   if (countsCarryFailure(data, row)) return { observed, fitted };
-  if (data.failures === undefined) return undefined;
-  if (observed === 0) return complementLoses(mean, fitted) ? { observed, fitted } : undefined;
-  return residualRecovers(data.ys[row] ?? Number.NaN, mean, observed, fitted) ? { observed, fitted } : undefined;
+  return data.failures !== undefined && observed === 0 && complementLoses(mean, fitted) ? { observed, fitted } : undefined;
 }
 
 /** A row's tails for the summary, as rowTails with the fit's failure share; none where the model forms none. */
@@ -83,16 +74,27 @@ export const nullTailsOf = (data: Shares, row: number, mean: number, failure: nu
 /** The two half deviances T·y·ln(y/μ) − T(y − μ) and T·f·ln(f/q) − T(f − q) of a share above ½ from d = q − f, so
  *  neither reads the rounded mean: −T·y·log1pmx(−d/y) − T·f·log1pmx(d/f), the failure side T·q at f = 0. */
 export function tailedHalfDeviances(y: number, weight: number, tails: Tails): number {
-  const difference = tails.fitted - tails.observed;
+  const difference = residualOf(tails);
   const success = -weight * y * log1pmx(-difference / y);
-  const failure = tails.observed === 0 ? weight * tails.fitted : -weight * tails.observed * log1pmx(difference / tails.observed);
-  // Each side is at least 0; abs keeps a side of −0 from printing as −0.
-  return Math.abs(success) + Math.abs(failure);
+  return Math.abs(success) + failureHalfDeviance(weight, tails, difference);
+}
+
+// Within this factor of f, d/f keeps the digits a ratio's logarithm would lose to cancellation.
+const RATIO_REACH = 2;
+
+/** T·f·ln(f/q) − T(f − q): from d/f where q is within a factor of two of f, else from the ratio, which d/f near −1
+ *  would lose; T·q at f = 0. */
+function failureHalfDeviance(weight: number, tails: Tails, difference: number): number {
+  const { observed, fitted } = tails;
+  if (observed === 0) return weight * fitted;
+  if (RATIO_REACH * fitted < observed || fitted > RATIO_REACH * observed) return countHalfDeviance(weight * observed, weight * fitted);
+  // At least 0; abs keeps a side of −0 from printing as −0.
+  return Math.abs(-weight * observed * log1pmx(difference / observed));
 }
 
 /** (y − μ)² / (μ(1 − μ)) for one trial, the residual from the failure shares above ½, the variance from both tails. */
 export function tailedPearsonPart(y: number, mean: number, tails: Tails): number {
-  const residual = mean > UPPER_HALF ? tails.fitted - tails.observed : y - mean;
+  const residual = mean > UPPER_HALF ? residualOf(tails) : y - mean;
   return residual ** 2 / (mean * tails.fitted);
 }
 
