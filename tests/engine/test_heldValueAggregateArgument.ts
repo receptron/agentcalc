@@ -15,7 +15,7 @@ describe("an aggregate's argument calculated over a held value", () => {
       ["=SUM(ISBLANK(IF(1,A11,5)))", 1],
       ["=LET(d,1,MAX(ISBLANK(IF(d,A11,5))))", 1],
       ["=LET(d,1,SUM(ISBLANK(CHOOSE(d,A11,5))))", 1],
-      ["=LET(d,1,SUM(ISNUMBER(IF(d,A1,\"x\"))))", 1],
+      ['=LET(d,1,SUM(ISNUMBER(IF(d,A1,"x"))))', 1],
       ["=LET(d,1,SUM(ISBLANK(IF(d,A11,5)),ABS(-1)))", 2],
     ]);
   });
@@ -29,15 +29,16 @@ describe("an aggregate's argument calculated over a held value", () => {
       ["=LET(r,RAND(),SUM(ISNUMBER(r)))", 1],
       ["=LET(d,1,COUNT(ISNUMBER(d)))", 1],
       ["=LET(d,1,AVERAGE(ISNUMBER(d),3))", 2],
-      ["=LET(x,\"a\",SUM(x&\"\"))", "#VALUE!"],
+      ['=LET(x,"a",SUM(x&""))', "#VALUE!"],
     ]);
   });
 
   it("reads a drawn decider's inspection as the LET binding it does, with the same draws", () => {
-    [
+    const cases: readonly (readonly [string, string, number])[] = [
       ["SUM(ISBLANK(IF(RAND()<2,A11,A1)))", "LET(b,RAND()<2,SUM(ISBLANK(IF(b,A11,A1))))", 1],
       ["SUM(ABS(-1),ISBLANK(IF(RAND()<2,A11,A1)))", "LET(b,RAND()<2,SUM(ABS(-1),ISBLANK(IF(b,A11,A1))))", 2],
-    ].forEach(([formula = "", bound = "", expected]) => {
+    ];
+    cases.forEach(([formula, bound, expected]) => {
       assert.deepEqual(measured(`=${formula}`), { answer: expected, draws: 1 }, formula);
       assert.deepEqual(measured(`=${bound}`), measured(`=${formula}`), bound);
     });
@@ -48,8 +49,8 @@ describe("an aggregate's argument calculated over a held value", () => {
       ["=LET(d,{1,2},SUM(ISNUMBER(d)))", 0],
       ["=LET(d,1,SUM(ISBLANK(IF(d,A11:A12,5))))", 0],
       ["=LET(d,1,SUM(ISNUMBER(d*{1,2})))", 0],
-      ["=LET(x,\"1\",SUM(x))", 0],
-      ["=LET(x,\"1\",SUM((x)))", 0],
+      ['=LET(x,"1",SUM(x))', 0],
+      ['=LET(x,"1",SUM((x)))', 0],
       ["=LET(y,1>0,SUM(y))", 0],
     ]);
   });
