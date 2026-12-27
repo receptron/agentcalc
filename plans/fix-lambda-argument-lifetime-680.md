@@ -19,13 +19,19 @@ drawn once per use: `LAMBDA(x,x+x)(RAND())` drew twice, and
     rule), names only cells, ranges, sheets, logicals and the functions it calls (so no scope can rebind what it reads
     once it moves into the LET), and is a drawing reference `isHeldReference` permits or answers a value
     (`answersValue`: an operator outside its brackets, or a call of a listed value function);
-  - the body answers a number (an arithmetic operator outside its brackets and no `&` or comparison there), so a caller
+  - the body answers a number (an arithmetic operator other than a leading `+` outside its brackets and no `&` or
+    comparison there), so a caller
     such as `SUM` reads the LET's answer as it reads the expression, and uses each bound parameter only beside value
     operators, ends or grouping brackets (`inOperandPlaces`), so no function or reference operator reads the bound name;
   - at most as many drawing arguments as one LET takes names; no two parameters named alike; no argument naming a
     parameter;
-  - the formula, any `LET` around the call, or the text a defined name is written into (passed down through nested
-    names) binds no name `LET` or a drawing function's (`drawsAsWritten`).
+  - the call stands where its caller reads it as a value: an operand of a value operator, or the whole of the text it
+    is written in (`inOperandSpan`). The rewrite is opt-in (`bindsDraws`), set only where that text is known: the
+    formula's own inline pass, a `LET`'s own value and calculation arguments, and a defined name written into the
+    formula itself; a call inside a nested `LET`/`LAMBDA`, or inside a name's definition, reads as before;
+  - every argument that draws is one it can bind, so no draw moves out of the written order;
+  - the body binds no names (no `LET` or `LAMBDA`), so a moved argument's calls keep their callee;
+  - the formula, or the `LET` around the call, binds no name `LET` or a drawing function's.
 - `functions/let-lambda.ts`: a `LET` binding a drawing `OFFSET` `isHeldReference` permits binds the reference it
   resolves to once (`resolvedHeldReference`): the cell or bounded range, or the error code; any other reference (a
   whole row or column) binds its value. An `INDIRECT` is bound by value as before, since its text may name a whole row,

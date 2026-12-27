@@ -244,11 +244,11 @@ const letHandler: FunctionHandler = (args, context) => {
   if (isWrittenEmpty(args.at(-1) ?? "")) throw tooFewArgumentsError(context.functionName, args.length);
   // A LET binding the name LET or a drawing function's, here or in a scope inside, would rebind the LET a LAMBDA call
   // binding its draws is written as.
-  const drawsAsWritten = args.some((arg) => namesDrawOrLet(arg, EVALUATOR_QUOTES));
+  const bindsDraws = !args.some((arg) => namesDrawOrLet(arg, EVALUATOR_QUOTES));
   return withHoldings((holdings) => {
     const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => {
       const binding = bindingFor(name, substituteNames(written, bound), context, holdings);
-      bound.push("lambda" in binding ? { ...binding, drawsAsWritten } : binding);
+      bound.push("lambda" in binding ? { ...binding, bindsDraws } : binding);
       return bound;
     }, []);
     return shapedValueOf(substituteNames(args.at(-1) ?? "", bindings), context);

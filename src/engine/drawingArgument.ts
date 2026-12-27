@@ -11,6 +11,7 @@
  * Pure: the caller says how its text's literals end.
  */
 
+import { isOnExcelGrid } from "./excelGrid";
 import { formulaTokens, nextSolidToken, type FormulaToken } from "./formulaTokens";
 import { isHeldReference } from "./heldReferenceText";
 import { stripOuterParens } from "./outerParens";
@@ -22,6 +23,8 @@ const NAME_BEFORE = String.raw`(?<![\p{L}\p{N}_.\\])`;
 const DRAWING_CALL = new RegExp(String.raw`${NAME_BEFORE}(?:${DRAWING_NAMES})\s*\(`, "iu");
 // LET or a drawing function's name written other than as a call: a name a LET or LAMBDA binds, or a function handed on.
 const NAME_NOT_CALLED = new RegExp(String.raw`${NAME_BEFORE}(?:LET|${DRAWING_NAMES})(?![\p{L}\p{N}_.])(?!\s*\()`, "iu");
+// A LET or LAMBDA, the engine's forms of them too: a scope that may bind a name an argument moved out of it reads.
+const BINDING_WORD = new RegExp(String.raw`${NAME_BEFORE}(?:LET|LAMBDA)(?![\p{L}\p{N}_])`, "iu");
 const VALUE_OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%"]);
 const ARITHMETIC_OPERATORS = new Set(["+", "-", "*", "/", "^", "%"]);
 const NON_NUMBER_OPERATORS = new Set(["&", "=", "<", ">"]);
@@ -96,11 +99,23 @@ export function answersValue(text: string, quotes: QuoteRule): boolean {
   return outsideBrackets(blanked).some((char) => VALUE_OPERATORS.has(char)) || callsForValue(blanked);
 }
 
-/** Whether `text` answers a number: an arithmetic operator outside its brackets and no `&` or comparison there. */
+/** Whether the `+` at `at` of `chars` is a sign, which keeps a logical, a text or a reference as it is. */
+const isUnaryPlus = (chars: readonly string[], at: number): boolean => {
+  const before = chars.slice(0, at).findLast((char) => char.trim() !== "") ?? "";
+  return chars[at] === "+" && (before === "" || before === "(" || before === "," || VALUE_OPERATORS.has(before));
+};
+
+/** Whether `text` answers a number: an arithmetic operator other than a leading `+` outside its brackets, and no `&` or
+ *  comparison there. */
 export function answersNumber(text: string, quotes: QuoteRule): boolean {
-  const outside = outsideBrackets(blankedWhole(text, quotes));
+  const chars = Array.from(blankedWhole(text, quotes));
+  const depths = depthsAfter(chars.join(""));
+  const outside = chars.flatMap((char, at) => (depths[at] === 0 && !isUnaryPlus(chars, at) ? [char] : []));
   return outside.some((char) => ARITHMETIC_OPERATORS.has(char)) && !outside.some((char) => NON_NUMBER_OPERATORS.has(char));
 }
+
+/** Whether `text` writes a LET or a LAMBDA outside its literals. */
+export const bindsNames = (text: string, quotes: QuoteRule): boolean => BINDING_WORD.test(blankedWith(text, quotes));
 
 /** Whether `token`, a word, names a cell, a column beside `:`, a sheet, a logical or a call rather than a name. */
 function isCellOrCall(tokens: readonly FormulaToken[], index: number): boolean {
@@ -108,7 +123,9 @@ function isCellOrCall(tokens: readonly FormulaToken[], index: number): boolean {
   const after = nextSolidToken(tokens, index)?.text ?? "";
   const before = tokens.slice(0, index).findLast((token) => token.text.trim() !== "")?.text ?? "";
   const besideColon = after === ":" || before === ":";
-  return after === "(" || after === "!" || word.endsWith("!") || CELL_WORD.test(word) || LOGICAL_WORD.test(word) || (besideColon && COLUMN_WORD.test(word));
+  const onGrid = isOnExcelGrid(word.replace(/!$/, ""));
+  const isCell = onGrid && (CELL_WORD.test(word) || (besideColon && COLUMN_WORD.test(word)));
+  return after === "(" || after === "!" || word.endsWith("!") || isCell || LOGICAL_WORD.test(word);
 }
 
 /** Whether `text` names nothing but cells, ranges, sheets, logicals and the functions it calls: no name a scope binds. */
@@ -117,38 +134,45 @@ export function namesOnlyCells(text: string, quotes: QuoteRule): boolean {
   return tokens.every((token, index) => token.kind !== "word" || isCellOrCall(tokens, index));
 }
 
-/** The first character of `blanked` past spaces from `at`, stepping by `step`, or "" at an end, and where it is. */
-function solidFrom(blanked: string, at: number, step: 1 | -1): { char: string; at: number } {
+/** The first character of `chars` past spaces from `at`, stepping by `step`, or "" at an end, and where it is. */
+function solidFrom(chars: readonly string[], at: number, step: 1 | -1): { char: string; at: number } {
   const cursor = { at: at + step };
-  while (cursor.at >= 0 && cursor.at < blanked.length && (blanked[cursor.at] ?? "").trim() === "") cursor.at += step;
-  return { char: blanked[cursor.at] ?? "", at: cursor.at };
+  while (cursor.at >= 0 && cursor.at < chars.length && (chars[cursor.at] ?? "").trim() === "") cursor.at += step;
+  return { char: chars[cursor.at] ?? "", at: cursor.at };
 }
 
-/** Whether the bracket at `at` in `blanked` groups an operand: a value operator or an end beyond it, not a call's name. */
-function groupsOperand(blanked: string, at: number, step: 1 | -1): boolean {
-  const beyond = solidFrom(blanked, at, step).char;
+/** Whether the bracket at `at` in `chars` groups an operand: a value operator or an end beyond it, not a call's name. */
+function groupsOperand(chars: readonly string[], at: number, step: 1 | -1): boolean {
+  const beyond = solidFrom(chars, at, step).char;
   return beyond === "" || VALUE_OPERATORS.has(beyond);
 }
 
-/** Whether the mark at `at` in `blanked` sits as an operand: beside value operators, ends or grouping brackets. */
-function isOperandAt(blanked: string, at: number): boolean {
-  const before = solidFrom(blanked, at, -1);
-  const after = solidFrom(blanked, at, 1);
-  const beforeFits = before.char === "" || VALUE_OPERATORS.has(before.char) || (before.char === "(" && groupsOperand(blanked, before.at, -1));
-  const afterFits = after.char === "" || VALUE_OPERATORS.has(after.char) || (after.char === ")" && groupsOperand(blanked, after.at, 1));
+/** Whether `chars[from]` to `chars[to - 1]` sit as an operand: beside value operators, ends or grouping brackets. */
+function isOperandSpan(chars: readonly string[], from: number, to: number): boolean {
+  const before = solidFrom(chars, from, -1);
+  const after = solidFrom(chars, to - 1, 1);
+  const beforeFits = before.char === "" || VALUE_OPERATORS.has(before.char) || (before.char === "(" && groupsOperand(chars, before.at, -1));
+  const afterFits = after.char === "" || VALUE_OPERATORS.has(after.char) || (after.char === ")" && groupsOperand(chars, after.at, 1));
   return beforeFits && afterFits;
 }
 
 /** Whether every `mark` written in `marked` sits as an operand of a value operator. */
 export function inOperandPlaces(marked: string, mark: string, quotes: QuoteRule): boolean {
-  const blanked = blankedWhole(marked, quotes);
-  return Array.from(blanked).every((char, at) => char !== mark || isOperandAt(blanked, at));
+  const chars = blankedWhole(marked, quotes).split("");
+  return chars.every((char, at) => char !== mark || isOperandSpan(chars, at, at + 1));
 }
+
+/** Whether `text` from `from` to `to` (UTF-16 offsets) sits in it as an operand of a value operator, or is all of it. */
+export const inOperandSpan = (text: string, from: number, to: number, quotes: QuoteRule): boolean =>
+  isOperandSpan(blankedWith(text, quotes).split(""), from, to);
+
+/** Whether `text` calls a drawing function outside its literals. */
+export const callsDraw = (text: string, quotes: QuoteRule): boolean => DRAWING_CALL.test(blankedWith(text, quotes));
 
 /** Whether a LAMBDA call binds its argument `text` once, as LET binds it. */
 export function bindsDrawOnce(text: string, quotes: QuoteRule): boolean {
   const argument = stripOuterParens(text.trim(), quotes).trim();
-  if (!DRAWING_CALL.test(blankedWith(argument, quotes)) || !namesOnlyCells(argument, quotes)) return false;
+  if (!callsDraw(argument, quotes) || !namesOnlyCells(argument, quotes)) return false;
   return isHeldReference(argument) || answersValue(argument, quotes);
 }
 
