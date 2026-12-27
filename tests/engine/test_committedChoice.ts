@@ -68,9 +68,12 @@ function reading(values: Readonly<Record<string, FormulaValue>>): ChoiceReading 
   };
 }
 
+/** A choice's text, what its arguments evaluate to, what it commits to, and the texts it evaluates. */
+type DecidedRow = [string, Record<string, FormulaValue>, ReturnType<typeof committedChoice>, string[]];
+
 describe("committedChoice", () => {
   it("decides each permitted choice once and names the cell it picks", () => {
-    [
+    const rows: DecidedRow[] = [
       ["IF(RAND()<0.5,A11,RAND())", { "RAND()<0.5": true }, { cell: "A11" }, ["RAND()<0.5"]],
       ["IF(RAND()<0.5,A11,RAND())", { "RAND()<0.5": false, "RAND()": 0.8 }, { value: 0.8 }, ["RAND()<0.5", "RAND()"]],
       ["(CHOOSE(RANDBETWEEN(1,2),(A11),5))", { "RANDBETWEEN(1,2)": 1 }, { cell: "A11" }, ["RANDBETWEEN(1,2)"]],
@@ -78,10 +81,11 @@ describe("committedChoice", () => {
       ['SWITCH(RANDBETWEEN(1,2),2,A11,"x")', { "RANDBETWEEN(1,2)": 1, "2": 2 }, { value: 0 }, ["RANDBETWEEN(1,2)", "2", '"x"']],
       ["IF(RAND()<0.5,A11)", { "RAND()<0.5": false }, { value: false }, ["RAND()<0.5"]],
       ["IF(RAND()<0.5,A11,RAND())", { "RAND()<0.5": NA_ERROR }, { value: NA_ERROR }, ["RAND()<0.5"]],
-    ].forEach(([text, values, expected, evaluated]) => {
-      const reader = reading(values as Record<string, FormulaValue>);
-      assert.deepEqual(committedChoice(String(text), reader), expected, String(text));
-      assert.deepEqual(reader.evaluated, evaluated, String(text));
+    ];
+    rows.forEach(([text, values, expected, evaluated]) => {
+      const reader = reading(values);
+      assert.deepEqual(committedChoice(text, reader), expected, text);
+      assert.deepEqual(reader.evaluated, evaluated, text);
     });
   });
 

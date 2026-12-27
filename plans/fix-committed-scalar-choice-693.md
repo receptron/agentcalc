@@ -28,7 +28,9 @@ permitted forms, and nothing else:
 
 It decides the choice once with the handlers' own outcome functions (`choiceOutcome.ts`), and answers the cell it picks,
 or the value it picks evaluated once, or the value the call answers instead. `inspectedArg` (information.ts) asks it
-first: a picked cell is inspected as if written in the choice's place, so a blank one is blank.
+first: a picked cell is inspected as if written in the choice's place, so a blank one is blank. It is local to the call,
+so it applies also where the formula-wide held decisions are vetoed (a formula writing `#REF!` or `INDIRECT`, or nested
+past Excel's limit); `test_drawnDecisionHeld.ts` pinned main's reading of ISBLANK there and now pins the LET answer.
 
 Any other text is read as before, so this is an increment: an INDEX answer, a name spelled past the grid, a range
 answer, a decider reading cells and the other function families keep their reading (the rest of #693, #680).
