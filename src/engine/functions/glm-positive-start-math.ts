@@ -8,7 +8,11 @@
  */
 
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { solveLinearProgram, type LinearRows } from "./linear-program-math";
+import { solveLinearProgram, type LinearOptimum, type LinearProgramSpec, type LinearRows } from "./linear-program-math";
+import type { SpreadsheetError } from "../spreadsheet-errors";
+
+/** The linear program solver the start is found with. */
+export type ProgramSolver = (spec: LinearProgramSpec) => LinearOptimum | SpreadsheetError;
 
 // The largest share any mean can be of its row's terms; it bounds t, so the program is bounded.
 const MOST_SHARE = 1;
@@ -80,7 +84,7 @@ export function signedStart(design: readonly (readonly number[])[], largestMean:
 /** The largest-margin coefficients, with the largest mean `largestMean`, in the design's own units; null where no
  *  coefficients make every mean positive, they do not map back to finite ones with every mean positive, or the
  *  program's tableau would pass its cap. */
-export function positiveStart(design: readonly (readonly number[])[], largestMean: number): number[] | null {
+export function positiveStart(design: readonly (readonly number[])[], largestMean: number, solve: ProgramSolver = solveLinearProgram): number[] | null {
   const largest = columnLargest(design);
   const n = largest.length;
   if (tableauCells(design[0]?.length ?? 0, n) > MOST_TABLEAU_CELLS) return null;
@@ -88,7 +92,7 @@ export function positiveStart(design: readonly (readonly number[])[], largestMea
   const free = { lower: -Infinity, upper: Infinity };
   const bounds = [...largest.map(() => free), ...largest.map(() => ({ lower: 0, upper: Infinity })), { lower: -Infinity, upper: MOST_SHARE }];
   const c = [...largest.map(() => 0), ...largest.map(() => 0), -1];
-  const optimum = solveLinearProgram({
+  const optimum = solve({
     c,
     inequalities: marginRows(rows, n),
     equalities: { coefficients: [], rhs: [] },

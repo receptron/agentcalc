@@ -3,7 +3,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { positiveStart, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
+import { positiveStart, type ProgramSolver, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
+import { solveLinearProgram } from "../../src/engine/functions/linear-program-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 const COEFFICIENT_COLUMN = 1;
@@ -336,9 +337,17 @@ describe("positiveStart", () => {
     assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
   });
 
-  it("is null where the program's tableau would pass its cap", () => {
-    const tall = Array.from({ length: 2 }, (_, j) => Array.from({ length: TALL_ROWS }, (_, row) => (row % 2 === j ? 1 : -1 / 2)));
-    assert.equal(positiveStart(tall, 1 / 2), null);
+  it("never builds the program where its tableau would pass its cap, and builds it below", () => {
+    const calls: number[] = [];
+    const counting: ProgramSolver = (spec) => {
+      calls.push(spec.inequalities.coefficients.length);
+      return solveLinearProgram(spec);
+    };
+    const mixed = (rows: number): number[][] => Array.from({ length: 2 }, (_, j) => Array.from({ length: rows }, (_, row) => (row % 2 === j ? 1 : -1 / 2)));
+    assert.equal(positiveStart(mixed(TALL_ROWS), 1 / 2, counting), null);
+    assert.deepEqual(calls, []);
+    assert.ok(positiveStart(mixed(2), 1 / 2, counting) !== null);
+    assert.equal(calls.length, 1);
   });
 
   it("is null without rows or columns", () => {
