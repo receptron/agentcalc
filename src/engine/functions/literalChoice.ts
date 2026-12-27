@@ -53,18 +53,22 @@ function isGridReference(text: string): boolean {
 }
 
 const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
-const CATCHER_ARGUMENTS = 2;
+const QUOTED_TEXT = /^"(?:[^"]|"")*"$/;
 
-/** The one empty cell `text` names as `literallyChosenReference` reads it, or through an IFERROR or IFNA around it
- *  (`IFNA(A4,0)` with A4 empty): an empty cell holds no error, so the catcher answers it. Null for anything else. */
-export function emptyCellNamed(text: string, takes: TakesArguments, isCellEmpty: (ref: string) => boolean): string | null {
-  const named = literallyChosenReference(text, takes) ?? caughtCell(text, takes, isCellEmpty);
-  return named !== null && !named.includes(":") && isCellEmpty(named) ? named : null;
+/** The one cell `text` names through brackets, IF or CHOOSE decided by a literal, and IFERROR or IFNA around such a
+ *  text, each call taking its registered arguments; null for anything else. A catcher answers the cell when it holds
+ *  no error, so an empty cell named here is what the call hands on. */
+export function cellNamed(text: string, takes: TakesArguments): string | null {
+  const bare = stripOuterParens(text.trim()).trim();
+  if (isGridReference(bare)) return bare.includes(":") ? null : bare;
+  const call = callParts(bare);
+  if (call === null || !takes(call.name, call.args.length)) return null;
+  const next = CATCHERS.has(call.name) ? call.args[0] : literalBranch(call.name, call.args);
+  return next === undefined ? null : cellNamed(next, takes);
 }
 
-/** The empty cell an IFERROR or IFNA call `text` answers through its first argument, or null. */
-function caughtCell(text: string, takes: TakesArguments, isCellEmpty: (ref: string) => boolean): string | null {
-  const call = callParts(stripOuterParens(text.trim()).trim());
-  if (call === null || !CATCHERS.has(call.name) || call.args.length !== CATCHER_ARGUMENTS) return null;
-  return emptyCellNamed(call.args[0] ?? "", takes, isCellEmpty);
-}
+/** Whether `text` is a written number, logical value or text, which reads alike wherever it is read. */
+export const isWrittenLiteral = (text: string): boolean => {
+  const bare = text.trim();
+  return UNSIGNED_NUMBER.test(bare) || LOGICAL.test(bare) || QUOTED_TEXT.test(bare);
+};

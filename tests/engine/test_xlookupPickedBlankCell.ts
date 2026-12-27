@@ -46,6 +46,18 @@ describe("XLOOKUP's picker under an aggregate", () => {
     ].forEach((call) => assert.deepEqual(aloneAndSummed(call), [40, 40], call));
   });
 
+  // An array newly read as its empty cell is read so only beside a lookup value this reading settles.
+  it("reads a lookup value wrapped in a literal choice or a catcher beside such an array, alike alone and summed", () => {
+    ["IF(TRUE,IFNA(A4,0))", "IFNA(A4,#N/A)", "IFNA(A4,Sheet9!A1)", "CHOOSE(1,IFERROR(A4,1))"].forEach((value) =>
+      ["0", "-1", "2"].forEach((mode) => assert.deepEqual(aloneAndSummed(`XLOOKUP(${value},IFNA(C9,0),B4,99,${mode})`), [40, 40], `${value} ${mode}`)),
+    );
+  });
+
+  // A calculated lookup value is not read ahead: both stay written, and the aggregate answers as origin/main does (#784).
+  it("declines the array beside a lookup value it cannot settle", () => {
+    ["IF(A1=1,A4)", "1+0"].forEach((value) => assert.deepEqual(aloneAndSummed(`XLOOKUP(${value},IFNA(C9,0),B4,99,1)`), [40, 99], value));
+  });
+
   it("answers alike alone and summed where the call answers a filled cell, a range or a missing sheet", () => {
     [
       ["XLOOKUP(2,IF(TRUE,A1:A3),B1:B3,99)", 20],

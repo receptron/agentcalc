@@ -21,7 +21,7 @@ import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
 import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
-import { emptyCellNamed, literallyChosenReference } from "./literalChoice";
+import { cellNamed, isWrittenLiteral, literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
@@ -148,24 +148,43 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
 };
 
 /** `args` as XLOOKUP alone reads them, read from the text so nothing is calculated ahead: the lookup array's reference
- *  through brackets and through IF or CHOOSE decided by a literal, and the empty cell an IFERROR or IFNA around either
- *  answers (`IFNA(A4,0)` with A4 empty), which the evaluator hands on as that cell. The lookup value is handed on only
- *  beside a lookup array searched as a reference, so the two are compared both as alone or both as written. */
+ *  through brackets and IF or CHOOSE decided by a literal, and the empty cell a catcher around either answers
+ *  (`IFNA(A4,0)` with A4 empty), which the evaluator hands on as that cell; the lookup value's empty cell likewise,
+ *  beside an array searched as a reference. A blank compares as a cell or as written only with both read the same
+ *  way, so an array newly read as its empty cell needs a lookup value this reading settles; else both stay written. */
 function searchedWith(args: string[], context: FunctionContext): string[] {
   const [value = "", array = ""] = args;
-  const searchedArray = handedOn(array, true, context) ?? array;
-  const searchedValue = isSoleReference(searchedArray) ? (handedOn(value, false, context) ?? value) : value;
+  const reference = readable(array, context) ? literallyChosenReference(array, takesArguments) : null;
+  const blankArray = reference === null && readable(array, context) ? emptyCellOf(array, context) : null;
+  const blankValue = writesBracket(value) ? null : emptyCellOf(value, context);
+  if (blankArray !== null && blankValue === null && !settlesAsWritten(value, context)) return args;
+  const searchedArray = reference ?? blankArray ?? array;
+  const searchedValue = isSoleReference(searchedArray) ? (blankValue ?? value) : value;
   return [searchedValue, searchedArray, ...args.slice(2)];
 }
 
-/** The reference `arg` is handed on as (see `searchedWith`), only an empty cell unless `isArray`, or null. One writing a missing sheet, another workbook or
- *  an error value anywhere (a 3-D span over a missing sheet is read as `#REF!`) is searched as written. */
-function handedOn(arg: string, isArray: boolean, context: FunctionContext): string | null {
-  if (writesMissingSheet(arg, context.sheetNames) || writesBracket(arg) || firstWrittenError(arg) !== undefined) return null;
-  const isCellEmpty = context.isCellEmpty ?? (() => false);
-  const named = isArray ? literallyChosenReference(arg, takesArguments) : null;
-  return named ?? emptyCellNamed(arg, takesArguments, isCellEmpty);
+/** Whether `arg` names no sheet the workbook lacks and no other workbook. */
+const namesNoMissingSheet = (arg: string, context: FunctionContext): boolean => !writesMissingSheet(arg, context.sheetNames) && !writesBracket(arg);
+
+/** Whether a lookup array may be read from its text: one writing an error value anywhere is searched as written too
+ *  (a 3-D span over a missing sheet is read as `#REF!`). A lookup value's written error is only a catcher's fallback. */
+const readable = (arg: string, context: FunctionContext): boolean => namesNoMissingSheet(arg, context) && firstWrittenError(arg) === undefined;
+
+/** The empty cell `arg` names (`cellNamed`) on a sheet the workbook has, checked once, or null. */
+function emptyCellOf(arg: string, context: FunctionContext): string | null {
+  const cell = cellNamed(arg, takesArguments);
+  const onSheet = cell !== null && !writesMissingSheet(cell, context.sheetNames);
+  return onSheet && (context.isCellEmpty?.(cell) ?? false) ? cell : null;
 }
+
+/** Whether `arg` names one cell (`cellNamed`) on a sheet the workbook has. */
+const namedCellOnSheet = (arg: string, context: FunctionContext): boolean => {
+  const cell = cellNamed(arg, takesArguments);
+  return cell !== null && !writesMissingSheet(cell, context.sheetNames);
+};
+
+/** Whether the lookup value `arg` answers alike written or handed on: a literal, or a filled cell it names. */
+const settlesAsWritten = (arg: string, context: FunctionContext): boolean => isWrittenLiteral(arg) || (!writesBracket(arg) && namedCellOnSheet(arg, context));
 
 const takesArguments = (name: string, count: number): boolean => {
   const definition = functionRegistry.get(name);
