@@ -10,15 +10,16 @@ binding's turn:
 - a choice among functions (`LET(x,CHOOSE(1+RAND(),1,SUM),…)`) was bound as written, so its decider drew where the
   name was read, after later bindings had drawn, or not at all where the name was never read.
 
-The same choices written inline answer as the decider evaluated once, in written order.
+The issue's two choices written inline answer as the decider evaluated once, in written order. Inline is not a general
+oracle: AGGREGATE reads a drawn choice of a callable after its later draw (#598).
 
 ## Fix
 
 `bindingFor` (let-lambda.ts) routes such a binding through `drawnChoiceBinding`. What is PERMITTED to change
 (`drawnChoiceParts` in `drawnChoiceDecider.ts`, plus the checks beside it): decisions may be held (no missing-sheet
 veto, `mayHoldDecisions`); the text writes a union it may answer, or chooses among functions; it is an IF or CHOOSE
-written bare (no bracket around the call) and against its bracket; its first argument draws and reads nothing else (plain numbers without an exponent, operators,
-brackets, `RAND()` and `RANDBETWEEN(a,b)` of two plain numbers only, as `drawsOnlyNumbers` accepts); and every other
+written bare (no bracket around the call) and against its bracket; its first argument draws and reads nothing else (terms joined by binary operators, each term `RAND()`,
+`RANDBETWEEN(a,b)` of two plain numbers or a plain number, with no brackets or signs, as `drawsOnlyNumbers` accepts); and every other
 argument is an unsigned number, text or logical literal, a reference or union of
 references, a function name (`answersAsWritten`), or a LAMBDA written whole, which is made and not run. There the decider is evaluated and held in the binding's turn, and the choice with it
 held binds as before (union, reference, function or value). The name then answers as `LET(c,decider,x,choice(c,…),…)`.

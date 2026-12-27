@@ -1,5 +1,6 @@
 // AGGREGATE's reference form (functions 1–13) takes each argument that draws as the same arguments bound by LET do:
-// calculated once, in written order, ahead of the references and of a refusal (#196).
+// calculated once, in written order, ahead of the references and of a refusal (#196). A drawn choice of a callable is
+// the exception: it is read after the later draw (#598).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";

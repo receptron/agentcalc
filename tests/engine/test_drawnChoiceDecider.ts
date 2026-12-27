@@ -4,9 +4,19 @@ import { answersAsWritten, drawnChoiceParts, drawsOnlyNumbers } from "../../src/
 
 describe("drawsOnlyNumbers", () => {
   it("permits a decider of draws, numbers and operators", () => {
-    ["RAND()", "RAND()<0.5", "1+RAND()", "RAND()*RAND()", "1-RAND()", "RANDBETWEEN(1,2)>1", "RANDBETWEEN( -1 , 2.5 )", "(rand()<0.5)", "RAND() >= 0.5"].forEach(
-      (decider) => assert.equal(drawsOnlyNumbers(decider), true, decider),
-    );
+    [
+      "RAND()",
+      "RAND()<0.5",
+      "1+RAND()",
+      "RAND()*RAND()",
+      "1-RAND()",
+      "RANDBETWEEN(1,2)>1",
+      "RANDBETWEEN( -1 , 2.5 )",
+      "rand()<0.5",
+      "RAND()<=0.25",
+      "RAND()<>1",
+      "RAND() >= 0.5",
+    ].forEach((decider) => assert.equal(drawsOnlyNumbers(decider), true, decider));
   });
 
   it("refuses a decider that draws nothing, reads a cell or name, or calls anything else", () => {
@@ -31,6 +41,18 @@ describe("drawsOnlyNumbers", () => {
       "RANDBETWEEN(1,A1)",
       "RANDBETWEEN(1,1+1)",
       "RAND(),1",
+      "RAND()+.",
+      "RAND()+()",
+      "RAND() (1)",
+      "RANDBETWEEN(.,2)",
+      "RANDBETWEEN(1.,2)",
+      "(RAND()<0.5)",
+      "-RAND()",
+      "RAND()<",
+      "RAND()<<1",
+      "1..2+RAND()",
+      "RAND()RAND()",
+      "RAND()<.5",
     ].forEach((decider) => assert.equal(drawsOnlyNumbers(decider), false, decider));
   });
 });
