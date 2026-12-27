@@ -65,6 +65,9 @@ describe("withRangeOperandBracketsDropped: brackets dropped", () => {
     ["A1:((INDEX(A1:B2,0,0)))", "A1:INDEX(A1:B2,0,0)"],
     ["(SUM(A1)):B2", "SUM(A1):B2"],
     ["(IF(TRUE,A1)):Sheet2!B2", "IF(TRUE,A1):Sheet2!B2"],
+    ["SUM((B2):IFNA(A11,Sheet2!A1))", "SUM(B2:IFNA(A11,Sheet2!A1))"],
+    ["SUM((B2):IFERROR(A11,Sheet2!A1))", "SUM(B2:IFERROR(A11,Sheet2!A1))"],
+    ["SUM(IFERROR(A11,Sheet2!A1):(B2))", "SUM(IFERROR(A11,Sheet2!A1):B2)"],
   ];
   dropped.forEach(([body, expected]) => {
     it(`${body} reads ${expected}`, () => assert.equal(withRangeOperandBracketsDropped(body), expected));
@@ -103,8 +106,7 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "f(Sheet2!A1):(B2):C3",
     "SUM((B2):CHOOSE(1,OFFSET(A11,0,0),Sheet2!B1))",
     '(B2):IF(TRUE,INDIRECT("A11"),Sheet2!B1)',
-    "SUM((B2):IFNA(A11,Sheet2!A1))",
-    "SUM((B2):IFERROR(A11,Sheet2!A1))",
+    "SUM((B2):IFERROR(A11,Sheet2!A1,1))",
     "SUM((B2):CHOOSE(1,OFFSET (A11,0,0),Sheet2!B1))",
     '(B2):IF(TRUE,INDIRECT ("A11"),Sheet2!B1)',
     "SUM(CHOOSE(1,A1,Sheet2!B1):(B12) A11:A12)",
@@ -443,7 +445,6 @@ describe("a chain the relaxation does not reach", () => {
     assert.equal(twoSheetAnswer("=LET(CHOOSE,LAMBDA(z,A1),SUM(CHOOSE(Sheet2!A1):(B2):C3))"), "#VALUE!");
     assert.equal(twoSheetAnswer("=SUM(LAMBDA(y,y)(C3):(A1):CHOOSE(1,B2,Sheet2!C3))"), "#VALUE!");
     assert.equal(twoSheetAnswer("=SUM((B2):CHOOSE(1,OFFSET(A11,0,0),Sheet2!B1))"), "#VALUE!");
-    assert.equal(twoSheetAnswer("=SUM((B2):IFNA(A11,Sheet2!A1))"), "#VALUE!");
     assert.equal(twoSheetAnswer("=SUM((B2):CHOOSE(1,OFFSET (A11,0,0),Sheet2!B1))"), "#VALUE!");
     assert.equal(twoSheetAnswer('=SUM(IF(TRUE,INDIRECT ("A11"),Sheet2!A1):(B2))'), "#VALUE!");
   });

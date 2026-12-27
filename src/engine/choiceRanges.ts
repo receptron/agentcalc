@@ -31,8 +31,8 @@ import { mentionsMissingSheet } from "./sheetMentions";
 import { callsTakeTheirCounts, endsBesideOneCell, isPlainDecision } from "./plainDecision";
 import { functionRegistry } from "./registry";
 import { takesArgumentCount as takesCount } from "./functionArity";
-import type { Evaluate } from "./unionCalls";
-import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
+import { callParts, type Evaluate } from "./unionCalls";
+import { endErrorCode, passedThrough, type PassingReader } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { calledReferenceOf, passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -133,8 +133,11 @@ function readAhead(text: string, blanked: string, start: number, close: number, 
 const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
   context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
 
+// LET's bound names keep its chain out of the bracket reading IFERROR and IFNA share with IF (rangeOperandBrackets.ts).
+const isLetCall = (call: string): boolean => callParts(call)?.name === "LET";
+
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
- *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
+ *  read piece by piece; a LET only when `isBracketed` says the formula held no bracketed range operand.
  *  `cellFormula` is the cell's own formula as written, or null for a piece of it; the text around the call is read
  *  from it, so a later call already replaced hides no draw. */
 function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext, cellFormula: string | null): string {
@@ -144,7 +147,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
-  if (passesDirectly(call) && isBracketed()) return text;
+  if (isLetCall(call) && isBracketed()) return text;
   // Calls are replaced last first, so the text before this one is the cell formula's own and the text after it is not.
   const around =
     cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
