@@ -1,5 +1,6 @@
 // A choosing call written as a range end, deciding by a draw in its first argument alone, is decided once: where it
-// chooses one value, the range end answers the error that value gives, as the same decision bound by LET does.
+// chooses one value, the range end answers the error that value gives, as the same decision bound by LET does (but for
+// an escaped quote in a text arm, pinned on its own).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -92,6 +93,8 @@ describe("a choice read as before", () => {
     ["SUM(IF(RAND()<0.7,A1,2):A3)+SUM(A1:IF(RAND()<2,A3,A2))", 66, 3],
     ["SUM(IF(RAND()<0.7,A1,2):IF(RAND()<2,A3,A2))+0", 33, 3],
     ["SUM(IF(RAND()<0.5,A1,2):IF(RAND()<0.5,A1,2))", 1, 4],
+    // A sibling range ending in a miscounted call fails the formula as on main.
+    ["SUM(IF(RAND()<0.5,2,A1):A3)+SUM(A1:ROWS(A1,A2))", "#ERROR!", 2],
     ["IFERROR(SUM(A1:IF(RAND()<0.5,2,A1)),5)", 1, 2],
     ["NA()+OFFSET(SUM(IF(RAND()<2,2,A1):A3),0,0)", "#VALUE!", 6],
     ["IFNA(SUM(NA() OFFSET(SUM(IF(RAND()<2,2,A1):A3),0,0):A3),42)", 42, 2],
@@ -187,5 +190,11 @@ describe("isPlainDecision and endsBesideOneCell", () => {
       "名A1:IF(x)",
       "IF(x):A1 %",
     ].forEach((text) => assert.equal(at(text), false, text));
+  });
+});
+
+describe("a text arm holding an escaped quote", () => {
+  it("is decided once, though its LET form answers otherwise (on main too)", () => {
+    assert.deepEqual(measured('COUNT(IF(RAND()<2,"a""b",A1):A3)'), [0, 1]);
   });
 });

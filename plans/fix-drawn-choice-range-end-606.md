@@ -13,7 +13,8 @@ Where the call is IF, IFS, CHOOSE or SWITCH, its first argument draws and its ot
 decision just taken chooses one value written out (`writtenValue.ts`),
 that value is calculated once and the call is replaced by the error the range end then answers (`endErrorCode`, as a
 catcher's calculated first argument already is in passedReference.ts). The decision is then never drawn again, and the
-answer is the one the same decision bound by `LET` gives.
+answer is the one the same decision bound by `LET` gives, but for an unchosen text arm holding an escaped quote, where
+`LET` itself answers otherwise on main too (`=COUNT(IF(RAND()<2,"a""b",A1):A3)`: 0 drawn once, `LET` #VALUE!).
 
 The rule says what is PERMITTED (`plainDecision.ts`), and anything else is left as before; it deliberately refuses
 some safe forms. Permitted: IF, IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and

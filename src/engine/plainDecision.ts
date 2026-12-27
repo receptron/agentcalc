@@ -83,10 +83,15 @@ function enclosingOpen(blanked: string, at: number): number {
   return back === -1 ? -1 : at - back - 1;
 }
 
+// A call opening right after `:`, which `writtenNames` reads as part of the range rather than as a call.
+const CALL_AFTER_COLON = /:\s*\$?[A-Z_][\w.]*\s*\(/i;
+
 /** Whether every call written in `text` is given an argument count it takes (`takesArguments`): a miscounted one fails
- *  the whole formula, which a decision taken out of it must not turn into a later error. */
+ *  the whole formula, which a decision taken out of it must not turn into a later error. A call right after `:` is not
+ *  counted, so `text` holding one is refused. */
 export function callsTakeTheirCounts(text: string, takesArguments: (name: string, count: number) => boolean): boolean {
   const blanked = blankedLiterals(text);
+  if (CALL_AFTER_COLON.test(blanked)) return false;
   return writtenNames(text).every((written) => {
     if (written.callOpen === -1) return true;
     const close = closingBracket(blanked, written.callOpen);
