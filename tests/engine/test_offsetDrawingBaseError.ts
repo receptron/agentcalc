@@ -38,12 +38,20 @@ describe("in a permitted formula it answers as the base drawing nothing does, dr
     [`SUMIF(OFFSET(${O},0,0),1,#REF!)`, "#DIV/0!", 1],
     [`SUMIF(${O},A1,B1)`, "#DIV/0!", 1],
     [`ISREF(${O})`, false, 1],
+    ['OFFSET(RAND()/"0",0,0)', "#DIV/0!", 1],
+    ['SUMIF(OFFSET(RAND()/"0",0,0),1,#REF!)', "#DIV/0!", 1],
   ];
   cases.forEach(([formula, expected, draws]) => {
     it(formula, () => {
       assert.deepEqual(measured(formula), [expected, draws]);
       assert.equal(measured(drawless(formula))[0], expected);
     });
+  });
+  // 0.3 - 0.8 is negative, so SQRT fails only with the draws taken in written order (reversed, it answers a value).
+  it("draws a base's two draws in written order, with four or five arguments", () => {
+    ["SUMIF(OFFSET(SQRT(RAND()-RAND()),0,0,1,1),1,#REF!)", "SUMIF(OFFSET(SQRT(RAND()-RAND()),0,0,1),1,#REF!)"].forEach((formula) =>
+      assert.deepEqual(measured(formula), ["#NUM!", 2], formula),
+    );
   });
 
   it("answers RANDARRAY(0)'s #CALC!, drawn once, before a later range error", () => {

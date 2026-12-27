@@ -30,6 +30,8 @@ const PERMITTED_IN_BASE: ReadonlySet<string> = new Set([
 ]);
 const BASE_WORD = /(?<![\w.$])\$?[A-Z_][\w.$]*(?=\s*(\()?)/gi;
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
+// A string literal as `blankedLiterals` leaves it: quotes around underscores, no word.
+const BLANKED_STRING = /"_*"/g;
 const PLAIN_BASE = /^[\w.$(),+\-*/^&<>=%\s"#!?]*$/;
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
 // Each reader's argument counts, the OFFSET call first.
@@ -60,7 +62,8 @@ export function isPermittedOffsetCall(text: string): boolean {
 function isPermittedBase(base: string): boolean {
   const blanked = blankedLiterals(base);
   if (!PLAIN_BASE.test(blanked)) return false;
-  return [...blanked.matchAll(BASE_WORD)].every(([word, opens]) => (opens === undefined ? LOGICAL.test(word) : PERMITTED_IN_BASE.has(word.toUpperCase())));
+  const words = blanked.replace(BLANKED_STRING, (literal) => " ".repeat(literal.length));
+  return [...words.matchAll(BASE_WORD)].every(([word, opens]) => (opens === undefined ? LOGICAL.test(word) : PERMITTED_IN_BASE.has(word.toUpperCase())));
 }
 
 /** Whether the cell formula `formula`, written with no name standing for other text, is one in which such an OFFSET is
