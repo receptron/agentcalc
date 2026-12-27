@@ -76,8 +76,9 @@ near_half_rng = random.Random(SEED + 1)
 NEAR_HALF_CASES = 40
 
 
-# Orders whose cot⁽ⁿ⁾ polynomial has coefficients past the doubles, beside a half-integer and elsewhere below 0.
-POLYGAMMA_HIGH_ORDERS = [[164.0, -1.5], [158.0, -0.5], [166.0, -20.5], [150.0, -3.4999]]
+# Orders whose cot⁽ⁿ⁾ polynomial has coefficients past the doubles, beside a half-integer and elsewhere below 0, and a
+# value just past the largest double beside a pole.
+POLYGAMMA_FIXED = [[164.0, -1.5], [158.0, -0.5], [166.0, -20.5], [150.0, -3.4999], [101.0, -0.0351779624560461]]
 
 
 def polygamma_near_half_args():
@@ -229,7 +230,7 @@ def case(name, draw=None):
 def main():
     cases = [case(name) for name in FUNCTIONS for _ in range(CASES[name])]
     cases += [case("POLYGAMMA", polygamma_near_half_args) for _ in range(NEAR_HALF_CASES)]
-    cases += [case("POLYGAMMA", lambda args=args: args) for args in POLYGAMMA_HIGH_ORDERS]
+    cases += [case("POLYGAMMA", lambda args=args: args) for args in POLYGAMMA_FIXED]
     lines = ",\n".join(f"  {json.dumps(each)}" for each in cases)
     OUT.write_text(f'{{"scipy": "1.18.1", "mpmath": "1.3.0", "seed": {SEED}, "cases": [\n{lines}\n]}}\n')
 

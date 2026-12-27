@@ -2778,6 +2778,7 @@
     { "function": "POLYGAMMA", "args": [164.0, -1.5], "expected": -7.189971233730077e227, "source": "mpmath", "scipy": -2.8958151743112205e264 },
     { "function": "POLYGAMMA", "args": [158.0, -0.5], "expected": -1.859640277332321e252 },
     { "function": "POLYGAMMA", "args": [166.0, -20.5], "expected": -2.7378960184532616e75, "source": "mpmath", "scipy": -3.525172338861526e268 },
-    { "function": "POLYGAMMA", "args": [150.0, -3.4999], "expected": 9.852059495255687e306 }
+    { "function": "POLYGAMMA", "args": [150.0, -3.4999], "expected": 9.852059495255687e306 },
+    { "function": "POLYGAMMA", "args": [101.0, -0.0351779624560461], "expected": "#NUM!" }
   ]
 }
