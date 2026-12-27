@@ -21,9 +21,12 @@ const FALLBACK_ARGUMENTS = 2;
 
 type IsCellEmpty = (ref: string) => boolean;
 
-/** What the reading needs: which cells are empty, and how a LET's names are written in place. */
+/** What the reading needs: which cells are empty, which may be before anything spills into them, and how a LET's
+ *  names are written in place. */
 interface Cells extends InPlaceWriting {
   isCellEmpty: IsCellEmpty;
+  // Telling a cell's emptiness calculates what could spill into it, so a cell the call does not choose is only sketched.
+  mayBeCellEmpty?: IsCellEmpty | undefined;
 }
 
 type CallParts = NonNullable<ReturnType<typeof callParts>>;
@@ -58,13 +61,13 @@ function cellOf(text: string, cells: Cells): string | null {
   return picked === null ? null : soleCell(picked);
 }
 
-/** Whether `text` is an empty cell's reference, a call that picks a cell, or a choosing call with one
- *  among its arguments, or a LET whose calculation is: only then can the call answer one, so no other
- *  call is evaluated here. */
+/** Whether `text` is a cell's reference that may be empty, a call that picks a cell, or a choosing call with one
+ *  among its arguments, or a LET whose calculation is: only then can the call answer one, so no other call is evaluated
+ *  here. Where `mayBeCellEmpty` is given, a cell in a branch not taken settles no spill. */
 function mayAnswerBlank(text: string, cells: Cells): boolean {
   if (isReferenceCall(text)) return cells.referenceOf !== undefined;
   const cell = soleCell(text);
-  if (cell !== null) return cells.isCellEmpty(cell);
+  if (cell !== null) return (cells.mayBeCellEmpty ?? cells.isCellEmpty)(cell);
   const call = choosingCall(text);
   if (call === null) return false;
   if (call.args.some((arg) => mayAnswerBlank(arg, cells))) return true;
