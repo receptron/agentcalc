@@ -11,7 +11,7 @@ import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { readOutcome } from "./operandOutcomes";
 import { earlierValueError, mayNameReference, readsFirstAt } from "./rangeArguments";
-import { settledText, settlesWhereRead, type Settlement, type SettlingTests } from "./rangeErrorReads";
+import { selectedWithoutDrawing, settledText, settlesWhereRead, type Settlement, type SettlingTests } from "./rangeErrorReads";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetError, isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -71,6 +71,14 @@ const readAheadOnce =
 
 const NO_ERROR = (): undefined => undefined;
 
+/** The error a drawing range argument that may answer a table answers without drawing: its selected operand's
+ *  (`selectedWithoutDrawing`), which reads nothing, so evaluating it ahead changes nothing else. */
+function selectedError(arg: string, context: SettlingContext): SpreadsheetErrorCode | undefined {
+  const operand = selectedWithoutDrawing(arg, context.tests);
+  const value = operand === null ? null : readOutcome(operand, context.evaluator.evaluateFormula);
+  return isSpreadsheetErrorValue(value) ? value.code : undefined;
+}
+
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
  *  before it permits it (`readsFirstAt`), and an earlier one read as one value that is an error answers first, read
  *  once. A settled argument is written into `args` for the call; any other place is checked by `unsettled`. */
@@ -83,14 +91,15 @@ export const settlingRangeError =
     unsettled: (arg: string, place: number) => SpreadsheetErrorCode | undefined,
   ) =>
   (arg: string, place: number): SpreadsheetErrorCode | undefined => {
+    const selected = selectedError(arg, context);
     if (
       insideElements(context.evaluator.currentCell) ||
-      !settlesWhereRead(arg, context.tests) ||
+      !(selected !== undefined || settlesWhereRead(arg, context.tests)) ||
       !readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests))
     )
       return unsettled(arg, place);
     const earlier = earlierValueError(name, args, place, errorOf);
-    if (earlier !== undefined) return earlier;
+    if (earlier !== undefined || selected !== undefined) return earlier ?? selected;
     const settlement = settlementOf(name, arg, context);
     if (settlement.kind === "error") return settlement.code;
     const text = settledText(settlement, (value) => writtenValue(value));
