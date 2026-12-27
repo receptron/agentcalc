@@ -12,13 +12,18 @@ written; a helper handing a LAMBDA (`mayHandCallback`) never does, so AGGREGATE 
 `src/engine/valueOnlyHelper.ts` (pure) permits, and nothing else:
 
 - MAP (one or more inputs) or BYROW (one input), whole;
-- each input an array constant;
-- a LAMBDA last, one required parameter per input;
+- each input an array constant as written (`isWrittenArrayConstant`: `{1;2}+{3,4}` and `{1;2,A1}` refuse);
+- a LAMBDA last, one required parameter per input, within LAMBDA's parameter bound;
 - its body, each parameter read as a number, drawing and reading nothing else (`drawsOnlyNumbers`: RAND() and
-  RANDBETWEEN of plain numbers and plain numbers joined by binary operators); a parameter called as a function refuses.
+  RANDBETWEEN of plain numbers and plain numbers joined by binary operators); a parameter is matched as a whole name
+  token in Excel's case folding, as LAMBDA binds it (`ß` binds `SS`); a parameter called as a function refuses.
 
 `drawnPlan` admits such a helper as a value place (its callback is handed only to it), so it is calculated once
 through `shapedValueOf`, its invocations drawing in order. `mayHandCallback` stays as it is for every other text.
+
+Left out: the array form (functions 14 to 19) does not go through `drawnPlan`, and a call with another callback helper
+among its arguments (`AGGREGATE(9,4,MAP({1;2},LAMBDA(v,v)),<helper>)`) is refused whole by its all-arguments check;
+both are read as on main and pinned.
 
 ## Checked
 
@@ -27,4 +32,7 @@ through `shapedValueOf`, its invocations drawing in order. `mayHandCallback` sta
 - Mutation: dropping the helper from `drawnPlan` turns tests red.
 - Generated differential against main over MAP/BYROW with constant and range inputs, bodies within and outside the
   grammar, AGGREGATE functions 1–19 with options and a trailing draw: every changed row equals its LET-bound form in
-  answer and draw count (rows reading NOW() excluded, which differ only by the clock between runs).
+  answer and draw count (rows reading NOW() excluded, which differ only by the clock between runs). It checks changed
+  rows only, so it does not establish parity for the forms left out above.
+- The predicate before and after review over generated helpers (ASCII parameter names, bodies in and out of the
+  grammar, constant and other inputs): they differ only on inputs `isWrittenArrayConstant` refuses.

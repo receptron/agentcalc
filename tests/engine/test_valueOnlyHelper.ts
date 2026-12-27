@@ -17,6 +17,21 @@ const measured = (formula: string): [unknown, number] => {
   return [run.answer, run.draws];
 };
 
+// The most parameters a LAMBDA takes (lambdaParameters.ts); MAP's inputs and LAMBDA together stay within its arguments.
+const MOST_PARAMETERS = 253;
+
+/** A MAP over `count` one-element constants with a LAMBDA of as many parameters, drawing once. */
+const wideMap = (count: number): string => {
+  const params = Array.from({ length: count }, (_, at) => `arg_${at}`);
+  return `MAP(${"{1},".repeat(count)}LAMBDA(${params.join(",")},RAND()))`;
+};
+
+// The drawn sums are pinned to their decimal spelling, which floating addition meets only within rounding.
+const SUM_TOLERANCE = 1e-9;
+
+/** A drawing MAP the reference form of AGGREGATE reads as LET binding it. */
+const DRAWING = "MAP({1;2},LAMBDA(v,v*10+RAND()))";
+
 describe("AGGREGATE over a value-only MAP or BYROW", () => {
   it("calculates the helper once, as LET binding it", () => {
     [
@@ -25,6 +40,7 @@ describe("AGGREGATE over a value-only MAP or BYROW", () => {
       ["AGGREGATE(9,6,A1:A2,MAP({1;2},LAMBDA(v,v+RAND())))", "LET(m,MAP({1;2},LAMBDA(v,v+RAND())),AGGREGATE(9,6,A1:A2,m))", 2],
       ["AGGREGATE(9,4,A1:A2,MAP({1;2},{3;4},LAMBDA(a,b,a*b+RAND())))", "LET(m,MAP({1;2},{3;4},LAMBDA(a,b,a*b+RAND())),AGGREGATE(9,4,A1:A2,m))", 2],
       ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),RAND())", "LET(m,MAP({1;2},LAMBDA(v,RAND())),r,RAND(),AGGREGATE(9,4,A1:A2,m,r))", 3],
+      ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(ß,SS+RAND())))", "LET(m,MAP({1;2},LAMBDA(ß,SS+RAND())),AGGREGATE(9,4,A1:A2,m))", 2],
     ].forEach(([inline, bound, draws]) => {
       assert.deepEqual(measured(String(inline)), measured(String(bound)), String(inline));
       assert.equal(measured(String(inline))[1], draws, String(inline));
@@ -36,6 +52,22 @@ describe("AGGREGATE over a value-only MAP or BYROW", () => {
     assert.deepEqual(measured("AGGREGATE(9,4,MAP({1;2},LAMBDA(v,RAND())),RAND())"), measured("LET(m,MAP({1;2},LAMBDA(v,RAND())),r,RAND(),AGGREGATE(9,4,m,r))"));
     assert.deepEqual(measured("AGGREGATE(14,4,A1:A3,2)"), [11, 0]);
   });
+
+  // Each answer and draw count is origin/main's: the array form (14 to 19) and a call with a callback sibling are left.
+  it("leaves the array form, a sibling helper and other inputs as on main", () => {
+    [
+      ["AGGREGATE(9,4,A1:A2,MAP({1;2}+{3,4},LAMBDA(v,RAND())))", 12.9, 8],
+      ["AGGREGATE(9,4,A1:A2,MAP({1;2,A1},LAMBDA(v,RAND())))", 12.7, 4],
+      ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(税,税税+RAND())))", "#NAME?", 4],
+      [`AGGREGATE(16,4,${DRAWING},RAND())`, 13.74, 3],
+      [`AGGREGATE(14,4,${DRAWING},{1;2})`, 20.8, 4],
+      [`AGGREGATE(9,4,MAP({1;2},LAMBDA(v,v)),${DRAWING})`, 33.7, 4],
+    ].forEach(([formula, expected, draws]) => {
+      const [value, taken] = measured(String(formula));
+      assert.equal(taken, draws, String(formula));
+      assert.ok(typeof value === "number" && typeof expected === "number" ? Math.abs(value - expected) < SUM_TOLERANCE : value === expected, String(formula));
+    });
+  });
 });
 
 describe("isValueOnlyHelper", () => {
@@ -46,6 +78,8 @@ describe("isValueOnlyHelper", () => {
       "BYROW({1;2},LAMBDA(r,RANDBETWEEN(1,9)))",
       "MAP({1;2},{3;4},LAMBDA(a,b,a*b+RAND()))",
       "(MAP({1,2},LAMBDA(v,RAND()*v-1)))",
+      "MAP({1;2},LAMBDA(ß,SS+RAND()))",
+      wideMap(MOST_PARAMETERS),
     ].forEach((text) => assert.equal(isValueOnlyHelper(text), true, text));
   });
 
@@ -69,6 +103,10 @@ describe("isValueOnlyHelper", () => {
       "MAP({1;2},LAMBDA(v,RAND()))+1",
       "LET(m,MAP({1;2},LAMBDA(v,RAND())),m)",
       "MAP(RANDARRAY(2),LAMBDA(v,v+RAND()))",
+      "MAP({1;2}+{3,4},LAMBDA(v,RAND()))",
+      "MAP({1;2,A1},LAMBDA(v,RAND()))",
+      "MAP({1;2},LAMBDA(税,税税+RAND()))",
+      wideMap(MOST_PARAMETERS + 1),
     ].forEach((text) => assert.equal(isValueOnlyHelper(text), false, text));
   });
 });
