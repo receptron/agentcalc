@@ -97,14 +97,15 @@ const saddleExponent = (x: number, rest: number, n: number, deviances: number): 
   stirlingRemainder(n) - stirlingRemainder(x) - stirlingRemainder(rest) - deviances;
 
 /** ln(C(n, x) pˣ qⁿ⁻ˣ) for whole 0 ≤ x ≤ n, with q = 1 − p given by the caller (either may be the more
- *  accurate); −Infinity for a term of 0 (x outside 0…n, or p = 0 with x > 0, or q = 0 with x < n). */
-export function binomialLogTerm(x: number, n: number, p: number, q: number): number {
+ *  accurate), and n − x where the caller has it more accurately than its difference; −Infinity for a term of 0 (x
+ *  outside 0…n, or p = 0 with x > 0, or q = 0 with x < n). */
+export function binomialLogTerm(x: number, n: number, p: number, q: number, failures?: number): number {
   if (Number.isNaN(x) || Number.isNaN(n)) return Number.NaN;
   if (x < 0 || x > n) return Number.NEGATIVE_INFINITY;
   if (x === 0) return logEdgePower(n, q, p);
-  if (x === n) return logEdgePower(n, p, q);
+  if (x === n && !(failures !== undefined && failures > 0)) return logEdgePower(n, p, q);
   if (p === 0 || q === 0) return Number.NEGATIVE_INFINITY;
-  const rest = n - x;
+  const rest = failures ?? n - x;
   const deviances = deviance(x, n * p) + deviance(rest, n * q);
   return saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
 }
