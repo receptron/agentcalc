@@ -4,7 +4,7 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
-import { withinCellSource } from "./drawingOffsetBase";
+import { cellFormulaDepth, leaveCellFormulas } from "./drawingOffsetBase";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
 import { cellMayHoldDecisions } from "./decisionReader";
@@ -339,6 +339,7 @@ function openSheet(
     journal.note(() => evaluated.delete(positionKey));
     cellsBeingCalculated.push({ row, col });
     if (tracedKey !== null) trace.stack.push(tracedKey);
+    const formulaDepth = cellFormulaDepth();
     try {
       // drop the leading "="; the literals are read as Excel writes them
       const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
@@ -348,13 +349,11 @@ function openSheet(
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
         withCellHolding(cellMayHoldDecisions(resolved, internalLiterals(written), sheetNames), () =>
-          withinCellSource(source, () =>
-            evaluateAnswer(
-              withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-              { row, col },
-              arrayRanges.has(positionKey),
-              resolved === source,
-            ),
+          evaluateAnswer(
+            withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+            { row, col },
+            arrayRanges.has(positionKey),
+            resolved === source ? source : null,
           ),
         ),
       );
@@ -372,6 +371,7 @@ function openSheet(
       cells[col] = result;
       return result;
     } finally {
+      leaveCellFormulas(formulaDepth);
       if (tracedKey !== null) trace.stack.pop();
       cellsBeingCalculated.pop();
       calculating.delete(positionKey);

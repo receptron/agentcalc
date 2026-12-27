@@ -1,8 +1,7 @@
 /**
  * The cell formulas in which an OFFSET over a drawn table is read in its own turn (drawingOffsetBase.ts): the OFFSET call
  * alone (or nested in OFFSET), or one of a few readers written as the whole formula with that call as its first
- * argument and every other argument a written value or one cell. Every other formula reads such an OFFSET as before,
- * #VALUE! without drawing. The list says what is permitted rather than what is not, so it refuses some formulas that
+ * argument and every other argument a written value or one cell. Every other formula reads it unchanged from main. The list says what is permitted rather than what is not, so it refuses some formulas that
  * would be read rightly: a wrapper, another draw, a range or a second computed argument each bring a reading order of
  * their own, and a lookup may check its options before its table.
  */
@@ -57,8 +56,8 @@ export function isPermittedOffsetCall(text: string): boolean {
   return moves.every(isPlainOperand) && (isPermittedOffsetCall(base) || isPermittedBase(base));
 }
 
-/** Whether `base` is written in ASCII with no range, array or sheet, and every word in it is a logical or a call
- *  PERMITTED_IN_BASE lists: a cell or name in it would let it answer a reference. */
+/** Whether `base`, its string literals aside, is written in ASCII with no range, array or sheet, and every word in it is a
+ *  logical or a call PERMITTED_IN_BASE lists: a cell or name in it would let it answer a reference. */
 function isPermittedBase(base: string): boolean {
   const blanked = blankedLiterals(base);
   if (!PLAIN_BASE.test(blanked)) return false;

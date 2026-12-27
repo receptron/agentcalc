@@ -12,8 +12,8 @@ The fix is limited, on purpose, to the cell formulas `permittedOffsetFormula.ts`
 for other text: the OFFSET call alone (or nested in OFFSET), or ROWS, COLUMNS, COUNTBLANK, ISREF, COUNTIF, SUMIF or
 AVERAGEIF written as the whole formula, unbracketed, with that call first and every other argument a written value or
 one cell, the formula unspaced at either end. Its base calls only draws and plain arithmetic (RAND, RANDBETWEEN,
-RANDARRAY, NA, ABS, SQRT, LN, EXP, INT, SIGN, POWER, MOD, ROUND), is written in ASCII, names no cell, sheet or defined
-name (a cell in the base leaves it as before), and writes no range or array; its moves are written values or cells. Both
+RANDARRAY, NA, ABS, SQRT, LN, EXP, INT, SIGN, POWER, MOD, ROUND), is written in ASCII outside its string literals, names no cell, sheet or defined
+name (a cell in the base leaves it unchanged from main), and writes no range or array; its moves are written values or cells. Both
 the cell's written formula and the formula as evaluated (after names, tables and intersections are rewritten) must be
 permitted. Review found that a wrapper, another draw, a range, a second computed argument, a lookup
 checking its options first or a deciding base each bring a reading order of their own; the list says what is

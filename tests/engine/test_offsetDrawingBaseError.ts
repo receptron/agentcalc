@@ -8,6 +8,8 @@ import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { answerWithNames } from "./formulaAnswers.ts";
 import { isPermittedOffsetFormula } from "../../src/engine/permittedOffsetFormula.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6];
@@ -175,5 +177,28 @@ describe("isPermittedOffsetFormula", () => {
       `ROWS(${O},1)`,
       `INDIRECT(${O})`,
     ].forEach((formula) => assert.equal(isPermittedOffsetFormula(formula), false, formula));
+  });
+});
+
+// Main answers this chain; a wrapper kept on the stack per cell ran out of stack first.
+const CHAIN_CELLS = 280;
+const chainedSheet = (formulaAt: (row: number) => string): CellValue => {
+  const data = Array.from({ length: CHAIN_CELLS + 1 }, (_, row) => [{ v: row === CHAIN_CELLS ? 7 : formulaAt(row) }]);
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return sheet?.data[0]?.[0];
+};
+
+describe("a chain of cells each reading the next", () => {
+  it("through OFFSET reaches the last cell's value", () => {
+    assert.equal(
+      chainedSheet((row) => `=OFFSET(B${row + 1},1,-1)`),
+      7,
+    );
+  });
+  it("through INDIRECT reaches the last cell's value", () => {
+    assert.equal(
+      chainedSheet((row) => `=INDIRECT("A${row + 2}")`),
+      7,
+    );
   });
 });

@@ -4,37 +4,32 @@
  * its base is drawn once and an error it is answers. In any other formula it is read as before.
  */
 import { isDrawnTable } from "./drawnTable";
-import { isPermittedOffsetFormula } from "./permittedOffsetFormula";
 import { functionRegistry } from "./registry";
 import { stripOuterParens } from "./outerParens";
 import { closingBracket } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
 import { parseFunctionArgs } from "./expressionText";
 
-const cell = { sourcePermitted: false, permitted: false };
+// Whether each cell formula under evaluation permits it, innermost last. Pushed as one is evaluated and cut back when its
+// cell is done, rather than held by a callback or a finally of its own, so a chain of cells costs no more stack than it did.
+const permittedCells: boolean[] = [];
 
-/** `run`'s answer with `values` in place of `cell`'s, restored after. */
-function withCell<T>(values: Partial<typeof cell>, run: () => T): T {
-  const before = { ...cell };
-  Object.assign(cell, values);
-  try {
-    return run();
-  } finally {
-    Object.assign(cell, before);
-  }
-}
+/** How many cell formulas are under evaluation: what `leaveCellFormulas` cuts back to once a cell is done. */
+export const cellFormulaDepth = (): number => permittedCells.length;
 
-/** `run`'s answer, for the cell whose formula is written `source` (no `=`), before any rewrite of it. */
-export const withinCellSource = <T>(source: string, run: () => T): T => withCell({ sourcePermitted: isPermittedOffsetFormula(source) }, run);
+/** Begins a cell formula's evaluation, where such an OFFSET is read in its own turn only if `permitted`. */
+export const enterCellFormula = (permitted: boolean): void => {
+  permittedCells.push(permitted);
+};
 
-/** `run`'s answer, for the cell formula `formula` as evaluated: such an OFFSET is read in its own turn only where both it
- *  and the cell's written source permit, so no name, table or intersection rewritten ahead changes what was permitted. */
-export const withinCellFormula = <T>(formula: string, run: () => T): T =>
-  withCell({ permitted: cell.sourcePermitted && isPermittedOffsetFormula(formula) }, run);
+/** Ends every cell formula's evaluation begun since `depth`, a thrown one's included. */
+export const leaveCellFormulas = (depth: number): void => {
+  permittedCells.length = depth;
+};
 
 /** Whether OFFSET's written `base` is a drawn table, or such an OFFSET call, in a cell formula that permits it. */
 export function isDrawingOffsetBase(base: string): boolean {
-  if (!cell.permitted) return false;
+  if (permittedCells.at(-1) !== true) return false;
   const inner = stripOuterParens(base.trim()).trim();
   return isDrawnTable(inner, (name) => functionRegistry.isBuiltIn(name)) || isDrawingOffsetCall(inner);
 }
