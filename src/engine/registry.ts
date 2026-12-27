@@ -22,10 +22,12 @@ import { formulaTokens } from "./formulaTokens";
 import { isRangeWithNonReference } from "./rangeOperands";
 import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
-import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
+import { argumentArrayOperands, argumentHolding, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
 import type { ErrorElements } from "./arrayEvaluation";
 import type { TableShape } from "./arrayExpression";
 import { parseFunctionArgs } from "./expressionText";
+import { stripOuterParens } from "./outerParens";
+import { parseRangeBounds } from "./formulaRefs";
 import { generalNumberText } from "./generalNumberText";
 import { scalarOf } from "./cellArray";
 import { blankElementRead } from "./blankElement";
@@ -317,8 +319,20 @@ function decidingPlaces(name: string, call: string): readonly number[] {
   return decidingArgumentPlaces(name, parseFunctionArgs(inner).length);
 }
 
-/** The array operands written in the arguments that decide a choosing function's `call`. */
-export const decidingOperands = (name: string, call: string): ArrayOperand[] => argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call));
+/** Whether `operand` is a range written over one cell of one sheet (`A1:A1`), which names that cell as `A1` does. */
+function isOneCellRange({ kind, text }: ArrayOperand): boolean {
+  const bounds = kind === "range" ? parseRangeBounds(text) : null;
+  return bounds !== null && !bounds.sheetPrefix.includes(":") && bounds.startRow === bounds.endRow && bounds.startCol === bounds.endCol;
+}
+
+/** Whether `operand` is the whole of its argument in `call`, brackets around it allowed. */
+const isWholeArgument = (call: string, operand: ArrayOperand): boolean => stripOuterParens(argumentHolding(call, operand.start)) === operand.text;
+
+/** The array operands written in the arguments that decide a choosing function's `call`. A deciding argument that is
+ *  a range over one cell is a reference to that cell, decided once on its value as `A1` is; inside an operation
+ *  (`A1:A1<>"zz"`) the range still answers an array. */
+export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
+  argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !(isOneCellRange(operand) && isWholeArgument(call, operand)));
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
