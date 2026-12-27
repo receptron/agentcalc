@@ -24,7 +24,7 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
 
   it("answers as the same call over a cell holding a missing sheet's #REF!", () => {
     const outers = ["SUM(#)", "#", "COUNTA(#)", "ISBLANK(#)", "ROWS(#)", "N(#)", "LEN(#)", "ISREF(#)"];
-    const calls = ["IFERROR(@,X)", "IFERROR(IF(TRUE,@,X),X)", "IFERROR(IF(FALSE,@,X),X)", "IFERROR(@,IFERROR(@,X))"];
+    const calls = ["IFERROR(@,X)", "IFERROR(IF(TRUE,@,X),X)", "IFERROR(IF(FALSE,@,X),X)", "IFERROR(@,IFERROR(D1,X))"];
     const fallbacks = ["7", "C1", "IF(TRUE,7,C1)", "IF(FALSE,7,C1)", "B1", "NA()"];
     outers.forEach((outer) =>
       calls.forEach((call) =>
@@ -48,6 +48,8 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
       "=SUM(B1:IFERROR(Missing!A1,C1))",
       "=ISBLANK(IFERROR(IF(RAND()<1,Missing!A1,1),B1))",
       "=ROWS(IFERROR(Missing!A1,IF(RAND()<0.5,1/0,1)))",
+      "=SUM(IF(TRUE,IFERROR(Missing!A1,1),1))",
+      "=SUM(IFERROR(Missing!A1,IFERROR(Missing!A1,7)))",
     ];
     formulas.forEach((formula) => C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)));
   });
@@ -72,6 +74,11 @@ describe("blankChosen with a cell whose emptiness cannot be told", () => {
     assert.equal(blankChosen("IFERROR(Missing!A1,C1)", reader(missing, true)), "C1");
     assert.equal(blankChosen("IFERROR(Missing!A1,7)", reader(missing, true)), null);
     assert.equal(blankChosen("IFERROR(IF(TRUE,Missing!A1,7),C1)", reader(missing, true)), "C1");
+  });
+
+  it("catches only in the IFERROR that is the text read, not in one below it", () => {
+    assert.throws(() => blankChosen("IF(TRUE,IFERROR(Missing!A1,C1),7)", reader(missing, true)));
+    assert.throws(() => blankChosen("IFERROR(B9,IFERROR(Missing!A1,C1))", reader(missing, true)));
   });
 
   it("lets the failure through anywhere else", () => {

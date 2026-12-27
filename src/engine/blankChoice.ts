@@ -75,16 +75,19 @@ function mayAnswerBlank(text: string, cells: Cells): boolean {
   if (call === null) return false;
   if (call.args.some((arg, at) => mayAnswerBlank(arg, caughtAt(call, at, cells)))) return true;
   const sketch = call.name === "LET" ? letWrittenInPlace(text, STAND_IN, cells) : null;
-  return sketch !== null && mayAnswerBlank(sketch, cells);
+  return sketch !== null && mayAnswerBlank(sketch, { ...cells, untoldCaught: false });
 }
 
-/** `cells` for the argument at `at` of `call`: where `untoldCaught`, IFERROR's first argument answering no table
- *  catches the #REF! of a cell whose emptiness cannot be told (on a sheet the workbook lacks), so there such a cell is
- *  read as filled, answering its error, never a blank. */
+/** `cells` for the argument at `at` of `call`: where `untoldCaught`, the first argument, answering no table, of an
+ *  IFERROR that is the text read catches the #REF! of a cell whose emptiness cannot be told (on a sheet the workbook
+ *  lacks), so there such a cell is read as filled, answering its error, never a blank. Below that call nothing is caught,
+ *  as the lifted INDEX and MATCH read ahead only past an IFERROR that is the whole argument (caughtFirstArguments.ts). */
 function caughtAt({ name, args }: CallParts, at: number, cells: Cells): Cells {
-  if (!cells.untoldCaught || name !== "IFERROR" || at !== 0 || cells.mayAnswerTable(args[0] ?? "")) return cells;
-  const { isCellEmpty, mayBeCellEmpty } = cells;
-  return { ...cells, isCellEmpty: filledWhereUntold(isCellEmpty), mayBeCellEmpty: mayBeCellEmpty && filledWhereUntold(mayBeCellEmpty) };
+  if (!cells.untoldCaught) return cells;
+  const below = { ...cells, untoldCaught: false };
+  if (name !== "IFERROR" || at !== 0 || cells.mayAnswerTable(args[0] ?? "")) return below;
+  const { isCellEmpty, mayBeCellEmpty } = below;
+  return { ...below, isCellEmpty: filledWhereUntold(isCellEmpty), mayBeCellEmpty: mayBeCellEmpty && filledWhereUntold(mayBeCellEmpty) };
 }
 
 const filledWhereUntold =

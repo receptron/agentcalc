@@ -33,19 +33,22 @@ import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
 import { answersValueByGrammar } from "./valueGrammar";
 
-/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts); `untoldCaught` as there. */
-function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context), untoldCaught = false): string | null {
+/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts); where `catchesUntold`,
+ *  `untoldCaught` as there for a call answering alike again (a drawing one still has its decisions vetoed for a sheet
+ *  the workbook lacks, so it would decide otherwise). */
+function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context), catchesUntold = false): string | null {
   const isCellEmpty = context.isCellEmpty;
   if (!isCellEmpty) return null;
+  const alike = answersAlikeAgain(text);
   const cell = blankChosen(text, {
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,
     // A call that may answer anew when evaluated again could decide otherwise once a sketched cell turns out filled.
-    mayBeCellEmpty: answersAlikeAgain(text) ? context.mayBeCellEmpty : undefined,
+    mayBeCellEmpty: alike ? context.mayBeCellEmpty : undefined,
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
     referenceOf,
-    untoldCaught,
+    untoldCaught: catchesUntold && alike,
   });
   // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
   // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
@@ -54,7 +57,7 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
 
 /** Whether `text` answers alike when evaluated again: it draws nothing itself, hands no draw, clock, workbook function
  *  or sampler to a helper by name. */
-const answersAlikeAgain = (text: string): boolean => {
+export const answersAlikeAgain = (text: string): boolean => {
   const blanked = blankedLiterals(text);
   return answersAlikeReadAhead(text, blanked) && !namesHandedAlone(blanked).some((name) => SAMPLERS.has(name.toUpperCase()));
 };
@@ -183,10 +186,11 @@ function slicedReferenceBy(text: string, context: EvaluatorContext): string | nu
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
  *  call, a LET or an INDEX call answers, or a cell or range a choosing call or LET answers; null for
- *  anything else. Both probes share one `foundOnce` finder; IFERROR catches a missing sheet only in a call answering alike. */
-function referenceAnsweredBy(text: string, context: EvaluatorContext): string | null {
+ *  anything else. Both probes share one `foundOnce` finder; an argument's IFERROR catches a missing sheet (`blankChosenBy`,
+ *  caughtFirstArguments.ts). */
+function referenceAnsweredBy(text: string, context: EvaluatorContext, catchesUntold = false): string | null {
   const referenceOf = foundOnce(boundReferenceOf(context));
-  return blankChosenBy(text, context, referenceOf, answersAlikeAgain(text)) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
+  return blankChosenBy(text, context, referenceOf, catchesUntold) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
 }
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
@@ -230,9 +234,12 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
 /** A function's arguments, a choosing call that answers a reference handed over as that reference, as
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
-  if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return args.map(withoutGroupingBrackets).map((arg, place) => referenceAnsweredBy(arg, context) ?? slicedArgument(name, place, arg, context) ?? arg);
+  if (!readsArgumentsAsReferences(name)) return args;
+  return args.map(withoutGroupingBrackets).map((arg, place) => referenceAnsweredBy(arg, context, true) ?? slicedArgument(name, place, arg, context) ?? arg);
 }
+
+/** Whether the function `name` (in capitals) is handed its arguments as the references they answer. */
+export const readsArgumentsAsReferences = (name: string): boolean => !answersChosenArgument(name) && !READS_ARGUMENTS_WHEN_NEEDED.has(name);
 
 /** A slice at `place` handed over as its reference, unless the function reads that place only when it needs it. */
 function slicedArgument(name: string, place: number, arg: string, context: EvaluatorContext): string | null {

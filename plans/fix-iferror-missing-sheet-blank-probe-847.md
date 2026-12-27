@@ -12,21 +12,24 @@ those as `#REF!` under the missing-sheet precedence, so they are left as they ar
 
 ## Change
 
-- `blankChoice.ts`: `caughtAt` gives IFERROR's first argument, where it answers no table and the reader sets
-  `untoldCaught`, emptiness readers that read a cell whose emptiness cannot be told (a formula error) as filled. Such a
-  cell answers its error, never a blank, and IFERROR then answers its fallback as written.
-- `answeredReferences.ts`: `referenceAnsweredBy` (a reader's argument, an array operand) sets `untoldCaught` where
-  the argument answers alike again (no draw: the held-decision machinery still vetoes a formula naming a missing
-  sheet, so a drawing call would decide otherwise); the evaluator's range-operator path does not, so a range end over
-  such an IFERROR is `#REF!` as before.
-- `caughtFirstArguments.ts` (pure): an argument that is, whole, such an IFERROR has its first argument dropped before
-  the lifted INDEX / MATCH read-ahead (`onKnownSheets` in evaluator.ts) looks for missing sheets, so the area or match
-  type is read once, as for any other argument. An IFERROR under an operator is left as written.
+- `blankChoice.ts`: `caughtAt` gives the first argument, where it answers no table and the reader sets `untoldCaught`,
+  of an IFERROR that is the text read, emptiness readers that read a cell whose emptiness cannot be told (a formula
+  error) as filled. Such a cell answers its error, never a blank, and IFERROR then answers its fallback as written.
+  Below that call (an IFERROR inside `IF`, `LET`, a fallback) nothing is caught.
+- `answeredReferences.ts`: `argumentsAsReferences` sets `untoldCaught` for an argument that answers alike again (no
+  draw: the held-decision machinery still vetoes a formula naming a missing sheet, so a drawing call would decide
+  otherwise). Array operands and the evaluator's range-operator path do not, so those are `#REF!` as before.
+- `caughtFirstArguments.ts` (pure): the same rule as a text walk. Every IFERROR that is, whole, an argument of a call
+  that reads its arguments as references (`readsArgumentsAsReferences`, shared with `argumentsAsReferences`) and
+  catches there has its first argument blanked before the lifted INDEX / MATCH read-ahead (`onKnownSheets` in
+  evaluator.ts) looks for missing sheets, so the area or match type is read once wherever the sheet is caught, and
+  refused as before wherever it is not.
 
 ## Left out
 
-- A missing sheet in a branch not taken, in `CHOOSE`/`IFS`/`SWITCH`, as a range end, under an operator (`&`, `+0`), in
-  an IFERROR whose first argument may answer a table, or in a call that may draw: as before.
+- A missing sheet in a branch not taken, in `CHOOSE`/`IFS`/`SWITCH`, in an IFERROR inside a choosing call, a `LET` or
+  another IFERROR's fallback, as a range end, under an operator (`&`, `+0`), in an IFERROR whose first argument may
+  answer a table, or in a call that may draw: as before.
 
 ## Verification
 
