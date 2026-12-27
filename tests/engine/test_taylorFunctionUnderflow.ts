@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { functionView, hasBoundedRoute, ROUTE_GENERATIONS } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rational-bounds.ts";
-import { exact, rounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
+import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
@@ -211,9 +211,11 @@ describe("TAYLOR of LOG and LOG10, bounded from their logarithms' quotient (#737
 
 describe("boundedQuotientSeries", () => {
   it("carries the divisor's rounding into the quotient, and is null where the divisor's bound reaches 0", () => {
-    const divisor = rounded(scaledOf(Math.LN10), Number.EPSILON);
-    const [quotient] = boundedQuotientSeries([exact(1)], [divisor]) ?? [];
-    assert.ok(quotient !== undefined && quotient.uncertainty.mantissa > 0);
+    const radiusOver = (divisor: Bounded): number => plainValue((boundedQuotientSeries([exact(1)], [divisor]) ?? [])[0]?.uncertainty ?? scaledOf(0));
+    const [fromRounded, fromExact] = [radiusOver(rounded(scaledOf(Math.LN10), Number.EPSILON)), radiusOver(exact(Math.LN10))];
+    // The quotient's own rounding gives the exact divisor a radius too; the rounded one's must add its relative ε.
+    const SLACK = 1 - 2 ** -20;
+    assert.ok(fromRounded - fromExact >= (Number.EPSILON / Math.LN10) * SLACK, `${fromRounded} ${fromExact}`);
     assert.equal(boundedQuotientSeries([exact(1)], [{ value: scaledOf(1), uncertainty: scaledOf(1) }]), null);
     assert.equal(boundedQuotientSeries([exact(1)], [exact(0)]), null);
   });
