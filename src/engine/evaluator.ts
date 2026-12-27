@@ -26,6 +26,7 @@ import {
 } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
+import { withoutOnlyOneValueFolds } from "./oneValueFolds";
 import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
@@ -447,7 +448,12 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
       // An argument ending its range at an INDEX call is read as the reference it picks, in turn, before anything reads it.
       const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOperands(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
+      const lifted = liftedSpreadingDraws(
+        normalizedFuncName,
+        call,
+        withoutOnlyOneValueFolds(liftedOperands(normalizedFuncName, call)),
+        spreadScan(normalizedFuncName, func, argsStr),
+      );
       const withReferences = referencedOperands(call, lifted, context);
       if (withReferences !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));

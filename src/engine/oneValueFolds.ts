@@ -65,3 +65,11 @@ export function withoutOneValueFolds(text: string): string {
   const kept = folds.map(({ end }, at) => text.slice(end, folds[at + 1]?.start ?? text.length));
   return [text.slice(0, folds[0]?.start ?? text.length), ...kept.map((rest) => `0${rest}`)].join("");
 }
+
+/** Whether `text` is one REDUCE call folding a one-value draw from a literal, written whole. */
+export const isOneValueFold = (text: string): boolean => withoutOneValueFolds(text.trim()) === "0";
+
+/** `operands` lifted over, or none where every one is a call folding a one-value draw from a literal: such a call
+ *  answers no table, so the call is not lifted and reads it once, as `LET` binding it does. */
+export const withoutOnlyOneValueFolds = <Operand extends { readonly kind: string; readonly text: string }>(operands: Operand[]): Operand[] =>
+  operands.length > 0 && operands.every(({ kind, text }) => kind === "call" && isOneValueFold(text)) ? [] : operands;
