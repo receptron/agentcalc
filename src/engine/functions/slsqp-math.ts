@@ -13,7 +13,8 @@ import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet } from "./slsqp-unmet-math";
 import { isRefused, lambdaSubproblemStep } from "./slsqp-lambda-step-math";
-import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
+import { forwardGradient, forwardJacobian, scipyStep, type ProbedJacobian } from "./forward-difference-math";
+import { isUnresolvedStep, type DifferencedEnd } from "./slsqp-unresolved-step-math";
 import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
 import { freeCount } from "./slsqp-least-distance-math";
 import { MAX_TABLE_CELLS } from "../cellArray";
@@ -104,6 +105,8 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
+  // B has learned from a step whose y was the differenced gradients' rounding alone since it last started afresh.
+  roundingTaught: boolean;
   // A constraint LAMBDA's failure shaped the move that reached at, or a search from at since (scipy can stop at one): a
   // rejected trial shrank a step, or a column of the Jacobian at the point it left was taken behind.
   failureShaped: boolean;
@@ -350,7 +353,7 @@ type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 const isFixedAndMissed = (problem: ConstrainedProblem, values: Values): boolean =>
   freeCount(problem.box, problem.start.length) === 0 && !(values.inequality.every((value) => value <= 0) && values.equality.every((value) => value === 0));
 
-const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0 });
+const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0, roundingTaught: false });
 
 /** A subproblem with no solution: #NUM! from the identity, which always has one, or where a constraint LAMBDA's learned
  *  curvature fails scipy's least-squares test (scipy stops there, status 5 or 7); otherwise B starts afresh. */
@@ -381,6 +384,12 @@ function advance(search: Search, state: State, last = false): Outcome {
   return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
 }
 
+/** f at an iterate and the step each slope of its gradient was differenced over. */
+const differencedEnd = (search: Search, at: Iterate): DifferencedEnd => ({
+  value: at.value,
+  steps: at.x.map((entry, k) => scipyStep(entry, search.problem.box[k] ?? { lower: -Infinity, upper: Infinity })),
+});
+
 /** The next state along the step, B updated by damped BFGS; Missed when the search takes no point. */
 function moved(search: Search, state: State, step: Step): Outcome | Missed {
   const { at } = state;
@@ -389,13 +398,18 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   if (isMissed(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
+  const lambdaRows = hasLambdaRows(search.problem);
   // With a constraint LAMBDA, scipy's test and update read the step itself, which x + s can round away beside a large x.
-  const s = hasLambdaRows(search.problem) ? found.s : next.x.map((entry, k) => entry - (at.x[k] ?? 0));
+  const s = lambdaRows ? found.s : next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
-  const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  const curvature = updatedCurvature(state.curvature, s, y, hasLambdaRows(search.problem));
+  const curvature = updatedCurvature(state.curvature, s, y, lambdaRows);
+  const roundingTaught = state.roundingTaught || (!lambdaRows && isUnresolvedStep(s, y, [differencedEnd(search, at), differencedEnd(search, next)]));
   const failureShaped = found.rejectedTrial || at.probeFellBack;
-  return { next: { at: next, curvature, penalties, updates: state.updates + 1, settled, failureShaped } };
+  const moves = { at: next, curvature, penalties, updates: state.updates + 1, settled: false, failureShaped, roundingTaught };
+  if (Math.abs(next.value - at.value) < ACCURACY) return { next: { ...moves, settled: true } };
+  if (!(norm(s) < ACCURACY)) return { next: moves };
+  // A short step that a curvature learned from rounding chose proves nothing: B starts afresh instead.
+  return { next: state.roundingTaught ? afresh(moves) : { ...moves, settled: true } };
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
@@ -490,6 +504,7 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
       penalties: { inequality: values.inequality.map(() => 0), equality: values.equality.map(() => 0) },
       updates: 0,
       settled: false,
+      roundingTaught: false,
       failureShaped: false,
     },
   };
