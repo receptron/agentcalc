@@ -24,14 +24,18 @@ The picker no longer reconstructs the evaluator's decision; it is handed the sam
 - `xlookup.ts` `xlookupChosenArgument` asks for the handed arguments only after `mayPick` has declined, from the text
   alone, a lookup value answering a table (the call alone is lifted before anything is handed) and a return array
   that answers a value by its grammar (`answersValueByGrammar`), so neither is decided ahead.
-- `handedArgumentsKept.ts`: each argument a pick hands is kept in the frame of the formula evaluation it was made in
-  (opened in `evaluator.ts` around `evaluateReferenced`), and the call evaluated after a declined pick
-  (`callArgumentsAsReferences`) takes it once rather than deciding again. Kept only for an argument that answers alike
-  again. Another evaluation of the same text (a LAMBDA called again) has its own frame and decides anew; within one
-  evaluation, identical argument text is decided once.
+- `handedArgumentsKept.ts`: each argument a pick hands is kept, keyed by cell, function, place and text, at the depth
+  of the formula evaluation it was made in (frames opened in `evaluator.ts` around `evaluateReferenced`). Picks in the
+  same evaluation share it; the call's own evaluation, opened directly inside that one after a declined pick
+  (`callArgumentsAsReferences`), takes it once; any other evaluation (a LAMBDA's body, a later call) hands anew, and
+  the handings are dropped when their evaluation ends. Each cell's calculation (`calculator.ts`) starts handings of its
+  own, so a workbook calculated while the call is read cannot take them. Kept only for an argument that answers alike
+  again. The pick checks the arity of the arguments as read (`argumentsAsRead`), a trailing empty one dropped.
 
-The arguments are handed in the order the call alone hands them, so spills are laid out in that order, and a pick
-naming a missing sheet still declines before anything is handed (`pickedArgument`'s `namesMissingSheet` check).
+The lookup value, lookup array and return array are handed in the order the call alone hands them, and a pick naming a
+missing sheet still declines before anything is handed (`pickedArgument`'s `namesMissingSheet` check). Calculation
+counts under an aggregate are at most the call alone's, and reference readers (`ROW`, `ROWS`, `COUNTBLANK`) at most
+main's; where main's pick read the text only, its count under an aggregate could be lower than alone.
 
 Handing can fail as the call alone fails: a lookup array reaching a missing sheet through a call
 (`IF(TRUE,INDEX(Missing!A1,1))`, `IF(TRUE,A1:A2,Missing!A1)` beside a calculated fallback, the rest of #592) now answers
@@ -45,11 +49,13 @@ handed `A1`, so these now read the reference it picks (`test_xlookupPickedLookup
 
 - A lookup array that is one value decided by a choice (`XLOOKUP(2,IF(A1=1,2),B4,99)`) is searched as no cell alone as
   well as under an aggregate: a different path (the handler's own reading of one value), #889.
+- Competing spills between if_not_found and the match mode lay out differently under an aggregate, as on main: the
+  handler path reads the fallback before the mode, #895.
 
 ## Tests
 
 `tests/engine/test_xlookupHandedArguments.ts`: the #667 and #784 forms in match modes 1, -1, 0, 2 and 3, alone and under SUM,
 AVERAGE, MIN and MAX; a calculated lookup value naming an empty cell; a LAMBDA called with different values; #780's
 acceptance cases (a reference picked beside an unused missing-sheet branch, competing spills); #592's missing-sheet
-forms; a trailing empty argument; and SPARKLINE counts alone and under SUM (lifted lookup values, value return arrays,
-drawing and LAMBDA-bound fallbacks, a LAMBDA called again, an unused fallback on a hit).
+forms; trailing empty arguments; a workbook calculated while the call is read; and SPARKLINE counts alone and under SUM (lifted lookup values, value return arrays,
+drawing and LAMBDA-bound fallbacks, a LAMBDA called again, an unused fallback on a hit, the call picked outside a LAMBDA and inside it, reference readers).

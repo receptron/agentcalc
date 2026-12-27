@@ -3,8 +3,7 @@
  * rather than its value.
  */
 import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
-import { functionRegistry, answersChosenArgument, answersTable, handedArguments, isPublicBuiltIn, liftedOperands, type FunctionContext } from "./registry";
-import { emptyArgumentsAsRead } from "./emptyArgumentRefusal";
+import { functionRegistry, answersChosenArgument, answersTable, argumentsAsRead, isPublicBuiltIn, liftedOperands, type FunctionContext } from "./registry";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
@@ -83,9 +82,9 @@ const handingArguments = (context: EvaluatorContext): EvaluatorContext & Pick<Fu
  *  evaluator hands it and kept for the call; a place the call reads only when needed is left as written, its decision the
  *  pick's to take. */
 function pickedArguments(name: string, written: string[], context: EvaluatorContext): string[] {
-  const definition = functionRegistry.get(name);
-  const args = definition === undefined ? written : handedArguments(emptyArgumentsAsRead(name, written), definition);
-  return handedEach(name, args, context, (place, hand) => (readsArgumentWhenNeeded(name, place) ? null : keptBy(handedForPick, hand)));
+  return handedEach(name, argumentsAsRead(name, written), context, (place, hand) =>
+    readsArgumentWhenNeeded(name, place) ? null : keptBy(handedForPick, hand),
+  );
 }
 
 /** A call's arguments as handed to its handler, each taking the handing a pick of the same call made in this evaluation. */

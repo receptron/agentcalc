@@ -71,7 +71,7 @@ describe("an aggregate over XLOOKUP whose lookup array answers an empty cell", (
   });
 
   it("reads the call as the reference it picks with a trailing empty argument, as without it", () => {
-    ["XLOOKUP(1,IFNA(A4,0),B4,99,1,)", "XLOOKUP(1,IFNA(A4,0),B4,99,1)"].forEach((call) => {
+    ["XLOOKUP(1,IFNA(A4,0),B4,99,1,)", "XLOOKUP(1,IFNA(A4,0),B4,99,1)", "XLOOKUP(1,IFNA(A4,0),B4,99,1,1,)"].forEach((call) => {
       assert.deepEqual(answers([`=${call}`, `=ROW(${call})`, `=ISREF(${call})`]), [40, 4, true], call);
     });
   });
@@ -95,7 +95,8 @@ describe("an aggregate over XLOOKUP whose lookup array reaches a missing sheet",
 });
 
 // SPARKLINE calls, `Q` a choice decided by one: the call alone and under SUM, a lifted lookup value, a return array answering
-// a value, a trailing empty argument, a drawing or LAMBDA-bound fallback, one LAMBDA called three times, an unused fallback.
+// a value, a trailing empty argument, a drawing or LAMBDA-bound fallback, one LAMBDA called three times, an unused fallback,
+// the call picked outside a LAMBDA and again in it, and reference readers (main's counts or fewer).
 const PICKED_COUNTS: readonly (readonly [string, number])[] = [
   ["=XLOOKUP(1,Q,B1,99)", 2],
   ["=SUM(XLOOKUP(1,Q,B1,99))", 2],
@@ -107,6 +108,9 @@ const PICKED_COUNTS: readonly (readonly [string, number])[] = [
   ['=SUM(MAP({"cat";"dog"},LAMBDA(x,SUM(XLOOKUP(1,Q,B1+0,LEN(x),1)))))', 4],
   ["=SUM(MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,Q,B1,99,0)))))", 6],
   ["=SUM(XLOOKUP(1,A1,B1,IF(LEN(SPARKLINE({1,2}))=0,A1,A2)))", 0],
+  ["=SUM(XLOOKUP(1,Q,B1,99),MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,Q,B1,99)))))", 8],
+  ["=ROW(XLOOKUP(1,Q,B1,99))", 4],
+  ["=COUNTBLANK(XLOOKUP(1,Q,B1,99))", 4],
 ];
 
 describe("a pick over handed arguments", () => {
@@ -143,6 +147,27 @@ describe("a pick over handed arguments", () => {
       );
     });
     assert.deepEqual(spills("=SUM(XLOOKUP(SEQUENCE(2,1,B2),IFERROR(C1,0),D1,99,1))")[0], [198, ...laidOut]);
+  });
+
+  it("keeps a pick's handing out of a workbook calculated while the call is read", () => {
+    const call = "XLOOKUP(1,IF(A1=1,A1,A2),B1,99)";
+    const inner = (): CellValue =>
+      calculated([
+        [2, 10],
+        [1, null],
+        [null, null],
+        [null, null],
+        [`=${call}`, null],
+      ])[4]?.[0] ?? null;
+    // SPARKLINE stands in for a function calculating a workbook of its own, its cell at the same place as the reader.
+    const definition = functionRegistry.get("SPARKLINE");
+    assert.ok(definition);
+    functionRegistry.register({ ...definition, handler: inner });
+    try {
+      assert.deepEqual(answers([`=SUM(${call},SPARKLINE({1}))`]), [20]);
+    } finally {
+      functionRegistry.register(definition);
+    }
   });
 
   it("decides a choice as often under an aggregate as alone, and a choice unused on a hit not at all", () => {

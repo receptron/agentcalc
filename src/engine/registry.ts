@@ -5,6 +5,7 @@
  * allowing modular organization and easy extension of formula capabilities.
  */
 
+import { emptyArgumentsAsRead } from "./emptyArgumentRefusal";
 import type { DateOrder } from "./timeText";
 
 import { FUNCTION_NAME_SOURCE } from "./functionName";
@@ -477,6 +478,13 @@ export const isCallableName = (name: string): boolean => FUNCTION_NAME.test(name
  *  without a call, it is that function as a value. */
 export const isFunctionValueName = (name: string): boolean =>
   FUNCTION_NAME.test(name) && functionRegistry.hasFunction(name) && functionRegistry.get(name)?.internal !== true;
+
+/** The arguments the handler of the function named `name` is given for `written`: empty places read as it reads them
+ *  (`emptyArgumentsAsRead`), a trailing empty one dropped as `handedArguments` drops it; as written for no function. */
+export function argumentsAsRead(name: string, written: string[]): string[] {
+  const definition = functionRegistry.get(name);
+  return definition === undefined ? written : handedArguments(emptyArgumentsAsRead(name, written), definition);
+}
 
 /** Whether `name` is a built-in function a formula may write, the engine's own internal ones left out. */
 export const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;

@@ -5,6 +5,7 @@ import {
   functionRegistry,
   numberArgument,
   answersTable,
+  argumentsAsRead,
   isPublicBuiltIn,
   isRangeWithNonReferenceText,
   rawRangeReader,
@@ -161,7 +162,7 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
  *  lookup values (it answers element by element), a return array that is no reference, and any error the
  *  lookup answers or throws: the call is then evaluated as it always is. */
 export const xlookupChosenArgument = (written: string[], context: FunctionContext): string | null => {
-  if (!mayPick(written)) return null;
+  if (!mayPick(argumentsAsRead("XLOOKUP", written))) return null;
   // Handed as the call alone is handed them, only once the pick is known not to decline from the text alone.
   const args = context.argumentsAsHanded?.("XLOOKUP", written) ?? written;
   const [, , returnArray = ""] = args;
