@@ -79,6 +79,18 @@ describe("a LET binding a draw at a range place", () => {
       .forEach((formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula));
   });
 
+  // An empty place the call drops, or a reference read before the call (`INDEX(A1:A2,1)` read as A1).
+  it("fails the call where its arguments are read before it", () => {
+    const L = "LET(x,RAND(),x/0)";
+    [`SUMIF(${L},1,)`, `AVERAGEIF(${L},1,)`, `XLOOKUP(1,${L},A1,)`, `LOOKUP(1,${L},)`, `XMATCH(1,${L},)`]
+      .concat([`SUMIF(${L},1,INDEX(A1:A2,1))`, `XLOOKUP(1,${L},INDEX(A1:A2,1))`, `COUNTIF(${L},INDEX(A1:A2,1))`, `COUNTIF(${L},IF(1,A1,A2))`])
+      .forEach((formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula));
+  });
+
+  it("fails the call before a later argument draws", () => {
+    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),RAND())"), ["#DIV/0!", 1]);
+  });
+
   it("draws by RANDBETWEEN or RANDARRAY as by RAND", () => {
     assert.deepEqual(measured("COUNTIF(LET(x,RANDBETWEEN(1,2),x/0),1)"), ["#DIV/0!", 1]);
     assert.deepEqual(measured("COUNTIF(LET(x,RANDARRAY(1,1),x/0),1)"), ["#DIV/0!", 1]);
@@ -98,6 +110,8 @@ describe("a LET read as before", () => {
     ["AGGREGATE(9,6,COUNTIF(LET(x,RAND(),IF(x>0.5,NA(),0)),1))", 0, 2],
     ["ABS(XLOOKUP(1,LET(x,RAND(),IF(x>0.5,NA(),0)),A1,0)+0)", 0, 4],
     ["SUMIF(XLOOKUP(1,LET(x,RAND(),IF(x>0.5,NA(),0)),A1,0),1)", 0, 4],
+    // Beside an argument that may call back into the range, as a bare bound name may.
+    ["COUNTIF(LET(x,RAND(),x/0),LET(y,1,y))", 0, 1],
     ["COUNTIF(LET(x,E8,y,RAND(),x),1)", 0, 1],
     ["XLOOKUP(1,LET(x,E8,y,RAND(),x),A1)", "#N/A", 2],
     ['XLOOKUP(1,LET(x,INDIRECT("E8"),y,RAND(),x),A1)', "#N/A", 2],

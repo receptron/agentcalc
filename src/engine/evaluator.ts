@@ -320,6 +320,7 @@ interface WrittenForms {
  *  writes at its own top is one the cell's formula writes there. */
 function isCellPart(writtenFormula: string, context: EvaluatorContext): boolean {
   const written = writtenFormula.replace(/^=/, "").trim();
+  if (context.cellRewrite?.trim() === written) return true;
   if (context.rootFormula === undefined) return false;
   return context.rootFormula.replace(/^=/, "").trim() === written || topLevelCalls(context.rootFormula).some((call) => call.text.trim() === written);
 }
@@ -374,7 +375,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) {
         carryReadAheadThroughRewrite(context.currentCell, formula, withReferences, rekeyedCall(funcName, argsStr, withReferences));
-        return evaluateKeepingBlanks(withReferences, context);
+        return evaluateKeepingBlanks(withReferences, isCellPart() ? { ...context, cellRewrite: withReferences } : context);
       }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;
       if (rewrittenOverArray !== null) return evaluateKeepingBlanks(rewrittenOverArray, context);
@@ -428,7 +429,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, args, cellCalls));
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls));
       const readers = withComputedRanges(context, ranges, drawnKeys);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {

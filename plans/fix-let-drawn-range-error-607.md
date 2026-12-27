@@ -40,6 +40,8 @@ LET drawing nothing, each drawing once; the issue's rows; the error kept ahead o
 
 - A LET whose body hands a LAMBDA on as a callback (`COUNTIF(LET(x,RAND(),MAP({1},LAMBDA(v,v/0))),1)`) still answers 0.
 - A binding name spelled as a built-in (`LET(rand,RAND(),rand/0)`) reads as before.
+- Another argument that may be a callback the call invokes, a bare bound name included (`COUNTIF(L,LET(y,1,y))`),
+  keeps the LET's old reading (0, as on main).
 - A LET beside other text at a range place (`COUNTIF(LET(x,RAND(),x/0)+1,1)`) reads as before.
 - A LET naming a cell, a sheet or a lookup or reference function, a name before its binding, a cell run into a number, or of an even
   argument count (`COUNTIF(LET(x,RAND(),x,x),1)`, 0 on main where the drawless form is #VALUE!) reads as before.
