@@ -8,12 +8,13 @@ there only when it answers alike; a base that draws named no reference, so the c
 
 ## Fix
 
-The fix is limited, on purpose, to the cell formulas `permittedOffsetFormula.ts` lists: the OFFSET call alone (or
-nested in OFFSET), or one reader of a range or reference (ROWS, COUNTIF, SUMIF, XLOOKUP, ISREF, …) whose only computed
-argument is that call, at a place it reads as a range, every other argument a written value or a reference. Its base
-must call no choosing, catching or reference function and write no range or array, and its moves are plain. Review
-found that a wrapper, another draw, a second computed argument or a deciding base each bring a reading
-order of their own; the list says what is permitted, so every other formula reads such an OFFSET exactly as main does.
+The fix is limited, on purpose, to the cell formulas `permittedOffsetFormula.ts` lists, written with no name standing
+for other text: the OFFSET call alone (or nested in OFFSET), or ROWS, COLUMNS, COUNTBLANK, ISREF, COUNTIF, SUMIF or
+AVERAGEIF written as the whole formula, unbracketed, with that call first and every other argument a written value or
+one cell. Its base must call no choosing, catching or reference function and write no range or array, and its moves
+are written values or cells. Review found that a wrapper, another draw, a range, a second computed argument, a lookup
+checking its options first or a deciding base each bring a reading order of their own; the list says what is
+permitted, so every other formula reads such an OFFSET exactly as main does.
 
 In a permitted formula (`drawingOffsetBase.ts`, scoped per cell formula in `sheetEvaluation.ts`), a base that is a
 drawn table (`drawnTable.ts`: it draws and can answer no reference):
@@ -33,4 +34,6 @@ formulas outside the list against main's answers and draws; `isPermittedOffsetFo
 Every formula outside the list, which reads as main does, among them: a wrapper (`SUM(O)`, `IFERROR(O+1,RAND())`,
 `NA()+O`), an earlier error (`SUM(NA(),O)`: #817), a nested reader (`SUM(SUMIF(O,1,#REF!))`) or drawing criterion
 (#698, #704), a later drawing reference call (#704), an array criterion (#628), a range ending at it, a deciding base
-(`OFFSET(IF(RAND()<0.5,1/0,NA()),0,0)`), a drawing move, and the same OFFSET written twice.
+(`OFFSET(IF(RAND()<0.5,1/0,NA()),0,0)`), a drawing or signed move (`OFFSET(RAND()/0,-1,0)`), a lookup (XLOOKUP, MATCH,
+VLOOKUP, INDEX), a range among the reader's arguments, a defined name standing for the OFFSET, and the same OFFSET
+written twice.

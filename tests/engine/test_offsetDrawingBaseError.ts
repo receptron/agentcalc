@@ -35,6 +35,7 @@ describe("in a permitted formula it answers as the base drawing nothing does, dr
     [`OFFSET(${O},0,0)`, "#DIV/0!", 1],
     [`OFFSET(OFFSET(${O},0,0),0,0)`, "#DIV/0!", 1],
     [`SUMIF(OFFSET(${O},0,0),1,#REF!)`, "#DIV/0!", 1],
+    [`SUMIF(${O},A1,B1)`, "#DIV/0!", 1],
   ];
   cases.forEach(([formula, expected, draws]) => {
     it(formula, () => {
@@ -44,7 +45,7 @@ describe("in a permitted formula it answers as the base drawing nothing does, dr
   });
 
   it("answers RANDARRAY(0)'s #CALC!, drawn once, before a later range error", () => {
-    ["OFFSET(RANDARRAY(0),0,0)", "SUMIF(OFFSET(RANDARRAY(0),0,0),1,#REF!)", "XLOOKUP(1,OFFSET(RANDARRAY(0),0,0),#REF!)"].forEach((formula) =>
+    ["OFFSET(RANDARRAY(0),0,0)", "SUMIF(OFFSET(RANDARRAY(0),0,0),1,#REF!)", "AVERAGEIF(OFFSET(RANDARRAY(0),0,0),1,#REF!)"].forEach((formula) =>
       assert.deepEqual(measured(formula), ["#CALC!", 1], formula),
     );
   });
@@ -71,6 +72,16 @@ describe("outside the permitted formulas it reads as before", () => {
     [`IFERROR(A1:${O},RAND())`, 0.3, 1],
     ["SUM(OFFSET(SQRT(0.5-RAND()),0,0),INDIRECT(RAND()))", "#VALUE!", 1],
     ["ISREF(OFFSET(XLOOKUP(1,A1:A3,B1:B3,RAND()),0,0))", true, 0],
+    [`COUNTIF(${O},A1:A2)`, "#VALUE!", 0],
+    [`SUMIF(${O},A1:A2,#REF!)`, "#VALUE!", 0],
+    [`COUNTIF(${O},${O})`, "#VALUE!", 0],
+    [`OFFSET(${O},${O},0)`, "#VALUE!", 0],
+    [`(SUMIF(${O},1,#REF!))`, "#VALUE!", 0],
+    [`XLOOKUP(1,${O},#REF!)`, "#VALUE!", 0],
+    [`VLOOKUP(1,${O},#REF!)`, "#VALUE!", 0],
+    [`MATCH(1,${O},"x")`, "#VALUE!", 0],
+    [`INDEX(${O},1,1,1)`, "#VALUE!", 0],
+    ["OFFSET(RAND()/0,-1,0)", "#VALUE!", 0],
   ];
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
@@ -79,23 +90,33 @@ describe("outside the permitted formulas it reads as before", () => {
 });
 
 describe("isPermittedOffsetFormula", () => {
-  it("permits the OFFSET call alone, nested, or as the one computed range argument of a reader", () => {
-    [O, `=${O}`, `OFFSET(${O},1,A1)`, `ROWS(${O})`, `ISREF(${O})`, `SUMIF(${O},"x",#REF!)`, `XLOOKUP(1,${O},B1:B3)`, `COUNTIFS(A1:A3,1,${O},TRUE)`].forEach(
-      (formula) => assert.equal(isPermittedOffsetFormula(formula), true, formula),
+  it("permits the OFFSET call alone, nested, or first in a listed reader beside written values and cells", () => {
+    [O, `=${O}`, `OFFSET(${O},1,A1)`, `ROWS(${O})`, `ISREF(${O})`, `COUNTIF(${O},"x")`, `SUMIF(${O},"x",#REF!)`, `AVERAGEIF(${O},1,$B$2)`].forEach((formula) =>
+      assert.equal(isPermittedOffsetFormula(formula), true, formula),
     );
   });
-  it("refuses a wrapper, a second computed argument, a drawing move, a deciding base and anything but OFFSET", () => {
+  it("refuses a wrapper, a bracket, a range, a second computed argument, a lookup, a drawing move and a deciding base", () => {
     [
       "",
       "RAND()",
       `SUM(${O})`,
       `${O}+1`,
+      `(${O})`,
+      `(SUMIF(${O},1,#REF!))`,
       `IFERROR(${O},1)`,
       `SUMIF(${O},1,${O})`,
+      `COUNTIF(${O},${O})`,
+      `OFFSET(${O},${O},0)`,
       `COUNTIF(${O},{1,2})`,
+      `COUNTIF(${O},A1:A2)`,
       `COUNTIF(${O},RAND())`,
       `COUNTIF(1,${O})`,
+      `XLOOKUP(1,${O},#REF!)`,
+      `MATCH(1,${O})`,
+      `INDEX(${O},1)`,
+      `COUNTIFS(${O},1)`,
       "OFFSET(RAND()/0,RAND(),0)",
+      "OFFSET(RAND()/0,-1,0)",
       "OFFSET(RAND()/0,0)",
       "OFFSET(IF(RAND()<0.5,1/0,NA()),0,0)",
       "OFFSET(INDEX(RAND(),1),0,0)",

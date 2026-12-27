@@ -13,10 +13,11 @@ import { parseFunctionArgs } from "./expressionText";
 
 const cell = { permitted: false };
 
-/** `run`'s answer, for the cell formula `formula`: such an OFFSET is read in its own turn only where it permits. */
-export function withinCellFormula<T>(formula: string, run: () => T): T {
+/** `run`'s answer, for the cell formula `formula` (`asWritten`: no name or table stood for other text in it): such an
+ *  OFFSET is read in its own turn only where it permits. */
+export function withinCellFormula<T>(formula: string, asWritten: boolean, run: () => T): T {
   const before = cell.permitted;
-  cell.permitted = isPermittedOffsetFormula(formula);
+  cell.permitted = asWritten && isPermittedOffsetFormula(formula);
   try {
     return run();
   } finally {

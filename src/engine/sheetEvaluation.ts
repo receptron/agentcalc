@@ -184,7 +184,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
       return found.refusal !== null;
     };
     const standing = withUnreadFallbacksAsBase(formula, cellReading, "standing alone");
-    const value = withinCellFormula(standing, () =>
+    const value = withinCellFormula(standing, asWritten, () =>
       evaluateFormulaFn(standing, {
         ...evaluationContext(),
         refusesTable,
