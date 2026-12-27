@@ -77,6 +77,21 @@ describe("a union holding a slice in a sheet", () => {
     );
   });
 
+  it("reads as the written union under the readers of a reference, a choice and a binding", () => {
+    [
+      ["ISREF((TAKE(A1:A2,1),A3))", "ISREF((A1,A3))"],
+      ["INDEX((TAKE(A1:A2,1),A3),1,1,2)", "INDEX((A1,A3),1,1,2)"],
+      ["ROWS((TAKE(A1:A2,2),A3))", "ROWS((A1:A2,A3))"],
+      ["SUM(IF(TRUE,(TAKE(A1:A2,1),A3)))", "SUM(IF(TRUE,(A1,A3)))"],
+      ["LET(x,(TAKE(A1:A2,1),A3),SUM(x))", "LET(x,(A1,A3),SUM(x))"],
+      ["COUNTA((DROP(A1:A3,1),A1))", "COUNTA((A2:A3,A1))"],
+      ["SUM((INDEX(A1:A3,0,1),A1))", "SUM((A1:A3,A1))"],
+      ["SUM((INDEX(A1:A2,1,1,1),A3))", "SUM((A1,A3))"],
+      ["SUM((S!A1,TAKE(S!A1:A2,-1)))", "SUM((S!A1,S!A2))"],
+      ["(TAKE(A1:A2,1),A3)", "(A1,A3)"],
+    ].forEach(([sliced = "", written = ""]) => assert.deepEqual(answer(sliced), answer(written), sliced));
+  });
+
   // Main's answers: a member it cannot write keeps the union as written.
   it("reads any other member as before", () => {
     [
@@ -86,6 +101,8 @@ describe("a union holding a slice in a sheet", () => {
       ["SUM((TAKE(A1:A4,1),A3))", "#REF!"],
       ["SUM((TAKE({2;5},1),A3))", 0],
       ["AREAS((TAKE({2;5},1),A3))", "#VALUE!"],
+      ["SUM((TAKE(A1:A2,1)+1,A3))", 0],
+      ['SUM((TAKE(A1:A2,"1"),A3))', 0],
     ].forEach(([formula = "", expected]) => assert.deepEqual(answer(String(formula)), expected, String(formula)));
   });
 
