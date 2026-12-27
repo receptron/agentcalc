@@ -72,17 +72,26 @@ const readAheadOnce =
 
 const NO_ERROR = (): undefined => undefined;
 
-/** Whether the call reads the range at `place` first, once any earlier scalar draw it waits on (earlierScalarDraws.ts)
- *  is drawn in written order and written into `args` as the number it drew. */
-function readsFirst(name: string, args: string[], place: number, context: SettlingContext): boolean {
+/** How the call reads the range at `place` first: as written, after the earlier scalar draws it waits on
+ *  (earlierScalarDraws.ts), drawn in written order and written into `args` as the numbers they drew, or not at all. */
+type FirstReading = "as written" | "after earlier draws" | null;
+
+function readsFirst(name: string, args: string[], place: number, context: SettlingContext): FirstReading {
   const reads = (): boolean => readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests));
-  if (reads()) return true;
+  if (reads()) return "as written";
   const draws = earlierScalarDraws(name, args, place, rangeArgumentPlaces(name, args.length), settlesAfter(context.tests));
-  if (draws === null) return false;
+  if (draws === null) return null;
   draws.forEach((at) => {
     args[at] = writtenValue(readOutcome(args[at] ?? "", context.evaluator.evaluateFormula)) ?? args[at] ?? "";
   });
-  return reads();
+  return reads() ? "after earlier draws" : null;
+}
+
+/** The text a settled value is written as at a range place: after earlier draws, a one-cell array, as the same value
+ *  bound by LET reads there (a written value would be #VALUE!, and the earlier draws can no longer be taken back). */
+function settledValueText(value: CellValue, reading: FirstReading): string | null {
+  const text = writtenValue(value);
+  return reading === "after earlier draws" && text !== null ? `{${text}}` : text;
 }
 
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
@@ -98,12 +107,13 @@ export const settlingRangeError =
   ) =>
   (arg: string, place: number): SpreadsheetErrorCode | undefined => {
     if (insideElements(context.evaluator.currentCell) || !settlesWhereRead(arg, context.tests)) return unsettled(arg, place);
-    if (!readsFirst(name, args, place, context)) return unsettled(arg, place);
+    const reading = readsFirst(name, args, place, context);
+    if (reading === null) return unsettled(arg, place);
     const earlier = earlierValueError(name, args, place, errorOf);
     if (earlier !== undefined) return earlier;
     const settlement = settlementOf(name, arg, context);
     if (settlement.kind === "error") return settlement.code;
-    const text = settledText(settlement, (value) => writtenValue(value));
+    const text = settledText(settlement, (value) => settledValueText(value, reading));
     if (text === null) return unsettled(arg, place);
     args[place] = text;
     return settlement.kind === "reference" ? unsettled(text, place) : undefined;

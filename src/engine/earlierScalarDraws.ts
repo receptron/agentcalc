@@ -4,8 +4,9 @@
  * before the range is a whole `RAND()` at a value place or one the settled path already lets be read after it. Pure.
  */
 
-// Calls whose value arguments before a range are read one scalar at a time: an IFS pair's criterion, XLOOKUP's key.
-const WAITING_CALLS: ReadonlySet<string> = new Set(["COUNTIFS", "SUMIFS", "XLOOKUP"]);
+// Calls whose value arguments before a range are read one scalar at a time: an IFS pair's criterion. XLOOKUP is left out:
+// a probe around it evaluates the call twice, so its earlier draws would be taken twice.
+const WAITING_CALLS: ReadonlySet<string> = new Set(["COUNTIFS", "SUMIFS"]);
 const WHOLE_RAND = /^RAND\(\s*\)$/i;
 
 /** The places before `place` holding a whole `RAND()` the call draws first, or null where the call, a range place

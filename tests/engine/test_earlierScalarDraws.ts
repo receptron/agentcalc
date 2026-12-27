@@ -10,7 +10,6 @@ describe("earlierScalarDraws", () => {
   it("names each whole RAND() before the range at a value place", () => {
     assert.deepEqual(earlierScalarDraws("COUNTIFS", ["S!A1", "RAND()", "X", "1"], 2, countifsRanges(4), settlesAfter), [1]);
     assert.deepEqual(earlierScalarDraws("countifs", ["A1", " rand( ) ", "A2", "RAND()", "X", "1"], 4, countifsRanges(6), settlesAfter), [1, 3]);
-    assert.deepEqual(earlierScalarDraws("XLOOKUP", ["RAND()", "X", "S!A1"], 1, [1, 2], settlesAfter), [0]);
     assert.deepEqual(earlierScalarDraws("SUMIFS", ["S!A1", "S!A1", "RAND()", "X", "1"], 3, [0, 1, 3], settlesAfter), [2]);
   });
 
@@ -25,6 +24,7 @@ describe("earlierScalarDraws", () => {
       ["COUNTIFS", ["S!A1", "RANDARRAY(2)", "X", "1"], 2, countifsRanges(4)],
       ["COUNTIFS", ["S!A1", "RAND(1)", "X", "1"], 2, countifsRanges(4)],
       ["XLOOKUP", ["RAND()", "X", "S!A1"], 0, [1, 2]],
+      ["XLOOKUP", ["RAND()", "X", "S!A1"], 1, [1, 2]],
     ];
     assert.deepEqual(
       refused.filter(([name, args, place, ranges]) => earlierScalarDraws(name, args, place, ranges, settlesAfter) !== null),
