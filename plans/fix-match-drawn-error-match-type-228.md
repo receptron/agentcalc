@@ -22,4 +22,4 @@ The existing checks stay: a match type naming a missing sheet or drawing a chart
 ## Left open
 
 A `LET`-bound match type over an array of lookup values (`=LET(m,2,MATCH({25;30},{10;20;30},m))`) answers #N/A where
-the written `2` answers by its sign; filed separately.
+the written `2` answers by its sign; #830.
