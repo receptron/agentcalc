@@ -1,0 +1,54 @@
+// An INDEX over a union taken element by element whose area draws without a choice, read for a reference outside any
+// reader's scope (TRIMRANGE's range, or standing as a range end), is left for the scoped read that keeps its draw: the
+// area is drawn once and the answer follows that draw, as the area written as a choice already does.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+
+// A1:A4 hold 1 to 4.
+const STORED_ROWS = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }]];
+
+/** What `formula` answers with RAND answering `draws` in turn, and how many times RAND was called. */
+function drawnAnswer(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
+  const rand = functionRegistry.get("RAND");
+  assert.ok(rand);
+  const taken: number[] = [];
+  functionRegistry.register({ ...rand, handler: () => (taken.push(1), draws[(taken.length - 1) % draws.length] ?? 0) });
+  try {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }]);
+    return { answer: sheet?.data[STORED_ROWS.length]?.[0] ?? null, draws: taken.length };
+  } finally {
+    functionRegistry.register(rand);
+  }
+}
+
+const AREA_ONE_FIRST = [0.1, 0.9];
+const AREA_TWO_FIRST = [0.9, 0.1];
+
+describe("a lifted INDEX whose area draws without a choice, read outside a reader's scope", () => {
+  it("is drawn once under TRIMRANGE, its answer from that draw", () => {
+    const index = "INDEX((A1:A2,A3:A4),{1;2},1,1+INT(2*RAND()))";
+    [`=SUM(TRIMRANGE(${index}))`, `=SUM(TRIMRANGE(${index},1))`].forEach((formula) => {
+      assert.deepEqual(drawnAnswer(formula, AREA_ONE_FIRST), { answer: 3, draws: 1 }, formula);
+      assert.deepEqual(drawnAnswer(formula, AREA_TWO_FIRST), { answer: 7, draws: 1 }, formula);
+    });
+    ["=TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,1+INT(2*RAND())))", "=SINGLE(TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,ROUND(RAND(),0)+1)))"].forEach((formula) =>
+      assert.deepEqual(drawnAnswer(formula, AREA_TWO_FIRST), { answer: 3, draws: 1 }, formula),
+    );
+  });
+
+  it("is drawn once as a range end, its answer from that draw", () => {
+    const formula = "=SUM(A1:INDEX((A1:A2,A3:A4),{1;2},1,1+INT(RAND()*3)))";
+    assert.deepEqual(drawnAnswer(formula, AREA_ONE_FIRST), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(drawnAnswer(formula, AREA_TWO_FIRST), { answer: "#REF!", draws: 1 });
+    assert.equal(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),{1;2},1,1+INT(RAND()*2)))", AREA_ONE_FIRST).draws, 1);
+  });
+
+  it("answers as the area written as a choice of the same draw", () => {
+    const [arithmetic, choice] = ["1+INT(2*RAND())", "IF(RAND()<0.5,1,2)"].map((area) => `=SUM(TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,${area})))`);
+    [AREA_ONE_FIRST, AREA_TWO_FIRST].forEach((draws) => assert.deepEqual(drawnAnswer(arithmetic ?? "", draws), drawnAnswer(choice ?? "", draws)));
+  });
+});

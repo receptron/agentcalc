@@ -27,6 +27,7 @@ import {
   leaveReadAheadArgumentHanding,
   readAheadKey,
   readsArgument,
+  readsInScope,
   takeReadAhead,
 } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
@@ -227,6 +228,13 @@ export function liftedIndexCall(base: string): string | null {
   return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
 }
 
+/** Whether `call`, a range read for a reference outside any reader's scope, is a lifted INDEX (`liftedIndexCall`) that
+ *  answers anew: read here its area would be drawn once more, so it is left for the scoped read that keeps the draw. */
+const leftForItsScope = (call: string, context: EvaluatorContext): boolean => {
+  const lifted = liftedIndexCall(call);
+  return lifted !== null && !readsInScope(context.currentCell) && !answersAlikeAhead(lifted);
+};
+
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
 function indirectReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
   if (args.length < 1 || args.length > 2) return VALUE_ERROR;
@@ -313,6 +321,7 @@ export function trimRangeModes(args: string[], context: EvaluatorContext): [Trim
  *  trimmed by the function itself. The range read ahead for its error is read through `readRange`. */
 function trimRangeReference(args: string[], context: EvaluatorContext, _referenceOf?: ReferenceOf, readRange?: RangeRead): string | SpreadsheetError | null {
   if (args.length < TRIMRANGE_ARGS.min || args.length > TRIMRANGE_ARGS.max) return VALUE_ERROR;
+  if (leftForItsScope(args[0] ?? "", context)) return null;
   // Read inline, scope included, as OFFSET's base is: a chain of cells costs no more stack than it did.
   const lifted = readsArgument(context.currentCell, `TRIMRANGE(${args.join(",")})`) ? liftedIndexCall(args[0] ?? "") : null;
   const read: { failed?: SpreadsheetError } = {};
@@ -534,6 +543,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
+    if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
