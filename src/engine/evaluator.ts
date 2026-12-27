@@ -388,7 +388,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
         return standingFor(isCellPart(), context)(withReferences);
       }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;
-      if (rewrittenOverArray !== null) return evaluateKeepingBlanks(rewrittenOverArray, context);
+      if (rewrittenOverArray !== null) return standingFor(isCellPart(), context)(rewrittenOverArray);
       const liftedValue =
         lifted.length > 0
           ? evaluateCallOverArrays(

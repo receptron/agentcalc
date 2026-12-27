@@ -99,6 +99,18 @@ describe("a LET binding a draw at a range place", () => {
     assert.deepEqual(measured(`SUMIF(${L},CHOOSE(RANDBETWEEN(1,2),A1,A2))`), ["#DIV/0!", 2]);
   });
 
+  // A one-element array read as its value restarts the call over it; two elements lift it, each read on its own.
+  it("fails the call where a one-element array is read as its value", () => {
+    assert.deepEqual(measured("MATCH({1},LET(x,RAND(),x/0),ABS(0))"), ["#DIV/0!", 1]);
+    assert.deepEqual(measured("MATCH({1,2},LET(x,RAND(),x/0),ABS(0))"), ["#N/A", 2]);
+  });
+
+  // SCRIPT's first draw is below its second, and the inner x is the outer one plus one.
+  it("binds draws in written order and an inner LET's own name", () => {
+    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),y,RAND(),IF(x<y,NA(),0)),1)"), ["#N/A", 2]);
+    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),LET(x,x+1,IF(x>1,NA(),0))),1)"), ["#N/A", 1]);
+  });
+
   it("fails the call before a later argument draws", () => {
     assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),RAND())"), ["#DIV/0!", 1]);
   });
