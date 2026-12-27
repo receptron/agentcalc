@@ -209,6 +209,31 @@ describe("TAYLOR of LOG and LOG10, bounded from their logarithms' quotient (#737
     assert.deepEqual(answerOf("1E300*(LN(1E24+2.964393875047479E-300*x)+LOG10(1E24+4.55051276429812E-300*x))", 1), NUM));
 });
 
+describe("TAYLOR of TAN, COT, SEC and CSC, bounded from the sine and cosine quotient (#737)", () => {
+  it("refuses a lifted lost coefficient of each", () =>
+    // TAN is odd at 0, so its first lost coefficient there is x³.
+    [
+      ["1E300*TAN(1E-200*x)", 3],
+      ["1E300*TAN(-0.7+1E-200*x)", 2],
+      ["1E300*COT(1+1E-200*x)", 2],
+      ["1E300*SEC(1E-200*x)", 2],
+      ["1E300*CSC(1+1E-200*x)", 2],
+    ].forEach(([body, order]) => assert.deepEqual(answerOf(String(body), Number(order)), NUM, String(body))));
+
+  // x is the subnormal product's −cot 2·csc 2 multiple, a subnormal with too few digits.
+  it("refuses a lifted subnormal", () => assert.deepEqual(answerOf("1E300*CSC(2+(1E-160*1E-160)*x)", 1), NUM));
+
+  it("keeps structural zeros, a cancellation of equal calls and the unlifted call", () => {
+    assert.deepEqual(answerOf("1E300*TAN(1E-200*x^2)", 3), [0, 0, 1e100, 0]);
+    assert.deepEqual(answerOf("1E300*SEC(1E-200*x^2)", 3), [1e300, 0, 0, 0]);
+    assert.deepEqual(answerOf("1E300*(TAN(1+x)-TAN(1+x))", 2), [0, 0, 0]);
+    assert.deepEqual(answerOf("TAN(1+1E-200*x)", 2), [Math.tan(1), 3.425518820814759e-200, 0]);
+  });
+
+  // The circular, not the hyperbolic, pair bounds x within half a subnormal step.
+  it("keeps a subnormal its bound holds", () => assert.deepEqual(answerOf("1*TAN(1+(1E-160*1E-160)*x)", 1), [Math.tan(1), 3.4254e-320]));
+});
+
 describe("boundedQuotientSeries", () => {
   it("carries the divisor's rounding into the quotient, and is null where the divisor's bound reaches 0", () => {
     const radiusOver = (divisor: Bounded): number => plainValue((boundedQuotientSeries([exact(1)], [divisor]) ?? [])[0]?.uncertainty ?? scaledOf(0));
@@ -224,9 +249,9 @@ describe("boundedQuotientSeries", () => {
 describe("hasBoundedRoute", () => {
   // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
   it("names the rules with a bounded route, and no other call", () => {
-    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10"];
+    const routed = ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC"];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
-    assert.deepEqual(["IF", "POWER", "TAN", "SQRT", "toString", "constructor"].filter(hasBoundedRoute), []);
+    assert.deepEqual(["IF", "POWER", "TANH", "SQRT", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
   it("reads each generation of routes on its own, each extending the one before and the last naming every route", () => {
@@ -234,7 +259,7 @@ describe("hasBoundedRoute", () => {
       assert.deepEqual(routes.filter(hasBoundedRoute), routes);
       assert.deepEqual(routes.slice(0, ROUTE_GENERATIONS[g - 1]?.length ?? 0), ROUTE_GENERATIONS[g - 1] ?? []);
     });
-    assert.deepEqual(ROUTE_GENERATIONS.at(-1), ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10"]);
+    assert.deepEqual(ROUTE_GENERATIONS.at(-1), ["EXP", "LN", "SIN", "COS", "SINH", "COSH", "LOG", "LOG10", "TAN", "COT", "SEC", "CSC"]);
   });
 
   it("gives functionView no rule for an inherited name", () =>
@@ -243,7 +268,7 @@ describe("hasBoundedRoute", () => {
 
 describe("functionView", () => {
   it("is null for a rule with no bounded route, a call of another arity or a series with nothing below the normal doubles", () => {
-    assert.equal(functionView("TAN", [[0, 1, 0]], [0, 1, 0]), null);
+    assert.equal(functionView("TANH", [[0, 1, 0]], [0, 1, 0]), null);
     assert.equal(functionView("EXP", [], [1, 0]), null);
     assert.equal(
       functionView(
@@ -303,6 +328,21 @@ describe("functionView", () => {
 
   it("is null for EXP whose start is past the exact reduction", () => {
     assert.equal(functionView("EXP", [[-2e6, 1]], [0, 0]), null);
+  });
+});
+
+describe("functionView of TAN, COT, SEC and CSC", () => {
+  it("takes one argument only, and is null where the divisor's bound reaches 0", () => {
+    const [a, plain] = [
+      [1, 1e-200, 0],
+      [1, 0, 0],
+    ];
+    ["TAN", "COT", "SEC", "CSC"].forEach((name) => {
+      assert.ok(functionView(name, [a], plain) !== null, name);
+      assert.equal(functionView(name, [a, a], plain), null, name);
+    });
+    assert.equal(functionView("COT", [[0, 1, 0]], plain), null);
+    assert.equal(functionView("CSC", [[0, 1, 0]], plain), null);
   });
 });
 
