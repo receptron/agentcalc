@@ -120,6 +120,20 @@ describe("TAYLOR's guard reading a function's lost coefficient through other nod
     assert.deepEqual(answerOf(`${call}+0`, 2), NUM);
   });
 
+  it("refuses a whole power whose carried relative bound repeated squaring widens", () => {
+    assert.deepEqual(answerOf("(SIN(2^-1023)*2^1023)^64", 1), [1, 0]);
+    assert.deepEqual(answerOf("((SIN(2^-1023)*2^1023)^64)^64", 1), NUM);
+  });
+
+  // A refused IF condition makes the IF an error, so a comparison answers its leftmost error, as main does for a refused
+  // operation in the same place.
+  it("orders errors around a refused condition as for a refused operation", () => {
+    const answerBeside = (body: string): unknown[] => spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,1)`, [["text"]]);
+    const arm = ",1E-200*1E-200*1E300,0)";
+    assert.deepEqual(answerBeside(`A1=IF(1E300*(1E-200*1E-200*x)+1${arm}`), ["#VALUE!"]);
+    assert.deepEqual(answerBeside(`A1=IF(1E300*EXP(-800+x)+1${arm}`), ["#VALUE!"]);
+  });
+
   it("refuses a consumer's cancellation of two lost coefficients", () => {
     assert.deepEqual(answerOf("EXP(-709+x)-EXP(-709+x)", 1), NUM);
     assert.deepEqual(answerOf("SIN(1E-308*x)+SIN(-1E-308*x)", 1), NUM);

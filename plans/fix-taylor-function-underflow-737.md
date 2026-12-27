@@ -38,6 +38,11 @@ double).
 - A coefficient the function's own recurrence nearly cancelled below the normal doubles (x² of
   `EXP(2^-500*x-(2^-1001-2^-1040)*x^2)`) carries a radius too wide to vouch for it, so any consumer, `+0` included,
   refuses it, though main's answer is exact there. Conservative, pinned by a test.
+- A carried relative bound that repeated whole powers widen past the trust limit is refused even where the centre stays
+  exact (`((SIN(2^-1023)*2^1023)^64)^64`, main's `[1, 0]`). Conservative, pinned by a test.
+- A newly refused node follows main's error order: a refused IF condition makes the IF an error, and a comparison then
+  answers its leftmost error, so `A1=IF(1E300*EXP(-800+x)+1,…)` with text in A1 is `#VALUE!` where main answered `#NUM!`,
+  as main itself answers for `A1=IF(1E300*(1E-200*1E-200*x)+1,…)`. An error stays an error; pinned by a test.
 - Normal coefficients formed from a poor subnormal start (`1*EXP(-745+1E300*x)`) are not checked here: they stand as on
   main and stay with #737.
 - Every other coefficient stays exact, as before. The view is worked only when a coefficient may have been lost.
