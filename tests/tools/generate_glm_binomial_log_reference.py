@@ -9,7 +9,8 @@ GLM's coefficients, standard errors and summary rows against. Each case's maximu
 Σ T(s/T − μ)/(1 − μ)·x = 0 with μ = e^(x·β) (Fisher scoring, then Newton's method) at enough digits that 1 − μ keeps
 all of its own; its standard errors are the square roots of the inverse Fisher information Σ T·μ/(1 − μ)·x·xᵀ there.
 The deviance, Pearson χ², log-likelihood and Cox–Snell pseudo R² are statsmodels' at that fit.
-Regenerate with:  uv run tests/tools/generate_glm_binomial_log_reference.py
+Regenerate with:  uv run tests/tools/generate_glm_binomial_log_reference.py, then
+                  npx prettier --write tests/engine/fixtures/glm-binomial-log-reference.json
 """
 
 import json
