@@ -5,11 +5,12 @@
 """Reference answers for the negative binomial's half unit deviance, y·ln(y/μ) − (y + 1/α)·ln((1 + αy)/(1 + αμ)).
 
 Writes tests/engine/fixtures/nb-deviance-reference.json, which tests/engine/test_nbDeviance.ts compares
-negativeBinomialHalfDeviance against, and nb-deviance-fit-reference.json, which it compares GLM's deviance against. Each case's y, μ and α are doubles and its answer is taken at enough digits
+negativeBinomialHalfDeviance against, and nb-deviance-fit-reference.json, which it compares GLM's deviance and log-likelihood against. Each case's y, μ and α are doubles and its answer is taken at enough digits
 that the logarithms' cancellation does not reach it: means near their counts, means far from them, counts near 0 and
 near the largest doubles, and α from tiny to huge, on a grid, at edge triples and at seeded log-uniform triples;
 answers outside the normal doubles are left out. It also fits
-counts near 1e14 (log link, α = 1) to their score equations at that precision and records the fit's deviance.
+counts near 1e14 (log link, α = 1) to their score equations at that precision and records the fit's deviance and
+log-likelihood.
 Regenerate with:  uv run tests/tools/generate_nb_deviance_reference.py
 """
 
@@ -79,8 +80,8 @@ def means_for(y: float) -> list[float]:
     return ZERO_COUNT_MEANS if y == 0 else [y * share for share in MEAN_SHARES]
 
 
-def large_count_fit_deviance() -> float:
-    """The counts' deviance at the log-link fit with α = 1, by Fisher scoring on the score equations."""
+def large_count_fit_means() -> list:
+    """The counts' means at the log-link fit with α = 1, by Fisher scoring on the score equations."""
     xs = [mpmath.mpf(row + 1) for row in range(len(LARGE_COUNTS))]
     ys = [mpmath.mpf(y) for y in LARGE_COUNTS]
     beta = mpmath.matrix([mpmath.log(sum(ys) / len(ys)), 0])
@@ -93,8 +94,19 @@ def large_count_fit_deviance() -> float:
             for k in (0, 1):
                 info[j, k] = sum(w * x ** (j + k) for w, x in zip(weights, xs))
         beta += mpmath.lu_solve(info, score)
-    means = [mpmath.exp(beta[0] + beta[1] * x) for x in xs]
-    return float(2 * sum(half_deviance(y, m, 1.0) for y, m in zip(ys, means)))
+    return [mpmath.exp(beta[0] + beta[1] * x) for x in xs]
+
+
+def log_term(y, mean) -> mpmath.mpf:
+    """The negative binomial's log-likelihood term at α = 1, where its ln Γ terms cancel exactly: y ln(μ/(1 + μ)) − ln(1 + μ)."""
+    return y * mpmath.log(mean / (1 + mean)) - mpmath.log1p(mean)
+
+
+def large_count_fit() -> dict:
+    ys = [mpmath.mpf(y) for y in LARGE_COUNTS]
+    means = large_count_fit_means()
+    deviance = 2 * sum(half_deviance(y, m, 1.0) for y, m in zip(ys, means))
+    return {"counts": LARGE_COUNTS, "deviance": float(deviance), "logLikelihood": float(sum(log_term(y, m) for y, m in zip(ys, means)))}
 
 
 def main() -> None:
@@ -102,7 +114,7 @@ def main() -> None:
     grid = [(y, mean, alpha) for alpha in ALPHAS for y in COUNTS for mean in means_for(y)]
     cases = [case(y, mean, alpha) for y, mean, alpha in grid + EDGE_CASES + random_triples()]
     write("nb-deviance-reference.json", [entry for entry in cases if entry is not None])
-    write("nb-deviance-fit-reference.json", [{"counts": LARGE_COUNTS, "deviance": large_count_fit_deviance()}])
+    write("nb-deviance-fit-reference.json", [large_count_fit()])
 
 
 def write(name: str, cases: list[dict]) -> None:
