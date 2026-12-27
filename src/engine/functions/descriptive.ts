@@ -20,7 +20,7 @@ import {
 import { collectArgumentValues, collectNumbersOrError, overNumbers, type ArgumentValue } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
 import { allRead } from "./table-args";
-import { handsDecidingOperands, writtenInPlace } from "./chosenArgument";
+import { handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { oversizedCells } from "./pairSides";
@@ -85,7 +85,7 @@ function choiceBlanksIn(written: string, context: FunctionContext): number {
 }
 
 const countBlankHandler: FunctionHandler = (args, context) => {
-  const written = requiredArg(context, args, 0);
+  const written = readerArgument(requiredArg(context, args, 0), context);
   return handsDecidingOperands(written) ? choiceBlanksIn(written, context) : blanksIn(written, context);
 };
 

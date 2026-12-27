@@ -28,7 +28,8 @@ import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
 import { numberWritten } from "../emptyArgumentNumber";
 import { numberArg } from "./distribution-args";
-import { referenced, referencedInReaderScope } from "./workbook-info";
+import { referencedAsWritten, referencedInReaderScope } from "./workbook-info";
+import { readerArgument } from "./chosenArgument";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
 // Excel takes up to 253 references after function_num and options.
@@ -110,7 +111,7 @@ function overReferences(name: string, args: string[], context: FunctionContext, 
 /** What reading an argument as a reference finds: written as one, or read as one through OFFSET, IF, a union, … */
 function referenceReading(arg: string, context: FunctionContext): ReferenceReading {
   if (isSoleReference(arg.trim())) return "areas";
-  return referenced(arg, context).kind;
+  return referencedAsWritten(arg, context).kind;
 }
 
 /** Whether a written argument is a call that may answer a reference, which `argumentKind` tells as undecided unread. */
@@ -134,7 +135,7 @@ interface FourthReading {
 function readFourth(args: string[], context: FunctionContext): FourthReading | null {
   const text = args[K_INDEX];
   if (text === undefined || text.trim() === "" || isSoleReference(text.trim())) return null;
-  return fourthReadingOf(text, referenced(text, context));
+  return fourthReadingOf(text, referencedAsWritten(text, context));
 }
 
 // Only an INDEX call keeps what its reading read (its area), so only a k holding one needs the calculation in its scope.
@@ -153,7 +154,7 @@ function readFourthKeeping(functionNumber: number, args: string[], context: Func
 }
 
 /** The fourth argument `text` as `reading` read it. */
-function fourthReadingOf(text: string, reading: ReturnType<typeof referenced>): FourthReading {
+function fourthReadingOf(text: string, reading: ReturnType<typeof referencedAsWritten>): FourthReading {
   if (reading.kind === "value") return { text, kind: reading.kind, value: reading.value, decided: text };
   // An error the calculation answered, or a reference call over single values named, is the value k was read as.
   const value = reading.kind === "error" && reading.returned ? reading.error : undefined;
@@ -224,12 +225,16 @@ function aggregateOnce(call: AggregateCall, args: string[], fourth: FourthReadin
   return refusesAny(functionNumber, args, fourth, context) ? VALUE_ERROR : overReferences(name, args, context, options, fourth);
 }
 
-const aggregateHandler: FunctionHandler = (args, context) => {
-  const functionNumber = numberArg(args, context, 0);
+/** The arguments of functions 14–19 with k as its reader reads it (`readerArgument`), for every reading of k after. */
+const withReaderK = (args: string[], context: FunctionContext): string[] => args.map((arg, index) => (index === K_INDEX ? readerArgument(arg, context) : arg));
+
+const aggregateHandler: FunctionHandler = (written, context) => {
+  const functionNumber = numberArg(written, context, 0);
   if (isSpreadsheetErrorValue(functionNumber)) return functionNumber;
-  const optionsNumber = numberArg(args, context, 1);
+  const optionsNumber = numberArg(written, context, 1);
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
+  const args = takesArrayAndK(functionNumber) ? withReaderK(written, context) : written;
   const call = { functionNumber, optionsNumber, context };
   const places = takesArrayAndK(functionNumber) ? [] : drawnPlaces(args, LEADING_ARGS);
   if (places.length === 0) return aggregateOver(call, args);

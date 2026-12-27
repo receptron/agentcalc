@@ -35,7 +35,7 @@ import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf, followsToHandingChoice, handsDecidingOperands, writtenInPlace } from "./chosenArgument";
+import { chosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
@@ -266,8 +266,9 @@ function choiceCountaOf(arg: string, context: FunctionContext): number {
 
 const countaHandler: FunctionHandler = (args, context) =>
   args.reduce((count, rawArg) => {
-    const arg = rawArg?.trim();
-    if (!arg) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
+    const written = rawArg?.trim();
+    if (!written) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
+    const arg = readerArgument(written, context);
     return count + (handsDecidingOperands(arg) ? choiceCountaOf(arg, context) : countaOf(arg, context));
   }, 0);
 

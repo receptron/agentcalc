@@ -9,7 +9,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import { closingBracket, keptRangeRead, resolvedCall, spilledReference, trimmedReference, trimRangeModes } from "../referenceCalls";
-import { argumentReading, referenceNamedBy } from "./chosenArgument";
+import { argumentReading, readerArgument, referenceNamedBy } from "./chosenArgument";
 import { mayNameReference } from "../rangeArguments";
 import { evaluatesAlike } from "../answersAlike";
 import { areaCount, unionPieces } from "../referenceAreas";
@@ -73,7 +73,8 @@ const mayAnswerReference = (text: string): boolean => mayNameReference(text) || 
 /** TRIMRANGE: the cells of the reference it trims to, its range followed through IF, CHOOSE and LET; a range decided
  *  to an error is that error, ahead of its modes. */
 const trimRangeHandler: FunctionHandler = (args, context) => {
-  const [range = "", ...modes] = args;
+  const [written = "", ...modes] = args;
+  const range = readerArgument(written, context);
   // Out of its brackets, so an INDEX written in them keeps what its reading read for this scope.
   const unbracketed = stripOuterParens(range).trim();
   enterReadAheadArgumentOf(context.currentCell, unbracketed, `TRIMRANGE(${unbracketed})`);
@@ -152,7 +153,7 @@ function indexAreas(text: string, context: FunctionContext): FormulaValue {
 
 /** AREAS(reference): its number of areas; an error the argument is, or #VALUE! for no reference. */
 const areasHandler: FunctionHandler = (args, context) => {
-  const written = requiredArg(context, args, 0);
+  const written = readerArgument(requiredArg(context, args, 0), context);
   enterReadAheadArgument(context.currentCell, written);
   try {
     const reference = namedReference(written, context);
