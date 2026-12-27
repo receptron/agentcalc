@@ -43,6 +43,7 @@ describe("TAYLOR of ASIN, ACOS, ASINH and ACOSH, bounded as the integral of Â±aâ
     assert.deepEqual(answerOf("1*ASIN(0.5+1.6E-160*x)", 2), [0.5235987755982989, 1.8475208614068025e-160, 9.85e-321]);
     assert.deepEqual(answerOf("1*ASINH(0.5+1.6E-160*x)", 3), [0.48121182505960347, 1.4310835055998655e-160, -4.58e-321, 0]);
     assert.deepEqual(answerOf("1*ACOSH(2+1.6E-160*x)", 2), [1.3169578969248166, 9.237604307034013e-161, -4.926e-321]);
+    assert.deepEqual(answerOf("1*ASINH(0.5+1E-104*x)", 3), [0.48121182505960347, 8.944271909999158e-105, -1.7888543819998313e-209, -4.770278352e-314]);
   });
 
   it("keeps the refusals at an endpoint and outside the domain", () =>
@@ -66,6 +67,7 @@ describe("functionView of ASIN, ACOS, ASINH and ACOSH", () => {
     assert.equal(functionView("ASIN", [[1, 1e-200, 0]], [Math.PI / 2, 0, 0]), null);
     assert.equal(functionView("ACOSH", [[1, 1e-200, 0]], [0, 0, 0]), null);
     assert.equal(functionView("ACOSH", [[0.5, 1e-200, 0]], [0, 0, 0]), null);
+    assert.equal(functionView("ACOSH", [[1e200, 1]], [0, 0]), null);
   });
 
   // The radicand's rounding, the root's and the quotient's each widen the slope's bound.
