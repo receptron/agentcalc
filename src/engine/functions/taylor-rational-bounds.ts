@@ -59,7 +59,7 @@ const ZERO: Bounded = exact(0);
 const indices = (length: number): number[] => Array.from({ length }, (_, k) => k);
 const at = (series: BoundedSeries, k: number): Bounded => series[k] ?? ZERO;
 const plainAt = (series: Series, k: number): number => series[k] ?? 0;
-const negated = ({ value, uncertainty }: Bounded): Bounded => ({ value: { mantissa: -value.mantissa, exponent: value.exponent }, uncertainty });
+export const negated = ({ value, uncertainty }: Bounded): Bounded => ({ value: { mantissa: -value.mantissa, exponent: value.exponent }, uncertainty });
 const isBelowNormal = (value: number): boolean => value !== 0 && Math.abs(value) < SMALLEST_NORMAL;
 // A product of two nonzero doubles below the normal doubles kept 0 or few digits in the plain recurrence.
 const termUnderflows = (u: number, v: number): boolean => u !== 0 && v !== 0 && Math.abs(u * v) < SMALLEST_NORMAL;
@@ -107,7 +107,7 @@ export function boundedWholePower(a: BoundedSeries, n: number): BoundedSeries {
 }
 
 /** 1/b within its bound, or null where b's bound reaches 0: |1/b − 1/b̃| ≤ δ/(|b|(|b| − δ)), plus the rounding. */
-function reciprocal({ value, uncertainty }: Bounded): Bounded | null {
+export function reciprocal({ value, uncertainty }: Bounded): Bounded | null {
   const remainder = scaledSum([
     [Math.abs(value.mantissa), value.exponent],
     [-uncertainty.mantissa, uncertainty.exponent],
