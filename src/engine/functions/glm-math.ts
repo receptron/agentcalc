@@ -722,7 +722,7 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
     iterationsOf(model),
   );
   const retried = isSpreadsheetErrorValue(settled) ? settled : settledFit(data, model, settled, null);
-  return isSpreadsheetErrorValue(retried) || !retryCertified(data.design, retried.etas) ? first : retried;
+  return isSpreadsheetErrorValue(retried) || !retryCertified(data.ys, data.design, retried.etas, retried.coefficients) ? first : retried;
 }
 
 /** The fit from the usual start: equal counts' exact answer, or IRLS from the family's starting means. */

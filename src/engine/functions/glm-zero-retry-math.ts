@@ -6,7 +6,8 @@
  * rounding. Pure.
  */
 
-import { twoProduct } from "./double-double-math";
+import { ddAdd, ddMultiply, ddNegate, ddOf, ddProduct, twoProduct, type DoubleDouble } from "./double-double-math";
+import { ddExp, LN2_PAIR } from "./double-double-log-math";
 import { dyadicOf } from "./dyadic-sum-math";
 import { constantEntry } from "./glm-settle-math";
 import { MAX_INFLATION } from "./logit-math";
@@ -55,16 +56,23 @@ export function zeroRetryEligible(ys: readonly number[], design: readonly (reado
 const ROUNDINGS_PER_ROW = 4;
 const DETERMINANT_ROUNDINGS = 4;
 
-/** Whether a retried fit is answered: every row with a predictor has a mean among the normal doubles, and the
- *  inflation is below LOGIT's limit by more than its rounding. A mean below the normal doubles is off by as much as
- *  the least subnormal, which no count's score can see past, so the fit may have settled off its maximum. */
-export function retryCertified(design: readonly (readonly number[])[], etas: readonly number[]): boolean {
-  return predictorMeansNormal(design, etas) && inflationBound(design, etas) < MAX_INFLATION;
-}
+// The share of a coefficient that one more Newton step, from its exact score, may move it for the fit to count as
+// settled: LOGIT's step tolerance.
+const SETTLED_STEP_SHARE = 1e-11;
+// Past this |e^x|'s exponent ddExp leaves its domain; a row so far below the heaviest is under the pair's last digit.
+const PAIR_EXP_REACH = 340;
 
-/** Whether e^η is a normal double on every row with a nonzero predictor. */
-export function predictorMeansNormal(design: readonly (readonly number[])[], etas: readonly number[]): boolean {
-  return etas.every((eta, row) => Math.exp(eta) >= SMALLEST_NORMAL || design.every((column) => (column[row] ?? 0) === 0));
+/** Whether a retried fit is answered: one Newton step from its score, formed in double-double arithmetic, moves no
+ *  coefficient by more than a small share of itself, and the inflation is below LOGIT's limit by more than its
+ *  rounding. The fit's own doubles lose what the score reads in this range, the means below the normal doubles and
+ *  differences in η below its rounding, so its settling test cannot vouch for it. */
+export function retryCertified(
+  ys: readonly number[],
+  design: readonly (readonly number[])[],
+  etas: readonly number[],
+  coefficients: readonly number[],
+): boolean {
+  return inflationBound(design, etas) < MAX_INFLATION && newtonStepSettled(ys, design, coefficients);
 }
 
 /** Two columns' information Σw·x1², Σw·x1·x2, Σw·x2² and Σ|w·x1·x2| at weights e^(η − top), times a power of two,
@@ -84,7 +92,7 @@ interface TwoColumnInformation {
  *  one near the largest: that leaves the inflation as it is and keeps every product inside the doubles. */
 function twoColumnInformation(design: readonly (readonly number[])[], etas: readonly number[]): TwoColumnInformation | null {
   if (design.length !== RETRY_COLUMNS || !etas.every(Number.isFinite)) return null;
-  const [first = [], second = []] = design.map(unitColumn);
+  const [first = [], second = []] = design.map((column) => unitColumn(column).column);
   const carries = etas.map((_, row) => (first[row] ?? 0) !== 0 || (second[row] ?? 0) !== 0);
   const top = etas.reduce((largest, eta, row) => (carries[row] === true ? Math.max(largest, eta) : largest), -Infinity);
   if (top === -Infinity) return null;
@@ -108,11 +116,16 @@ function informationSums(weights: readonly number[], first: readonly number[], s
   return { a: sumOf(products(first, first)), b: sumOf(cross), c: sumOf(products(second, second)), crossSize: sumOf(cross.map(Math.abs)) };
 }
 
-/** A column divided by the power of two at or above its largest entry. */
-function unitColumn(column: readonly number[]): number[] {
+interface UnitColumn {
+  column: number[];
+  power: number;
+}
+
+/** A column divided by the power of two at or above its largest entry, and that power. */
+function unitColumn(column: readonly number[]): UnitColumn {
   const largest = column.reduce((most, entry) => Math.max(most, Math.abs(entry)), 0);
   const power = largest > 0 && Number.isFinite(largest) ? Math.ceil(Math.log2(largest)) : 0;
-  return column.map((entry) => timesPowerOfTwo(entry, -power));
+  return { column: column.map((entry) => timesPowerOfTwo(entry, -power)), power };
 }
 
 /** ac, and the determinant ac − b² less every rounding the entries and it carry; that is not positive where ac is too
@@ -134,4 +147,61 @@ export function inflationBound(design: readonly (readonly number[])[], etas: rea
   if (information === null) return Infinity;
   const { product, certain } = certainDeterminant(information);
   return certain > 0 ? product / certain : Infinity;
+}
+
+/** A row's count and its mean as a pair, both times 2^-shift, and its predictors in column units. */
+interface ScaledRow {
+  count: number;
+  mean: DoubleDouble;
+  predictors: readonly number[];
+}
+
+/** Whether one Newton step from the exact score at the coefficients moves each by at most its share. Each column is
+ *  taken in units of a power of two, its coefficient in the inverse, and the counts and means are divided by the
+ *  power of two nearest the largest mean a row with a predictor has: every step and coefficient then scales alike. */
+export function newtonStepSettled(ys: readonly number[], design: readonly (readonly number[])[], coefficients: readonly number[]): boolean {
+  if (design.length !== RETRY_COLUMNS || coefficients.length !== RETRY_COLUMNS) return false;
+  const units = design.map(unitColumn);
+  const unitCoefficients = coefficients.map((coefficient, at) => timesPowerOfTwo(coefficient, units[at]?.power ?? 0));
+  const rows = scaledRows(ys, units, unitCoefficients);
+  if (rows === null) return false;
+  const step = newtonStep(rows);
+  return step.every((move, at) => Number.isFinite(move) && Math.abs(move) <= SETTLED_STEP_SHARE * Math.abs(unitCoefficients[at] ?? 0));
+}
+
+/** The rows with a predictor, scaled; null where none has one or a scaled count leaves the doubles. */
+function scaledRows(ys: readonly number[], units: readonly UnitColumn[], unitCoefficients: readonly number[]): ScaledRow[] | null {
+  const predictorRows = ys.map((_, row) => units.map(({ column }) => column[row] ?? 0)).map((predictors, row) => ({ predictors, row }));
+  const carrying = predictorRows.filter(({ predictors }) => predictors.some((x) => x !== 0));
+  const etas = carrying.map(({ predictors }) => predictors.reduce((eta, x, at) => ddAdd(eta, ddProduct(unitCoefficients[at] ?? 0, x)), ddOf(0)));
+  const top = etas.reduce((largest, eta) => Math.max(largest, eta.hi), -Infinity);
+  if (!Number.isFinite(top)) return null;
+  const shift = Math.round(top / Math.LN2);
+  const rows = carrying.map(({ predictors, row }, at) => ({
+    count: timesPowerOfTwo(ys[row] ?? 0, -shift),
+    mean: shiftedExp(etas[at] ?? ddOf(0), shift),
+    predictors,
+  }));
+  return rows.every(({ count }) => Number.isFinite(count)) ? rows : null;
+}
+
+/** e^(η − shift·ln 2) as a pair; a row too far below the heaviest is far under the pair's last digit. */
+function shiftedExp(eta: DoubleDouble, shift: number): DoubleDouble {
+  const reduced = ddAdd(eta, ddNegate(ddMultiply(ddOf(shift), LN2_PAIR)));
+  if (reduced.hi < -PAIR_EXP_REACH) return ddOf(Math.exp(reduced.hi));
+  const power = ddExp(reduced.hi);
+  return ddAdd(power, ddOf(power.hi * reduced.lo));
+}
+
+/** The Newton step I⁻¹·s from the score s = Σ(y − μ)x, summed in pairs, and the information I = Σμ·x·xᵀ. */
+function newtonStep(rows: readonly ScaledRow[]): number[] {
+  const score = [0, 1].map((at) =>
+    rows.reduce((total, { count, mean, predictors }) => ddAdd(total, ddMultiply(ddAdd(ddOf(count), ddNegate(mean)), ddOf(predictors[at] ?? 0))), ddOf(0)),
+  );
+  const entry = (left: number, right: number): number =>
+    rows.reduce((total, { mean, predictors }) => total + mean.hi * (predictors[left] ?? 0) * (predictors[right] ?? 0), 0);
+  const [a, b, c] = [entry(0, 0), entry(0, 1), entry(1, 1)];
+  const [first = 0, second = 0] = score.map(({ hi, lo }) => hi + lo);
+  const determinant = a * c - b * b;
+  return [(c * first - b * second) / determinant, (a * second - b * first) / determinant];
 }

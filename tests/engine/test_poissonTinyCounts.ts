@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { crossNonzero, inflationBound, positiveRowsSpan, predictorMeansNormal, zeroRetryEligible } from "../../src/engine/functions/glm-zero-retry-math.ts";
+import { crossNonzero, inflationBound, newtonStepSettled, positiveRowsSpan, zeroRetryEligible } from "../../src/engine/functions/glm-zero-retry-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 interface TinyTable {
@@ -35,7 +35,7 @@ const scaledRows = (rows: number[][], scale: number): number[][] => rows.map(([y
 const relativeGap = (value: CellValue | undefined, reference: number): number => Math.abs(Number(value) / reference - 1);
 
 describe("POISSON.REG and GLM over counts far below 1, without a constant", () => {
-  it("has #720's first table and review's second", () => assert.equal(TABLES.length, 2));
+  it("has #720's two tables and review's two", () => assert.equal(TABLES.length, 4));
 
   TABLES.forEach(({ name, rows, coefficients, errors }) => {
     FORMULAS.forEach((formula) => {
@@ -75,7 +75,7 @@ describe("POISSON.REG and GLM over counts far below 1, without a constant", () =
 });
 
 const LEAST_NORMAL_COUNT = 2 ** -1022;
-const DECLINED_RETRIES: { what: string; rows: number[][]; scales?: number[] }[] = [
+const DECLINED_RETRIES = [
   {
     // By symmetry u + u² = 2^-1074 with u = e^β: the rounded means settle at a coefficient a quarter off the maximum.
     what: "positive counts below the normal doubles",
@@ -105,16 +105,13 @@ const DECLINED_RETRIES: { what: string; rows: number[][]; scales?: number[] }[] 
     ],
   },
   {
-    // #720's second table: its maximum has a positive count's mean below the normal doubles. The usual start answers
-    // it at x times 0.001 and 1e-150, without the retry.
-    what: "a fit with a mean below the normal doubles at its maximum",
-    scales: [1, 1e-12, 1e12, 3, 1e150],
+    // The first two rows' η round together at the answer the doubles settle on, losing what the first score reads.
+    what: "a fit whose η differences are below the doubles' rounding",
     rows: [
-      [7e-234, 2.37, 0.35],
-      [3e-234, 1.92, 0],
-      [0, -0.12, 1.28],
-      [0, -0.48, 2.41],
-      [6e-234, 2.26, 0.06],
+      [1e-80, 1e-18, 1],
+      [1e-80, -1e-18, 1],
+      [1e-116, 1, 0.5],
+      [0, 2, 1],
     ],
   },
   {
@@ -145,10 +142,10 @@ const DECLINED_RETRIES: { what: string; rows: number[][]; scales?: number[] }[] 
   },
 ];
 
-describe("POISSON.REG and GLM decline a retry they cannot vouch for", () => {
-  DECLINED_RETRIES.forEach(({ what, rows, scales = SCALES }) => {
+describe("POISSON.REG and GLM decline, in every unit of x, a retry they cannot vouch for", () => {
+  DECLINED_RETRIES.forEach(({ what, rows }) => {
     it(`answers #NUM! for ${what}`, () => {
-      scales.forEach((scale) =>
+      SCALES.forEach((scale) =>
         FORMULAS.forEach((formula) => assert.equal(cellsOf(formula, scaledRows(rows, scale))[0]?.[0], "#NUM!", `${formula} at ${scale}`)),
       );
     });
@@ -378,19 +375,39 @@ describe("inflationBound's scaling", () => {
   });
 });
 
-describe("predictorMeansNormal", () => {
-  const design = [
-    [1, 0, 0],
-    [0, 1, 0],
-  ];
-  const normalEta = Math.log(2 ** -1022);
+describe("newtonStepSettled", () => {
+  const share = 1e-9;
+  TABLES.forEach(({ name, rows, coefficients }) => {
+    const ys = rows.map(([y = 0]) => y);
+    const columns = [rows.map(([, x1 = 0]) => x1), rows.map(([, , x2 = 0]) => x2)];
 
-  it("holds where every row with a predictor has a normal mean, whatever the rows without one have", () => {
-    assert.equal(predictorMeansNormal(design, [0, normalEta, -2000]), true);
+    it(`vouches for ${name}'s maximum and no coefficients a share off it, in any power of two of x`, () => {
+      [0, 400, -400].forEach((power) => {
+        const scaled = [columns[0]?.map((x) => x * 2 ** power) ?? [], columns[1] ?? []];
+        const at = [(coefficients[0] ?? 0) * 2 ** -power, coefficients[1] ?? 0];
+        assert.equal(newtonStepSettled(ys, scaled, at), true, `${power}`);
+        [0, 1].forEach((moved) => {
+          const off = at.map((value, column) => (column === moved ? value * (1 + share) : value));
+          assert.equal(newtonStepSettled(ys, scaled, off), false, `${power} ${moved}`);
+        });
+      });
+    });
   });
 
-  it("fails where a row with a predictor has a mean below the normal doubles, rounded to 0 or not", () => {
-    assert.equal(predictorMeansNormal(design, [0, normalEta - 1, 0]), false);
-    assert.equal(predictorMeansNormal(design, [-2000, 0, 0]), false);
+  it("reads η differences below the doubles' rounding, at the maximum and off it", () => {
+    // The first two rows' η differ by 2·β1·1e-18, far below η's rounding; a 600-bit Newton solve gives the maximum.
+    const ys = [1e-80, 1e-80, 1e-116, 0];
+    const columns = [
+      [1e-18, -1e-18, 1, 2],
+      [1, 1, 0.5, 1],
+    ];
+    const maximum = [-169.16946765049582, -184.20680743952366];
+    assert.equal(newtonStepSettled(ys, columns, maximum), true);
+    assert.equal(newtonStepSettled(ys, columns, [-174.99646706246, maximum[1] ?? 0]), false);
+  });
+
+  it("does not vouch for other than two columns and two coefficients", () => {
+    assert.equal(newtonStepSettled([1e-144], [[1]], [-330]), false);
+    assert.equal(newtonStepSettled([1e-144], [[1], [1]], [-330]), false);
   });
 });

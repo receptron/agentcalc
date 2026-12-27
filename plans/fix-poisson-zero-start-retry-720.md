@@ -25,17 +25,19 @@ This is the first, bounded part of #720, scoped with Codex in a consult on the i
   found a fit within rounding of that limit answered in some units of x only. Review 2 found the information underflowing beside a
   row with no predictor: the weights are now taken from the rows with a predictor and the entries scaled by a power
   of two before their product.
-- A retried fit is answered only where every row with a predictor has a mean among the normal doubles. Below them a
-  mean is off by as much as the least subnormal, which can settle the fit off its maximum by any share of a
-  coefficient. Reviews 2 to 5 found four ways a bound on that shift fell short. Per the third-finding rule the bound
-  is dropped for this veto. #720's second table is the cost: its maximum has an underflowed mean, so it is left, with
-  smaller weights generally, to a later part.
+- A retried fit is answered only where one Newton step from its exact score moves no coefficient by more than
+  LOGIT's step tolerance of itself (`newtonStepSettled`). The step reads η as a double-double sum of exact products, and e^η as a
+  pair divided by the power of two nearest the largest mean a row with a predictor has, so neither underflows. The
+  score is summed in pairs. The fit's own doubles lose what the score reads in this range: means below the normal
+  doubles, and η differences below its rounding. So its settling test cannot vouch for it. Reviews 2 to 6 found
+  five ways that an a-priori bound on that loss fell short, and a veto on subnormal means lost #720's second table.
+  Checking the answer itself replaces both.
 - Not attempted: a verdict at LOGIT's inflation limit that is the same in every unit of x. Rescaling x rounds the
   inputs, which moves an inflation near the limit by more than any fixed margin, so every cutoff flips for some table
   built at its edge. Main's own first fit flips there too, for ordinary counts with the usual start (#545 tracks fits
   that change with a covariate's units). The margin keeps the retry no closer to the limit than main's own check.
 - The log-likelihood of counts far below 1 is 0 on main already (#882); the retried fits inherit it.
-- Left for later parts of #720: the second table and other fits with a mean below the normal doubles, more columns, counts not lost beside 1, a solve that keeps small weights' digits,
+- Left for later parts of #720: more columns, counts not lost beside 1, a solve that keeps small weights' digits,
   and the round-16 example whose small-weight information common scaling loses.
 
 ## Tests
