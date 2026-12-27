@@ -402,6 +402,21 @@ describe("GLM's Gaussian log and inverse fits over a nearly cancelling group", (
   });
 });
 
+describe("GLM's Gaussian log fit whose covariance is near the top of the doubles", () => {
+  it("answers ln(3e−147) for the slope·s of tiny outcomes without a constant, in every unit of x", () => {
+    // A score far below 1 against a covariance near 1e292: the score's mantissa must not carry 2^52 into that product.
+    [...SCALES, 1.5].forEach((scale) => {
+      const rows = [
+        [2e-147, 0],
+        [2e-147, scale],
+        [4e-147, scale],
+      ];
+      const slope = slopeRow(`=GLM(A1:A3,B1:B3,"gaussian","log",FALSE)`, rows)[1];
+      assert.ok(isNear(Number(slope) * scale, Math.log(3e-147)), `${scale}: ${slope}`);
+    });
+  });
+});
+
 describe("GLM's fits with a tiny mean the other rows do not need", () => {
   it("fits Poisson log, Gaussian log and binomial logit where the remaining rows identify the slope", () => {
     SCALES.forEach((scale) => {

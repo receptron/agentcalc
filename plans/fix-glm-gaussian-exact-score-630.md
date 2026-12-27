@@ -13,7 +13,8 @@ Following Codex's design consult on #630 (Gaussian-only exact-product score path
 
 - `src/engine/functions/glm-exact-score-math.ts`, pure: `exactProductScores` forms each row's x·w·(dμ/dη)·(y − μ)
   as the exact product of its factors (y − μ itself exact), sums each column exactly (BigInt dyadics) and rounds once,
-  as a mantissa with its own power of two, the IRLS weights' common power taken off.
+  as a mantissa brought near 1 with its own power of two, the IRLS weights' common power taken off, so a covariance
+  near the top of the doubles does not overflow multiplying it.
 - `glm-model.ts` gives the Gaussian log and inverse models their dμ/dη as factors: μ, and −μ·μ.
 - `glm-math.ts` takes those scores in IRLS and moves by `movesOf`, as a count fit does. Covariance, damping,
   settling and identification are unchanged.
@@ -22,6 +23,7 @@ Following Codex's design consult on #630 (Gaussian-only exact-product score path
 ## Verification
 
 - `tests/engine/test_glmRows.ts`: the nearly cancelling triple (shares 2^−50 and 2^−30) and both five-row tails now
-  answer under log and inverse at every unit of x tried, within the cancellation share; the exact-zero refusals,
-  positive fits and signed-pair cases are unchanged.
+  answer under log and inverse at every unit of x tried, at the outcomes' exact mean to 1e−12 (far inside the
+  cancellation share); a no-constant log fit of tiny outcomes whose covariance is near the top of the doubles answers in every unit;
+  the exact-zero refusals, positive fits and signed-pair cases are unchanged.
 - The whole GLM suite and the statsmodels fixtures pass.
