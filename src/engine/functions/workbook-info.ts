@@ -12,7 +12,7 @@ import { storedFormula } from "../storedFormula";
 import type { CellValue, FormulaValue } from "../types";
 import { classifyThrownError } from "../formulaError";
 import type { ArgumentReading } from "../referenceThroughChoice";
-import { argumentReading } from "./chosenArgument";
+import { argumentReading, readerArgument } from "./chosenArgument";
 import { failsAlikeAsValue } from "../scalarReferenceCall";
 import { stripOuterParens } from "../outerParens";
 import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./workbook-info-math";
@@ -77,8 +77,9 @@ function namedAreas({ text, written, calculatedAs }: NamedReading, arg: string, 
  *  and calculation share one scope (readAheadValues.ts), opened here unless its reader opened it. Made once per form, so
  *  each takes two arguments and a chain of cells through it costs what it did. */
 const referencedReader =
-  (opensScope: boolean) =>
-  (arg: string, context: FunctionContext): Referenced => {
+  (opensScope: boolean, readsChosen: boolean) =>
+  (written: string, context: FunctionContext): Referenced => {
+    const arg = readsChosen ? readerArgument(written) : written;
     if (opensScope) enterReadAheadArgument(context.currentCell, arg);
     try {
       const reading = argumentReading(arg.trim(), context);
@@ -90,9 +91,12 @@ const referencedReader =
     }
   };
 
-export const referenced = referencedReader(true);
-/** `referenced` inside a scope its reader opened on the argument, for a reader that calculates the argument again. */
-export const referencedInReaderScope = referencedReader(false);
+/** For a reader of one whole argument, read as `readerArgument` reads it. */
+export const referenced = referencedReader(true, true);
+/** `referenced` of the argument as written, for a reader of a list (AGGREGATE's references). */
+export const referencedAsWritten = referencedReader(true, false);
+/** `referencedAsWritten` inside a scope its reader opened on the argument, for a reader that calculates the argument again. */
+export const referencedInReaderScope = referencedReader(false, false);
 
 /** What a cell holds for FORMULATEXT and ISFORMULA: its formula, null for none, or the argument's error. */
 type FormulaRead = string | null | SpreadsheetError;

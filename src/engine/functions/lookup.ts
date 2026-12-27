@@ -37,6 +37,7 @@ import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup"
 import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { tableReadInPlace } from "./drawnArgumentOrder";
+import { readerArgument } from "./chosenArgument";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -268,7 +269,7 @@ const positionHandler =
       if (!cell) return VALUE_ERROR;
       return axis === "row" ? cell.row + 1 : cell.col + 1;
     }
-    const written = requiredArg(context, args, 0);
+    const written = readerArgument(requiredArg(context, args, 0));
     enterReadAheadArgument(context.currentCell, written);
     try {
       const reference = namedReference(written, context);
@@ -308,7 +309,7 @@ function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
-    const written = requiredArg(context, args, 0);
+    const written = readerArgument(requiredArg(context, args, 0));
     enterReadAheadArgument(context.currentCell, written);
     try {
       const arg = namedReference(written, context);
