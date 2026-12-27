@@ -17,8 +17,8 @@ import { mayAnswerUnion } from "./unionReach";
 import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
-import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
-import { isFormulaError, propagatedError } from "./formulaError";
+import { isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { isFormulaError, propagatedError, type FormulaError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
 import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
 import type { CellCoordinates } from "./cellCoordinates";
@@ -316,13 +316,26 @@ function fromValues(found: (text: string) => FormulaValue | undefined, enabled: 
   };
 }
 
+// The failures a kept LET throws at a range place, told apart where a lookup reads its table in place.
+const rangeLetFailures = new WeakSet<object>();
+
+/** Whether `failure` is a kept LET's error thrown at a range place (`failingAtRangePlace`). */
+export const isRangeLetFailure = (failure: unknown): boolean => typeof failure === "object" && failure !== null && rangeLetFailures.has(failure);
+
+/** The failure a kept error of `text` throws at a range place, marked where `text` is a whole LET. */
+function rangePlaceFailure(text: string, code: SpreadsheetErrorCode): FormulaError {
+  const failure = propagatedError(code);
+  if (isWholeLet(text)) rangeLetFailures.add(failure);
+  return failure;
+}
+
 /** `found`, for a table reading: a kept error at a range place fails the call with it, as the same error bound by LET
  *  and written there does (read as a one-cell table a lookup would pass over it); anywhere else it is that cell. */
 const failingAtRangePlace =
   (found: (text: string) => FormulaValue | undefined, drawnKeys: DrawnKeys) =>
   (text: string): FormulaValue | undefined => {
     const value = found(text);
-    if (isSpreadsheetErrorValue(value) && drawnKeys.get(keptKey(text)) === true) throw propagatedError(value.code);
+    if (isSpreadsheetErrorValue(value) && drawnKeys.get(keptKey(text)) === true) throw rangePlaceFailure(text, value.code);
     return value;
   };
 

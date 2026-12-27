@@ -4,6 +4,7 @@
  * function) is therefore read at its place, and the lookup's own reading of it takes that one reading.
  */
 import { evaluatesAlike } from "../answersAlike";
+import { isRangeLetFailure } from "../computedRangeReads";
 import { handedDrawStarts } from "../drawnOperands";
 import { answersTable, functionRegistry, type FunctionContext } from "../registry";
 import type { CellValue } from "../types";
@@ -42,5 +43,7 @@ export function tableReadInPlace(args: readonly string[], context: FunctionConte
   const read = context.getCalledTableKeepingBlanks;
   if (arg === undefined || !read || !readsInPlace(args, at)) return context;
   const reading = readingOf(() => read(arg));
+  // A kept LET's error fails the lookup here, before a later argument draws, as the same LET bound ahead does.
+  if ("failure" in reading && isRangeLetFailure(reading.failure)) throw reading.failure;
   return { ...context, getCalledTableKeepingBlanks: (text) => (text === arg ? replayed(reading) : read(text)) };
 }

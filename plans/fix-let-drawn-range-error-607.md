@@ -30,6 +30,10 @@ the cell's formula does not write at its top (`topLevelCalls.ts`: inside another
 since a call around it may read it again, each read drawing anew; a formula the evaluator reads in pieces (one drawing
 after the call, such as `…&RAND()`) cannot tell its calls apart, so it keeps the old reading too.
 
+A lookup that reads its table in place (`drawnArgumentOrder.ts`) before a later drawing option fails there with the kept
+LET's error (`isRangeLetFailure`), so the option neither draws nor answers its own error first; any other table it
+reads in place is replayed where the lookup reads it, as before.
+
 ## Tests
 
 `tests/engine/test_permittedValueLet.ts`: the permitted shapes and the refused ones, both ways.

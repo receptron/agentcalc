@@ -148,6 +148,26 @@ describe("a LET binding a draw at a range place", () => {
   });
 });
 
+describe("a LET at a lookup's table place", () => {
+  it("fails a lookup before a later option draws or answers an error", () => {
+    const LET_RANGE = "LET(x,RAND(),x/0)";
+    [
+      `MATCH(1,${LET_RANGE},RAND()+NA())`,
+      `XMATCH(1,${LET_RANGE},RAND()+NA())`,
+      `XMATCH(1,${LET_RANGE},0,RAND()+NA())`,
+      `VLOOKUP(1,${LET_RANGE},RAND()+NA())`,
+      `VLOOKUP(1,${LET_RANGE},1,RAND()+NA())`,
+      `HLOOKUP(1,${LET_RANGE},RAND()+NA())`,
+      `HLOOKUP(1,${LET_RANGE},1,RAND()+NA())`,
+    ].forEach((formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula));
+  });
+
+  // Main's answer: a drawing table other than a LET keeps the lookup's own order.
+  it("leaves a lookup over another drawing table as before", () => {
+    assert.deepEqual(measured("MATCH(1,IF(RAND()>0,1/0,{1;2}),RAND()+NA())"), ["#N/A", 2]);
+  });
+});
+
 describe("a padded call", () => {
   it("reads a LET after an earlier drawing range as before, padded or not", () => {
     SETTLED_FIRST.forEach(([formula, answered, draws]) =>
