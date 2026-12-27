@@ -105,8 +105,24 @@ export function callAnswersAnew(blanked: string, name: string, start: number): b
 }
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
- *  not answer anew. */
+ *  not answer anew, and names none of those that do as a value. */
 export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const blanked = blankedLiterals(text);
+  if (namesDrawAsValue(blanked)) return false;
   return calledNamesAt(blanked).every(({ name, start }) => isBuiltIn(name.toUpperCase()) && !callAnswersAnew(blanked, name, start));
+}
+
+// After a name, what makes it no value: its call's `(`, or the `!` of a sheet it names.
+const ENDS_VALUE_NAME = /\s*[(!]/y;
+
+/** Whether literal-blanked text writes a function answering anew, or a sampler, as a value rather than a call
+ *  (`LET(f,RAND,f())`, `REDUCE(1,{100},(RANDBETWEEN))`): whatever it is handed to may call it. */
+export function namesDrawAsValue(blanked: string): boolean {
+  return Array.from(blanked.matchAll(NAME_RUN)).some((run) => {
+    const name = run[0].toUpperCase();
+    const at = run.index ?? 0;
+    ENDS_VALUE_NAME.lastIndex = at + name.length;
+    const drawing = answersAnew(name) || SAMPLERS.has(name);
+    return drawing && blanked[at - 1] !== "!" && !ENDS_VALUE_NAME.test(blanked);
+  });
 }
