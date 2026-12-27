@@ -319,6 +319,8 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
 const QUOTIENT_ANSWERED: [string, number, number[]][] = [
   // (2 − 2)/0.5 at x⁴: the divisor has no odd term to carry the lost x coefficient there.
   ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 0, 2, 0, 0]],
+  // The same read by a sum, which checks only what its vouched operands taint.
+  ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)+0", 4, [0, 0, 2, 0, 0]],
   // Main's answer: x³'s plain 0, two roundings below the normal doubles, is checked through the bounds #618 gave it.
   ["(2^-1030+(2^-51+2^-101)*x)/(2+2^-1022*x^2)", 3, [2 ** -1031, 2 ** -52 + 2 ** -102, 0, 0]],
   // The same through a sum, which carries the inner quotient's bound at x as #618 does.
@@ -369,6 +371,10 @@ const QUOTIENT_REFUSED: [string, number][] = [
   ["x/(1+x*(1/(2^(-100)-2^(-550)*2^(-550)*2^1000)))", 1],
   // q₀ = 0 does not absorb b₂, whose bound, about e^−1453000, leaves the range the bounds carry: conservative.
   ["x/(1+(x*EXP(-726500+x))^2)", 2],
+  // The same inside the grammar: b₂'s uncertainty is infinite, so q₀ = 0 does not absorb it.
+  ["x/(1+(x*((1E-200)^64)^16)^2)", 2],
+  // q₁'s bound, near 2^−1048707, leaves the range the bounds carry, so b₁ = 0 does not absorb it at q₂.
+  ["(((1E-154)^64)^32*x)/1E300", 2],
   // A strict reader sees #618's refusal of the quotient: EXP would lift its lost x coefficient to about 1.5E−27.
   ["EXP(700+(2^-550*2^-550*x+x^2+2*x^4)/(0.5+x^2))", 4],
   ["EXP(700+(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2))", 4],

@@ -69,7 +69,8 @@ function guardedEvaluator(point: TaylorPoint): { evaluate: (node: Expr) => Outco
   const settled = settledNear(steady, evaluate);
   const guard = rangeGuard(evaluate, steady, settled);
   const inGrammar = rationalGrammar();
-  // A node outside the rational grammar may have picked an arm or exponent from a hidden loss: it keeps #618's refusals.
+  // Only in a formula built wholly from nodes that see their losses are the narrowed checks read; any other node may
+  // hide a loss in a function, an exponent or a picked arm, so such a formula keeps #618's refusals.
   return { evaluate, isRefused: (node) => (inGrammar(node) ? guard.isRefused(node) : guard.isStrictlyRefused(node)) };
 }
 
@@ -240,20 +241,14 @@ function rationalGrammar(): Predicate {
   return inGrammar;
 }
 
-/** One reading of every node's view, its kept views stored in its own map; `readsCalls` takes a call's bounded view. A
- *  node vouches for its coefficients (#802) only where every node below it sees its losses: no bound it reads hides one. */
+/** One reading of every node's view, its kept views stored in its own map; `readsCalls` takes a call's bounded view. */
 function viewReading(evaluate: (node: Expr) => Outcome, steady: Predicate, readsCalls: boolean): ViewReading {
   const views = new Map<number, SeriesView>();
-  const canVouch = rationalGrammar();
-  const readView = (node: Expr): SeriesView => {
+  const viewOf = (node: Expr): SeriesView => {
     const plain = evaluate(node);
     const series = isSeries(plain) ? plain : [];
     const called = (): SeriesView | null => (readsCalls ? calledView(node, series, evaluate) : null);
     return views.get(node.id) ?? derivedView(node, series, viewOf, evaluate, steady) ?? called() ?? plainView(series);
-  };
-  const viewOf = (node: Expr): SeriesView => {
-    const view = readView(node);
-    return canVouch(node) ? view : { ...view, vouched: view.plain.map(() => false) };
   };
   return { views, viewOf };
 }
