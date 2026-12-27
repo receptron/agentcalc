@@ -4,7 +4,9 @@
  * that asks for the shape (`EvaluatorContext.keepsOneCellTable`) keeps it.
  */
 
+import { isWrittenArrayConstant } from "./arrayExpression";
 import { isCellArray, normalizedValue } from "./cellArray";
+import { stripOuterParens } from "./outerParens";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -53,9 +55,21 @@ const SHAPE_PASSING_FUNCTIONS = new Set(["LET", "LET.VALUE"]);
 /** Whether a table `functionName` answers is an array even with one cell. */
 export const answersArray = (functionName: string): boolean => ARRAY_ANSWERING_FUNCTIONS.has(functionName.toUpperCase());
 
+// Functions answering part of their first argument: a reference's part where it is a reference, an array's otherwise.
+const SLICING_FUNCTIONS = new Set(["TAKE", "DROP", "CHOOSEROWS", "CHOOSECOLS"]);
+
+const slicesTable = (source: string, isHeldTable: (text: string) => boolean): boolean => {
+  const unbracketed = stripOuterParens(source.trim());
+  return isWrittenArrayConstant(unbracketed) || isHeldTable(unbracketed);
+};
+
 /** Whether a one-cell table `functionName` answers is kept as a table where the shape is asked for: an
- *  array function's always, and LET's or a held value's when it was handed one. */
-export const keepsOneCellAnswer = (functionName: string): boolean => answersArray(functionName) || SHAPE_PASSING_FUNCTIONS.has(functionName.toUpperCase());
+ *  array function's always, a slice of an array constant or of a name holding a table (`isHeldTable`), and
+ *  LET's or a held value's when it was handed one. */
+export const keepsOneCellAnswer = (functionName: string, args: readonly string[] = [], isHeldTable: (text: string) => boolean = () => false): boolean =>
+  answersArray(functionName) ||
+  SHAPE_PASSING_FUNCTIONS.has(functionName.toUpperCase()) ||
+  (SLICING_FUNCTIONS.has(functionName.toUpperCase()) && slicesTable(args[0] ?? "", isHeldTable));
 
 // A one-cell error is left as the error: a function handed an error answers it, not an array of it
 // (`TYPE(EXPAND(1/0,1))` is 16), and where Excel would keep it an array TYPE answers as before.
