@@ -121,13 +121,13 @@ const wholeExpressions = (spec: LinearProgramSpec, variables: VariableColumns[])
       : [],
   );
 
-/** A stop that meters each pivot as `cells` updates and stops once the budget is spent. */
-function budgetStop(cells: number, meter: WorkMeter): () => boolean {
+/** A stop that meters each pivot as `cells` updates and stops once `budget` is spent. */
+function budgetStop(cells: number, meter: WorkMeter, budget: number): () => boolean {
   const spent = { cells: 0 };
   return () => {
     meter(cells);
     spent.cells += cells;
-    return spent.cells > LINEAR_WORK_BUDGET;
+    return spent.cells > budget;
   };
 }
 
@@ -154,14 +154,15 @@ function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result
 
 /** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget, or when both
  *  the simplex's point and the answer from it (whole variables rounded) miss a stated row or bound by more than that
- *  row's own share: the simplex's own test is scaled by the largest right side of all, which can excuse such a miss. */
-export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = unmetered): LinearOptimum | SpreadsheetError {
+ *  row's own share: the simplex's own test is scaled by the largest right side of all, which can excuse such a miss.
+ *  `budget` is the cell updates it may spend. */
+export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = unmetered, budget = LINEAR_WORK_BUDGET): LinearOptimum | SpreadsheetError {
   const bounds = spec.bounds.map((bound, at) => roundedInward(bound, spec.whole[at] === true));
   if (bounds.some((bound) => !(bound.lower <= bound.upper))) return NUM_ERROR;
   const variables = variableColumns(bounds);
   const rows = programRows(spec, bounds, variables);
   const program = { objective: overColumns(spec.c, variables).map((weight) => -weight), rows };
-  const stopped = budgetStop((rows.length + 1) * (columnCount(variables) + 2 * rows.length + 1), meter);
+  const stopped = budgetStop((rows.length + 1) * (columnCount(variables) + 2 * rows.length + 1), meter, budget);
   const wholes = wholeExpressions(spec, variables);
   const result = wholes.length > 0 ? solveWhole(program, wholes, stopped) : solveLinear(program, stopped);
   if (result.kind !== "optimal") return NUM_ERROR;
