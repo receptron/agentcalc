@@ -74,8 +74,16 @@ const SIZED_PIECES_ENDS: readonly [number, number] = [-2.09, 2.82];
 // The check's agreement about a sum of 0, and an error budget that takes part of it.
 const BOUNDARY_AGREEMENT = 1e-7;
 const BOUNDARY_BUDGET = 2e-8;
-// Inside the agreement scaled by the sums, outside it scaled by the candidate.
+// Outside the agreement scaled by the sums, inside it scaled by the candidate.
 const SELF_SCALED_FOUND = 2.00000019900001;
+// A sum whose agreement scales past the floor of 1, and residuals that put it, with the budget, either side of it.
+const SCALED_SUM = 2.4;
+const SCALED_BUDGET = 4e-8;
+const [INSIDE_SCALED, OUTSIDE_SCALED] = [1.9e-7, 2.1e-7];
+// Just past the agreement about a sum of 0, budget included.
+const PAST_ZERO_AGREEMENT = 1e-15;
+// An integral of x over [0, 1] slipped just inside the agreement, so pieces' budgets would refuse it, and just past it.
+const [JUST_INSIDE, JUST_PAST] = ["0.500000099*x^2", "0.50000015*x^2"];
 
 describe("the check of F(b) − F(a) against INTEGRATE", () => {
   it("passes the right text where INTEGRATE over the whole interval misses, and fails a text off by as much", () => {
@@ -118,14 +126,27 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
     const budgeted = { sum: 0, errorBudget: BOUNDARY_BUDGET };
     assert.ok(confirmedByPieces(BOUNDARY_AGREEMENT - BOUNDARY_BUDGET, [budgeted, budgeted]));
     assert.ok(!confirmedByPieces(BOUNDARY_AGREEMENT - BOUNDARY_BUDGET / 2, [budgeted, budgeted]));
+    assert.ok(!confirmedByPieces(BOUNDARY_AGREEMENT - BOUNDARY_BUDGET + PAST_ZERO_AGREEMENT, [budgeted, budgeted]));
+    [SCALED_SUM, -SCALED_SUM].forEach((sum) => {
+      const scaled = { sum, errorBudget: SCALED_BUDGET };
+      assert.ok(confirmedByPieces(sum + Math.sign(sum) * INSIDE_SCALED, [scaled, scaled]), String(sum));
+      assert.ok(!confirmedByPieces(sum + Math.sign(sum) * OUTSIDE_SCALED, [scaled, scaled]), String(sum));
+    });
+  });
+
+  it("takes INTEGRATE's whole answer within the agreement, and passes a body INTEGRATE answers no number for", () => {
+    assert.ok(integralMatches("x", JUST_INSIDE, 0, 1));
+    assert.ok(!integralMatches("x", JUST_PAST, 0, 1));
+    assert.ok(integralMatches("1/0", "x", 0, 1));
   });
 
   it("integrates each piece at the confirming tolerance, budgeting each piece by its own size", () => {
-    assert.deepEqual(pieceFormulas("x", 0, 2, 2), ["=INTEGRATE(LAMBDA(x, x), 0, 1, 1e-10)", "=INTEGRATE(LAMBDA(x, x), 1, 2, 1e-10)"]);
+    assert.deepEqual(pieceFormulas("x", -1, 1, 2), ["=INTEGRATE(LAMBDA(x, x), -1, 0, 1e-10)", "=INTEGRATE(LAMBDA(x, x), 0, 1, 1e-10)"]);
     assert.deepEqual([CONFIRMING_PIECES, CONFIRMING_TOLERANCE], [[8, 16], 1e-10]);
     assert.deepEqual(piecewiseSum([0.5, -3.5]), { sum: -3, errorBudget: CONFIRMING_TOLERANCE * 1 + CONFIRMING_TOLERANCE * 3.5 });
     assert.ok(Number.isNaN(piecewiseSum([1, "#NUM!"]).sum));
     assert.deepEqual(piecewiseSum([]), { sum: 0, errorBudget: 0 });
+    assert.deepEqual(piecewiseSum([0]), { sum: 0, errorBudget: CONFIRMING_TOLERANCE });
   });
 });
 

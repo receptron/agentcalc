@@ -21,7 +21,13 @@ interval. The check failed a correct text because its oracle was wrong.
   the size of quad's miss fails); a three-term tangent-power body whose pieces' sizes add to several times their sum
   (the right text passes); two cancelling hyperbolic bodies whose piecewise sums round to a slipped text's value (the
   slipped texts fail); and `confirmedByPieces` on its own, so the every-count rule and the budget rule each have a case
-  that goes red without it.
+  that goes red without it. The pieces' formulas, sum and budget are pure helpers pinned exactly, and the decision is
+  pinned either side of its cutoffs.
+
+## Left out
+
+- A wrong text can still pass where it differs from the integral only by a dip narrower than the pieces, sitting at an
+  edge they share (a slope far past the generators' range). The rule permits that; the generators do not reach it.
 
 ## Checked
 
