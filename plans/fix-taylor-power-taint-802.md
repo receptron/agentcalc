@@ -17,7 +17,7 @@ vouch for a normal-sized cancellation, so `(1+x^2-0.5*x^4+1E-200*1E-200*x^3)^2` 
 - Miller's recurrence is not analysed separately: `powerFromNonzero` answers Miller's coefficients only where they are
   within 2^−40 of the exact series of the plain base (`keptOrExact`), or that series, so the polynomial decides what a
   coefficient reads.
-- Everything else is #835's: `trusted` chooses the bounds, checks are capped to #618's taint, strict readers and formulas
+- Everything else is #835's: `trusted` chooses the bounds, checks are capped to #618's taint and to #835's vouched prefix (so the relaxed mask only shrinks), strict readers and formulas
   outside the grammar keep #618's refusals; #618's prefix squaring losses stay in the strict reading only.
 
 ## Tests
