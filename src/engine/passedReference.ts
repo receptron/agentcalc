@@ -6,16 +6,17 @@
  *   (as its handler decides) and the value is no error; when the call catches it, the second argument when that is a
  *   plain reference whose cells hold no error.
  * - IFERROR or IFNA of two arguments whose first may answer anew (a draw, a clock read or a function the engine does
- *   not know) and whose second is one plain cell, where the reader may read it anew ahead (`readsAnewAhead`) and lifted
- *   over no operand that may answer a table: the first is calculated once, ahead, as a choosing call's drawn deciding argument is
- *   (unionCalls.ts); where the call catches its one value, the second when it holds no error; else the error the range
- *   end then answers (the call's own error, #NUM! past the doubles, else #VALUE!), so the draw is not taken again.
+ *   not know) or answers a value, never a reference, by its grammar (valueGrammar.ts), and whose second is one plain
+ *   cell, where the reader may read it ahead (`readsAnewAhead`) and lifted over no operand that may answer a table: the
+ *   first is calculated once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches its one value,
+ *   the second when it holds no error; else the error the range end then answers (the call's own error, #NUM! past the
+ *   doubles, else #VALUE!), so the first is never calculated again.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts),
  *   when the LET answers what that reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
- * Anything else, a nest included, passes nothing here and is read as on main: nothing but plain references and a
- * first argument that may answer anew is evaluated, so no other call inside is read ahead.
- * Pure: evaluation, LET's argument count, whether a text answers alike and the sheet check are injected.
+ * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
+ * evaluated, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.
+ * Pure: evaluation, LET's argument count, whether a text answers alike or a value and the sheet check are injected.
  */
 
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
@@ -35,13 +36,18 @@ export interface PassingReader {
   namesMissingSheet: (text: string) => boolean;
   /** Whether `text` answers alike however often it is calculated: no draw, clock read or unknown function. */
   answersAlike: (text: string) => boolean;
-  /** Whether a first argument that may answer anew can be calculated ahead here: the call stands in no argument read
+  /** Whether `text` answers a value, never a reference, by its grammar (valueGrammar.ts). */
+  answersValue: (text: string) => boolean;
+  /** Whether a calculated first argument can be calculated ahead here: the call stands in no argument read
    *  only when needed, and taking it out of the formula leaves no other reference call out of its turn
    *  (choiceRanges.ts `readsCallAhead`). */
   readsAnewAhead: boolean;
+  /** `readsAnewAhead`, and the call stands in no call refused for its argument count, whose arguments are never read. */
+  readsValueAhead: boolean;
   /** Whether the call `text` is lifted over an operand that may answer a table (registry.ts `liftedOperands`): its
-   *  answer is then a table, whose shape one value read ahead does not tell. */
-  liftsOverTable: (text: string) => boolean;
+   *  answer is then a table, whose shape one value read ahead does not tell. With `heldValuesAside`, a LET name's held
+   *  value that is one value is no such operand. */
+  liftsOverTable: (text: string, heldValuesAside: boolean) => boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -82,14 +88,17 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
   return isPlainReference(second) ? settled(second, reader) : null;
 }
 
-/** For a first argument that may answer anew, calculated once, and a second that is one plain cell: that cell, when the
- *  call catches the first's one value and the cell holds no error; else the error code the range end answers. Every
- *  answer involved is then one value, so nothing in place of the call loses a table's shape (the first argument's,
- *  as `liftsOverTable` rules out its lift). Null, decided before anything is calculated, where it may not be read
- *  ahead, where the call is lifted over a table, and for one answering alike: reading that ahead too would multiply the
- *  cost of a nest of catchers. */
+/** For a first argument that may answer anew or answers a value by its grammar, calculated once, and a second that is
+ *  one plain cell: that cell, when the call catches the first's one value and the cell holds no error; else the error
+ *  code the range end answers. Every answer involved is then one value, so nothing in place of the call loses a table's
+ *  shape (the first argument's, as `liftsOverTable` rules out its lift). Null, decided before anything is calculated,
+ *  where it may not be read ahead, where the call is lifted over a table, and for a first answering alike that may
+ *  answer a reference (`(B2)`, `IF(…)`, `INDEX(…)`): read as a value, the reference it passes would be lost. */
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  if (!reader.readsAnewAhead || reader.answersAlike(first) || reader.liftsOverTable(`${name}(${first},${second})`)) return null;
+  const alike = reader.answersAlike(first);
+  const ahead = alike ? reader.readsValueAhead && reader.answersValue(first) : reader.readsAnewAhead;
+  // Only a first answering alike reads a held value as one value: a draw beside one is held back as on main.
+  if (!ahead || reader.liftsOverTable(`${name}(${first},${second})`, alike)) return null;
   const value = reader.evaluateKeepingTables(first);
   if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
   const fallback = reader.evaluateKeepingTables(second);

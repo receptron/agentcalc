@@ -26,7 +26,8 @@ import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
 import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
-import { countAverage, information, pearsonPart, weightedRegression } from "./poisson-math";
+import { countAverage, information, weightedRegression } from "./poisson-math";
+import { countHalfDeviance, countLogTerm, countPearsonPart } from "./count-eta-terms-math";
 import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
 import { exactDot, exactSum } from "./exact-residual-math";
@@ -98,6 +99,8 @@ export interface GlmModel {
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
 export interface GlmFit extends LogitFit {
   means: number[];
+  /** Each row's linear predictor, which a count fit's terms read where its mean is below the normal doubles. */
+  etas: number[];
   scale: number;
   /** The fitted failure shares the summary takes, where the model takes them from η. */
   fittedFailures?: readonly number[];
@@ -476,19 +479,37 @@ const weightedAverage = ({ ys, weights }: GlmData): number => sum(ys.map((y, row
 /** The outcomes' average a fit starts from; a count fit's, whose weights are 1, without its sum passing the doubles. */
 const averageOf = (model: GlmModel, data: GlmData): number => (model.countRange === true ? countAverage(data.ys) : weightedAverage(data));
 
+/** A row's linear predictor where the caller has it, else the mean's logarithm (a count fit's terms read it only where
+ *  the mean is below the normal doubles). */
+const etaAt = (etas: readonly number[] | undefined, means: readonly number[], row: number): number => etas?.[row] ?? Math.log(means[row] ?? 1);
+
 /** Pearson's χ²: Σ w (y − μ)² / V(μ); with fitted failure shares a share's residual and variance from both tails. */
-function pearsonChiSquare({ family, countRange }: GlmModel, data: GlmData, means: readonly number[], fitted: FittedFailures): number {
+function pearsonChiSquare({ family, countRange }: GlmModel, data: GlmData, means: readonly number[], fitted: FittedFailures, etas?: readonly number[]): number {
   const part = (y: number, row: number): number => {
     const [mean, weight] = [means[row] ?? 1, data.weights[row] ?? 1];
-    if (countRange === true) return pearsonPart(y, mean);
+    if (countRange === true) return countPearsonPart(y, mean, etaAt(etas, means, row));
     const tails = tailsOf(data, fitted, row, mean);
     return tails === undefined ? (weight * (y - mean) ** 2) / family.variance(mean) : weight * tailedPearsonPart(y, mean, tails);
   };
   return sum(data.ys.map(part));
 }
 
-const totalDeviance = ({ family }: GlmModel, data: GlmData, means: readonly number[], fitted: FittedFailures): number =>
-  sum(data.ys.map((y, row) => family.deviance(y, means[row] ?? 1, data.weights[row] ?? 1, tailsOf(data, fitted, row, means[row] ?? 1))));
+/** A row's deviance; a count fit's from its η, a share's from both tails where the summary has fitted failure shares. */
+function rowDeviance(
+  { family, countRange }: GlmModel,
+  data: GlmData,
+  means: readonly number[],
+  fitted: FittedFailures,
+  etas: readonly number[] | undefined,
+  row: number,
+): number {
+  const [y, mean] = [data.ys[row] ?? 0, means[row] ?? 1];
+  if (countRange === true) return 2 * countHalfDeviance(y, mean, etaAt(etas, means, row));
+  return family.deviance(y, mean, data.weights[row] ?? 1, tailsOf(data, fitted, row, mean));
+}
+
+const totalDeviance = (model: GlmModel, data: GlmData, means: readonly number[], fitted: FittedFailures, etas?: readonly number[]): number =>
+  sum(data.ys.map((_, row) => rowDeviance(model, data, means, fitted, etas, row)));
 
 /** The scale the standard errors take: Pearson's χ² over the residual degrees of freedom, or 1;
  *  none left leaves it undefined (NaN), never χ²/0's Infinity, which would make every z 0. */
@@ -498,7 +519,8 @@ function scaleOf(model: GlmModel, data: GlmData, means: readonly number[], df: n
 }
 
 /** Σ of each observation's log-likelihood at the means, at the scale statsmodels' llf takes. */
-function logLikelihood(model: GlmModel, data: GlmData, means: readonly number[], fitted: FittedFailures, scale: number): number {
+function logLikelihood(model: GlmModel, data: GlmData, means: readonly number[], fitted: FittedFailures, scale: number, etas: readonly number[]): number {
+  if (model.countRange === true) return sum(data.ys.map((y, row) => countLogTerm(y, means[row] ?? 1, etas[row] ?? 0)));
   const llfScale = model.mleScale ? totalDeviance(model, data, means, fitted) / data.ys.length : scale;
   return sum(
     data.ys.map((y, row) => model.family.logLikelihood(y, means[row] ?? 1, data.weights[row] ?? 1, llfScale, tailsOf(data, fitted, row, means[row] ?? 1))),
@@ -655,19 +677,21 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const coefficients = interiorFit(data, model, settledCoefficients, MAX_POLISHING_STEPS);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
   // Equal counts' means are the counts themselves, which e^η of their coefficients is only to a rounding.
-  const means = exact === null ? meansOf(model, etasAt(data.design, coefficients)) : [...data.ys];
+  const etas = exact === null ? etasAt(data.design, coefficients) : data.ys.map(Math.log);
+  const means = exact === null ? meansOf(model, etas) : [...data.ys];
   if (isSpreadsheetErrorValue(means)) return means;
   const fitted = fittedFailuresAt(model, data.design, coefficients);
   const scale = scaleOf(model, data, means, data.ys.length - coefficients.length);
   const covariance = covarianceAt(model, data, means, fitted, scale);
   const shares = sharedPair(data) ?? { means, fitted };
   if (isSpreadsheetErrorValue(covariance)) return covariance;
-  const logLikelihoodAt = logLikelihood(model, data, shares.means, shares.fitted, scale);
+  const logLikelihoodAt = logLikelihood(model, data, shares.means, shares.fitted, scale, etas);
   return {
     coefficients,
     ...covariance,
     logLikelihood: logLikelihoodAt,
     means: shares.means,
+    etas,
     scale,
     ...(shares.fitted === null ? {} : { fittedFailures: shares.fitted }),
   };
@@ -678,6 +702,7 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
 function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number): number {
   // With failure shares from the counts, a common outcome is the null mean itself, not a weighted mean rounded off it.
   const average = data.failures === undefined ? averageOf(model, data) : sharedOrAverage(data);
+  if (model.countRange === true) return sum(data.ys.map((y) => countLogTerm(y, average, Math.log(average))));
   const failureAverage = data.failures === undefined ? null : sharedOrAverage({ ...data, ys: data.failures });
   const tails = (row: number): Tails | undefined => (failureAverage === null ? undefined : nullTailsOf(data, row, average, failureAverage));
   return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale, tails(row))));
@@ -690,8 +715,8 @@ export function glmRows(model: GlmModel, data: GlmData, fit: GlmFit): CellValue[
   const coefficients = fit.coefficients.length;
   return [
     ["Log-Likelihood", fit.logLikelihood],
-    ["Deviance", totalDeviance(model, data, fit.means, fitted)],
-    ["Pearson chi2", pearsonChiSquare(model, data, fit.means, fitted)],
+    ["Deviance", totalDeviance(model, data, fit.means, fitted, fit.etas)],
+    ["Pearson chi2", pearsonChiSquare(model, data, fit.means, fitted, fit.etas)],
     ["Pseudo R-squ. (CS)", -Math.expm1((2 * (nullLogLikelihood(model, data, fit.scale) - fit.logLikelihood)) / n)],
     ["No. Observations", n],
     ["Df Residuals", n - coefficients],
