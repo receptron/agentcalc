@@ -130,7 +130,7 @@ function readAhead(text: string, blanked: string, start: number, close: number, 
 
 /** Whether `formula` is the cell's whole formula as written, not a piece of it read on its own: a reference call or a
  *  catcher reads its argument so, and a reference call may read it again. */
-const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
+export const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
   context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
 
 // LET's bound names keep its chain out of the bracket reading IFERROR and IFNA share with IF (rangeOperandBrackets.ts).
