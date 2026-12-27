@@ -156,6 +156,7 @@ function liftedCall(funcName: string, argsStr: string, formula: string, context:
     evaluate: keepsReadAhead(context.currentCell) ? readAheadOr(funcName, parseFunctionArgs(argsStr), context) : failureAsValue(context.evaluateFormula),
     writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
     onKnownSheets,
+    isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
   };
 }
 
