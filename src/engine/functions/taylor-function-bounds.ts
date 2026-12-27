@@ -10,7 +10,7 @@
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedRecurrence, boundedStep, exact, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
-import { powerStep, reducedPowerStart } from "./taylor-power-start-math";
+import { powerStep, RECOVERY_POWER_ROUTE, VIEW_POWER_ROUTE, type PowerRoute } from "./taylor-power-start-math";
 import { boundedProduct, boundedQuotientSeries, boundedSum, exactSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 import { arcCosine, arcSine, inverseHyperbolicCosine } from "./trigonometry-math";
@@ -48,16 +48,17 @@ const circularQuotient = (pick: QuotientOfPair): BoundedRule =>
 const SQUARE_ROOT = 1 / 2;
 
 /** a^m by Miller's recurrence from its bounded start; null where a₀ is not above 0, where a^m may not be analytic. */
-const boundedConstantPower = (a: Series, m: number): readonly Bounded[] | null =>
-  (a[0] ?? 0) > 0 && a.every(Number.isFinite) && Number.isFinite(m)
-    ? boundedRecurrence(a.length, (power, k) => powerStep(a, m, k, power, reducedPowerStart))
-    : null;
+const boundedConstantPower = (a: Series, m: number, route: PowerRoute): readonly Bounded[] | null =>
+  (a[0] ?? 0) > 0 && a.every(Number.isFinite) && Number.isFinite(m) ? boundedRecurrence(a.length, (power, k) => powerStep(a, m, k, power, route)) : null;
 
 const isConstant = (series: Series): boolean => series.slice(1).every((c) => c === 0);
 
-/** A base to an exponent constant to the order kept; a varying exponent has no bounded route here. */
+/** A varying base to an exponent constant to the order kept; a varying exponent has no bounded route here. */
+// A constant base's power is read as an input double, as before: its own underflow is #852's, and exact subnormal powers stay exact.
 const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bounded[] | null =>
-  a === undefined || exponent === undefined || rest.length > 0 || !isConstant(exponent) ? null : boundedConstantPower(a, exponent[0] ?? 0);
+  a === undefined || exponent === undefined || rest.length > 0 || isConstant(a) || !isConstant(exponent)
+    ? null
+    : boundedConstantPower(a, exponent[0] ?? 0, VIEW_POWER_ROUTE);
 
 // Math.atan and the worksheet's ATANH are within an ulp or two of the exact value.
 const INVERSE_START_ROUNDING = 4 * Number.EPSILON;
@@ -144,7 +145,7 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   COT: circularQuotient(({ sine, cosine }) => [cosine, sine]),
   SEC: circularQuotient(({ cosine }, one) => [one, cosine]),
   CSC: circularQuotient(({ sine }, one) => [one, sine]),
-  SQRT: unary((a) => boundedConstantPower(a, SQUARE_ROOT)),
+  SQRT: unary((a) => boundedConstantPower(a, SQUARE_ROOT, RECOVERY_POWER_ROUTE)),
   POWER: boundedPower,
   ATAN: unary((a) => boundedInverseTangent(a, 1, Math.atan(a[0] ?? 0))),
   ATANH: unary((a) => boundedInverseTangent(a, -1, Math.atanh(a[0] ?? 0))),
