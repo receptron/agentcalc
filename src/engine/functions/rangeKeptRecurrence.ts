@@ -138,7 +138,7 @@ export function withinLimit(given: Bounded): boolean {
 }
 
 /** Every coefficient worked scaled, each with its bound. */
-function boundedRecurrence(length: number, terms: ScaledTerms): Bounded[] {
+export function boundedRecurrence(length: number, terms: ScaledTerms): Bounded[] {
   return Array.from({ length }).reduce<Bounded[]>((built, _, k) => {
     built.push(boundedStep(terms((j) => built[j] ?? exact(0), k)));
     return built;

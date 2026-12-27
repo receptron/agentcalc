@@ -22,6 +22,7 @@ import {
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { correctedVariablePower, recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
+import { functionView, hasBoundedRoute } from "./taylor-function-bounds";
 import { negatedSeries, plainView, rangeKeptOperation, rangeKeptPower, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 
 interface TaylorPoint {
@@ -188,24 +189,40 @@ type Predicate = (node: Expr) => boolean;
 
 /** +, −, ·, / and whole powers kept from underflow (taylor-rational-bounds.ts): every node keeps its plain coefficients,
  *  and one whose bound cannot keep them is refused. Consumers read an operation's or power's own view, a negation's and
- *  an IF's picked arm's from their operand, and any other node's plain coefficients, trusted and taken as exact. */
+ *  an IF's picked arm's from their operand, and any other node's plain coefficients, trusted and taken as exact. A second
+ *  reading takes a function call's view from its rule's bounded route (functionView); a node either reading refuses is
+ *  refused, so a function's bound only adds refusals, never answers one the plain reading refused. */
 function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settled: Predicate): Guard {
-  const views = new Map<number, SeriesView>();
+  const readings = [viewReading(evaluate, steady, false), viewReading(evaluate, steady, true)];
   const refused = new Set<number>();
-  const viewOf = (node: Expr): SeriesView => {
-    const plain = evaluate(node);
-    const series = isSeries(plain) ? plain : [];
-    return views.get(node.id) ?? derivedView(node, series, viewOf, evaluate, steady) ?? plainView(series);
-  };
   const kept = (node: Expr, plain: Series): Outcome => {
-    const range = keptOf(node, plain, viewOf, evaluate, settled);
-    if (range === null) return plain;
-    views.set(node.id, range.view);
-    if (range.answer === null) refused.add(node.id);
+    const ranges = readings.map(({ views, viewOf }) => {
+      const range = keptOf(node, plain, viewOf, evaluate, settled);
+      if (range !== null) views.set(node.id, range.view);
+      return range;
+    });
+    if (ranges.some((range) => range?.answer === null)) refused.add(node.id);
     return plain;
   };
   const isRefused = (node: Expr): boolean => refused.has(node.id) || derivedFrom(node, evaluate, steady).some(isRefused);
   return { kept, isRefused };
+}
+
+interface ViewReading {
+  views: Map<number, SeriesView>;
+  viewOf: (node: Expr) => SeriesView;
+}
+
+/** One reading of every node's view, its kept views stored in its own map; `readsCalls` takes a call's bounded view. */
+function viewReading(evaluate: (node: Expr) => Outcome, steady: Predicate, readsCalls: boolean): ViewReading {
+  const views = new Map<number, SeriesView>();
+  const viewOf = (node: Expr): SeriesView => {
+    const plain = evaluate(node);
+    const series = isSeries(plain) ? plain : [];
+    const called = (): SeriesView | null => (readsCalls ? calledView(node, series, evaluate) : null);
+    return views.get(node.id) ?? derivedView(node, series, viewOf, evaluate, steady) ?? called() ?? plainView(series);
+  };
+  return { views, viewOf };
 }
 
 interface Guard {
@@ -266,6 +283,14 @@ function derivedView(node: Expr, plain: Series, viewOf: (node: Expr) => SeriesVi
   if (node.kind !== "call" || node.name !== "IF") return null;
   const arm = pickedArm(node.args, evaluate, steady);
   return arm === null || arm === LEFT_OUT ? null : { ...viewOf(arm), plain };
+}
+
+/** A function call's view from its rule's bounded route (functionView); null for any other node. */
+function calledView(node: Expr, plain: Series, evaluate: (node: Expr) => Outcome): SeriesView | null {
+  // Checked first, so an IF's left-out arm, or any call with no bounded route, is never evaluated here.
+  if (node.kind !== "call" || !hasBoundedRoute(node.name)) return null;
+  const args = allSeries(node.args, evaluate);
+  return isSpreadsheetErrorValue(args) ? null : functionView(node.name, args, plain);
 }
 
 /** A power's base and exponent, written either way, or null. */
