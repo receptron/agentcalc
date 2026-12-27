@@ -76,7 +76,15 @@ import { nameError, propagatedError, isFormulaError, undefinedNameError, type Fo
 import { answeredAheadOfMissingSheet, refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { advancedScan, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
-import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import {
+  CALC_ERROR,
+  isSpreadsheetError,
+  isSpreadsheetErrorValue,
+  SPILL_ERROR,
+  spreadsheetError,
+  VALUE_ERROR,
+  type SpreadsheetErrorCode,
+} from "./spreadsheet-errors";
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
@@ -215,16 +223,19 @@ function calledReference(call: string, context: EvaluatorContext): string | null
 /** `arg` with the INDEX calls ending its range (`indexRangeEnd`) written, left to right, as the references they pick,
  *  read where the argument is read, and the chain then bounded as the evaluator bounds it; `arg` for any other text. */
 export function rangeEndsWritten(arg: string, context: EvaluatorContext): string {
-  const written = indexEndsJoined(arg, context);
+  const picks = (indexRangeEndCalls(arg) ?? []).map(({ start, end }) => indexCallReference(arg.slice(start, end), context, "area"));
+  // Every end is read, a failed one too, so a draw in a later end is taken in its turn; the first failure answers.
+  const failed = picks.find((pick) => pick !== null && isSpreadsheetError(pick));
+  if (failed !== undefined && failed !== null) return failed;
+  const written = picks.includes(null) ? arg : picks.reduce<string>((text, pick) => withFirstIndexEndAs(text, pick ?? "", context), arg);
   if (written === arg) return arg;
   return withRangeChainsBoundedInEvaluatorForm(withSheetsWrittenInEvaluatorForm(written, context.currentSheet ?? null));
 }
 
-function indexEndsJoined(arg: string, context: EvaluatorContext): string {
-  const end = indexRangeEnd(arg);
-  const reference = end === null ? null : indexCallReference(arg.slice(end.start, end.end), context, "area");
-  if (end === null || reference === null) return arg;
-  return indexEndsJoined(joinedAtRangeOperator(arg.slice(0, end.start), reference, arg.slice(end.end), context.currentSheet), context);
+/** `text` with its first INDEX range end (`indexRangeEnd`) written as `reference`, joined as the evaluator joins it. */
+function withFirstIndexEndAs(text: string, reference: string, context: EvaluatorContext): string {
+  const end = indexRangeEnd(text);
+  return end === null ? text : joinedAtRangeOperator(text.slice(0, end.start), reference, text.slice(end.end), context.currentSheet);
 }
 
 /** The arguments `argsStr` of a reader of range values (`name`) with each argument that ends its range at INDEX calls

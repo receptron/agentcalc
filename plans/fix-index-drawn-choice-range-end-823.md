@@ -19,7 +19,8 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
   reader that reads its arguments and none of whose arguments names a missing sheet, each argument `indexRangeEndCalls`
   permits with at most one INDEX end that may draw, up to the first other argument that may draw, is written as the
   reference its INDEX calls pick, left to right (`indexCallReference`, joined by `joinedAtRangeOperator`), sheets named
-  and the chain bounded as the evaluator does; a failure as its error code. The call goes on from there as rewritten
+  and the chain bounded as the evaluator does. Every end of a chain is read, a failed one too, so a later end's draw is
+  taken in its turn; the first failure is then the argument, as its error code. The call goes on from there as rewritten
   (`callReadOn`), its kept values rekeyed (`carryReadAheadThroughRewrite`), so siblings keep their order and the
   call is parsed once. Every reader path (the served grid, text counts, the error order, a lift) then reads one plain
   reference.

@@ -132,4 +132,12 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
     assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),A2:INDEX(A1:A4,1+INT(2*RAND())))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
     assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,1+INT(2*RAND())):INDEX(A1:A4,2-INT(2*RAND())),IF(TRUE,0,0))", [HIGH, LOW]), { answer: 1, draws: 2 });
   });
+
+  it("reads every end of a failed chain in its turn, answering the failure", () => {
+    const failed = "INDEX(A1:A4,9):INDEX(A1:A4,1+INT(2*RAND()))";
+    const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
+    assert.deepEqual(answerOf(`=COUNTA(${failed},${range})`, [HIGH, LOW, 0.6, 0.2]), { answer: 2, draws: 2 });
+    assert.deepEqual(answerOf(`=COUNTA(${failed})`, [HIGH]), { answer: 1, draws: 1 });
+    assert.deepEqual(answerOf(`=IFERROR(SUM(LARGE(${failed},IF(TRUE,{1;2;3},0))),RAND())`, [HIGH, LOW]), { answer: LOW, draws: 2 });
+  });
 });
