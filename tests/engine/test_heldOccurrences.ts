@@ -8,7 +8,7 @@ import {
   reserveReference,
   writesOccurrenceAt,
 } from "../../src/engine/heldOccurrences.ts";
-import { withReferenceHoldings, withValuesHeld } from "../../src/engine/functions/let-lambda.ts";
+import { withHoldingScope, withReferenceHoldings } from "../../src/engine/functions/let-lambda.ts";
 import { divZeroError } from "../../src/engine/formulaError.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
 
@@ -118,7 +118,8 @@ describe("a holding scope", () => {
     const seen: (string | number | null)[] = [];
     withReferenceHoldings((reserve) => {
       const token = reserve(() => "B2");
-      return withValuesHeld([5], ([value = ""]) => {
+      return withHoldingScope((holdValue) => {
+        const value = holdValue(5);
         seen.push(committedReference(token), occurrenceNumber(value), value === token ? "same" : "apart");
         return 0;
       });
@@ -130,7 +131,10 @@ describe("a holding scope", () => {
     const seen: (string | null)[] = [];
     withReferenceHoldings((reserve) => {
       const token = reserve(() => "B2");
-      withValuesHeld([5], () => 0);
+      withHoldingScope((holdValue) => {
+        holdValue(5);
+        return 0;
+      });
       withReferenceHoldings((innerReserve) => {
         seen.push(committedReference(innerReserve(() => "C3")));
         return 0;

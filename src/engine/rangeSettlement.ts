@@ -10,7 +10,9 @@ import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { readOutcome } from "./operandOutcomes";
-import { earlierValueError, mayNameReference, readsFirstAt } from "./rangeArguments";
+import { earlierValueError, mayNameReference, rangeArgumentPlaces, readsFirstAt } from "./rangeArguments";
+import { earlierScalarDraws } from "./earlierScalarDraws";
+import { drawsOrSamples } from "./drawnTable";
 import { settledText, settlesWhereRead, type Settlement, type SettlingTests } from "./rangeErrorReads";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetError, isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
@@ -21,6 +23,8 @@ import type { CellValue } from "./types";
 export interface SettlingContext {
   readonly evaluator: EvaluatorContext;
   readonly tests: SettlingTests;
+  /** The call's arguments as written, before a choice among references was resolved (and drawn) ahead of the call. */
+  readonly written?: readonly string[];
 }
 
 /** What a value read for a settled argument settles it as. */
@@ -71,6 +75,32 @@ const readAheadOnce =
 
 const NO_ERROR = (): undefined => undefined;
 
+/** How the call reads the range at `place` first: as written, after the earlier scalar draws it waits on
+ *  (earlierScalarDraws.ts), drawn in written order and written into `args` as the numbers they drew, or not at all. */
+type FirstReading = "as written" | "after earlier draws" | null;
+
+function readsFirst(name: string, args: string[], place: number, context: SettlingContext): FirstReading {
+  const reads = (): boolean => readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests));
+  if (reads()) return "as written";
+  const tests = { settlesAfter: settlesAfter(context.tests), draws: drawsOrSamples };
+  const written = context.written ?? [];
+  const draws = written.length === args.length ? earlierScalarDraws(name, written, place, rangeArgumentPlaces(name, args.length), tests) : null;
+  if (draws === null) return null;
+  draws.forEach((at) => {
+    args[at] = writtenValue(readOutcome(args[at] ?? "", context.evaluator.evaluateFormula)) ?? args[at] ?? "";
+  });
+  return reads() ? "after earlier draws" : null;
+}
+
+/** The text a settled value is written as at a range place: after earlier draws, a one-cell array, as the same value
+ *  bound by LET reads there (a written value would be #VALUE!, and the earlier draws can no longer be taken back); a
+ *  number in it written plainly, as an array constant holds no calculation such as `(0-1e-310)`. */
+function settledValueText(value: CellValue, reading: FirstReading): string | null {
+  const text = writtenValue(value);
+  if (reading !== "after earlier draws" || text === null) return text;
+  return `{${typeof value === "number" ? String(value) : text}}`;
+}
+
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
  *  before it permits it (`readsFirstAt`), and an earlier one read as one value that is an error answers first, read
  *  once. A settled argument is written into `args` for the call; any other place is checked by `unsettled`. */
@@ -83,17 +113,14 @@ export const settlingRangeError =
     unsettled: (arg: string, place: number) => SpreadsheetErrorCode | undefined,
   ) =>
   (arg: string, place: number): SpreadsheetErrorCode | undefined => {
-    if (
-      insideElements(context.evaluator.currentCell) ||
-      !settlesWhereRead(arg, context.tests) ||
-      !readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests))
-    )
-      return unsettled(arg, place);
+    if (insideElements(context.evaluator.currentCell) || !settlesWhereRead(arg, context.tests)) return unsettled(arg, place);
+    const reading = readsFirst(name, args, place, context);
+    if (reading === null) return unsettled(arg, place);
     const earlier = earlierValueError(name, args, place, errorOf);
     if (earlier !== undefined) return earlier;
     const settlement = settlementOf(name, arg, context);
     if (settlement.kind === "error") return settlement.code;
-    const text = settledText(settlement, (value) => writtenValue(value));
+    const text = settledText(settlement, (value) => settledValueText(value, reading));
     if (text === null) return unsettled(arg, place);
     args[place] = text;
     return settlement.kind === "reference" ? unsettled(text, place) : undefined;
