@@ -413,15 +413,11 @@ function powerReadsLoss(base: SeriesView, n: number, own: readonly boolean[]): b
  *  earlier coefficients. A coefficient is lost, with every later one, where a base coefficient up to it is not trusted,
  *  where it or its step's quotient is below the normal doubles, or (from a start of 0) where a product of the repeated
  *  squaring was; it is then bounded, and checked where #835's vouched prefix checks it and it lost a value itself or reads
- *  a loss (powerReadsLoss), keeping
- *  its plain value only where the bounded power keeps it. From a nonzero start, a 0 that is not the plain route's own
- *  cancellation is read through its bound. Every other coefficient is the plain one, read exactly. */
+ *  a loss (powerReadsLoss), keeping its plain value only where the bounded power keeps it. A coefficient the prefix's
+ *  checks vouch for stays vouched. From a nonzero start, a 0 that is not the plain route's own cancellation is read
+ *  through its bound. Every other coefficient is the plain one, read exactly. */
 export function rangeKeptPower(plain: Series, base: SeriesView, n: number): RangeKept {
-  const fromZero = plainAt(base.plain, 0) === 0;
-  const squaring = fromZero && !squaringStaysNormal(base.plain, n) ? squaringLosses(base.plain, n).lost : [];
-  const quotients = fromZero ? [] : quotientsLostBelowNormal(base.plain, plain, n);
-  const own = plain.map((value, k) => isBelowNormal(value) || quotients[k] === true);
-  const lost = plain.map((_, k) => own[k] === true || squaring[k] === true);
+  const { own, lost, readExactly } = powerLosses(plain, base.plain, n);
   const taintedBy = (flags: readonly boolean[]): boolean[] =>
     anyUpTo(
       taintedAt(
@@ -431,16 +427,39 @@ export function rangeKeptPower(plain: Series, base: SeriesView, n: number): Rang
       ),
     );
   const tainted = taintedBy(base.trusted);
-  const exactlyRead = fromZero ? [] : exactlyReadPower(base.plain, plain, n);
-  const readExactly = plain.map((_, k) => fromZero || exactlyRead[k] === true);
   if (!tainted.includes(true) && !readExactly.includes(false)) return unchanged(plain);
+  const bounds = once(() => boundedWholePower(base.bounds(), n));
   const prefix = taintedBy(vouchedOf(base));
-  const checked = powerReadsLoss(base, n, own).map((reads, k) => reads && prefix[k] === true);
-  return keptFrom(
-    plain,
-    tainted,
-    once(() => boundedWholePower(base.bounds(), n)),
-    readExactly,
-    checked,
-  );
+  const reads = powerReadsLoss(base, n, own);
+  const narrowedChecks = prefix.map((checked, k) => checked && reads[k] === true);
+  const narrowed = keptFrom(plain, tainted, bounds, readExactly, narrowedChecks);
+  return vouchingAlsoFor(narrowed, keptFrom(plain, tainted, bounds, readExactly, prefix));
+}
+
+interface PowerLosses {
+  own: boolean[];
+  lost: boolean[];
+  readExactly: boolean[];
+}
+
+/** Per coefficient of base^n: whether it lost a value itself, that or a product of the repeated squaring from 0, and
+ *  whether the plain route's value may be read exactly. */
+function powerLosses(plain: Series, base: Series, n: number): PowerLosses {
+  const fromZero = plainAt(base, 0) === 0;
+  const squaring = fromZero && !squaringStaysNormal(base, n) ? squaringLosses(base, n).lost : [];
+  const quotients = fromZero ? [] : quotientsLostBelowNormal(base, plain, n);
+  const own = plain.map((value, k) => isBelowNormal(value) || quotients[k] === true);
+  const exactlyRead = fromZero ? [] : exactlyReadPower(base, plain, n);
+  return {
+    own,
+    lost: plain.map((_, k) => own[k] === true || squaring[k] === true),
+    readExactly: plain.map((_, k) => fromZero || exactlyRead[k] === true),
+  };
+}
+
+/** A narrowed reading that also vouches for every coefficient the fuller one did: a check it skips may be the one that
+ *  proved a coefficient exact, and narrowing must only remove checks a consumer makes. */
+function vouchingAlsoFor(narrowed: RangeKept, fuller: RangeKept): RangeKept {
+  const vouched = narrowed.view.plain.map((_, k) => vouchedOf(narrowed.view)[k] === true || vouchedOf(fuller.view)[k] === true);
+  return { ...narrowed, view: { ...narrowed.view, vouched } };
 }

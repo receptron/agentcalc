@@ -481,6 +481,9 @@ const POWER_ANSWERED: [string, number, number[]][] = [
   // The base's x² is vouched for, so #835's prefix checks nothing; the underflowing a₁² must not add a check.
   ["(1+1E-200*x+(1E-200*1E-200+x)*2*x-2*x^2)^2", 2, [1, 2e-200, 0]],
   ["POWER(1+1E-200*x+(1E-200*1E-200+x)*2*x-2*x^2,2)", 2, [1, 2e-200, 0]],
+  // The square's x⁵ is proved 0 by the check the narrowed reading skips; the sum must still read it as exact.
+  ["(1E30+1E-170*x+x^3)^2+((1E-200*1E-200+x)*2*x^4-2*x^5)", 5, [1.0000000000000001e60, 2e-140, 0, 2e30, 2e-170, 0]],
+  ["POWER(1E30+1E-170*x+x^3,2)+((1E-200*1E-200+x)*2*x^4-2*x^5)", 5, [1.0000000000000001e60, 2e-140, 0, 2e30, 2e-170, 0]],
 ];
 
 // Each body at 0 to its order: a step reading a lost coefficient through a term, or losing a value itself, stays refused.
