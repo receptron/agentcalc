@@ -10,13 +10,15 @@ interval. The check failed a correct text because its oracle was wrong.
 ## Fix
 
 - `integralMatches` (tests/engine/symbolicIntegralChecks.ts) still compares F(b) − F(a) with `INTEGRATE` over [a, b]
-  first. Where that misses, it compares again with `INTEGRATE` summed over equal pieces of [a, b] at two piece counts,
-  and passes only if both sums agree. One count alone is not enough: an odd body's pieces can round alike to a wrong
-  text's slip (found in review), and two counts rarely round alike.
+  first. Where that misses, `confirmedByPieces` decides: the sums of `INTEGRATE` over equal pieces at two counts must
+  both agree with F(b) − F(a), and each sum's pieces must not cancel to below what INTEGRATE's tolerance of their sizes
+  leaves meaningful. Pieces that cancel answer only their errors, which review showed can match a wrong text at one
+  count and at both; there the miss stands, as on main.
 - The engine is unchanged: `INTEGRATE` keeps scipy parity.
-- A fixed case in test_symbolicIntegralTangentPower.ts pins the seed's body both ways: the right text passes, and the
-  text plus a slip the size of quad's miss fails. A second fixed case is a cancelling hyperbolic body whose four-piece
-  sum rounds to a slipped text's value; the slipped text must fail.
+- Fixed cases in test_symbolicIntegralTangentPower.ts: the seed's body (the right text passes, the text plus a slip
+  the size of quad's miss fails); two cancelling hyperbolic bodies whose piecewise sums round to a slipped text's value
+  (the slipped texts fail, the right one passes); and `confirmedByPieces` on its own, so the every-count rule and the
+  cancellation rule each have a case that goes red without it.
 
 ## Checked
 

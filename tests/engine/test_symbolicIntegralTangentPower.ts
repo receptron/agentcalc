@@ -6,7 +6,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { baseSeed, derivativeMatches, expectGeneratedIntegral, integralMatches, integralOf, SMALL, valueAt } from "./symbolicIntegralChecks.ts";
+import {
+  baseSeed,
+  confirmedByPieces,
+  derivativeMatches,
+  expectGeneratedIntegral,
+  integralMatches,
+  integralOf,
+  SMALL,
+  valueAt,
+} from "./symbolicIntegralChecks.ts";
 
 describe("INTEG.TEXT's rule for powers of TAN, COT, SEC, CSC and TANH", () => {
   it("reduces the power two at a time down to x or the first power's logarithm, over the body's own u", () => {
@@ -35,15 +44,20 @@ describe("INTEG.TEXT's rule for powers of TAN, COT, SEC, CSC and TANH", () => {
   });
 });
 
-// INTEGRATE over [2.82, −2.09] misses this body's integral past the check's agreement (scipy's quad does too), where its halves do not.
+// INTEGRATE over [2.82, −2.09] misses this body's integral past the check's agreement (scipy's quad does too), where its pieces do not.
 const QUAD_MISSED_BODY = "(1.5)*TANH(1.5*x + 0.5)^6";
 const QUAD_MISSED_ENDS: readonly [number, number] = [2.82, -2.09];
 // A slip the size of quad's miss, which the check must still catch.
 const QUAD_MISS_SIZED_SLIP = "1E-4*x";
-// An odd body whose integral over [−3.89, 3.89] is 0, where INTEGRATE summed over four pieces rounds to this slip's value.
+// Odd terms whose integral over [−r, r] is 0, while INTEGRATE's pieces of it cancel to their rounding.
 const CANCELLING_BODY = "(2)*SINH((3*x + 3)/2)^4 + (-2)*SINH((3*x + -3)/2)^4";
-const CANCELLING_END = 3.89;
-const CANCELLING_SLIP = "0.00001*x";
+// INTEGRATE summed over four pieces of [−3.89, 3.89] rounds to this slip's F(b) − F(a).
+const FOUR_PIECE_END = 3.89;
+const FOUR_PIECE_SLIP = "0.00001*x";
+// Over [−3.72, 3.72] with an even term added, both piece counts' sums round alike to the text whose x-term is this.
+const BOTH_COUNTS_END = 3.72;
+const BOTH_COUNTS_BODY = `${CANCELLING_BODY} + (1)*COSH((1*x + 1)/2)^2`;
+const [RIGHT_X_TERM, SLIPPED_X_TERM] = ["1/2*x", "0.49999875*x"];
 
 describe("the check of F(b) − F(a) against INTEGRATE", () => {
   it("passes the right text where INTEGRATE over the whole interval misses, and fails a text off by as much", () => {
@@ -52,9 +66,28 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
     assert.ok(!integralMatches(QUAD_MISSED_BODY, `${text} + ${QUAD_MISS_SIZED_SLIP}`, ...QUAD_MISSED_ENDS), text);
   });
 
-  it("fails a slipped text that one count of pieces rounds alike to", () => {
-    const text = `${String(integralOf(CANCELLING_BODY))} + ${CANCELLING_SLIP}`;
-    assert.ok(!integralMatches(CANCELLING_BODY, text, -CANCELLING_END, CANCELLING_END), text);
+  it("fails a slipped text that pieces cancelling to their rounding agree with", () => {
+    const fourPieceSlip = `${String(integralOf(CANCELLING_BODY))} + ${FOUR_PIECE_SLIP}`;
+    assert.ok(!integralMatches(CANCELLING_BODY, fourPieceSlip, -FOUR_PIECE_END, FOUR_PIECE_END), fourPieceSlip);
+    const right = String(integralOf(BOTH_COUNTS_BODY));
+    assert.ok(right.includes(RIGHT_X_TERM), right);
+    assert.ok(integralMatches(BOTH_COUNTS_BODY, right, -BOTH_COUNTS_END, BOTH_COUNTS_END), right);
+    const slipped = right.replace(RIGHT_X_TERM, SLIPPED_X_TERM);
+    assert.ok(!integralMatches(BOTH_COUNTS_BODY, slipped, -BOTH_COUNTS_END, BOTH_COUNTS_END), slipped);
+  });
+
+  it("confirms a miss only where every count's sum agrees, from pieces that do not cancel", () => {
+    const [agreeing, other] = [
+      { sum: 2, magnitude: 2 },
+      { sum: 3, magnitude: 3 },
+    ];
+    assert.ok(confirmedByPieces(2, [agreeing, agreeing]));
+    assert.ok(!confirmedByPieces(2, [agreeing, other]));
+    assert.ok(!confirmedByPieces(2, [other, agreeing]));
+    assert.ok(!confirmedByPieces(2, []));
+    assert.ok(!confirmedByPieces(2, [agreeing, { sum: 2, magnitude: 1e3 }]));
+    assert.ok(!confirmedByPieces(Number.NaN, [agreeing]));
+    assert.ok(!confirmedByPieces(2, [{ sum: Number.NaN, magnitude: Number.NaN }]));
   });
 });
 
