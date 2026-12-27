@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { answersTable, functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
 
 const DEPTH = 12;
@@ -33,15 +33,36 @@ const FORMULAS: readonly ((wrapper: string) => string)[] = [
 
 const BOUND = (wrapper: string): string => `=LET(d,RAND()<2,${nested(wrapper, 'IF(d,A11,A1)&"!"')})`;
 
+const BOUND_ANSWER = (wrapper: string): string => `=LET(d,RAND()<2,${nested(wrapper, 'IF(d,A11,d)&"!"')})`;
+
+/** How many times telling whether `formula` answers a table asks whether the call `name` does. */
+function tableQuestions(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const asked = { count: 0 };
+  functionRegistry.register({ ...definition, answersTableFor: () => ((asked.count += 1), false) });
+  try {
+    answersTable(formula);
+    return asked.count;
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
 describe("a failing calculation over a held decider's choice of references, nested in numeric functions", () => {
   ["ABS", "INT"].forEach((wrapper) =>
-    [...FORMULAS, BOUND].forEach((formulaOf) => {
+    [...FORMULAS, BOUND, BOUND_ANSWER].forEach((formulaOf) => {
       const formula = formulaOf(wrapper);
       it(`${formula.slice(0, 60)}… runs ${wrapper} once a level`, () => {
         assert.deepEqual(handlerRuns(wrapper, formula), { answer: "#VALUE!", runs: DEPTH });
       });
     }),
   );
+
+  it("asks once about a call nested in choices, as main does", () => {
+    const formula = `${"IF(TRUE,".repeat(DEPTH)}ABS(1)${",0)".repeat(DEPTH)}`;
+    assert.equal(tableQuestions("ABS", formula), 1);
+  });
 
   it("still lifts a choice whose answer is a range", () => {
     assert.deepEqual(answer('=ROWS(ABS(IF(RAND()<2,A1:A3,A1)&"!"))'), 3);
