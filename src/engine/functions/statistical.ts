@@ -35,7 +35,7 @@ import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf, followsToHandingChoice, handsDecidingOperands, writtenInPlace } from "./chosenArgument";
+import { chosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
@@ -264,12 +264,20 @@ function choiceCountaOf(arg: string, context: FunctionContext): number {
   }
 }
 
-const countaHandler: FunctionHandler = (args, context) =>
-  args.reduce((count, rawArg) => {
-    const arg = rawArg?.trim();
-    if (!arg) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
-    return count + (handsDecidingOperands(arg) ? choiceCountaOf(arg, context) : countaOf(arg, context));
-  }, 0);
+/** COUNTA, each argument read in place of a choice literals decide (`readerArgument`) where `readsChosen`. */
+const countaReader =
+  (readsChosen: boolean): FunctionHandler =>
+  (args, context) =>
+    args.reduce((count, rawArg) => {
+      const written = rawArg?.trim();
+      if (!written) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
+      const arg = readsChosen ? readerArgument(written) : written;
+      return count + (handsDecidingOperands(arg) ? choiceCountaOf(arg, context) : countaOf(arg, context));
+    }, 0);
+
+const countaHandler = countaReader(true);
+/** COUNTA reading each argument as written, as AGGREGATE's function 3 reads its references. */
+export const countaAsWritten = countaReader(false);
 
 const countifHandler: FunctionHandler = (args, context) => {
   const range = readCriteriaCells(context, requiredArg(context, args, 0));
