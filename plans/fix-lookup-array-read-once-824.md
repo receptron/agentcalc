@@ -13,7 +13,7 @@ where `readKeeping` permits: never for a Database call or a chart (`keptCall`, `
 - `rangeReadingOf` notes every value it reads ahead in a per-call map (`rangePlaceReads`, `evaluator.ts`), kept or
   not; the handler sees it as `FunctionContext.readAheadTableOf`, through `keptTableIn` with `calculatedOnce`: an
   argument written more than once in the call where it is calculated is not answered, a copy inside a text literal not
-  counting (`keptTableOf` keeps its exact-text count, which lifts and XLOOKUP's return array rely on).
+  counting, a copy being a run of the formula's own tokens (`keptTableOf` keeps its exact-text count, which lifts and XLOOKUP's return array rely on).
 - `lookupCells` searches a one-value lookup array (`isOneValueLookupArray`) as that value where one was read ahead,
   else reads it as before. Tables and references are read as before.
 

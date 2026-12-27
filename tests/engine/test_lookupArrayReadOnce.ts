@@ -90,6 +90,22 @@ describe("a one-value lookup array that is a Database call or a chart", () => {
     assert.deepEqual(answerFor("myDSUM"), answerFor("myTotal"));
     assert.deepEqual(answerFor("myTotal"), { answer: 30, draws: 4 });
   });
+
+  it("draws once beside a fallback that continues the lookup array's last number", () => {
+    const rows = [
+      ["n", "v", "c"],
+      [1, 10, "=RAND()<0.7"],
+      [2, 20, null],
+      [3, 30, null],
+    ];
+    const answerFor = (fallback: string) => {
+      const formula = `=XLOOKUP(51,DSUM(A1:B4,2,C1:C2)+1,B4,${fallback})`;
+      const data = rows.map((row, at) => [...row, at === 0 ? formula : null].map((v) => ({ v })));
+      return withScriptedDraws([0.5, 0.9, 0.1, 0.2], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[3]);
+    };
+    assert.deepEqual(answerFor("DSUM(A1:B4,2,C1:C2)+10"), { answer: 30, draws: 4 });
+    assert.deepEqual(answerFor("DSUM(A1:B4,2,C1:C2)+9"), { answer: 30, draws: 4 });
+  });
 });
 
 describe("a one-value lookup array the evaluator keeps", () => {
@@ -114,6 +130,8 @@ describe("calculatedOnce", () => {
     assert.equal(calculatedOnce(["DSUM(A,1)", '"DSUM(A,1)"'], "DSUM(A,1)"), true);
     assert.equal(calculatedOnce(['DSUM(A,"1")', 'DSUM(A,"2")'], 'DSUM(A,"1")'), true);
     assert.equal(calculatedOnce(["DSUM(A,1)", "myDSUM(A,1)"], "DSUM(A,1)"), true);
+    assert.equal(calculatedOnce(["DSUM(A,1)+1", "DSUM(A,1)+10"], "DSUM(A,1)+1"), true);
+    assert.equal(calculatedOnce(["DSUM(A,1)+1", "2*DSUM(A,1)+1"], "DSUM(A,1)+1"), false);
     assert.equal(calculatedOnce(["2", "B4"], "DSUM(A,1)"), false);
     assert.equal(calculatedOnce([], ""), false);
   });

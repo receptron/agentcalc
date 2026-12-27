@@ -10,13 +10,13 @@ import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
-import { followsNameCharacter } from "./nameCharacters";
+import { formulaTokens } from "./formulaTokens";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
 import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
-import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { SPREADSHEET_ERRORS, isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { isFormulaError, propagatedError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
 import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
@@ -112,21 +112,16 @@ export const keepsOperand = (text: string): boolean => {
 const ARGUMENT_JOINT = "\u0000";
 const writtenOnce = (args: readonly string[], text: string): boolean => args.join(ARGUMENT_JOINT).split(text).length === 2;
 
-/** Whether `text` is written exactly once across `args` where it is calculated: a copy inside a text literal, or one
- *  continuing a longer name (`myDSUM(` for `DSUM(`), is not. */
+/** Whether `text` is written exactly once across `args` where it is calculated: as a run of the formula's own tokens, so
+ *  a copy inside a text literal, or one inside a longer name or number (`myDSUM(`, `+10` for `+1`), is not one. */
 export const calculatedOnce = (args: readonly string[], text: string): boolean => {
-  if (text === "") return false;
-  const joined = args.join(ARGUMENT_JOINT);
-  const blanked = blankedLiterals(joined);
-  const blankedText = blankedLiterals(text);
-  const isCopy = (at: number): boolean => blanked.startsWith(blankedText, at) && !followsNameCharacter(joined, at);
-  const scan = { at: joined.indexOf(text), copies: 0 };
-  while (scan.at !== -1 && scan.copies < 2) {
-    if (isCopy(scan.at)) scan.copies += 1;
-    scan.at = joined.indexOf(text, scan.at + text.length);
-  }
-  return scan.copies === 1;
+  const wanted = tokenTexts(text);
+  if (wanted.length === 0) return false;
+  const written = args.flatMap((arg) => [...tokenTexts(arg), ARGUMENT_JOINT]);
+  return written.filter((_, at) => wanted.every((piece, offset) => written[at + offset] === piece)).length === 1;
 };
+
+const tokenTexts = (text: string): string[] => formulaTokens(text, SPREADSHEET_ERRORS).map((token) => token.text);
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
