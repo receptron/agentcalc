@@ -22,3 +22,5 @@ again by the reader rewrite (`soleIndexEnd` refused anything but a reference wri
 - Changed pins: `test_indexRangeEnds.ts` moves the drawing union and the drawing bracketed base to the accepted chains;
   `test_indexRangeEndDrawnChoice.ts` drops the `(A1:A4),INT(RAND())` row pinned at `#VALUE!` in three draws, which now
   answers 10 in one.
+  `test_drawnIndexAreaOnce.ts` (#803): the union row-0 pin moves from `#VALUE!` to 10, and `IF(1,2,RAND())` as the area,
+  pinned at `#VALUE!` as on main, moves to the new suite at 6 with no draw.

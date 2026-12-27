@@ -30,6 +30,7 @@ describe("a range ending at an INDEX over a union or a bracketed reference", () 
     assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)))", HIGH_FIRST), { answer: 6, draws: 1 });
     assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())))", HIGH_FIRST), { answer: 10, draws: 1 });
     assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())))", LOW_FIRST), { answer: 3, draws: 1 });
+    assert.deepEqual(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),1,1,IF(1,2,RAND())))", HIGH_FIRST), { answer: 6, draws: 0 });
   });
 
   it("reads a constant end as the area it picks", () => {
