@@ -32,6 +32,7 @@ import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pai
 import { dot } from "./projection";
 import { exactDot, exactSum } from "./exact-residual-math";
 import { countScores, type ScaledScores } from "./glm-count-score-math";
+import { exactProductScores, exactShrunkMoves, type SlopeFactors } from "./glm-exact-score-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { SMALLEST_NORMAL } from "./survreg-scaling";
 import { countRows, countsSeparate, mergedRows, type MergedRows } from "./glm-rows-math";
@@ -94,6 +95,9 @@ export interface GlmModel {
   countRange?: boolean;
   /** The fitted failure share 1 − μ from η, where 1 − μ from the rounded mean loses it: the binomial's log link. */
   fittedFailure?: (eta: number) => number;
+  /** dμ/dη/V(μ) as factors whose exact product the score takes (Gaussian log and inverse), so a cancelling group's
+   *  score is not lost to its terms' rounding. */
+  slopeFactors?: SlopeFactors;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -263,11 +267,8 @@ function irlsStepIn(
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
-  const scores: ScaledScores =
-    model.countRange === true
-      ? countScores(data, means, weighted.exponent)
-      : plainScores(splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means])));
-  const move = model.countRange === true ? movesOf(covariance, scores) : covariance.map((line) => dot(line, scores.scaled));
+  const scores = scoresIn(scaling, data, model, { weights, exponent: weighted.exponent }, beta, means);
+  const move = model.countRange === true || model.slopeFactors !== undefined ? movesOf(covariance, scores) : covariance.map((line) => dot(line, scores.scaled));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
   const deviations = residuals.map((residual, row) => Math.abs(residual) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits));
@@ -275,6 +276,20 @@ function irlsStepIn(
   // its share of 1 or of a predictor that cannot vanish, and an allowance there reads a steady escape as rounding.
   const rounding = (row: number): number => (model.link.reachesZeroMean ? hatRounding(data.design, covariance, weights, deviations, row) : 0);
   return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding };
+}
+
+/** The step's scores: a count fit's and a Gaussian log or inverse fit's exactly, each with its own power of two. */
+function scoresIn(
+  scaling: Scaling,
+  data: GlmData,
+  model: GlmModel,
+  weighted: { weights: readonly number[]; exponent: number },
+  beta: readonly number[],
+  means: readonly number[],
+): ScaledScores {
+  if (model.countRange === true) return countScores(data, means, weighted.exponent);
+  if (model.slopeFactors !== undefined) return exactProductScores(data, means, model.slopeFactors, weighted.exponent);
+  return plainScores(splitScores(data, model, weighted.weights, beta, means, valuesIn(scaling, [...data.ys, ...means])));
 }
 
 // Above this mean a share's upper tail 1 − μ is the smaller, and the one rounding would lose.
@@ -288,21 +303,18 @@ function rowScoreTerms(slope: number, outcome: number, mean: number, tail: { fit
 
 const plainScores = (scores: number[]): ScaledScores => ({ scaled: scores, exponents: scores.map(() => 0) });
 
-// The power of two a count fit's move past the doubles is brought within, its direction kept: halving goes on from it.
+// The power of two a fit's move past the doubles is brought within, its direction kept: halving goes on from it.
 const LARGEST_MOVE_POWER = 1022;
 
-/** Σ covariance·score per coefficient, each term scaled by its score's power after the product; a move past the
- *  doubles is shrunk, all coefficients by one power of two, so halving can still bring it back inside. */
+/** Σ covariance·score per coefficient, each term scaled by its score's power after the product; where that passes the
+ *  doubles, each move is summed exactly and rounded once, all shrunk by one power of two if the largest would pass
+ *  them, so halving can still bring it back inside and no smaller move is lost to the shrink. */
 function movesOf(covariance: readonly (readonly number[])[], scores: ScaledScores): number[] {
   const powerOf = (column: number): number => scores.exponents[column] ?? 0;
   const termsOf = (line: readonly number[]): number[] => line.map((entry, column) => entry * (scores.scaled[column] ?? 0));
   const moves = covariance.map((line) => termsOf(line).reduce((total, term, column) => total + timesPowerOfTwo(term, powerOf(column)), 0));
-  if (moves.every(Number.isFinite)) return moves;
-  const top = Math.max(...scores.scaled.map((_, column) => powerOf(column)));
-  const reduced = covariance.map((line) => termsOf(line).reduce((total, term, column) => total + timesPowerOfTwo(term, powerOf(column) - top), 0));
-  const largest = Math.max(...reduced.map((value) => Math.abs(value)));
-  const shrink = largest > 0 ? Math.ceil(Math.log2(largest)) + top - LARGEST_MOVE_POWER : 0;
-  return reduced.map((value) => timesPowerOfTwo(value, top - Math.max(shrink, 0)));
+  if (moves.every(Number.isFinite) || !covariance.flat().every(Number.isFinite)) return moves;
+  return exactShrunkMoves(covariance, scores, LARGEST_MOVE_POWER);
 }
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
