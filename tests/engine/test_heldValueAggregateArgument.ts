@@ -24,6 +24,7 @@ describe("an aggregate's argument calculated over a held value", () => {
     expectAnswers([
       ["=LET(d,1,SUM(ISNUMBER(d)))", 1],
       ["=LET(x,1,SUM(x>0))", 1],
+      ["=LET(x,1,y,2,SUM(x<y))", 1],
       ["=LET(x,TRUE,SUM(NOT(x)))", 0],
       ["=LET(x,FALSE,SUM(NOT(x)))", 1],
       ["=LET(r,RAND(),SUM(ISNUMBER(r)))", 1],
