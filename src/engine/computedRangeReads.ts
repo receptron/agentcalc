@@ -260,6 +260,13 @@ export const drawnArgumentKeys = (name: string, args: readonly string[], isCellC
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 
+/** Whether `name`'s call writes a whole LET as its first drawing argument, at a range place: the only LET
+ *  `drawnArgumentKeys` may keep. */
+export function writesRangeLet(name: string, args: readonly string[]): boolean {
+  const firstDrawing = args.findIndex(drawsAnew);
+  return firstDrawing >= 0 && rangeArgumentPlaces(name, args.length).includes(firstDrawing) && isWholeLet(args[firstDrawing] ?? "");
+}
+
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 
 /** The table `values` kept for an argument read ahead, blank elements kept; undefined where none was kept, or where
