@@ -4,11 +4,11 @@
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
 import { isCellPart, topLevelCalls, type WrittenCall } from "./topLevelCalls";
+import { cellStanding, type WrittenForms } from "./cellRewrite";
 import {
   drawnArgumentKeys,
   isCellCall,
-  writesRangeLet,
-  firstDrawingPlace,
+  isSoleRangeLetCall,
   keepsDrawingArguments,
   keepsDrawnArgument,
   keepsOperand,
@@ -423,28 +423,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
-/** The formula as `evaluateNamed` reads it on the way to `referenced`, for the readings that look back at it. */
-interface WrittenForms {
-  inlined: string;
-  resolved: string;
-  ranges: Map<string, FormulaValue>;
-  /** Whether the formula is the cell's own (`isCellPart`). */
-  isCellPart: () => boolean;
-}
-
-/** Whether `text` is one call written whole, nothing outside its brackets, that writes a LET it may keep
- *  (`writesRangeLet`): only such a call is read again unpadded, any other keeping its padded reading. */
-function isSoleRangeLetCall(text: string): boolean {
-  const [, name, argsStr] = text.match(SIMPLE_CALL) ?? [];
-  return name !== undefined && argsStr !== undefined && !closesBeforeEnd(argsStr) && writesRangeLet(name.toUpperCase(), parseFunctionArgs(argsStr));
-}
-
-/** Evaluates a text rewritten whole from a formula, standing for it: for the cell's formula (or a part `isCellPart`
- *  accepts) as `cellRewrite`. */
-const standingFor =
-  (isPart: boolean, context: EvaluatorContext) =>
-  (rewritten: string): FormulaValue =>
-    evaluateKeepingBlanks(rewritten, isPart ? { ...context, cellRewrite: rewritten } : context);
+const standingFor = cellStanding(evaluateKeepingBlanks);
 
 /** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
 function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isCellPart }: WrittenForms, context: EvaluatorContext): FormulaValue {
@@ -498,8 +477,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
         return standingFor(isCellPart(), context)(withReferences);
       }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
-      const standsForCall = isCellPart() && rewrittenOverArray !== null && keepsDrawingArguments(argsStr, rewrittenOverArray);
-      if (rewrittenOverArray !== null) return standingFor(standsForCall, context)(rewrittenOverArray);
+      if (rewrittenOverArray !== null) return standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray);
       const liftedValue =
         lifted.length > 0
           ? evaluateCallOverArrays(
@@ -524,8 +502,6 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
         throw refusal;
       }
       const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
-      // Taken before a drawing range is settled into `args` as a value, which would hide its draw.
-      const firstDrawing = firstDrawingPlace(handedArgs);
       const args = argumentsAsReferences(normalizedFuncName, handedArgs, context);
 
       // Validate argument count
@@ -563,7 +539,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls), firstDrawing);
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls), handedArgs);
       const readers = withComputedRanges(context, ranges, drawnKeys);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {

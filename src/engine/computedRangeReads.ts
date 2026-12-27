@@ -1,5 +1,7 @@
 import { blankElementsAsZero } from "./blankElement";
 import { parseFunctionArgs } from "./expressionText";
+import { FUNCTION_NAME_SOURCE } from "./functionName";
+import { closesBeforeEnd } from "./callExtent";
 import { bindingScopes, isBoundAt } from "./bindingScopes";
 import { isPermittedValueLet } from "./permittedValueLet";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
@@ -238,14 +240,15 @@ const NO_KEYS: DrawnKeys = new Map();
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
  *  first, so a call drawing nothing scans no sibling. A permitted LET is kept only at a range place of a call that is
  *  `isCellCall`, since a call around it may read it again, each read drawing anew, and only as the call's first drawing
- *  argument as written (`firstDrawing`, taken before an earlier range is settled into a value), since a reader may read
+ *  argument as written (taken from `handedArgs`, before an earlier range is settled into a value), since a reader may read
  *  its range before an earlier drawing argument. */
 export const drawnArgumentKeys = (
   name: string,
   args: readonly string[],
   isCellCall: () => boolean = () => false,
-  firstDrawing: number = firstDrawingPlace(args),
+  handedArgs: readonly string[] = args,
 ): DrawnKeys => {
+  const firstDrawing = firstDrawingPlace(handedArgs);
   const drawing = args.map(drawsAnew);
   if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
@@ -279,6 +282,15 @@ export function keepsDrawingArguments(argsText: string, rewritten: string): bool
 
 /** The place of the first of `args` that draws, or -1. */
 export const firstDrawingPlace = (args: readonly string[]): number => args.findIndex(drawsAnew);
+
+const SOLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "is");
+
+/** Whether `text` is one call written whole, nothing outside its brackets, that writes a LET it may keep
+ *  (`writesRangeLet`): only such a call is read again unpadded, any other keeping its padded reading. */
+export function isSoleRangeLetCall(text: string): boolean {
+  const [, name, argsText] = text.match(SOLE_CALL) ?? [];
+  return name !== undefined && argsText !== undefined && !closesBeforeEnd(argsText) && writesRangeLet(name.toUpperCase(), parseFunctionArgs(argsText));
+}
 
 /** Whether `name`'s call writes a whole LET as its first drawing argument, at a range place: the only LET
  *  `drawnArgumentKeys` may keep. */
