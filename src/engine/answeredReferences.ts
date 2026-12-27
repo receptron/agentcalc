@@ -3,14 +3,15 @@
  * rather than its value.
  */
 import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
-import { functionRegistry, answersChosenArgument, answersTable, liftedOperands } from "./registry";
+import { functionRegistry, answersChosenArgument, answersTable, liftedOperands, type FunctionContext } from "./registry";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
 import { keepsOperand } from "./computedRangeReads";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
-import { DEFERRED_CALL } from "./boundNames";
+import { DEFERRED_CALL, isEngineName } from "./boundNames";
+import { handedForCall, handedForPick } from "./handedArgumentsKept";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
 import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
@@ -69,13 +70,40 @@ const answersAlikeAgain = (text: string): boolean => {
 const STAND_IN = (): FormulaValue => 0;
 
 /** The reference a call a LET binds answers (`INDEX(A1:A5,3)` → `A3`), as LET's handler binds it. */
-const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...context, functionName: "LET" });
+const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...handingArguments(context), functionName: "LET" });
+
+/** `context` handing a picking call's arguments to its pick as the evaluator hands them to its handler, kept for the call. */
+const handingArguments = (context: EvaluatorContext): EvaluatorContext & Pick<FunctionContext, "argumentsAsHanded"> => ({
+  ...context,
+  argumentsAsHanded: (name, args) => {
+    const hand = (): string[] => argumentsAsReferences(name, args, context);
+    return keepsHanding(args) ? handedForPick(handingKey(name, args, context), hand) : hand();
+  },
+});
+
+/** A call's arguments as handed to its handler, taking the handing a pick of the same call in this cell made. */
+const callArgumentsAsReferences = (name: string, args: string[], context: EvaluatorContext): string[] => {
+  const hand = (): string[] => argumentsAsReferences(name, args, context);
+  return keepsHanding(args) ? handedForCall(handingKey(name, args, context), hand) : hand();
+};
+
+/** Whether the handing of `args` may be kept: each answers alike again and writes no name the engine binds, as a LAMBDA's
+ *  value may stand behind the same text with another value. */
+const keepsHanding = (args: string[]): boolean => args.every((arg) => answersAlikeAgain(arg) && !writesEngineName(blankedLiterals(arg)));
+
+const writesEngineName = (blanked: string): boolean => Array.from(blanked.matchAll(NAME_RUN), ([name]) => name).some(isEngineName);
+
+const handingKey = (name: string, args: string[], context: EvaluatorContext): string =>
+  [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, ...args].join(KEY_SEPARATOR);
+
+// No formula text holds this character, so the parts of a key never run together.
+const KEY_SEPARATOR = "\u0000";
 
 /** The reference a call answers where a formula reads the reference itself (OFFSET's), followed as ISREF follows it. */
 const calledReferenceOf =
   (context: EvaluatorContext): ReferenceOf =>
   (text) =>
-    referenceNamedBy(text, { ...context, functionName: "OFFSET" });
+    referenceNamedBy(text, { ...handingArguments(context), functionName: "OFFSET" });
 
 /** The range the LET call `text` answers, through LETs nested in its calculation, its values written in
  *  by `evaluate` and its calls answering a reference by `referenceOf`; or null. */
@@ -248,7 +276,17 @@ function slicedArgument(name: string, place: number, arg: string, context: Evalu
   return readsArgumentWhenNeeded(name, place) ? null : slicedReferenceBy(arg, context);
 }
 
-export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };
+export {
+  argumentsAsReferences,
+  blankAnswerFor,
+  blankChosenBy,
+  boundReferenceOf,
+  calledReferenceOf,
+  callArgumentsAsReferences,
+  handingArguments,
+  passingReader,
+  referencedOperands,
+};
 
 // Names a catching cell may not write anywhere, called or not: a binding may stand for a built-in whose arguments the
 // alike reading takes as unread, and a draw or sampler may run where an enclosing call is refused only after lifting.

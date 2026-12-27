@@ -98,6 +98,8 @@ export interface FunctionContext {
   isCellEmpty?: ((ref: string) => boolean) | undefined;
   /** Whether an argument is nothing but a reference to a blank cell, which evaluating reads as 0. */
   isBlankReference?: ((arg: string) => boolean) | undefined;
+  /** A call's arguments as the evaluator hands them to its handler (answeredReferences.ts `argumentsAsReferences`). */
+  argumentsAsHanded?: ((name: string, args: string[]) => string[]) | undefined;
   /** Read an ambiguous `01/02/2020` as day-first, as the sheet's own dates are. */
   preferDDMMYYYY?: boolean | undefined;
   /** Read formula date text month first, as en-US Excel does (timeText.ts `DateOrderFlags`). */

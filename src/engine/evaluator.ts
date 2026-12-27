@@ -23,7 +23,7 @@ import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, read
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { liftedOnce } from "./liftedOnce";
-import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
+import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
@@ -477,7 +477,7 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
         throw refusal;
       }
       const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
-      const args = argumentsAsReferences(normalizedFuncName, handedArgs, context);
+      const args = callArgumentsAsReferences(normalizedFuncName, handedArgs, context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {
@@ -550,6 +550,7 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
             getRangeGridCells: context.getRangeGridCells,
             valueOnlyRange: context.valueOnlyRange,
             isCellEmpty: context.isCellEmpty,
+            argumentsAsHanded: handingArguments(context).argumentsAsHanded,
             isBlankReference: (arg) => {
               const ref = loneReference(arg);
               return ref !== null && context.isCellEmpty?.(ref) === true;
