@@ -16,9 +16,14 @@ This is the first, bounded part of #720, scoped with Codex in a consult on the i
   is retried by IRLS from coefficients of 0, with the same iteration allowance, settling test and finalization.
   Where the retry fails too, the first error is answered.
 - `zeroRetryEligible` (`glm-zero-retry-math.ts`, pure) accepts two columns without a constant column, every
-  count lost beside 1 (1 + y = 1), and the positive counts' rows spanning both columns. A recession direction must
-  annihilate every positive count's row, so where those rows span the columns none exists and a finite maximum does.
-  The span is read from an exact two-row cross product in BigInt.
+  count lost beside 1 (1 + y = 1) and either 0 or a normal double, and the positive counts' rows spanning both
+  columns. A recession direction must annihilate every positive count's row, so where those rows span the columns
+  none exists and a finite maximum does. The span is read from an exact two-row cross product in BigInt. Review 1
+  found that subnormal counts settle off the maximum, since a mean's rounding there is as large as the count.
+- A retried fit is answered only where `inflationBound`, an upper bound on the coefficients' variance inflation
+  ac/(ac − b²) at weights e^η less every rounding its entries and determinant carry, is below LOGIT's limit. Review 1
+  found a fit within rounding of that limit answered in some units of x only.
+- The log-likelihood of counts far below 1 is 0 on main already (#882); the retried fits inherit it.
 - Left for later parts of #720: more columns, counts not lost beside 1, a solve that keeps small weights' digits,
   and the round-16 example whose small-weight information common scaling loses.
 
