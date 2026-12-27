@@ -162,7 +162,10 @@ describe("the confirmation of a miss on pieces", () => {
   it("integrates each piece at the confirming tolerance, budgeting each piece by its own size", () => {
     assert.deepEqual(pieceFormulas("x", -1, 1, 2), ["=INTEGRATE(LAMBDA(x, x), -1, 0, 1e-10)", "=INTEGRATE(LAMBDA(x, x), 0, 1, 1e-10)"]);
     assert.deepEqual([CONFIRMING_PIECES, CONFIRMING_TOLERANCE], [[8, 16], 1e-10]);
-    assert.deepEqual(piecewiseSum([0.5, -3.5]), { sum: -3, errorBudget: CONFIRMING_TOLERANCE * 1 + CONFIRMING_TOLERANCE * 3.5 });
+    assert.deepEqual(piecewiseSum([0.5, -3.5, 2.5]), {
+      sum: -0.5,
+      errorBudget: CONFIRMING_TOLERANCE * 1 + CONFIRMING_TOLERANCE * 3.5 + CONFIRMING_TOLERANCE * 2.5,
+    });
     assert.ok(Number.isNaN(piecewiseSum([1, "#NUM!"]).sum));
     assert.deepEqual(piecewiseSum([]), { sum: 0, errorBudget: 0 });
     assert.deepEqual(piecewiseSum([0]), { sum: 0, errorBudget: CONFIRMING_TOLERANCE });
