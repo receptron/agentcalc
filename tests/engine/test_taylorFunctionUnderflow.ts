@@ -11,7 +11,7 @@ import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rationa
 import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { recoveryPowerSeries, reducedPowerStart, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
-import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
+import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
@@ -553,7 +553,8 @@ describe("functionView of ATAN and ATANH", () => {
       const view = functionView(name, [a], a);
       const [start] = view?.bounds() ?? [];
       assert.equal(view?.trusted[0], false, name);
-      assert.deepEqual([plainValue(start?.value ?? scaledOf(0)), plainValue(start?.uncertainty ?? scaledOf(0))], [2 ** -1060, 2 ** -1110], name);
+      const inUnitsOf = (power: number, scaled: ScaledNumber | undefined): number => (scaled ? scaled.mantissa * 2 ** (scaled.exponent - power) : NaN);
+      assert.deepEqual([inUnitsOf(-1060, start?.value), inUnitsOf(-1110, start?.uncertainty)], [1, 1], name);
     }));
 });
 
