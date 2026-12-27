@@ -5,6 +5,7 @@ import { valueBelow } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { evaluateFormula } from "../../src/engine/evaluator.ts";
 
 const READING: MemberReading = {
   referenceOf: (call) => ({ "TAKE(A1:A2,1)": "A1", "INDEX(A1:A2,2)": "A2", "DROP(S!A1:A2,1)": "S!A2", "TAKE(A1:A2,0)": null })[call] ?? null,
@@ -349,5 +350,13 @@ describe("a drawn INDEX area looked back at in a formula the calculator normalis
       assert.equal(written[1], 1, shape("B1"));
       slices.forEach((slice) => assert.deepEqual(measure(shape(slice)), written, shape(slice)));
     });
+  });
+});
+
+describe("a root formula read without a cell", () => {
+  // Nothing is noted as the cell's formula, and the formula reads as before.
+  it("answers as written", () => {
+    const context = { rootFormula: "1+1", getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: () => 0 };
+    assert.equal(evaluateFormula("1+1", context), 2);
   });
 });
