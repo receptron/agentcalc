@@ -10,6 +10,9 @@ import { functionView, hasBoundedRoute } from "../../src/engine/functions/taylor
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
+import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
+import { taylorCoefficients } from "../../src/engine/functions/taylor-mode.ts";
 
 const LIMIT = 2 ** -40;
 const NUM = ["#NUM!"];
@@ -18,6 +21,15 @@ const LARGE = 1e300;
 const answerOf = (body: string, order: number): unknown[] => spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]);
 const factorial = (k: number): number => Array.from({ length: k }, (_, i) => i + 1).reduce((product, i) => product * i, 1);
 const isNear = (value: unknown, expected: number): boolean => typeof value === "number" && Math.abs(value - expected) <= LIMIT * Math.abs(expected);
+
+/** The names a LAMBDA body read from the worksheet while TAYLOR worked it at 0 to order 1. */
+function namesRead(body: string): string[] {
+  const node = parseBody(body, ["x"], new ExprStore());
+  assert.ok(node !== null, body);
+  const read: string[] = [];
+  taylorCoefficients(node, { variable: "x", x0: 0, order: 1, constantValue: (text) => (read.push(text), 1) });
+  return read;
+}
 
 /** Checks an answer against a function's known coefficients times LARGE: exact zeros exactly, the rest within the limit. */
 function assertLifted(body: string, coefficients: readonly number[]): void {
@@ -51,7 +63,6 @@ describe("TAYLOR of a function's coefficient below the normal doubles, lifted by
     assert.equal(answerOf("EXP(LN(3+x^2))*EXP(25)", 3)[3], 0);
   });
 
-  // e^(−745) is a subnormal with few digits; its plain product with the factor kept those few as if exact.
   it("refuses a lifted subnormal coefficient", () => assert.deepEqual(answerOf("1E300*EXP(-745+x)", 1), NUM));
 
   it("keeps structural zeros exact", () => {
@@ -90,6 +101,34 @@ describe("TAYLOR of a function's coefficient below the normal doubles, lifted by
 
   // Main's reading, every call's coefficients taken as exact, refused this product; the function's bound alone would not.
   it("keeps every refusal the plain reading makes", () => assert.deepEqual(answerOf("EXP(-744.2+x)*(0.65+0.65*x)", 1), NUM));
+});
+
+describe("TAYLOR's guard reading a function's lost coefficient through other nodes (#737)", () => {
+  it("refuses the lift through every node that forwards or forms its view", () => {
+    ["(EXP(-800+x)+0)", "(EXP(-800+x)-0)", "IF(1,EXP(-800+x),0)", "(-EXP(-800+x))", "EXP(-800+x)^1", "POWER(EXP(-800+x),1)"].forEach((call) =>
+      assert.deepEqual(answerOf(`1E300*${call}`, 1), NUM, call),
+    );
+  });
+
+  // Equal or opposite calls carry independent bounds, so a difference that cancels them is refused too: a conservative
+  // refusal, as the guard's bounds hold no correlation.
+  it("refuses a consumer's cancellation of two lost coefficients", () => {
+    assert.deepEqual(answerOf("EXP(-709+x)-EXP(-709+x)", 1), NUM);
+    assert.deepEqual(answerOf("SIN(1E-308*x)+SIN(-1E-308*x)", 1), NUM);
+  });
+
+  it("keeps a coefficient far below any lift, through products and whole powers", () => {
+    ["1*EXP(-726500+1E-200*x)", "1E300*EXP(-726500+1E-200*x)", "EXP(-400000+x)^4", "1*(EXP(-400000+x)^2)"].forEach((body) =>
+      assert.deepEqual(answerOf(body, 1), [0, 0], body),
+    );
+  });
+
+  it("does not evaluate an IF's left-out arm for a call's view", () => {
+    assert.deepEqual(namesRead("1+IF(0,EXP(A1+x))"), []);
+    assert.deepEqual(namesRead("1+IF(1,EXP(A1+x))"), ["A1"]);
+  });
+
+  // e^(−745) is a subnormal with few digits; its plain product with the factor kept those few as if exact.
 });
 
 describe("functionView", () => {
@@ -156,5 +195,9 @@ describe("functionView", () => {
   it("bounds a subnormal coefficient and trusts one the route cannot bound", () => {
     assert.deepEqual(functionView("EXP", [[-745, 1]], [Math.exp(-745), Math.exp(-745)])?.trusted, [false, false]);
     assert.deepEqual(functionView("EXP", [[-1e6, 1]], [0, 0])?.trusted, [true, true]);
+  });
+
+  it("is null for EXP whose start is past the exact reduction", () => {
+    assert.equal(functionView("EXP", [[-2e6, 1]], [0, 0]), null);
   });
 });
