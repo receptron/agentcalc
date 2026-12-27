@@ -80,7 +80,7 @@ import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VAL
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
-import { indexRangeEnds } from "./indexRangeEnds";
+import { indexRangeEnd } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
@@ -211,18 +211,19 @@ function calledReference(call: string, context: EvaluatorContext): string | null
   return indexCallReference(call, context, "area");
 }
 
-/** `arg` with the INDEX calls ending its range (`indexRangeEnds`) written, left to right, as the references they pick, each
- *  read as the range's own evaluation reads it in its turn; `arg` itself for any other text. */
+/** `arg` with the INDEX calls ending its range (`indexRangeEnd`) written, left to right, as the references they pick,
+ *  read where the argument is read, and the chain then bounded as the evaluator bounds it; `arg` for any other text. */
 export function rangeEndsWritten(arg: string, context: EvaluatorContext): string {
-  const [first] = indexRangeEnds(arg) ?? [];
-  if (first === undefined) return arg;
-  const call = arg.slice(first.start, first.end);
-  const [before, after] = [arg.slice(0, first.start), arg.slice(first.end)];
-  const blankCell = blankChosenBy(call, context);
-  if (blankCell !== null) return rangeEndsWritten(before + blankCell + after, context);
-  // `indexRangeEnds` permits only a call naming a reference or an error, so the reference read is never left unread.
-  const reference = calledReference(call, context) ?? call;
-  return rangeEndsWritten(joinedAtRangeOperator(before, reference, after, context.currentSheet), context);
+  const written = indexEndsJoined(arg, context);
+  if (written === arg) return arg;
+  return withRangeChainsBoundedInEvaluatorForm(withSheetsWrittenInEvaluatorForm(written, context.currentSheet ?? null));
+}
+
+function indexEndsJoined(arg: string, context: EvaluatorContext): string {
+  const end = indexRangeEnd(arg);
+  const reference = end === null ? null : indexCallReference(arg.slice(end.start, end.end), context, "area");
+  if (end === null || reference === null) return arg;
+  return indexEndsJoined(joinedAtRangeOperator(arg.slice(0, end.start), reference, arg.slice(end.end), context.currentSheet), context);
 }
 
 /** `rangeEndsWritten` for a function's reader, a failure written as its error code; one at a missing sheet `failsWhole`

@@ -63,7 +63,7 @@ export interface FunctionContext {
   getRowLocalExpression?: ((expression: string) => SparseGrid | null) | undefined;
   /** How many cells of a range hold something, a formula's "" included (COUNTA). */
   countFilledCells?: ((range: string) => number) | undefined;
-  /** An argument read where it is read: a range ending at INDEX calls (`indexRangeEnds`) as the reference they pick, a
+  /** An argument read where it is read: a range ending at INDEX calls (`indexRangeEnd`) as the reference they pick, a
    *  failure as its error code; any other argument as written. */
   rangeEndsWritten?: ((arg: string) => string) | undefined;
   /** An argument's value, a calculation that fails answered as its error value. */

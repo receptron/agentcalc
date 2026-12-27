@@ -39,14 +39,16 @@ export const liftsOverPositions = (args: readonly string[]): boolean =>
 
 const WHOLE_INDEX_CALL = /^INDEX\(/i;
 
-/** Whether `text` is one INDEX call, written right after its name, picking from a reference or union written in it with
- *  positions that answer no table: it then names a reference or answers an error, whatever its positions evaluate to. */
+/** Whether `text` is one INDEX call, written right after its name, picking from a reference or union written in it, each
+ *  area bounded, with positions that answer no table: it then names a reference or answers an error, whatever its
+ *  positions evaluate to. */
 export function picksWrittenReference(text: string): boolean {
   const open = text.indexOf("(");
   if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return false;
   const args = parseFunctionArgs(text.slice(open + 1, -1));
   const enough = args.length >= INDEX_FEWEST_ARGUMENTS && args.length <= INDEX_MOST_ARGUMENTS;
-  return enough && unionPieces(args[0] ?? "") !== null && !liftsOverPositions(args);
+  const areas = unionPieces(args[0] ?? "");
+  return enough && areas !== null && areas.every((area) => referenceBounds(area) !== null) && !liftsOverPositions(args);
 }
 
 /** Where each token starts in the text it was cut from. */
@@ -67,19 +69,15 @@ const operandSpan = (operand: RangeOperand, tokens: readonly FormulaToken[], sta
 
 const NAMES_INDEX = /INDEX\(/i;
 
-/** The spans of the INDEX calls among the operands of `text`, left to right, when the whole of it, without spaces at
- *  either end, is one range chain waiting on a call whose operands are each a reference or an INDEX call written alone
- *  that `picksWrittenReference` permits; null for any other text, which is read as before. */
-export function indexRangeEnds(text: string): CallSpan[] | null {
+/** The span of the first INDEX call among the operands of `text` when the whole of it, without spaces at either end, is
+ *  one range chain waiting on a call whose operands are references and INDEX calls written alone that
+ *  `picksWrittenReference` permits; null for any other text, which is read as before. */
+export function indexRangeEnd(text: string): CallSpan | null {
   if (!text.includes(":") || !NAMES_INDEX.test(text) || text !== text.trim()) return null;
   const tokens = formulaTokens(blankedLiterals(text), SPREADSHEET_ERRORS);
-  const operands = wholeChainAwaitingCall(tokens);
-  if (operands === null) return null;
+  const calls = wholeChainAwaitingCall(tokens)?.filter((operand) => operand.kind !== "reference") ?? [];
   const starts = tokenStarts(tokens);
-  const spans = operands.flatMap((operand) => (operand.kind === "reference" ? [] : [operandSpan(operand, tokens, starts)]));
-  const calls = operands.filter((operand) => operand.kind !== "reference");
-  const permitted = calls.every((operand, at) => operand.kind === "call" && !operand.bracketed && operand.sheet === null && picksAt(text, spans[at]));
-  return permitted ? spans : null;
+  const spans = calls.map((call) => (call.kind === "call" && !call.bracketed && call.sheet === null ? operandSpan(call, tokens, starts) : null));
+  const permitted = spans.every((span) => span !== null && picksWrittenReference(text.slice(span.start, span.end)));
+  return permitted ? (spans[0] ?? null) : null;
 }
-
-const picksAt = (text: string, span: CallSpan | undefined): boolean => span !== undefined && picksWrittenReference(text.slice(span.start, span.end));
