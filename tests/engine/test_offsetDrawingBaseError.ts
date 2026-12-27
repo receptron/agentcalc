@@ -10,6 +10,7 @@ import { answerWithNames } from "./formulaAnswers.ts";
 import { isPermittedOffsetFormula } from "../../src/engine/permittedOffsetFormula.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellFormulaDepth } from "../../src/engine/drawingOffsetBase.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 /** RAND's answers in turn. */
@@ -209,14 +210,35 @@ describe("a chain of cells each reading the next", () => {
   });
 });
 
-describe("a permitted cell reading another cell", () => {
-  // Each child is read while the parent is evaluated: one answering, one failing in evaluation, one failing to parse.
-  const CHILDREN = ["=ABS(0)", "=1/0", "=FOO(1)", "=SUM("];
-  it("leaves no cell's permission behind, whatever the cell it reads answers", () => {
-    const left = CHILDREN.map((child) => {
-      new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: "=OFFSET(RAND()/0,B1,0)" }, { v: child }]] }]);
-      return cellFormulaDepth();
-    });
-    assert.deepEqual(left, [0, 0, 0, 0]);
+/** How many cell formulas were under evaluation at each RAND a sheet whose first row is `row` drew. */
+function depthsAtDraws(row: readonly string[]): number[] {
+  const rand = functionRegistry.get("RAND");
+  assert.ok(rand !== undefined);
+  const depths: number[] = [];
+  functionRegistry.register({ ...rand, handler: () => (depths.push(cellFormulaDepth()), 0.5) });
+  try {
+    new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [row.map((v) => ({ v }))] }]);
+  } finally {
+    functionRegistry.register(rand);
+  }
+  return depths;
+}
+
+describe("a cell reading another cell while it is evaluated", () => {
+  // The child is evaluated inside the parent: its own permission sits above the parent's and is cut back when it is
+  // done, so the parent's draw after it is read at the parent's depth, whatever the child answered.
+  const CHILDREN: readonly (readonly [string, number[]])[] = [
+    ["=OFFSET(RAND()/0,0,0)", [2, 1]],
+    ["=RAND()/0", [2, 1]],
+    ["=FOO(1)", [1]],
+    ["=SUM(", [1]],
+  ];
+  it("draws the parent's RAND at the parent's depth after each child, and leaves none behind", () => {
+    const measured = CHILDREN.map(([child]) => depthsAtDraws(["=IFERROR(B1,0)+RAND()", child]));
+    assert.deepEqual(
+      measured,
+      CHILDREN.map(([, depths]) => depths),
+    );
+    assert.equal(cellFormulaDepth(), 0);
   });
 });
