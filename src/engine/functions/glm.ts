@@ -126,12 +126,14 @@ function successSide(chosen: SideFit, constant: ConstantColumn | null, successes
   return { fit: { ...fit, coefficients: exact.length === 1 ? exact.map((value) => nearestOf(value, 0)) : mapped }, rows, exactCoefficients: exact };
 }
 
-/** The first side's fit where its upper tail is resolved; else the other side's where that one is, #NUM! where it
- *  is not, and the first as before where the design has no other side. */
+/** The first side's fit where its upper tail is resolved; else, for a constant-only design, the other side's where
+ *  that one is certified, #NUM! otherwise; the first as before where the design has no other side. A retry with
+ *  more columns is #NUM!: a slope there is a difference of near-equal means none of the checks certifies. */
 function resolvedSide(first: SideFit, model: GlmModel, glmData: GlmData, successes: readonly number[], frame: SaturationFrame): Read<SideFit> {
   if (tailResolved(first.fit.means)) return first;
   const other = first.reflected === null ? complementedSide(successes, glmData.weights, glmData.design) : null;
   if (first.reflected === null && other === null) return first;
+  if (glmData.design.length > 1) return NUM_ERROR;
   const second = sideFit(model, glmData, successes, frame, other);
   return !isSpreadsheetErrorValue(second) && retryResolved(second, glmData) ? second : NUM_ERROR;
 }

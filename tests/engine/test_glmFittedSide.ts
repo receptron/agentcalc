@@ -123,6 +123,24 @@ describe("GLM's binomial identity fit retried onto its other side", () => {
   });
 });
 
+// Codex's rows: two near-equal groups whose slope is a difference of failure means no check certifies.
+const NEAR_EQUAL_TRIALS = 800000000000000;
+const nearEqualRows = (x: number): number[][] => [
+  [0, 0, 1],
+  [NEAR_EQUAL_TRIALS - 1, 0, NEAR_EQUAL_TRIALS - 1],
+  [0, x, 1],
+  [NEAR_EQUAL_TRIALS, x, NEAR_EQUAL_TRIALS],
+];
+const NEAR_EQUAL_SCALES = [1, 1e-30];
+
+describe("GLM's binomial identity retry with more than one column", () => {
+  NEAR_EQUAL_SCALES.forEach((x) => {
+    it(`is #NUM! for near-equal groups at x = ${x}`, () => {
+      assert.equal(spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', nearEqualRows(x))[0]?.[0], "#NUM!");
+    });
+  });
+});
+
 describe("predictorsResolved", () => {
   it("holds only where each predictor's rounding is within √ε of its mean", () => {
     assert.equal(predictorsResolved([[1, 1]], [0.25], [0.25, 0.25]), true);
@@ -137,6 +155,8 @@ describe("tailResolved", () => {
     assert.equal(tailResolved([2 ** -60, 0.25]), true);
     assert.equal(tailResolved([0.5, 1 - 2 ** -30]), false);
     assert.equal(tailResolved([1]), false);
+    assert.equal(tailResolved([1 - 2 ** -26]), true);
+    assert.equal(tailResolved([1 - 2 ** -26 + 2 ** -53]), false);
   });
 
   it("holds without means", () => {

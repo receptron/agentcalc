@@ -28,6 +28,8 @@ is, every fitted mean's rounding ε is within √ε of its 1 − μ (`tailResolv
   (`inversionResolved`). It answers `#NUM!` where no side is resolved, as #677 asks.
   Where the design has no other side (no constant column, or failures not exact), the first fit stands as before.
   Models other than binomial identity fit as before.
+- A retry is taken only for a constant-only design (Codex's decision consult in round 4). With more columns a slope
+  is a difference of near-equal means that none of the checks certifies, so such a retry is `#NUM!`.
 - `successSide` takes a constant-only fit's coefficient exact from the counts wherever either side reflects through
   a constant column, so a retry back onto the successes keeps #692's exact constant.
 
@@ -49,6 +51,8 @@ is, every fitted mean's rounding ε is within √ε of its 1 − μ (`tailResolv
 - `#NUM!` where the retry forms a mean by cancellation, near either edge, or loses its covariance through the
   inverse;
 - the closed-form standard error on a retry back onto the successes;
+- `#NUM!` for a retry with more than one column (near-equal groups at both x scales);
+- `tailResolved` accepting 1 − μ at √ε and rejecting just below it;
 - `tailResolved`, `predictorsResolved` and `complementedSide` unit cases.
 
 Two of these fail on main.
