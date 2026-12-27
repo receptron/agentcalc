@@ -3,7 +3,7 @@
  */
 
 import { familyOf, type FamilyName } from "./glm-families";
-import { LINKS, type LinkName } from "./glm-links";
+import { LINKS, type LinkName, type ShareTerms } from "./glm-links";
 import type { GlmModel } from "./glm-math";
 import { observedFor } from "./glm-observed-math";
 import type { SlopeFactors } from "./glm-exact-score-math";
@@ -17,11 +17,18 @@ export const glmModel = (name: FamilyName, linkName: LinkName, alpha: number): G
   concave: linkName === "identity" && (name === "binomial" || name === "poisson"),
   countRange: name === "poisson" && linkName === "log",
   ...(binomialLog(name, linkName) ? { fittedFailure: (eta: number) => -Math.expm1(eta) } : {}),
+  ...binomialShareTerms(name, linkName),
   ...(name === "gaussian" ? gaussianSlopeFactors(linkName) : {}),
 });
 
 /** The binomial's log link, whose means near 1 keep their failure shares from the counts and from η. */
 const binomialLog = (name: FamilyName, linkName: LinkName): boolean => name === "binomial" && linkName === "log";
+
+/** A binomial share link's derivatives from η, whose V(μ) is μ(1 − μ). */
+function binomialShareTerms(name: FamilyName, linkName: LinkName): { shareTerms?: (eta: number) => ShareTerms } {
+  const shareTerms = LINKS[linkName].shareTerms;
+  return name === "binomial" && shareTerms !== undefined ? { shareTerms } : {};
+}
 
 const GAUSSIAN_SLOPE_FACTORS: Partial<Record<LinkName, SlopeFactors>> = { log: (mean) => [mean], inverse: (mean) => [-mean, mean] };
 
