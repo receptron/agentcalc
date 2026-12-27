@@ -24,9 +24,12 @@ those as `#REF!` under the missing-sheet precedence, so they are left as they ar
   criteria) and binds no name with LET or LAMBDA (a bound name may stand for a built-in whose arguments the alike
   reading takes as unread). With a draw, held decisions and the lifted INDEX / MATCH read-ahead still refuse a formula
   naming a sheet the workbook lacks, so a catch there would read the draw otherwise; such a cell answers as before.
+
+## Left out
+
 - A missing sheet in a branch not taken, in `CHOOSE`/`IFS`/`SWITCH`, in an IFERROR inside a choosing call, a `LET` or
   another IFERROR's fallback, as a range end, under an operator (`&`, `+0`), in an IFERROR whose first argument may
-  answer a table, or in a cell that may draw: as before. Lifting that last limit needs the held-decision veto and the
+  answer a table, or in a cell that may draw, charts, reads Database criteria or binds a name: as before. Lifting that last limit needs the held-decision veto and the
   lifted read-ahead to tell a caught sheet from one that fails the call.
 
 ## Verification
