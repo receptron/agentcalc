@@ -8,9 +8,9 @@
  */
 
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
-import { boundedRecurrence, boundedStep, exact, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
+import { boundedStep, exact, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
-import { powerStep, RECOVERY_POWER_ROUTE, VIEW_POWER_ROUTE, type PowerRoute } from "./taylor-power-start-math";
+import { recoveryPowerSeries, viewPowerSeries } from "./taylor-power-start-math";
 import { boundedProduct, boundedQuotientSeries, boundedSum, exactSeries, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 
@@ -46,8 +46,8 @@ const circularQuotient = (pick: QuotientOfPair): BoundedRule =>
 const SQUARE_ROOT = 1 / 2;
 
 /** a^m by Miller's recurrence from its bounded start; null where a₀ is not above 0, where a^m may not be analytic. */
-const boundedConstantPower = (a: Series, m: number, route: PowerRoute): readonly Bounded[] | null =>
-  (a[0] ?? 0) > 0 && a.every(Number.isFinite) && Number.isFinite(m) ? boundedRecurrence(a.length, (power, k) => powerStep(a, m, k, power, route)) : null;
+const boundedConstantPower = (a: Series, m: number, series: (a: Series, m: number) => Bounded[]): readonly Bounded[] | null =>
+  (a[0] ?? 0) > 0 && a.every(Number.isFinite) && Number.isFinite(m) ? series(a, m) : null;
 
 const isConstant = (series: Series): boolean => series.slice(1).every((c) => c === 0);
 
@@ -56,7 +56,7 @@ const isConstant = (series: Series): boolean => series.slice(1).every((c) => c =
 const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bounded[] | null =>
   a === undefined || exponent === undefined || rest.length > 0 || isConstant(a) || !isConstant(exponent)
     ? null
-    : boundedConstantPower(a, exponent[0] ?? 0, VIEW_POWER_ROUTE);
+    : boundedConstantPower(a, exponent[0] ?? 0, viewPowerSeries);
 
 // Math.atan and the worksheet's ATANH are within an ulp or two of the exact value.
 const INVERSE_START_ROUNDING = 4 * Number.EPSILON;
@@ -86,7 +86,7 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   COT: circularQuotient(({ sine, cosine }) => [cosine, sine]),
   SEC: circularQuotient(({ cosine }, one) => [one, cosine]),
   CSC: circularQuotient(({ sine }, one) => [one, sine]),
-  SQRT: unary((a) => boundedConstantPower(a, SQUARE_ROOT, RECOVERY_POWER_ROUTE)),
+  SQRT: unary((a) => boundedConstantPower(a, SQUARE_ROOT, recoveryPowerSeries)),
   POWER: boundedPower,
   ATAN: unary((a) => boundedInverseTangent(a, 1, Math.atan(a[0] ?? 0))),
   ATANH: unary((a) => boundedInverseTangent(a, -1, Math.atanh(a[0] ?? 0))),
@@ -125,7 +125,11 @@ const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
   scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
 // A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
 const showsLoss = (bound: Bounded): boolean => isBounded(bound) && !isExactZero(bound) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));
-const standsAsExact = (value: number, bound: Bounded): boolean => !mayHaveLost(value) || !showsLoss(bound);
+// A coefficient may stand without a bound only where the rule's own range says so; a fail-closed rule needs a finite one.
+const standsAsExact = (value: number, bound: Bounded, failsClosed: boolean): boolean =>
+  !mayHaveLost(value) || ((!failsClosed || isBounded(bound)) && !showsLoss(bound));
+// The power route's start and weights reach past its carried exponents for a huge exponent, so it vouches only by a bound.
+const FAILS_CLOSED: ReadonlySet<string> = new Set(["POWER"]);
 
 /** The view of a call to `name` on `args` that answered `plain`; null where its rule has no bounded route here, or none of
  *  its coefficients is 0 or below the normal doubles, or the route takes no part: the plain coefficients stand as exact. */
@@ -135,6 +139,6 @@ export function functionView(name: string, args: readonly Series[], plain: Serie
   const bounded = rule(args);
   if (bounded === null) return null;
   const boundAt = (k: number): Bounded => bounded[k] ?? UNBOUNDED;
-  const trusted = plain.map((value, k) => standsAsExact(value, boundAt(k)));
+  const trusted = plain.map((value, k) => standsAsExact(value, boundAt(k), FAILS_CLOSED.has(name)));
   return { plain, trusted, bounds: () => plain.map((value, k) => (trusted[k] ? exact(value) : boundAt(k))) };
 }

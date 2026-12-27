@@ -8,8 +8,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { functionView, hasBoundedRoute, ROUTE_GENERATIONS } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rational-bounds.ts";
-import { boundedRecurrence, exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
-import { powerStep, RECOVERY_POWER_ROUTE, VIEW_POWER_ROUTE } from "../../src/engine/functions/taylor-power-start-math.ts";
+import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
+import { recoveryPowerSeries, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
@@ -292,6 +292,28 @@ describe("TAYLOR of a constant power, bounded by Miller's recurrence (#737)", ()
     assert.deepEqual(answerOf("1E300*(1+2^-1010*x)^-0.0001220703125", 1), [1e300, -1.1125369292536007e-8]);
   });
 
+  it("refuses a huge exponent's lifted loss, whether its weights or its start pass the doubles", () => {
+    ["1E300*(1+2^-1074*x)^(2^1000)", "1E300*POWER(1+2^-1074*x,2^1000)"].forEach((body) => assert.deepEqual(answerOf(body, 15), NUM, body));
+    assert.deepEqual(answerOf("1E300*(1+2^-1074*x)^(2^1000)", 1), [1e300, 5.2939559203393774e277]);
+    assert.deepEqual(answerOf("1*(1+2^-1074*x)^(2^1000)", 16).slice(-3), [1.5e-323, 0, 0]);
+  });
+
+  // The power view fails closed: past its carried exponents it vouches for nothing, so even a right 0 is refused here.
+  it("refuses a coefficient it cannot bound, by design", () => {
+    assert.deepEqual(answerOf("1*(2+x)^-3000000", 1), NUM);
+    assert.deepEqual(answerOf("1*(1.5+2^-1074*x)^(2^1000)", 1), NUM);
+  });
+
+  it("keeps an exact start and first derivative exact past the recurrence's rounding", () => {
+    assert.deepEqual(answerOf("1E300*((2+x)^-1060-1023*2^-1070)", 1), [7.905050333459945e-23, -4.290228916975381e-17]);
+    assert.deepEqual(answerOf("1E300*((2+x)^-1060-2^-1060)", 1), [0, -4.290228916975381e-17]);
+    assert.deepEqual(answerOf("1E300*((1+2^-1010*x)^0.0001220703125-1023*2^-1033*x)", 1), [1e300, 1.0864618449742195e-11]);
+    const [, exactDerivative] = viewPowerSeries([2, 3], -1060);
+    const [, roundedDerivative] = viewPowerSeries([2, 1 / 3], 3);
+    assert.equal(exactDerivative?.uncertainty.mantissa, 0);
+    assert.ok((roundedDerivative?.uncertainty.mantissa ?? 0) > 0);
+  });
+
   it("leaves a constant base's power as an input double, exact subnormal powers included", () => {
     assert.deepEqual(answerOf("1E300*(2^-1060-1023*2^-1070)", 1), [7.905050333459945e-23, 0]);
     assert.deepEqual(answerOf("1E300*(2^-1060-2^-1060)", 1), [0, 0]);
@@ -459,8 +481,8 @@ describe("functionView of SQRT", () => {
   // The view's power route has a tighter start and weights; SQRT keeps the recovery's, so no older refusal is lost.
   it("bounds the root by the root recovery's start and weights", () => {
     const a = [1.9, 3, 1.5, 0.25];
-    const recovery = boundedRecurrence(a.length, (power, k) => powerStep(a, 1 / 2, k, power, RECOVERY_POWER_ROUTE));
-    const view = boundedRecurrence(a.length, (power, k) => powerStep(a, 1 / 2, k, power, VIEW_POWER_ROUTE));
+    const recovery = recoveryPowerSeries(a, 1 / 2);
+    const view = viewPowerSeries(a, 1 / 2);
     assert.notDeepEqual(recovery, view);
     assert.deepEqual(functionView("SQRT", [a], [0, 0, 0, 0])?.bounds(), recovery);
   });
