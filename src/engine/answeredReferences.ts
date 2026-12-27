@@ -32,6 +32,7 @@ import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
 import { answersValueByGrammar } from "./valueGrammar";
+import { writesOccurrence } from "./heldOccurrences";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
@@ -195,13 +196,16 @@ function referenceAnsweredBy(text: string, context: EvaluatorContext): string | 
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
   // A union's areas are told apart before its operands are read, so a slice in one stays as written there.
   const inList = writesList(formula);
-  // Probed right to left, as each probe may call a workbook function whose answers follow the order of calls.
-  const answered = operands.toReversed().flatMap(({ kind, start, end }) => {
+  // Probed right to left, as each probe may call a workbook function whose answers follow the order of calls; a held
+  // reference (heldOccurrences.ts) is resolved by its probe, so a formula holding one is probed in the order written.
+  const probed = writesOccurrence(formula) ? operands : operands.toReversed();
+  const answered = probed.flatMap(({ kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
     const operand = formula.slice(start, end);
     const reference = kind !== "call" || whole ? null : (referenceAnsweredBy(operand, context) ?? (inList ? null : slicedReferenceBy(operand, context)));
     return reference === null ? [] : [{ start, end, reference }];
   });
+  answered.sort((first, second) => second.start - first.start);
   const pieces: string[] = [];
   const spliced: TextSpan[] = [];
   const written = { from: 0, length: 0 };

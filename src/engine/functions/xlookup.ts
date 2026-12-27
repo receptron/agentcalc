@@ -30,6 +30,7 @@ import { readingOnce } from "./readingOnce";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
+import { committedReference } from "../heldOccurrences";
 import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
@@ -200,7 +201,8 @@ function pickedArgument(args: string[], once: FunctionContext, returnBounds: Ran
   const matchIdx = xlookupSearch(args, once);
   const fallback = args[3]?.trim() ?? "";
   if (isSpreadsheetErrorValue(matchIdx) || (matchIdx === -1 && fallback === "") || calculatesToError(lookupArray, once)) return null;
-  if (matchIdx === -1) return fallback;
+  // A reference held unread (heldOccurrences.ts) is picked as the reference or error it resolves to, once.
+  if (matchIdx === -1) return committedReference(fallback) ?? fallback;
   const lookupBounds = lookupArrayBounds(lookupArray, once);
   const found = lookupBounds === undefined ? null : lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
   return found === null ? null : referenceText(found);
