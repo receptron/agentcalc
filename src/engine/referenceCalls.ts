@@ -48,6 +48,7 @@ import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissin
 import { missingSheetBehindError } from "./missingSheetPrecedence";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
+import { answersNoReference } from "./drawnChoiceText";
 import { isCellReferenceArgument } from "./cellReferenceArgument";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { joinedOnSheets } from "./rangeOperandBrackets";
@@ -117,15 +118,16 @@ const OFFSET_ARGS = { min: 3, max: 5 };
 
 const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
 
-/** Whether `text` holds an OFFSET call whose reference is a calculation (`OFFSET(IF(TRUE,A1),0,0)`):
- *  read ahead of its evaluation, such a call names no reference (#VALUE!), though evaluated it does. */
+/** Whether `text` holds an OFFSET call whose reference is a calculation that may name one (`OFFSET(IF(TRUE,A1),0,0)`):
+ *  read ahead of its evaluation, such a call names no reference (#VALUE!), though evaluated it does. A base writing no
+ *  reference (`answersNoReference`, as `1/0`) answers alike either way: OFFSET's error. */
 export function holdsOffsetOfCalculation(text: string): boolean {
   const blanked = blankedLiterals(text);
   return matchesStartingNames(blanked, OFFSET_CALL).some((match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     const close = closingBracket(blanked, open);
     const base = (parseFunctionArgs(text.slice(open + 1, close === -1 ? text.length : close))[0] ?? "").trim();
-    return unionPieces(base) === null && loneWrittenError(base) === undefined;
+    return unionPieces(base) === null && loneWrittenError(base) === undefined && !answersNoReference(base, (name) => functionRegistry.isBuiltIn(name));
   });
 }
 
