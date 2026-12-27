@@ -286,8 +286,15 @@ function rangeKeptQuotient(plain: Series, numerator: SeriesView, divisor: Series
   return keptFrom(plain, tainted, () => quotient.series, [], quotient.tainted);
 }
 
+/** Per coefficient of a product, whether it lost a term itself or a term a_j·b_{k−j} reads a loss. */
+function productReadsLoss(plain: Series, [left, right]: readonly SeriesView[], lost: readonly boolean[]): boolean[] {
+  const [a, b] = [operandReads(left ?? plainView([])), operandReads(right ?? plainView([]))];
+  return plain.map((_, k) => lost[k] === true || indices(k + 1).some((j) => termReadsLoss(a(j), b(k - j))));
+}
+
 /** +, −, · or / kept from underflow: the plain answer where no coefficient read a value lost to underflow, otherwise
- *  each such coefficient bounded. A sum or product checks those it would also taint from the coefficients vouched for. */
+ *  each such coefficient bounded. A sum checks those it would also taint from the coefficients vouched for; a product
+ *  those that lost a term or read a loss through one. */
 export function rangeKeptOperation(operator: RationalOperator, plain: Series, operands: readonly SeriesView[]): RangeKept {
   const [left, right] = [operands[0] ?? plainView([]), operands[1] ?? plainView([])];
   if (operator === "/") return rangeKeptQuotient(plain, left, right);
@@ -301,7 +308,7 @@ export function rangeKeptOperation(operator: RationalOperator, plain: Series, op
     intactIn(plain, operands, ({ trusted }) => trusted),
     lost,
   );
-  const checked = taintedAt(operator === "*", intactIn(plain, operands, vouchedOf), lost);
+  const checked = operator === "*" ? productReadsLoss(plain, operands, lost) : taintedAt(false, intactIn(plain, operands, vouchedOf), lost);
   if (!tainted.includes(true)) return unchanged(plain);
   const [a, b] = [left.bounds(), right.bounds()];
   const bounded = operator === "*" ? boundedProduct(a, b) : boundedSum(a, b, operator === "+" ? 1 : -1);
