@@ -305,7 +305,15 @@ const WHOLE_READERS = [
   "=SHEET(_)",
   '=CELL("row",_)',
   "=AGGREGATE(14,4,A1:A4,_)",
+  "=AGGREGATE(15,4,A1:A4,_)",
+  "=AGGREGATE(16,4,A1:A4,_)",
+  "=AGGREGATE(17,4,A1:A4,_)",
+  "=AGGREGATE(18,4,A1:A4,_)",
+  "=AGGREGATE(19,4,A1:A4,_)",
   "=SUBTOTAL(3,_)",
+  "=ISFORMULA(_)",
+  "=FORMULATEXT(_)",
+  "=SHEETS(_)",
   "=PHONETIC(_)",
   "=GETPIVOTDATA(_,A1)",
   '=GETPIVOTDATA("x",_)',
@@ -315,7 +323,17 @@ const WHOLE_READERS = [
 // Choices whose decision may hand its tables on, each answering values.
 const HANDING_CHOICES = ["IF(RANDARRAY(1,A2)<0.2,1,2)", 'IFS(RANDARRAY(1,A2)<0.2,"a",TRUE,"b")', "IFERROR(1/(RANDARRAY(1,A2)<0.2),A3)"];
 // IF and CHOOSE that a written literal decides to choose `_`, the last two nested.
-const LITERAL_CHOICES = ["IF(TRUE,_,0)", "if(1,_)", "IF(0.5,_,0)", "CHOOSE(2,0,_)", "(IF(TRUE,_,0))", "IF(TRUE,IF(FALSE,0,_),0)", "CHOOSE(1,IF(0,1,_))"];
+const LITERAL_CHOICES = [
+  "IF(TRUE,_,0)",
+  "if(1,_)",
+  "IF(0.5,_,0)",
+  "CHOOSE(2,0,_)",
+  "(IF(TRUE,_,0))",
+  "IF(TRUE,IF(FALSE,0,_),0)",
+  "CHOOSE(1,IF(0,1,_))",
+  "IF(TRUE,(_),0)",
+  "CHOOSE(1,((_)))",
+];
 const DRAW_SCRIPT: readonly CellArray[] = [[[0.1, 0.1]], [[0.9, 0.9]], [[0.1, 0.9]]];
 
 describe("a whole-argument reader reads a choice literals decide as the choice it chooses", () => {
@@ -333,13 +351,14 @@ describe("a whole-argument reader reads a choice literals decide as the choice i
 
   it("reads a choice anything but literals decides as before", () => {
     const choice = HANDING_CHOICES[0] ?? "";
-    ["IFS(FALSE,0,TRUE,_)", 'IF("TRUE",_,0)', "IF(-1,_,0)"].forEach((outer) => {
+    ["IFS(FALSE,0,TRUE,_)", 'IF("TRUE",_,0)', "IF(-1,_,0)", "SWITCH(1,1,_,0)"].forEach((outer) => {
       const formula = `=SINGLE(${outer.replace("_", choice)})`;
       assert.deepEqual(drawnBelow(formula, DRAW_SCRIPT), { answer: [[2]], draws: 2 }, formula);
     });
     assert.deepEqual(drawnBelow(`=SINGLE(IF(SUM(RANDARRAY(1,A2))<1,${choice},0))`, DRAW_SCRIPT), { answer: [[0]], draws: 3 });
     assert.deepEqual(drawnBelow(`=SINGLE(IF (TRUE,${choice},0))`, DRAW_SCRIPT), { answer: [["#NAME?"]], draws: 2 });
     assert.deepEqual(drawnBelow(`=AGGREGATE(1,4,A1,IF(TRUE,${choice},0))`, DRAW_SCRIPT), { answer: [[4 / 3]], draws: 3 });
+    assert.deepEqual(drawnBelow(`=AGGREGATE(3,4,IF(TRUE,${choice},0))+SUM(RANDARRAY(1,A2))`, DRAW_SCRIPT), { answer: [[3]], draws: 3 });
     assert.deepEqual(drawnBelow(`=ROWS(IF(A1>0,${choice},0))`, DRAW_SCRIPT), { answer: [[1]], draws: 2 });
     assert.deepEqual(drawnBelow(`=AGGREGATE(9,4,A1,IF(TRUE,${choice},0))`, DRAW_SCRIPT), { answer: [[4]], draws: 3 });
   });

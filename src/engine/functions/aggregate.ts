@@ -30,6 +30,7 @@ import { numberWritten } from "../emptyArgumentNumber";
 import { numberArg } from "./distribution-args";
 import { referencedAsWritten, referencedInReaderScope } from "./workbook-info";
 import { readerArgument } from "./chosenArgument";
+import { countaAsWritten } from "./statistical";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
 // Excel takes up to 253 references after function_num and options.
@@ -93,6 +94,9 @@ function withoutErrors(arg: string, context: FunctionContext, options: Aggregate
   return kept.length === 0 ? [] : [`{${kept.map(constantElement).join(",")}}`];
 }
 
+// The functions 1–13 delegate to whose own handler reads a choice literals decide in place of its argument.
+const AS_WRITTEN_HANDLERS: Readonly<Record<string, FunctionHandler>> = { COUNTA: countaAsWritten };
+
 /** Functions 1–13 over the references cut around the cells left out, and calculated arguments
  *  with their errors gone; `fourth` is the fourth argument's reading, when one was made. */
 function overReferences(name: string, args: string[], context: FunctionContext, options: AggregateOptions, fourth: FourthReading | null): FormulaValue {
@@ -105,7 +109,7 @@ function overReferences(name: string, args: string[], context: FunctionContext, 
   const refs = args.flatMap((arg, index) => (index < LEADING_ARGS ? [] : handed(arg, index)));
   const func = functionRegistry.get(name);
   if (!func) return VALUE_ERROR;
-  return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });
+  return refs.length === 0 ? answerOverNothing(name) : (AS_WRITTEN_HANDLERS[name] ?? func.handler)(refs, { ...context, functionName: name });
 }
 
 /** What reading an argument as a reference finds: written as one, or read as one through OFFSET, IF, a union, … */

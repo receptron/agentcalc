@@ -19,6 +19,7 @@ import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { literallyChosenArgument } from "./literalChoice";
+import { withoutGroupingBrackets } from "../bracketedReference";
 import { isUnion } from "../referenceAreas";
 import { adjacentCallParts, answersWrittenReference } from "../writtenReferenceChoice";
 import { randomCallsMade } from "../randomCalls";
@@ -235,8 +236,9 @@ export function followsToHandingChoice(choice: string, chosen: string): boolean 
 export const readerArgument = (arg: string): string => handingChoiceThrough(arg) ?? arg;
 
 function handingChoiceThrough(arg: string): string | null {
-  const chosen = literallyChosenArgument(arg, takesArgumentCount)?.trim();
-  if (chosen === undefined) return null;
+  const picked = literallyChosenArgument(arg, takesArgumentCount);
+  if (picked === null) return null;
+  const chosen = withoutGroupingBrackets(picked.trim());
   return handsDecidingOperands(chosen) ? chosen : handingChoiceThrough(chosen);
 }
 

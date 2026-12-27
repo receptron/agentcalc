@@ -17,8 +17,10 @@ was rejected there because a second occurrence spelled alike could take the firs
   it is a choice whose decision may hand its tables on; otherwise the argument as written. Nothing is evaluated to decide.
 - The reader reads, scopes and calculates that text in place of its argument: SINGLE and `@`, ROW, COLUMN, ROWS, COLUMNS,
   AREAS, TRIMRANGE, COUNTA (each argument), COUNTBLANK, the `referenced` readers (ISREF, ISFORMULA, FORMULATEXT, SHEET,
-  CELL, PHONETIC, GETPIVOTDATA), and AGGREGATE's k for functions 14 to 19. AGGREGATE's references for functions 1 to 13
-  are read as written (`referencedAsWritten`), as before.
+  CELL, PHONETIC, GETPIVOTDATA, SHEETS), and AGGREGATE's k for functions 14 to 19. AGGREGATE's references for functions 1 to 13
+  are read as written (`referencedAsWritten`), as before, and function 3 hands them to COUNTA read as written
+  (`countaAsWritten`). Grouping brackets around a chosen argument are dropped before it is tested, as `chosenReading`
+  drops them.
 
 ## Left out (still under #279)
 
