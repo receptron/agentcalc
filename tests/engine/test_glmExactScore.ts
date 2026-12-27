@@ -66,14 +66,14 @@ const LARGEST_MOVE_POWER = 1022;
 
 describe("exactShrunkMoves", () => {
   it("keeps every finite move where one covariance product alone passes the doubles", () => {
-    // 2^1023·1.5 overflows before its score's 2^−1100; the other moves sit 2^1000 and 2^−3 apart from it.
+    // 1.5·2^1023 times its mantissa 1.5 overflows before its score's 2^−1100; the other moves sit 2^1000 and 2^−3 apart.
     const covariance = [
-      [2 ** 1023, 0, 0],
+      [1.5 * 2 ** 1023, 0, 0],
       [0, 1, 0],
       [0, 0, 1],
     ];
     const moves = exactShrunkMoves(covariance, { scaled: [1.5, 1, 1.25], exponents: [-1100, 1000, -3] }, LARGEST_MOVE_POWER);
-    assert.deepEqual(moves, [1.5 * 2 ** -77, 2 ** 1000, 1.25 * 2 ** -3]);
+    assert.deepEqual(moves, [2.25 * 2 ** -77, 2 ** 1000, 1.25 * 2 ** -3]);
   });
 
   it("shrinks every move by one power of two where the largest passes the doubles, their ratios kept", () => {
