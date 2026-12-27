@@ -7,12 +7,14 @@
  * nothing. Consumers keep their plain answer only within a carried bound. Every other coefficient is taken as exact. Pure.
  */
 
-import { scaledSum, type Piece } from "./exact-residual-math";
-import { exact, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
+import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
+import { boundedStep, exact, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
 import { recoveryPowerSeries, viewPowerSeries } from "./taylor-power-start-math";
-import { boundedQuotientSeries, type SeriesView } from "./taylor-rational-bounds";
+import { boundedQuotientSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
+import { arcCosine, arcSine, inverseHyperbolicCosine } from "./trigonometry-math";
+import type { SpreadsheetError } from "../spreadsheet-errors";
 
 type BoundedRule = (args: readonly Series[]) => readonly Bounded[] | null;
 
@@ -58,6 +60,77 @@ const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bound
     ? null
     : boundedConstantPower(a, exponent[0] ?? 0, viewPowerSeries);
 
+// Math.atan and the worksheet's ATANH are within an ulp or two of the exact value.
+const INVERSE_START_ROUNDING = 4 * Number.EPSILON;
+
+/** constant + sign·a², each coefficient's products exact and its sum rounded once, so a radicand near 0 keeps its digits. */
+const boundedRadicand = (a: Series, constant: number, sign: number): Bounded[] =>
+  a.map((_, k) =>
+    boundedStep({
+      products: [...(k === 0 ? [[exact(constant)]] : []), ...Array.from({ length: k + 1 }, (_, i) => [exact(sign * (a[i] ?? 0)), exact(a[k - i] ?? 0)])],
+      divisors: [],
+    }),
+  );
+
+/** ATAN (sign 1) or ATANH (sign −1): f₀ from the worksheet's start, then f_k = (1/k)·Σ j·a_j·g_{k−j} over the bounded
+ *  g = 1/(1 + sign·a²); null where the start is no finite number or g's divisor bound reaches 0. */
+function boundedInverseTangent(a: Series, sign: number, start: number): readonly Bounded[] | null {
+  const one = a.map((_, k) => exact(k === 0 ? 1 : 0));
+  const g = Number.isFinite(start) && a.every(Number.isFinite) ? boundedQuotientSeries(one, boundedRadicand(a, 1, sign)) : null;
+  if (g === null) return null;
+  const tail = (k: number): Bounded =>
+    boundedStep({ products: Array.from({ length: k }, (_, i) => [exact(i + 1), exact(a[i + 1] ?? 0), g[k - i - 1] ?? UNBOUNDED]), divisors: [k] });
+  return a.map((_, k) => (k === 0 ? rounded(scaledOf(start), INVERSE_START_ROUNDING) : tail(k)));
+}
+
+const SQUARE_ROOT_ROUNDING = 2 * Number.EPSILON;
+// The root's spread is worked in rounded arithmetic; this keeps it above what it bounds.
+const ROOT_MARGIN = 1 + 2 ** -30;
+
+/** √r within its bound, for r above 0 throughout it: |√(v + Δ) − √v| ≤ δ/√v, plus the root's rounding; null otherwise. */
+function boundedRoot({ value, uncertainty }: Bounded): Bounded | null {
+  if (!(value.mantissa > 0) || !excludesZero({ value, uncertainty })) return null;
+  const given = scaledOf(value.mantissa, value.exponent);
+  const even = given.exponent % 2 === 0 ? given : { mantissa: 2 * given.mantissa, exponent: given.exponent - 1 };
+  const root = scaledOf(Math.sqrt(even.mantissa), even.exponent / 2);
+  const spread = scaledSum([
+    [(ROOT_MARGIN * uncertainty.mantissa) / root.mantissa, uncertainty.exponent - root.exponent],
+    [SQUARE_ROOT_ROUNDING * root.mantissa, root.exponent],
+  ]);
+  return { value: root, uncertainty: spread };
+}
+
+/** h = √r from h² = r: h_k = (r_k − Σ_{0<i<k} h_i·h_{k−i})/(2h₀); null where r₀'s bound reaches 0. */
+function boundedRootSeries(r: readonly Bounded[]): Bounded[] | null {
+  const start = boundedRoot(r[0] ?? UNBOUNDED);
+  const inverse = start === null ? null : reciprocal(start);
+  if (start === null || inverse === null) return null;
+  const term = (h: readonly Bounded[], k: number, i: number): Bounded[] => [negated(h[i] ?? UNBOUNDED), h[k - i] ?? UNBOUNDED, inverse];
+  return r.reduce<Bounded[]>((h, rk, k) => {
+    h.push(k === 0 ? start : boundedStep({ products: [[rk, inverse], ...Array.from({ length: k - 1 }, (_, i) => term(h, k, i + 1))], divisors: [2] }));
+    return h;
+  }, []);
+}
+
+interface RootInverse {
+  start: (a0: number) => number | SpreadsheetError;
+  constant: number;
+  sign: number;
+  direction: number;
+}
+
+/** ASIN, ACOS, ASINH or ACOSH: f₀ from the worksheet's start, then f_k = q_{k−1}/k for the bounded q = direction·a′/√r,
+ *  r = constant + sign·a²; null where the start is no finite number or r's bound reaches 0 (an endpoint). */
+const rootInverse = ({ start, constant, sign, direction }: RootInverse): BoundedRule =>
+  unary((a) => {
+    const value = start(a[0] ?? 0);
+    const root = typeof value === "number" && Number.isFinite(value) && a.every(Number.isFinite) ? boundedRootSeries(boundedRadicand(a, constant, sign)) : null;
+    const slope = a.map((_, k) => boundedStep({ products: [[exact(direction * (k + 1)), exact(a[k + 1] ?? 0)]], divisors: [] }));
+    const q = root === null ? null : boundedQuotientSeries(slope, root);
+    if (typeof value !== "number" || q === null) return null;
+    return a.map((_, k) => (k === 0 ? rounded(scaledOf(value), INVERSE_START_ROUNDING) : boundedStep({ products: [[q[k - 1] ?? UNBOUNDED]], divisors: [k] })));
+  });
+
 const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   EXP: unary(boundedExpSeries),
   LN: unary(boundedLnSeries),
@@ -73,6 +146,12 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   CSC: circularQuotient(({ sine }, one) => [one, sine]),
   SQRT: unary((a) => boundedConstantPower(a, SQUARE_ROOT, recoveryPowerSeries)),
   POWER: boundedPower,
+  ATAN: unary((a) => boundedInverseTangent(a, 1, Math.atan(a[0] ?? 0))),
+  ATANH: unary((a) => boundedInverseTangent(a, -1, Math.atanh(a[0] ?? 0))),
+  ASIN: rootInverse({ start: arcSine, constant: 1, sign: -1, direction: 1 }),
+  ACOS: rootInverse({ start: arcCosine, constant: 1, sign: -1, direction: -1 }),
+  ASINH: rootInverse({ start: Math.asinh, constant: 1, sign: 1, direction: 1 }),
+  ACOSH: rootInverse({ start: inverseHyperbolicCosine, constant: -1, sign: 1, direction: 1 }),
 };
 
 /** The rules with a bounded route, in the order they were given one. A route's bound can vouch for a lift an earlier
@@ -82,7 +161,17 @@ const SECOND_ROUTES = [...FIRST_ROUTES, "LOG", "LOG10"];
 const THIRD_ROUTES = [...SECOND_ROUTES, "TAN", "COT", "SEC", "CSC"];
 const FOURTH_ROUTES = [...THIRD_ROUTES, "SQRT"];
 /** POWER names both `^` and POWER(): a power the rational bounds take (a whole one from 0 to 64) keeps their view. */
-export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [FIRST_ROUTES, SECOND_ROUTES, THIRD_ROUTES, FOURTH_ROUTES, [...FOURTH_ROUTES, "POWER"]];
+const FIFTH_ROUTES = [...FOURTH_ROUTES, "POWER"];
+const SIXTH_ROUTES = [...FIFTH_ROUTES, "ATAN", "ATANH"];
+export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [
+  FIRST_ROUTES,
+  SECOND_ROUTES,
+  THIRD_ROUTES,
+  FOURTH_ROUTES,
+  FIFTH_ROUTES,
+  SIXTH_ROUTES,
+  [...SIXTH_ROUTES, "ASIN", "ACOS", "ASINH", "ACOSH"],
+];
 
 /** Whether `name`'s rule has a bounded route here. */
 export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_RULES, name);
