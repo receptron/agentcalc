@@ -39,6 +39,10 @@ describe("evaluatesAlike and a drawing function written as a value", () => {
     assert.deepEqual(answered("["), answered("y"));
   });
 
+  it("refuses a drawing spelling in those placements even where a LET has bound it to a value, on purpose", () => {
+    ["LET(RAND,1,x,RAND,x)", "LET(RAND,1,(RAND))"].forEach((text) => assert.equal(evaluatesAlike(text, isBuiltIn), false, text));
+  });
+
   it("names no sampler by a spelling the evaluator calls no function by", () => {
     ["LET(ſAMPLE,1,x,ſAMPLE,x)", "SUM((LHſ))"].forEach((text) => assert.equal(evaluatesAlike(text, isBuiltIn), true, text));
   });

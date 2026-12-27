@@ -36,7 +36,8 @@ draw against the table's.
 ## Left open
 
 - #809: a position that draws loses its cell's blankness in `ISBLANK(INDEX(…))` and the other blank checks
-  (`ISBLANK(INDEX(A1:A2,1+0*RAND()))` with A1 blank is FALSE); a form this PR refuses now answers as that call form does.
+  (`ISBLANK(INDEX(A1:A2,1+0*RAND()))` with A1 blank is FALSE); a form this PR refuses now answers as that call form does, and so does a spelling a LET has bound to a value
+  (`ISBLANK(INDEX(A1:A2,SUM(LET(RAND,1,(RAND)))))`), which the rule refuses on purpose.
 - In #670: a draw reached through a calculation that answers a function (`LET(ABS,IF(TRUE,RAND,ABS),ABS())`): it draws when
   evaluated and still passes the check.
 - The computed range readers (`computedRangeReads.ts`) and a `LET`-bound function's value (`let-lambda.ts`) read such a
