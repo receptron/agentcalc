@@ -35,10 +35,7 @@ describe("a LET bound to a choice at a range end", () => {
   });
 
   it("answers the filled cell it names as that cell", () => {
-    assert.deepEqual(
-      answers(["=SUM(LET(x,IF(TRUE,A2,A1),x):A5)", "=SUM(A1:LET(x,CHOOSE(2,A1,A3),y,x,y))", "=ROWS(LET(k,2,x,CHOOSE(k,A1,A2),x):A5)"]),
-      [14, 6, 4],
-    );
+    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2,A1),x):A5)", "=SUM(A1:LET(x,CHOOSE(2,A1,A3),y,x,y))", "=ROWS(LET(x,CHOOSE(2,A1,A2),x):A5)"]), [14, 6, 4]);
   });
 
   it("still reads a LET answering a value, an error deciding it, or a drawn decision as before", () => {
@@ -52,7 +49,7 @@ describe("a LET bound to a choice at a range end", () => {
 
 describe("a LET at a range end writtenLetEnd.ts does not permit", () => {
   it("decides a choice whose other branch is a value, or whose index is a bound name", () => {
-    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2,0),x):A5)", "=SUM(LET(k,2,x,CHOOSE(k,A1,A2),x):A5)"]), [14, 14]);
+    assert.deepEqual(answers(["=SUM(LET(x,IF(TRUE,A2,0),x):A5)", "=SUM(LET(x,CHOOSE(2,A1,A2),y,x,y):A5)"]), [14, 14]);
   });
 
   it("is read as on main where it calls back, draws a chart, parses a date, writes a range or names a sheet", () => {
@@ -85,6 +82,16 @@ describe("a LET at a range end writtenLetEnd.ts does not permit", () => {
     assert.deepEqual(answers(formulas), ["#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!"]);
   });
 
+  it("is read as on main as an argument read on its own, by a reader beside COUNTIF or SUMPRODUCT", () => {
+    const formulas = ["=COUNTIF(A1:LET(x,IF(TRUE,A2,A1),x),1)", "=SUMIF(A1:LET(x,IF(TRUE,A2,A1),x),1)", "=SUMPRODUCT(LET(x,IF(TRUE,C1,A1),x):A5)"];
+    assert.deepEqual(answers(formulas), ["#VALUE!", "#VALUE!", 0]);
+  });
+
+  it("answers the same for every anchoring of the cell it names", () => {
+    const anchorings = ["A2", "$A2", "A$2", "$A$2"].map((cell) => `=SUM(LET(x,IF(TRUE,${cell},A1),x):A5)`);
+    assert.deepEqual(answers(anchorings), [14, 14, 14, 14]);
+  });
+
   it("calls back, draws a chart and parses a date once, as on main", () => {
     const formulas: readonly (readonly [string, string])[] = [
       ["RANDBETWEEN", "=IFERROR(SUM(LET(x,IF(REDUCE(1,{100},RANDBETWEEN)>0,A2,A3),x):A5),-1)"],
@@ -94,6 +101,8 @@ describe("a LET at a range end writtenLetEnd.ts does not permit", () => {
       ["DATEPARSE", '=SUM(LET(x,IF(YEAR(DATEPARSE("5.3","d.m"))>2000,A2,A3),x):A5)'],
     ];
     formulas.forEach(([name, formula]) => assert.equal(callsOf(name, formula), 1, formula));
+    // COUNTIF reads its range apart from its criterion, which main calculates twice there.
+    assert.equal(callsOf("LHS", "=IFERROR(COUNTIF(LET(x,IF(TRUE,A2,A1),x):A5,REDUCE(1,{1},LHS))*0,0)"), 2);
   });
 });
 

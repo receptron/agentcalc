@@ -10,9 +10,9 @@ so the range read the LET's value: a blank cell's 0 joined to `:A5` read as a ti
 
 - `writtenLetEnd.ts` (pure) states what is permitted, after review rounds found cases slipping past purity checks:
   a LET calling only IF, IFS, CHOOSE, SWITCH, IFERROR, IFNA, AND, OR, NOT and LET over cells, logicals, numbers and the
-  names it binds (none spelled as a function), with no text, arithmetic or joining (which may coerce a date against
-  the clock's year), no range and no sheet. `choiceRanges.ts` also requires the call to end a range beside one cell with
-  nothing glued to it (`endsBesideOneCell`: no intersection, union or chain), since the splice beside `:` drops those
+  names it binds (none spelled as a function; CHOOSE indexed by a written number, since an index coerces a cell's text against the clock's year; ASCII only), with no text, arithmetic or joining (which may coerce a date against
+  the clock's year), no range and no sheet. `choiceRanges.ts` also requires the call to end a range beside one cell in the cell's
+  own formula, nothing glued to it (`endsBesideOneCell`, the decision `around` already makes: no intersection, union or chain), since the splice beside `:` drops those
   (#842).
 - `answeredReferences.ts`: `decidedLetReference` writes such a LET's names in place (`letWrittenInPlace`, choices
   decided) and accepts one cell; it is handed to the passing reader as `letReference`, switched off by `choiceRanges.ts`

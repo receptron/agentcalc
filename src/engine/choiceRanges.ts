@@ -62,8 +62,8 @@ interface ReadAhead {
   calls: boolean;
   anew: boolean;
   value: boolean;
-  /** Whether a LET's names may be written in place: only where the call ends a range beside one cell, nothing glued to
-   *  it (no intersection, union or chain), as writtenLetEnd.ts asks. */
+  /** Whether a LET's names may be written in place: only where the call ends a range beside one cell in the cell's own
+   *  formula, nothing glued to it (no intersection, union or chain), as writtenLetEnd.ts asks. */
   lets: boolean;
 }
 
@@ -125,11 +125,10 @@ function readsCallAhead(text: string, blanked: string, start: number, close: num
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
  *  INDIRECT it chooses where the call may be read ahead and draws nothing, and an argument answering anew where it may
  *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
-function readAhead(text: string, blanked: string, start: number, close: number, opening: string): ReadAhead {
+function readAhead(text: string, blanked: string, start: number, close: number, opening: string): Omit<ReadAhead, "lets"> {
   const permitted = readsCallAhead(text, blanked, start, close);
   const anew = permitted && !/\s\($/.test(opening);
-  const value = anew && !standsUnread(blanked, start);
-  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, lets: endsBesideOneCell(text, start, close + 1) };
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value: anew && !standsUnread(blanked, start) };
 }
 
 /** Whether `formula` is the cell's whole formula as written, not a piece of it read on its own: a reference call or a
@@ -154,7 +153,8 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
     cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
       ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
       : null;
-  const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]), around);
+  const ahead = { ...readAhead(text, blanked, start, close, match[0]), lets: around !== null };
+  const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 
