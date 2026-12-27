@@ -1,5 +1,6 @@
 // AGGREGATE's reference form (functions 1–13) takes each argument that draws as the same arguments bound by LET do:
-// calculated once, in written order, ahead of the references and of a refusal (#196).
+// calculated once, in written order, ahead of the references and of a refusal (#196). A drawn choice of a callable is
+// the exception: it is read after the later draw (#598).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -129,13 +130,18 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
     [
       ["AGGREGATE(9,6,A1,RANDARRAY(2)*SUM(A1:A2),RAND())", "LET(a,RANDARRAY(2)*SUM(A1:A2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
       ["AGGREGATE(9,6,A1,RANDARRAY(2)+A1:A2,RAND())", "LET(a,RANDARRAY(2)+A1:A2,b,RAND(),AGGREGATE(9,6,A1,a,b))"],
-      ["AGGREGATE(9,6,IF(RAND()<0.5,5,LAMBDA(2)),RAND())", "LET(a,IF(RAND()<0.5,5,LAMBDA(2)),b,RAND(),AGGREGATE(9,6,a,b))"],
-      ["AGGREGATE(9,6,CHOOSE(1+(RAND()>0.5),5,LAMBDA(2)),RAND())", "LET(a,CHOOSE(1+(RAND()>0.5),5,LAMBDA(2)),b,RAND(),AGGREGATE(9,6,a,b))"],
       ["AGGREGATE(9,6,A1,A1,MAP({1;2},{2;3},RANDBETWEEN),RAND())", "LET(a,MAP({1;2},{2;3},RANDBETWEEN),b,RAND(),AGGREGATE(9,6,A1,A1,a,b))"],
       ["AGGREGATE(9,6,A1,SAMPLE({1;2;3;4},2),RAND())", "LET(a,SAMPLE({1;2;3;4},2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
       ["AGGREGATE(9,6,A1,LHS(1,2),RAND())", "LET(a,LHS(1,2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
       ['AGGREGATE(9,6,A1,RANDOM.DRAW("normal",{0,1},2),RAND())', 'LET(a,RANDOM.DRAW("normal",{0,1},2),b,RAND(),AGGREGATE(9,6,A1,a,b))'],
     ].forEach(([formula = "", bound = ""]) => assertAsBound([formula, bound]));
+  });
+
+  // A choice handing a LAMBDA reads as before: after the later draw (#598); LET draws it in written order (#755).
+  it("reads a drawn choice of a callable after the later draw, as before", () => {
+    ["IF(RAND()<0.5,5,LAMBDA(2))", "CHOOSE(1+(RAND()>0.5),5,LAMBDA(2))"].forEach((choice) =>
+      assertAsBound([`AGGREGATE(9,6,${choice},RAND())`, `LET(b,RAND(),a,${choice},AGGREGATE(9,6,a,b))`]),
+    );
   });
 
   it("reads a text calling a function it does not know, or a name fragment, as before", () => {

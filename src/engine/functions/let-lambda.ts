@@ -29,6 +29,7 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
+import { answersAsWritten, drawnChoiceParts } from "../drawnChoiceDecider";
 import { mayAnswerUnion } from "../unionReach";
 import { recursionLimit } from "../recursionLimit";
 import { alikeReferenceOf } from "./chosenArgument";
@@ -147,9 +148,11 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (lambda) return { name, lambda };
   const named = functionName(written);
   if (named !== null) return { name, text: named };
+  const drawnChoice = drawnChoiceBinding(name, written, context, holdings);
+  if (drawnChoice !== null) return drawnChoice;
   // A union stays as written, so a function reading it area by area still sees each area.
   if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
-  // A choice among functions is bound as written below, so its decision is not drawn here.
+  // Any other choice among functions is bound as written below, so its decision is not drawn here.
   const decided = choosesCallables(written, isFunctionValueName) ? written : withDecisionHeld(written, context, holdings);
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
   const union = writesUnion(decided) && answersUnion(decided) ? unionAnsweredBy(decided, (text) => valueOf(text, context), answersUnion) : null;
@@ -174,6 +177,20 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
   const spans = decisionSpans(written, reader);
   // A decision whose decider held one of these is found on the next pass, as the evaluator finds it on re-entry.
   return spans.length === 0 ? written : withDecisionHeld(withDecisionsHeld(written, spans, reader, holding), context, holdings);
+}
+
+// A function written whole is made, not run, so a draw in its body is not taken where the choice is bound.
+const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, isFunctionValueName) || parseLambda(arg.trim()) !== null;
+
+/** What a name bound to a choice that may answer a union or a function stands for, when it is one `drawnChoiceParts`
+ *  permits and every other argument is handed on as written (`answersAsWritten`) or is a LAMBDA: its decider held in the binding's turn, as a name bound just before
+ *  it, and the choice bound with it held, so it is decided once and later bindings draw after it. Null otherwise. */
+function drawnChoiceBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
+  if (!mayHoldDecisions() || !((writesUnion(written) && answersUnion(written)) || choosesCallables(written, isFunctionValueName))) return null;
+  const choice = drawnChoiceParts(written);
+  if (choice === null || !choice.rest.every(answersAlikeWhenChosen)) return null;
+  const held = hold(shapedValueOf(choice.decider, context), holdings, choice.decider);
+  return bindingFor(name, `${choice.name}(${[held, ...choice.rest].join(",")})`, context, holdings);
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as
