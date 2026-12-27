@@ -216,8 +216,11 @@ const intersects = (before: FormulaToken | undefined, after: FormulaToken | unde
 const isCallBracket = (tokens: readonly FormulaToken[], open: number): boolean => tokens[open - 1]?.kind === "word" || isOther(tokens[open - 1], ")");
 
 /** The index of the first token from `at`, stepping by `step`, that is no space; past either end when none is. */
-const solidAt = (tokens: readonly FormulaToken[], at: number, step: 1 | -1): number =>
-  at >= 0 && at < tokens.length && isWhitespace(tokens[at] ?? { text: "" }) ? solidAt(tokens, at + step, step) : at;
+function solidAt(tokens: readonly FormulaToken[], at: number, step: 1 | -1): number {
+  let index = at;
+  while (index >= 0 && index < tokens.length && isWhitespace(tokens[index] ?? { text: "" })) index += step;
+  return index;
+}
 
 /** `node` widened through each bracket that is no call's own and holds it alone, one pair per step: the brackets
  *  beside a balanced extent with only spaces between are a matched pair. */

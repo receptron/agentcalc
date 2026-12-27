@@ -90,6 +90,21 @@ describe("a bracketed span that is no intersection operand", () => {
     });
   });
 
+  it("leaves a quoted span after a range colon to its chain", () => {
+    ["#N/A", "B3"].forEach((end) =>
+      assert.equal(withSheetSpansWritten(`SUM(${end}:('${SPAN.replace("!", "'!")}) F5)`, SHEETS), `SUM(${end}:(#NAME?) F5)`, end),
+    );
+  });
+
+  it("stops widening at an invocation's own bracket", () => {
+    assert.equal(withSheetSpansWritten(`SUM(LAMBDA(x,x)((${SPAN})) F5)`, SHEETS), "SUM(LAMBDA(x,x)((#NAME?)) F5)");
+  });
+
+  it("steps over a long run of spaces inside a group", () => {
+    const spaces = " ".repeat(8000);
+    assert.equal(withSheetSpansWritten(`SUM(F5 (${spaces}${SPAN}))`, SHEETS), `SUM(F5 (${spaces}#VALUE!))`);
+  });
+
   it("reads a deep grouping in time linear in its depth", () => {
     const depth = 4000;
     const formula = `SUM(F5 ${"(".repeat(depth)}${SPAN}${")".repeat(depth)})`;
