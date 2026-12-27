@@ -373,3 +373,20 @@ describe("a chain of cells each holding a union with a slice member", () => {
     ["TAKE(B1:B2,1)", "DROP(B1:B2,-1)", "INDEX(B1:B2,1)"].forEach((slice) => assert.equal(chain(slice), 2 * CHAIN_LENGTH - 1, slice));
   });
 });
+
+describe("a union read past an inlined LAMBDA, beside a drawn LET a whole-cell call reads", () => {
+  // The cell's own call is told from the formula as it came in, so it keeps its error handling with the union written.
+  it("answers and draws as the written union", () => {
+    const shapes = [
+      (member: string) => `COUNTIF(LET(x,RAND(),x/0),LAMBDA(v,v)(1)+SUM((${member},A3)))`,
+      (member: string) => `COUNTIF(LET(x,RAND(),x/0),IF(RAND(),A1,A2)+LAMBDA(v,v)(1)+SUM((${member},A3)))`,
+    ];
+    const measure = (formula: string): unknown => {
+      const { answer: answered, draws } = withScriptedDraws([0.3, 0.8], () => answer(formula));
+      return [answered, draws];
+    };
+    shapes.forEach((shape) =>
+      ["TAKE(A1:A2,1)", "DROP(A1:A2,-1)", "INDEX(A1:A2,1)"].forEach((slice) => assert.deepEqual(measure(shape(slice)), measure(shape("A1")), shape(slice))),
+    );
+  });
+});

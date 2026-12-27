@@ -380,20 +380,20 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   const unions = unionMembersWrittenIn(firstRead, givenContext);
   const rewritesRoot = unions !== firstRead && givenContext.rootFormula?.trim() === firstRead.trim();
   const context = rewritesRoot ? { ...givenContext, rootFormula: unions } : givenContext;
-  const [read, inlined] = unions === firstRead ? [writtenFormula, firstRead] : [unions, namedFormRead(unions, context)];
+  const inlined = unions === firstRead ? firstRead : namedFormRead(unions, context);
   const again = unions === firstRead ? null : answeredEarly(inlined, context);
   if (again !== null) return again;
   // A reading nested in the cell looks back at its formula as read here (ownFormulaRead.ts).
   noteOwnFormulaRead(inlined, context);
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
-  const held = evaluatedWithDecisionsHeld(inlined, context, standingFor(isCellPart(read, context), context));
+  const held = evaluatedWithDecisionsHeld(inlined, context, standingFor(isCellPart(writtenFormula, givenContext), context));
   if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
   const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(read, context) };
+  const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(writtenFormula, givenContext) };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
