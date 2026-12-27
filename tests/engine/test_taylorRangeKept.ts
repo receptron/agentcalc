@@ -26,6 +26,8 @@ const DECADES = [-100, 0, 100, 300, 305, 307, 308];
 const RELATIVE_TOLERANCE = 2 ** -39;
 // A single recovered coefficient is vouched for to this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
+// A double's fraction bits: a unit in its last place is 2^-52 of its leading power of two.
+const DOUBLE_FRACTION_BITS = 52;
 // The exponents the bound helpers take in.
 const SUPPORTED_EXPONENT = 2 ** 20;
 // The share of trials that must recover a coefficient, so the property cannot pass by recovering none.
@@ -180,8 +182,15 @@ const meetsReference = (value: number, expected: number): boolean =>
   Number.isFinite(expected) &&
   Math.abs(value - expected) <= RELATIVE_TOLERANCE * Math.abs(expected) + (isNormal(expected) ? 0 : Number.MIN_VALUE);
 
-/** Whether a value may stand in for a lost plain coefficient: the recurrence vouches only a 0 or a normal number. */
-const replacesLost = (value: number, expected: number): boolean => (value === 0 || isNormal(value)) && meetsReference(value, expected);
+/** One unit in the last place of a normal number. */
+const unitOf = (value: number): number => 2 ** (Math.floor(Math.log2(Math.abs(value))) - DOUBLE_FRACTION_BITS);
+
+/** Whether a value may stand in for a lost plain coefficient as the recurrence vouches for one: a 0 only for an exact 0,
+ *  else a normal number within its limit of the reference, plus the reference's own rounding. */
+const replacesLost = (value: number, expected: number): boolean => {
+  if (value === 0) return expected === 0;
+  return isNormal(value) && isNormal(expected) && Math.abs(value - expected) <= SCALED_ERROR_LIMIT * Math.abs(value) + unitOf(expected);
+};
 
 /** Checks one case and says whether it recovered a coefficient the plain recurrence lost and the reference checks. */
 function checkCase({ label, answer, plain: before, reference, firstLoss = Number.POSITIVE_INFINITY }: Case): boolean {
@@ -227,7 +236,7 @@ describe("a series operation whose plain steps leave the number range", () => {
     checkCase({ label, firstLoss: lnFirstLoss(a), answer, plain: plain.ln(a), reference });
     const [sixth, expected, plainSixth] = [at(answer ?? [], 6), at(reference, 6), at(plain.ln(a), 6)];
     assert.ok(
-      meetsReference(sixth, expected) && !meetsReference(plainSixth, expected),
+      replacesLost(sixth, expected) && !meetsReference(plainSixth, expected),
       `${label} at k = 6: ${sixth}, plain ${plainSixth}, reference ${expected}`,
     );
   });
