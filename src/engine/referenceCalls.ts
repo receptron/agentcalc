@@ -430,9 +430,16 @@ function indexedReference(args: string[], context: EvaluatorContext, areaRead?: 
  *  rectangle (where a function reads the reference itself, `ROW(INDEX(A1:B3,0,2))`). */
 export type IndexPick = "cell" | "area";
 
-/** Whether INDEX's row or column is written with an array (`INDEX(A1:C3,{0},2)`): INDEX then answers
- *  element by element, values rather than a reference. */
-const liftsOverPositions = (args: string[]): boolean => args.slice(1, INDEX_AREA_ARGUMENT).some((arg) => answersTable(arg.trim()));
+/** Whether INDEX's row or column is written with an array (`INDEX(A1:C3,{0},2)`) or a range of several cells
+ *  (`INDEX(A1:A4,B1:B2)`): INDEX then answers element by element, values rather than a reference. */
+const liftsOverPositions = (args: string[]): boolean =>
+  args.slice(1, INDEX_AREA_ARGUMENT).some((arg) => answersTable(arg.trim()) || spansSeveralCells(arg.trim()));
+
+/** Whether `text` is one range reference of more than one cell. */
+function spansSeveralCells(text: string): boolean {
+  const bounds = isSoleRangeReference(text) ? referenceBounds(text) : null;
+  return bounds !== null && (bounds.endRow > bounds.startRow || bounds.endCol > bounds.startCol);
+}
 
 /** INDEX lifting over its positions, taken element by element: only the error its area answers, else null. A written
  *  area is calculated again there, so its reading, an error too, is kept for that calculation to take; a plain number is not. */
