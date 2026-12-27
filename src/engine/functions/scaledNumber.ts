@@ -1,6 +1,6 @@
 /**
  * A number as mantissa × 2^exponent, for products and recurrences whose steps pass the largest or
- * smallest number though their answer does not. Scaling by a power of two is exact, so carrying the
+ * smallest number though their answer does not. Scaling by a power of two is exact within the normal doubles, so carrying the
  * exponent apart costs no digits, where going through a logarithm and back would. Pure.
  */
 

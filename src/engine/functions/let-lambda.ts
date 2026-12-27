@@ -53,10 +53,16 @@ import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
 import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
 
-const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
+const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
 
 /** Whether `text` is nothing but the call a name bound to a value is written as. */
 export const isHeldValueCall = (text: string): boolean => HELD_VALUE_CALL.test(text);
+
+/** Whether `text` is the call standing for a held table, one cell included: a name bound to an array. */
+export const holdsTable = (text: string): boolean => {
+  const number = HELD_VALUE_CALL.exec(text)?.[1];
+  return number !== undefined && isCellArray(heldValues.get(Number(number)) ?? null);
+};
 
 // The values names stand for while a LET, LAMBDA call or MAP is being calculated, by number. A number
 // is never used twice, so a formula text holding one can only ever mean that value.
@@ -130,6 +136,7 @@ export function shapedValueOf(formula: string, context: FunctionContext): Formul
 }
 
 const isBuiltInName = (name: string): boolean => functionRegistry.isBuiltIn(name);
+const answersUnion = (text: string): boolean => mayAnswerUnion(text, isBuiltInName);
 
 /** What a name bound to `written` stands for: a blank when written empty, a LAMBDA, a function's
  *  name, a reference as written, or its value. */
@@ -145,7 +152,7 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   // A choice among functions is bound as written below, so its decision is not drawn here.
   const decided = choosesCallables(written, isFunctionValueName) ? written : withDecisionHeld(written, context, holdings);
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
-  const union = writesUnion(decided) && mayAnswerUnion(decided, isBuiltInName) ? unionAnsweredBy(decided, (text) => valueOf(text, context)) : null;
+  const union = writesUnion(decided) && answersUnion(decided) ? unionAnsweredBy(decided, (text) => valueOf(text, context), answersUnion) : null;
   if (union !== null) return { name, text: union.trim() };
   const reference = boundReference(decided, context);
   if (reference !== null) return { name, text: reference };

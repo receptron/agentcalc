@@ -1,6 +1,7 @@
 // The negative binomial's half unit deviance, against mpmath (tests/tools/generate_nb_deviance_reference.py): means
 // near their counts where the direct logarithms cancel, means far from them, counts near 0 and near the largest
-// doubles, and α from tiny to huge. GLM's deviance at counts near 1e14 is pinned to a fit solved at that precision.
+// doubles, and α from tiny to huge. GLM's deviance and log-likelihood at counts near 1e14 are pinned to a fit solved at
+// that precision.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -26,6 +27,7 @@ interface DevianceCase {
 interface FitCase {
   counts: number[];
   deviance: number;
+  logLikelihood: number;
 }
 
 const isNumber = (value: unknown): value is number => typeof value === "number";
@@ -33,12 +35,12 @@ const field = (value: unknown, key: string): unknown => (typeof value === "objec
 const isDevianceCase = (value: unknown): value is DevianceCase => ["y", "mean", "alpha", "halfDeviance"].every((key) => isNumber(field(value, key)));
 const isFitCase = (value: unknown): value is FitCase => {
   const counts = field(value, "counts");
-  return Array.isArray(counts) && counts.every(isNumber) && isNumber(field(value, "deviance"));
+  return Array.isArray(counts) && counts.every(isNumber) && isNumber(field(value, "deviance")) && isNumber(field(value, "logLikelihood"));
 };
 
-const glmDeviance = (counts: readonly number[], units: number): unknown => {
+const glmRow = (counts: readonly number[], units: number, label: string): unknown => {
   const rows = counts.map((y, row) => [y, units * (row + 1)]);
-  return spilledBeside(`=GLM(A1:A${counts.length},B1:B${counts.length},"negativebinomial")`, rows).find((row) => row[0] === "Deviance")?.[1];
+  return spilledBeside(`=GLM(A1:A${counts.length},B1:B${counts.length},"negativebinomial")`, rows).find((row) => row[0] === label)?.[1];
 };
 
 describe("the negative binomial's half deviance", () => {
@@ -66,7 +68,13 @@ describe("the negative binomial's half deviance", () => {
 describe("GLM's negative-binomial deviance at counts near 1e14", () => {
   it("is the fit's deviance in any units of x", () => {
     referenceCases("nb-deviance-fit-reference.json", isFitCase).forEach(({ counts, deviance }) =>
-      COUNT_UNITS.forEach((units) => assert.ok(isClose(glmDeviance(counts, units), deviance, FIT_TOLERANCE, 0), `${units}`)),
+      COUNT_UNITS.forEach((units) => assert.ok(isClose(glmRow(counts, units, "Deviance"), deviance, FIT_TOLERANCE, 0), `${units}`)),
+    );
+  });
+
+  it("is the fit's log-likelihood in any units of x, where its ln Γ terms cancel in doubles", () => {
+    referenceCases("nb-deviance-fit-reference.json", isFitCase).forEach(({ counts, logLikelihood }) =>
+      COUNT_UNITS.forEach((units) => assert.ok(isClose(glmRow(counts, units, "Log-Likelihood"), logLikelihood, FIT_TOLERANCE, 0), `${units}`)),
     );
   });
 });

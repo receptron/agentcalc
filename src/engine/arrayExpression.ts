@@ -162,12 +162,27 @@ function splitOutsideLiterals(text: string, separator: string): string[] {
   return starts.map((start, index) => text.slice(start, separators[index] ?? text.length));
 }
 
+/** The elements written between `{` and `}`, row by row, or null when `constant` is not braced. */
+function writtenElements(constant: string): string[][] | null {
+  const body = constant.trim();
+  if (!body.startsWith("{") || !body.endsWith("}")) return null;
+  return splitOutsideLiterals(body.slice(1, -1), ";").map((row) => splitOutsideLiterals(row, ","));
+}
+
+/** Whether `constant` is an array constant as written: every element a constant, every row one length. Unlike
+ *  `parseArrayConstant`, which drops what is not a constant, it refuses `{1,2;3,4}+{5,6;7,8}`. */
+export function isWrittenArrayConstant(constant: string): boolean {
+  const rows = writtenElements(constant) ?? [];
+  const width = rows[0]?.length ?? 0;
+  return rows.length > 0 && rows.every((row) => row.length === width && row.every((element) => constantElement(element) !== null));
+}
+
 /** The rows of an array constant (`{1,2;3,4}`: `,` between columns, `;` between rows), or null
  *  when it is malformed: an element that is not a constant, or rows of different lengths. */
 export function parseArrayConstant(constant: string): CellValue[][] | null {
-  const body = constant.trim();
-  if (!body.startsWith("{") || !body.endsWith("}")) return null;
-  const rows = splitOutsideLiterals(body.slice(1, -1), ";").map((row) => splitOutsideLiterals(row, ",").map(constantElement));
+  const written = writtenElements(constant);
+  if (written === null) return null;
+  const rows = written.map((row) => row.map(constantElement));
   const width = rows[0]?.length ?? 0;
   const values = rows.map((row) => row.filter((value): value is CellValue => value !== null));
   return values.every((row) => row.length === width) ? values : null;

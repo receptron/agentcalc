@@ -71,6 +71,7 @@ export function carryReadAheadThroughRewrite(cell: CellCoordinates | undefined, 
   if (!cell || scope?.cell !== cell || scope.argument !== comparable(from)) return;
   scope.argument = comparable(to);
   if (scope.kept) scope.kept = new Map([...scope.kept].map(([key, queue]) => [rekey(key), queue]));
+  if (scope.single) scope.single = new Map([...scope.single].map(([key, value]) => [rekey(key), value]));
 }
 
 /** The key an argument is kept under: the call's name, the argument's place and every argument as written. */
