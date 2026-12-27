@@ -76,13 +76,18 @@ export interface PiecewiseSum {
   errorBudget: number;
 }
 
-const quadrature = (body: string, a: number, b: number, tolerance = ""): unknown =>
-  formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b}${tolerance === "" ? "" : `, ${tolerance}`})`);
+const quadratureFormula = (body: string, a: number, b: number, tolerance = ""): string =>
+  `=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b}${tolerance === "" ? "" : `, ${tolerance}`})`;
 
-/** INTEGRATE over `count` equal pieces of [a, b] at the confirming tolerance; not a number where some piece has none. */
-function piecewiseQuadrature(body: string, a: number, b: number, count: number): PiecewiseSum {
+/** The INTEGRATE formulas over `count` equal pieces of [a, b], each at the confirming tolerance. */
+export function pieceFormulas(body: string, a: number, b: number, count: number): string[] {
   const edges = Array.from({ length: count + 1 }, (_, i) => a + ((b - a) * i) / count);
-  const pieces = edges.slice(1).map((edge, i) => quadrature(body, edges[i] ?? a, edge, String(CONFIRMING_TOLERANCE)));
+  return edges.slice(1).map((edge, i) => quadratureFormula(body, edges[i] ?? a, edge, String(CONFIRMING_TOLERANCE)));
+}
+
+/** The pieces' values added up, with a budget of the confirming tolerance for each, absolute or relative; not a number
+ *  where some piece has none. */
+export function piecewiseSum(pieces: readonly unknown[]): PiecewiseSum {
   const values = pieces.map((piece) => (typeof piece === "number" ? piece : Number.NaN));
   const errorBudget = values.reduce((total, value) => total + CONFIRMING_TOLERANCE * Math.max(1, Math.abs(value)), 0);
   return { sum: values.reduce((total, value) => total + value, 0), errorBudget };
@@ -97,13 +102,13 @@ export const confirmedByPieces = (found: unknown, sums: readonly PiecewiseSum[])
 
 /** F(b) − F(a) against INTEGRATE's value, a miss confirmed by INTEGRATE over pieces; true where INTEGRATE answers no number. */
 export function integralMatches(body: string, text: string, a: number, b: number): boolean {
-  const expected = quadrature(body, a, b);
+  const expected = formulaValue(quadratureFormula(body, a, b));
   if (typeof expected !== "number") return true;
   const found = difference(text, a, b);
   if (closeTo(found, expected, QUADRATURE_AGREEMENT)) return true;
   return confirmedByPieces(
     found,
-    CONFIRMING_PIECES.map((count) => piecewiseQuadrature(body, a, b, count)),
+    CONFIRMING_PIECES.map((count) => piecewiseSum(pieceFormulas(body, a, b, count).map(formulaValue))),
   );
 }
 
