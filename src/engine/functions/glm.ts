@@ -16,6 +16,7 @@ import {
   type ConstantColumn,
   constantOnlyShare,
   failureSide,
+  inversionResolved,
   predictorsResolved,
   successCoefficients,
   tailResolved,
@@ -109,9 +110,12 @@ interface OrientedFit {
   exactCoefficients: Rational[];
 }
 
-/** A retried side's fit resolves both tails: its means against 1 and against their predictors' rounding. */
-const retryResolved = (side: SideFit, design: readonly (readonly number[])[]): boolean =>
-  tailResolved(side.fit.means) && predictorsResolved(design, side.fit.coefficients, side.fit.means);
+/** A retried side's fit resolves its means against both edges and their predictors' rounding, and its covariance
+ *  through the inverse. */
+const retryResolved = (side: SideFit, glmData: GlmData): boolean =>
+  tailResolved(side.fit.means) &&
+  predictorsResolved(glmData.design, side.fit.coefficients, side.fit.means) &&
+  inversionResolved(glmData.design, glmData.weights, side.fit.means, side.fit);
 
 /** The chosen side's coefficients on the successes, a constant-only fit's exact from the counts wherever either side
  *  reflects through a constant column, so a retry back onto the successes keeps it. */
@@ -129,7 +133,7 @@ function resolvedSide(first: SideFit, model: GlmModel, glmData: GlmData, success
   const other = first.reflected === null ? complementedSide(successes, glmData.weights, glmData.design) : null;
   if (first.reflected === null && other === null) return first;
   const second = sideFit(model, glmData, successes, frame, other);
-  return !isSpreadsheetErrorValue(second) && retryResolved(second, glmData.design) ? second : NUM_ERROR;
+  return !isSpreadsheetErrorValue(second) && retryResolved(second, glmData) ? second : NUM_ERROR;
 }
 
 /** The fit and its summary rows, a binomial identity fit near all its trials taken on its failures and its

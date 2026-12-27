@@ -80,6 +80,26 @@ const cancellingRows = [
 // Codex's rows: the failure side is tried first and the fit comes back to the successes, still constant-only.
 const REVERSED_ROWS = [[199999999, 3, 200000000], ...[0, 1, 2, 3].map(() => [51000000, 3, 2 ** 53])];
 const REVERSED_CONSTANT = nearestOf(ratio(403999999n, 3n * (4n * 2n ** 53n + 200000000n)), 0);
+const REVERSED_TRIALS = 4 * 2 ** 53 + 200000000;
+const REVERSED_ENTRY = 3;
+// Main's standard error misses the closed form by more than this; a fit on the successes meets it.
+const REVERSED_SE_TOLERANCE = 1e-12;
+// Codex's rows: the retried predictor at (1, 20000) cancels terms near 10⁴ to a mean within 2·10⁻⁸ of 1.
+const upperCancellingRows = [
+  [0, 0, 0, 1],
+  [99999999, 0, 0, 99999999],
+  [0, 1, 20000, 49999999],
+  [1, 1, 20000, 1],
+  [625000000000000, 1, 20001, 1250000000000000],
+  [625000000000000, 1, 20001, 1250000000000000],
+];
+// Codex's rows: the retry's information has a diagonal near 10¹⁶ beside a difference near 10⁶.
+const inflatedRows = [
+  [0, 0, 4],
+  [1996, 0, 1996],
+  [0, 1, 1],
+  [99999999, 1, 99999999],
+];
 
 describe("GLM's binomial identity fit retried onto its other side", () => {
   it("is #NUM! where the retry forms a mean by cancellation", () => {
@@ -89,6 +109,17 @@ describe("GLM's binomial identity fit retried onto its other side", () => {
   it("keeps the exact constant on a retry back onto the successes", () => {
     const table = spilledBeside('=GLM(A1:A5,B1:B5,"binomial","identity",FALSE,,,C1:C5)', REVERSED_ROWS);
     assert.equal(table[COEFFICIENT_ROW]?.[1], REVERSED_CONSTANT);
+    const share = 403999999 / REVERSED_TRIALS;
+    const closedForm = Math.sqrt((share * (1 - share)) / REVERSED_TRIALS) / REVERSED_ENTRY;
+    assert.ok(Math.abs(Number(table[COEFFICIENT_ROW]?.[2]) / closedForm - 1) < REVERSED_SE_TOLERANCE);
+  });
+
+  it("is #NUM! where the retry's mean cancels against its upper tail", () => {
+    assert.equal(spilledBeside('=GLM(A1:A6,B1:C6,"binomial","identity",,,,D1:D6)', upperCancellingRows)[0]?.[0], "#NUM!");
+  });
+
+  it("is #NUM! where the retry's covariance loses its digits through the inverse", () => {
+    assert.equal(spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', inflatedRows)[0]?.[0], "#NUM!");
   });
 });
 
@@ -96,6 +127,7 @@ describe("predictorsResolved", () => {
   it("holds only where each predictor's rounding is within √ε of its mean", () => {
     assert.equal(predictorsResolved([[1, 1]], [0.25], [0.25, 0.25]), true);
     assert.equal(predictorsResolved([[1], [1]], [0.5, -0.5 + 2 ** -34], [2 ** -34]), false);
+    assert.equal(predictorsResolved([[1], [1]], [0.5, 0.5 - 2 ** -34], [1 - 2 ** -34]), false);
   });
 });
 

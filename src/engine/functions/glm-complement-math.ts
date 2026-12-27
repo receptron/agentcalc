@@ -62,7 +62,7 @@ const RESOLVED_TAIL_SHARE = Math.sqrt(Number.EPSILON);
 export const tailResolved = (means: readonly number[]): boolean => means.every((mean) => Number.EPSILON <= RESOLVED_TAIL_SHARE * (1 - mean));
 
 /** Whether every row's fitted mean keeps its digits against its predictor's rounding: within RESOLVED_TAIL_SHARE of
- *  μ, so a mean a retry forms by cancellation is not taken as resolved. */
+ *  the nearer of μ and 1 − μ, so a mean a retry forms by cancellation is not taken as resolved. */
 export const predictorsResolved = (columns: readonly (readonly number[])[], coefficients: readonly number[], means: readonly number[]): boolean =>
   means.every(
     (mean, row) =>
@@ -70,8 +70,28 @@ export const predictorsResolved = (columns: readonly (readonly number[])[], coef
         columns.map((column) => column[row] ?? 0),
         coefficients,
       ) <=
-      RESOLVED_TAIL_SHARE * mean,
+      RESOLVED_TAIL_SHARE * Math.min(mean, 1 - mean),
   );
+
+// The power of two a coefficient's variance may grow by, its information's diagonal times its covariance's, before an
+// inverse's ε-sized rounding grows past RESOLVED_TAIL_SHARE of it: half the digits.
+const RESOLVED_INFLATION_EXPONENT = Math.log2(RESOLVED_TAIL_SHARE / Number.EPSILON);
+
+/** Whether a binomial identity fit's covariance keeps half its digits through the inverse: each coefficient's Fisher
+ *  diagonal, Σ T·x²/(μ(1 − μ)), times its variance (stored over 2^exponent) within RESOLVED_INFLATION_EXPONENT. */
+export function inversionResolved(columns: readonly (readonly number[])[], trials: readonly number[], means: readonly number[], fit: CovarianceOf): boolean {
+  return columns.every((column, j) => {
+    const information = column.reduce((total, entry, row) => total + ((trials[row] ?? 1) * entry ** 2) / ((means[row] ?? 0) * (1 - (means[row] ?? 0))), 0);
+    const inflation = Math.log2(information) + Math.log2(fit.covariance[j]?.[j] ?? Number.NaN) + (fit.covarianceExponent ?? 0);
+    return inflation <= RESOLVED_INFLATION_EXPONENT;
+  });
+}
+
+/** A fit's covariance, stored over 2^covarianceExponent. */
+interface CovarianceOf {
+  covariance: readonly (readonly number[])[];
+  covarianceExponent?: number;
+}
 
 /** The successes' coefficients from the failures': 1 − Σ xⱼβ′ⱼ with 1 = entry · (1/entry) on the constant column. */
 export const successCoefficients = (failureCoefficients: readonly number[], { column, entry }: ConstantColumn): number[] =>
