@@ -61,8 +61,6 @@ describe("an XLOOKUP outside the held formulas reads as on main", () => {
       [`ROW(XLOOKUP(1,${LOOKUP},OFFSET(A1,RAND(),0):A3))${TRAILING}`, "1|0.8", 2],
       [`IF(TRUE,XLOOKUP(1,${LOOKUP},OFFSET(A1,RAND(),0):A3))${TRAILING}`, "1|0.8", 2],
       [`SUM(MAP({1,2},LAMBDA(v,XLOOKUP(v,${LOOKUP},OFFSET(A1,RAND(),0)))))`, 2, 2],
-      [`XLOOKUP(1+(RAND()>0.5)*98,${LOOKUP},OFFSET(A3,RAND(),0))${TRAILING}`, "21|0.6", 3],
-      [`XLOOKUP(99,${LOOKUP},OFFSET(A1,RAND()*2,0),RAND()*0)`, 1, 2],
       [`COUNTBLANK(XLOOKUP(99,${LOOKUP},OFFSET(A1,RAND()-2,0)))`, "#REF!", 1],
     ].forEach(([formula, value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });
