@@ -1,7 +1,8 @@
 /**
  * The LET calls a range reader may read once at a range place (computedRangeReads.ts), said as what is PERMITTED: one
  * whole LET written, its literals and errors blanked, only in numbers, array constants of no word, operators, brackets
- * no deeper than MAX_BRACKET_DEPTH, commas and words; every
+ * no deeper than MAX_BRACKET_DEPTH, commas and words, no word spaced from its bracket and no LET beside other text inside
+ * it; every
  * called word a call `isPermittedCall` allows, and every bare word a name a LET binds where it is written (its own
  * declaration, or a use after that binding's value). Anything else is refused, so some formulas that would read rightly
  * keep the old reading: an outer name, a cell, a sheet, a reference call, a callback or a name run into a number. Pure.
@@ -10,13 +11,15 @@
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 
 // A number, its exponent included, with no word or dot run on after it (`1A1` and `.A2` are cells, not numbers).
-const NUMBER = /(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?(?![\w.])/iy;
+const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?(?![\w.])/iy;
+// A name spaced from its bracket, which the evaluator calls no function.
+const SPACED_CALL = /[A-Z_][\w.]*\s+\(/i;
 const WORD = /[A-Z_][\w.]*/iy;
 const SPACE = /\s+/y;
 const PUNCTUATION = /[-+*/^&=<>%,()]/y;
 // An array constant holding no word, so no name: its commas and semicolons stay inside it.
 const ARRAY_CONSTANT = /\{[^{}A-Z_]*\}/iy;
-// A word read as a cell or an R1C1 reference: refused as a bound name.
+// A word that may read as a cell or an R1C1 reference, off the grid or a lone R or C included: refused as a bound name.
 const CELL_WORD = /^(?:[A-Z]{1,3}\d+|R\d*C?\d*|C\d*)$/i;
 // Calls whose arguments are no plain values: a callback's names, or a reference answered from text or a reference.
 const REFUSED_CALLS = /^(?:LAMBDA|INDIRECT|OFFSET|INDEX)$/i;
@@ -84,9 +87,12 @@ interface Rules {
   isBuiltIn: (name: string) => boolean;
 }
 
-/** Whether every item in `items` is permitted where the names in `visible` are bound. */
+/** Whether every item in `items` is permitted where the names in `visible` are bound: a LET inside only as the whole of
+ *  its argument or bracket, since a range reader around a LET beside other text may read it more than once. */
 const permittedItems = (items: readonly Item[], visible: ReadonlySet<string>, rules: Rules): boolean =>
-  items.every((item) => permittedItem(item, visible, rules));
+  items.every((item) => !(isLetCall(item) && items.length > 1) && permittedItem(item, visible, rules));
+
+const isLetCall = (item: Item): boolean => item.kind === "call" && item.name === "LET";
 
 function permittedItem(item: Item, visible: ReadonlySet<string>, rules: Rules): boolean {
   if (item.kind === "other") return true;
@@ -126,7 +132,7 @@ const deepestBracket = (tokens: readonly Token[]): number =>
 export function isPermittedValueLet(words: string, rules: Rules): boolean {
   const tokens = tokensOf(words);
   // The reading below recurses once per bracket, so a deeper text is refused before it.
-  if (tokens === null || tokens[0]?.text.toUpperCase() !== "LET" || deepestBracket(tokens) > MAX_BRACKET_DEPTH) return false;
+  if (tokens === null || tokens[0]?.text.toUpperCase() !== "LET" || deepestBracket(tokens) > MAX_BRACKET_DEPTH || SPACED_CALL.test(words)) return false;
   const parsed = itemAt(tokens, 0);
   return parsed?.item?.kind === "call" && parsed.next === tokens.length && permittedItem(parsed.item, new Set(), rules);
 }

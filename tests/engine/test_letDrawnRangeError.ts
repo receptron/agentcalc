@@ -88,6 +88,12 @@ describe("a LET read as before", () => {
     // Main's 0 where the same LET drawing nothing is #VALUE!: a LET of an even argument count is not one it permits.
     ["COUNTIF(LET(x,RAND(),x,x),1)", 0, 0],
     ["COUNTIF(LET(x,RAND(),y,{1,z,2},IF(x,x/0,z)),1)", 0, 1],
+    // A LET beside other text inside, which a range reader around it may read twice.
+    ["COUNTIF(LET(x,ABS(LET(y,RAND(),y)+0),IF(x>0.5,NA(),0)),1)", 0, 2],
+    ["COUNTIF(LET(x,IFERROR(COUNTIF(LET(y,RAND(),y/0)+1,1),1),1/x),2)", 0, 1],
+    // A name spaced from its bracket is no call.
+    ["XLOOKUP(1,LET(x,RAND(),LOG10 (1)),A1,0)&RAND()", "00.6", 3],
+    ["XLOOKUP(1,LET(x,RAND(),SUM (1)),A1,0)&RAND()", "00.6", 3],
     // A lookup or reference function may read its argument as a reference.
     ["COUNTIF(LET(x,RAND(),x#),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),TRIMRANGE(1,x/0)),1)", 0, 1],
