@@ -59,6 +59,8 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
+import { countIfCallOverArray } from "./arrayCountIfRange";
+import { insideElements } from "./elementCalls";
 import { rekeyedCall } from "./rewrittenCallKeys";
 import { carryReadAheadThroughRewrite, enterReadAheadArgument, keepsReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
@@ -159,10 +161,14 @@ function deferredReadingOf(name: string, written: string, resolved: string, cont
 }
 
 // Calls taken element by element with an argument every element reads alike written once as calculated.
-const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = { MATCH: matchCallOverArray, INDEX: indexCallOverArray };
+const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = {
+  MATCH: matchCallOverArray,
+  INDEX: indexCallOverArray,
+  COUNTIF: countIfCallOverArray,
+};
 
 /** A call taken element by element with an argument every element reads alike written as calculated (arrayMatchType.ts,
- *  arrayIndexArea.ts); null for a call written as it is taken. */
+ *  arrayIndexArea.ts, arrayCountIfRange.ts); null for a call written as it is taken. */
 function overArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
   const rewritten = OVER_ARRAY_CALLS[funcName.toUpperCase()];
   return rewritten === undefined ? null : rewritten(liftedCall(funcName, argsStr, formula, context));
@@ -191,6 +197,7 @@ function liftedCall(funcName: string, argsStr: string, formula: string, context:
     writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
     onKnownSheets,
     isPublicBuiltIn: (name) => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true,
+    withinElements: insideElements(context.currentCell),
   };
 }
 
