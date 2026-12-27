@@ -7,6 +7,8 @@
 
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
+import { indexToColumn } from "./parser";
+import { quotedSheetName } from "./sheetNameQuoting";
 import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
@@ -228,22 +230,32 @@ export function liftedIndexCall(base: string): string | null {
   return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
 }
 
-/** Whether position `at` of `text` lies inside an OFFSET call, which the root resolves only once its base is a reference. */
-function insideOffsetCall(text: string, at: number): boolean {
-  const blanked = blankedLiterals(text);
-  return matchesStartingNames(blanked, OFFSET_CALL).some((match) => {
-    const open = (match.index ?? 0) + match[0].length - 1;
-    return open < at && at < closingBracket(blanked, open);
-  });
+// A reference written without a call or comma, TRIMRANGE of one (its modes written plainly), and either alone or the one
+// argument of a reader that reads the range whole in a scope keeping its draw.
+const PLAIN_REFERENCE = String.raw`[^(),]+`;
+const PLAIN_TRIMRANGE = String.raw`TRIMRANGE\(${PLAIN_REFERENCE}(?:,${PLAIN_REFERENCE})*\)`;
+const KEPT_FORM = String.raw`(?:${PLAIN_TRIMRANGE}|${PLAIN_REFERENCE})`;
+const LEFT_FOR_ITS_SCOPE = new RegExp(String.raw`^\s*=?\s*(?:(?:SUM|COUNTA|SINGLE)\(\s*${KEPT_FORM}\s*\)|${KEPT_FORM})\s*$`, "i");
+
+/** The formula the cell being calculated holds, as written ("" when unknown). */
+function ownFormula(context: EvaluatorContext): string {
+  const cell = context.currentCell;
+  if (cell === undefined || context.cellFormula === undefined) return "";
+  const sheet = context.currentSheet === undefined ? "" : `${quotedSheetName(context.currentSheet)}!`;
+  return context.cellFormula(`${sheet}${indexToColumn(cell.col)}${cell.row + 1}`) ?? "";
 }
 
-/** Whether `call`, written at `at` of `text` and read for a reference outside any reader's scope, is a lifted INDEX
- *  (`liftedIndexCall`) that answers anew: read here its area would be drawn once more, so it is left for the scoped read
- *  that keeps the draw. Inside an OFFSET it is read here, as OFFSET needs its base resolved. */
-const leftForItsScope = (call: string, context: EvaluatorContext, text: string, at: number): boolean => {
+/** Whether `call`, read for a reference outside any reader's scope, is a lifted INDEX (`liftedIndexCall`) that answers
+ *  anew, in a cell whose own formula has a form that reads it again in a scope keeping its draw (`LEFT_FOR_ITS_SCOPE`,
+ *  the call taken as a reference): read here its area would be drawn once more, so it is left for that read. Every other
+ *  formula, and a part evaluated apart from its cell's formula, reads it here, as before. */
+function leftForItsScope(call: string, context: EvaluatorContext): boolean {
   const lifted = liftedIndexCall(call);
-  return lifted !== null && !readsInScope(context.currentCell) && !answersAlikeAhead(lifted) && !insideOffsetCall(text, at);
-};
+  if (lifted === null || readsInScope(context.currentCell) || answersAlikeAhead(lifted)) return false;
+  const root = ownFormula(context);
+  const at = root.indexOf(call);
+  return at !== -1 && LEFT_FOR_ITS_SCOPE.test(`${root.slice(0, at)}A1${root.slice(at + call.length)}`);
+}
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
 function indirectReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
@@ -552,7 +564,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
-    if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context, text, match.index ?? 0)) return text;
+    if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
@@ -629,7 +641,7 @@ const isWholeText = (text: string, start: number, close: number): boolean => tex
 /** Whether the call named `name` at `start`..`close` of `text` is a TRIMRANGE whose range is left for its scoped read. */
 const leftTrimRange = (name: string, text: string, start: number, close: number, context: EvaluatorContext): boolean => {
   const range = parseFunctionArgs(text.slice(text.indexOf("(", start) + 1, close))[0] ?? "";
-  return name.toUpperCase() === "TRIMRANGE" && leftForItsScope(range.trim(), context, text, start);
+  return name.toUpperCase() === "TRIMRANGE" && leftForItsScope(range.trim(), context);
 };
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */

@@ -1,7 +1,8 @@
 // An INDEX over a union taken element by element whose area draws without a choice, read for a reference outside any
 // reader's scope (TRIMRANGE's range, or standing as a range end), is left for the scoped read that keeps its draw: the
-// area is drawn once and the answer follows that draw, as the area written as a choice already does. Inside an OFFSET,
-// whose base the root resolves first, and where nothing draws, it is read as before.
+// area is drawn once and the answer follows that draw, as the area written as a choice already does. That holds where the
+// cell's formula is the TRIMRANGE call or the range, alone or under SUM, COUNTA or SINGLE; every other formula, and one
+// whose area draws nothing, reads it as before.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -55,6 +56,17 @@ describe("a lifted INDEX whose area draws without a choice, read outside a reade
       assert.equal(drawnAnswer(arithmetic ?? "", draws).draws, 1);
     });
     assert.deepEqual(drawnAnswer("=OFFSET(SUM(TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,1+INT(2*RAND())))),0,0)", AREA_TWO_FIRST).draws, 1);
+  });
+
+  it("is read as before in a formula of any other form", () => {
+    const index = (area: string): string => `INDEX((A1:A2,A3:A4),{1;2},1,${area})`;
+    const asOnMain: [string, readonly number[], { answer: CellValue; draws: number }][] = [
+      [`=SUMIF(A1:${index("NOFUNC()")},1)`, AREA_ONE_FIRST, { answer: "#NAME?", draws: 0 }],
+      [`=SUMIF(A1:${index("1+INT(3*RAND())")},1)`, AREA_TWO_FIRST, { answer: "#REF!", draws: 1 }],
+      [`=SUM(A1:${index("1+INT(3*RAND())")},OFFSET(A1,INT(RAND()*2),0))`, AREA_TWO_FIRST, { answer: "#REF!", draws: 2 }],
+      [`=SUM(RAND(),ROWS(A1:${index("1+INT(3*RAND())")}))`, [0.9, 0.1, 0.1], { answer: "#REF!", draws: 2 }],
+    ];
+    asOnMain.forEach(([formula, draws, expected]) => assert.deepEqual(drawnAnswer(formula, draws), expected, formula));
   });
 
   it("is read as before where its area draws nothing", () => {
