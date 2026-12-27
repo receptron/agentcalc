@@ -18,12 +18,12 @@ The draw taken there is kept nowhere, so the scoped read draws again. The same a
 
 `leftForItsScope` (referenceCalls.ts), read at both places, states what is permitted: outside any reader's scope
 (`readsInScope`, new in readAheadValues.ts), a lifted INDEX whose text does not answer alike (`answersAlikeAhead`) is left
-unresolved for the scoped read that keeps its draw only when the cell's own formula (`ownFormula`), with that call taken as
-a reference, is the TRIMRANGE call or the range alone or the one argument of SUM, COUNTA or SINGLE, written with no other
-call (`LEFT_FOR_ITS_SCOPE`). Every other formula reads it at the root as before. Reviews found an enumeration of bad
-contexts kept growing (OFFSET bases and arguments, criteria readers that skip the endpoint, a later draw in the same
-formula, an earlier draw shifting the order), so the rule lists the forms it serves and rejects the rest, some safe ones
-included. The TRIMRANGE check sits in `resolveOffsetAndIndirect` (`leftTrimRange`).
+unresolved for the scoped read that keeps its draw only when the cell's own formula (`ownFormula`) passes `keepsItsDraw`:
+TRIMRANGE of the call with at most its two modes, each a whole number or left out, or a sheet range (`isSoleRangeReference`)
+ending at the call, alone or the one argument of SUM, COUNTA or SINGLE, and every position of the INDEX a number or an
+array constant. Every other formula reads it at the root as before. Reviews found an enumeration of bad contexts kept
+growing (OFFSET bases and arguments, criteria readers, a later or earlier draw in the formula, range operators, positions
+that read again), so the rule lists the forms it serves and rejects the rest, some safe ones included.
 
 ## Left out
 

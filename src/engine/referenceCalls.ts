@@ -230,12 +230,42 @@ export function liftedIndexCall(base: string): string | null {
   return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
 }
 
-// A reference written without a call or comma, TRIMRANGE of one (its modes written plainly), and either alone or the one
-// argument of a reader that reads the range whole in a scope keeping its draw.
-const PLAIN_REFERENCE = String.raw`[^(),]+`;
-const PLAIN_TRIMRANGE = String.raw`TRIMRANGE\(${PLAIN_REFERENCE}(?:,${PLAIN_REFERENCE})*\)`;
-const KEPT_FORM = String.raw`(?:${PLAIN_TRIMRANGE}|${PLAIN_REFERENCE})`;
-const LEFT_FOR_ITS_SCOPE = new RegExp(String.raw`^\s*=?\s*(?:(?:SUM|COUNTA|SINGLE)\(\s*${KEPT_FORM}\s*\)|${KEPT_FORM})\s*$`, "i");
+// Readers that read a range whole in a scope keeping the draw of a lifted INDEX in it.
+const KEEPING_READER = /^(?:SUM|COUNTA|SINGLE)\s*\(/i;
+// A TRIMRANGE mode written as a whole number, or left out.
+const PLAIN_MODE = /^\s*\d*\s*$/;
+// An INDEX position written as a number or an array constant of numbers.
+const PLAIN_POSITION = /^\s*(?:-?\d+|\{[\d\s.,;-]*\})\s*$/;
+
+/** `text` without the call around it whose `(` follows `name` and whose `)` ends it, or null when `text` is not one. */
+function insideCall(text: string, name: RegExp): string | null {
+  const trimmed = text.trim();
+  const opener = name.exec(trimmed);
+  const open = opener === null ? -1 : opener[0].length - 1;
+  return open !== -1 && closingBracket(blankedLiterals(trimmed), open) === trimmed.length - 1 ? trimmed.slice(open + 1, -1) : null;
+}
+
+/** Whether `text` is TRIMRANGE of `call` alone, its modes written plainly or left out. */
+function trimsCallAlone(text: string, call: string): boolean {
+  const inner = insideCall(text, /^TRIMRANGE\s*\(/i);
+  const [range, ...modes] = inner === null ? [] : parseFunctionArgs(inner);
+  return range?.trim() === call && modes.length <= TRIMRANGE_ARGS.max - 1 && modes.every((mode) => PLAIN_MODE.test(mode));
+}
+
+/** Whether `text` is a range of one sheet whose end is `call`. */
+const endsRangeAt = (text: string, call: string): boolean => {
+  const at = text.indexOf(call);
+  return at !== -1 && isSoleRangeReference(`${text.slice(0, at)}A1${text.slice(at + call.length)}`.trim());
+};
+
+/** Whether a cell formula reads `call` again in a scope keeping its draw: TRIMRANGE of it or a range ending at it, alone
+ *  or the one argument of a keeping reader, the INDEX's positions written plainly. */
+function keepsItsDraw(formula: string, call: string): boolean {
+  const written = formula.trim().replace(/^=/, "");
+  const read = insideCall(written, KEEPING_READER) ?? written;
+  const positions = parseFunctionArgs(insideCall(call, /^INDEX\s*\(/i) ?? "").slice(1, -1);
+  return positions.every((position) => PLAIN_POSITION.test(position)) && (trimsCallAlone(read, call) || endsRangeAt(read, call));
+}
 
 /** The formula the cell being calculated holds, as written ("" when unknown). */
 function ownFormula(context: EvaluatorContext): string {
@@ -246,15 +276,12 @@ function ownFormula(context: EvaluatorContext): string {
 }
 
 /** Whether `call`, read for a reference outside any reader's scope, is a lifted INDEX (`liftedIndexCall`) that answers
- *  anew, in a cell whose own formula has a form that reads it again in a scope keeping its draw (`LEFT_FOR_ITS_SCOPE`,
- *  the call taken as a reference): read here its area would be drawn once more, so it is left for that read. Every other
+ *  anew, in a cell whose own formula reads it again in a scope keeping its draw (`keepsItsDraw`): read here its area would be drawn once more, so it is left for that read. Every other
  *  formula, and a part evaluated apart from its cell's formula, reads it here, as before. */
 function leftForItsScope(call: string, context: EvaluatorContext): boolean {
   const lifted = liftedIndexCall(call);
   if (lifted === null || readsInScope(context.currentCell) || answersAlikeAhead(lifted)) return false;
-  const root = ownFormula(context);
-  const at = root.indexOf(call);
-  return at !== -1 && LEFT_FOR_ITS_SCOPE.test(`${root.slice(0, at)}A1${root.slice(at + call.length)}`);
+  return keepsItsDraw(ownFormula(context), call);
 }
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */

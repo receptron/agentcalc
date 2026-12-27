@@ -58,6 +58,19 @@ describe("a lifted INDEX whose area draws without a choice, read outside a reade
     assert.deepEqual(drawnAnswer("=OFFSET(SUM(TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,1+INT(2*RAND())))),0,0)", AREA_TWO_FIRST).draws, 1);
   });
 
+  it("is drawn once under TRIMRANGE with a mode left out, as the area written as a choice is", () => {
+    const [arithmetic, choice] = ["1+INT(2*RAND())", "IF(RAND()<0.5,1,2)"].map((area) => `=TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,${area}),,2)`);
+    assert.deepEqual(drawnAnswer(arithmetic ?? "", AREA_ONE_FIRST), drawnAnswer(choice ?? "", AREA_ONE_FIRST));
+    assert.deepEqual(drawnAnswer(arithmetic ?? "", AREA_ONE_FIRST), { answer: 1, draws: 1 });
+  });
+
+  it("answers as the area written as a choice of the same draw", () => {
+    const [arithmetic, choice] = ["1+INT(2*RAND())", "IF(RAND()<0.5,1,2)"].map((area) => `=SUM(TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,${area})))`);
+    [AREA_ONE_FIRST, AREA_TWO_FIRST].forEach((draws) => assert.deepEqual(drawnAnswer(arithmetic ?? "", draws), drawnAnswer(choice ?? "", draws)));
+  });
+});
+
+describe("a lifted INDEX outside the forms that keep its draw", () => {
   it("is read as before in a formula of any other form", () => {
     const index = (area: string): string => `INDEX((A1:A2,A3:A4),{1;2},1,${area})`;
     const asOnMain: [string, readonly number[], { answer: CellValue; draws: number }][] = [
@@ -65,6 +78,11 @@ describe("a lifted INDEX whose area draws without a choice, read outside a reade
       [`=SUMIF(A1:${index("1+INT(3*RAND())")},1)`, AREA_TWO_FIRST, { answer: "#REF!", draws: 1 }],
       [`=SUM(A1:${index("1+INT(3*RAND())")},OFFSET(A1,INT(RAND()*2),0))`, AREA_TWO_FIRST, { answer: "#REF!", draws: 2 }],
       [`=SUM(RAND(),ROWS(A1:${index("1+INT(3*RAND())")}))`, [0.9, 0.1, 0.1], { answer: "#REF!", draws: 2 }],
+      [`=A1:${index("NOFUNC()")}#`, AREA_ONE_FIRST, { answer: "#NAME?", draws: 0 }],
+      [`=SUM(A1.:${index("NOFUNC()")})`, AREA_ONE_FIRST, { answer: "#NAME?", draws: 0 }],
+      [`=A1:${index("1+INT(3*RAND())")}#`, AREA_TWO_FIRST, { answer: "#REF!", draws: 1 }],
+      [`=COUNTA(TRIMRANGE(${index("NOFUNC()")},1,2,3))`, AREA_ONE_FIRST, { answer: 1, draws: 0 }],
+      [`=SUM(A1:INDEX((A1:A2,A3:A4),{1;2}+0*Missing!A1,1,1+INT(3*RAND())))`, AREA_ONE_FIRST, { answer: "#REF!", draws: 2 }],
     ];
     asOnMain.forEach(([formula, draws, expected]) => assert.deepEqual(drawnAnswer(formula, draws), expected, formula));
   });
@@ -79,10 +97,5 @@ describe("a lifted INDEX whose area draws without a choice, read outside a reade
       formulas.map((formula) => drawnAnswer(formula, AREA_ONE_FIRST).answer),
       ["#NAME?", "#REF!", 3],
     );
-  });
-
-  it("answers as the area written as a choice of the same draw", () => {
-    const [arithmetic, choice] = ["1+INT(2*RAND())", "IF(RAND()<0.5,1,2)"].map((area) => `=SUM(TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,${area})))`);
-    [AREA_ONE_FIRST, AREA_TWO_FIRST].forEach((draws) => assert.deepEqual(drawnAnswer(arithmetic ?? "", draws), drawnAnswer(choice ?? "", draws)));
   });
 });
