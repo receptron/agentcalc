@@ -27,6 +27,16 @@ describe("a drawing lookup value or mode is decided before the fallback", () => 
     assert.deepEqual(measured(`XLOOKUP("a"&RAND(),${LOOKUP},OFFSET(A1,RAND()*2,0))`), [11, 2]);
   });
 
+  it("looks a drawn logical or text value up as itself, not as the number it would coerce to", () => {
+    assert.deepEqual(measured("XLOOKUP(RAND()<1,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), [11, 2]);
+    assert.deepEqual(measured('XLOOKUP(RAND()*0+1&"",A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))'), [11, 2]);
+    assert.deepEqual(measured("XLOOKUP(RAND()*0+1,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), [2, 1]);
+  });
+
+  it("answers a drawn key's error, every selector drawn and the fallback not", () => {
+    assert.deepEqual(measured("XLOOKUP(1/0&RAND(),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0),RAND()*0,RAND()*0+1)"), ["#DIV/0!", 3]);
+  });
+
   it("draws a mode before the fallback written ahead of it", () => {
     assert.deepEqual(measured(`XLOOKUP(99,${LOOKUP},OFFSET(A1,RAND()*2,0),RAND()*0)`), [11, 2]);
     assert.deepEqual(measured(`XLOOKUP(1,${LOOKUP},OFFSET(A1,RAND(),0),RAND()*0)${TRAILING}`), ["1|0.8", 2]);
