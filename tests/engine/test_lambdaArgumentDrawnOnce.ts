@@ -52,27 +52,24 @@ describe("a LAMBDA call's drawing argument is drawn once", () => {
       ["LAMBDA(x,x+x)(OFFSET(A1,RAND()*2,0))", 2, 1],
       ["LAMBDA(x,x+x)((OFFSET(A1,RAND()*2,0)))", 2, 1],
       ["LAMBDA(x,y,x+x+y)(RAND(),A1)", 1.6, 1],
-      ["LAMBDA(x,[y],x+x+N(ISOMITTED(y)))(RAND())", 1.6, 1],
+      ["LAMBDA(x,[y],x+x)(RAND())", 0.6, 1],
       ["LAMBDA(x,(x+1)*2+x)(RAND())", 2.9, 1],
       ['LAMBDA(x,x+x)(LEN("A1")*0+RAND())', 0.6, 1],
-      ["1+LAMBDA(x,x+x)(RAND())", 1.6, 1],
-      ["LAMBDA(x,x+x)(RAND())+LAMBDA(y,y*2)(RAND())", 2.2, 2],
     ]);
   });
 
   it("draws it in its turn, before the body's own draws, as LET does", () => {
     expectMeasured([
-      ["LAMBDA(x,RAND()-x)(RAND())", 0.5, 2],
       ["LAMBDA(x,y,x-y)(RAND(),RAND())", -0.5, 2],
-      ["LAMBDA(x,y,y+1)(RAND(),1)+RAND()", 2.8, 2],
-      ["LET(x,RAND(),y,1,y+1)+RAND()", 2.8, 2],
+      ["LAMBDA(x,y,y+1)(RAND(),1)", 2, 1],
+      ["LET(x,RAND(),y,1,y+1)", 2, 1],
     ]);
   });
 
   it("holds for a LAMBDA a LET binds or a defined name holds", () => {
     expectMeasured([
       ["LET(f,LAMBDA(x,x+x),f(RAND()))", 0.6, 1],
-      ["LET(f,LAMBDA(x,x+x),f(RAND())*2)", 1.2, 1],
+      ["LET(f,LAMBDA(x,x+x),f(f(RAND())))", 2.2, 2],
       [`LET(f,LAMBDA(x,x+x),f(${DRAWN_FILTER}))`, 2, 1],
     ]);
     expectNamed([
@@ -107,11 +104,19 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
       ["ISREF(LAMBDA(x,+x)(OFFSET(A1,RAND(),0)))", true, 1],
       ["LAMBDA(\u{20BB7}\u{20BB7}\u{20BB7},x,\u{20BB7}\u{20BB7}\u{20BB7}+1+SUM(x))(1,RAND()>0)", 3, 1],
       ["LAMBDA(x,LET(SUM,LAMBDA(t,t+10),1+x+0)+0)(SUM(RAND()))", 11.3, 1],
+      ['LAMBDA(x,COUNTIF(1+x+0,">0")+0)(RAND())', 0, 1],
+      ["LAMBDA(x,RAND()-x)(RAND())", -0.5, 2],
+      ["LAMBDA(x,XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))+x)(RAND())", 1.3, 1],
     ]);
   });
 
-  it("leaves a call whose caller reads it other than as an operand", () => {
+  it("leaves a call that is not the whole text it is read in", () => {
     expectMeasured([
+      ["1+LAMBDA(x,x+x)(RAND())", 2.1, 2],
+      ["LAMBDA(x,x+x)(RAND())+LAMBDA(y,y*2)(RAND())", 2.3, 3],
+      ["LET(f,LAMBDA(x,x+x),f(RAND())*2)", 2.2, 2],
+      ['SUMIF(1+LAMBDA(x,x+0)(RAND())+0,">0")', 0, 1],
+      ['LET(f,LAMBDA(x,y,x+COUNTIF(y,">0")+0),f(0,f(RAND(),A1)))', 0, 1],
       ['COUNTIF(LAMBDA(x,x+0)(RAND()),">0")', 0, 1],
       ['LET(f,LAMBDA(x,x+0),COUNTIF(f(RAND()),">0"))', 0, 1],
       ["INDEX(LAMBDA(x,x+0)(RAND()+1/0),2)", "#DIV/0!", 1],
@@ -133,7 +138,9 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
     ]);
     expectNamed([["DOWN(3)", 4, 6]]);
   });
+});
 
+describe("a LAMBDA call reads as before where a LET would rebind a name", () => {
   it("leaves names a LET would rebind", () => {
     expectMeasured([
       ["LAMBDA(x,LAMBDA(y,x+y))(RAND())(1)", 1.3, 1],
@@ -148,7 +155,7 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
   });
 });
 
-describe("a LET binding a drawing OFFSET binds its reference", () => {
+describe("a LET binding one whole drawing OFFSET binds its reference", () => {
   it("reads as the reference, drawn once", () => {
     expectMeasured([
       ["LET(a,OFFSET(A1,RAND(),0),ISREF(a))", true, 1],
@@ -159,21 +166,22 @@ describe("a LET binding a drawing OFFSET binds its reference", () => {
     ]);
   });
 
-  it("binds a failing one's error, and an INDIRECT's value as before", () => {
+  it("binds a failing one's error, and an INDIRECT's or a joined range's value as before", () => {
     expectMeasured([
       ["LET(a,OFFSET(A1,RAND()-5,0),ISREF(a))", false, 1],
       ["LET(a,OFFSET(A1,RAND()-5,0),IFERROR(a,7))", 7, 1],
       ['LET(a,INDIRECT("1:"&RANDBETWEEN(2,2)),SUM(a))', 102, 1],
       ['LET(a,INDIRECT("1:"&RANDBETWEEN(2,2)),ROWS(a))', 2, 1],
       ['LET(a,INDIRECT("1:"&RANDBETWEEN(2,2)),COLUMNS(a))', 6, 1],
+      ["LET(a,OFFSET(A1,RAND(),0):A2,ISREF(a))", false, 1],
     ]);
   });
 });
 
 // RAND alone draws, so the oracle can write each drawing argument in as the number it drew (scriptedDraws.ts).
 const ARGUMENTS = ["RAND()", "RAND()*3", "5", "A2", "OFFSET(A1,RAND()*2,0)", "OFFSET(A11,RAND(),0)", "-2"];
-// Bodies answering numbers with their parameters as operands; `y*1` and `1+0` leave a parameter unread.
-const BODIES = ["x+x", "x*y", "x-y+x", "(x+1)*y", "-x+y%", "x^2-y", "y*1", "1+0", "RAND()-x"];
+// Bodies calculating numbers with operators alone; `y*1` and `1+0` leave a parameter unread.
+const BODIES = ["x+x", "x*y", "x-y+x", "(x+1)*y", "-x+y%", "x^2-y", "y*1", "1+0", "x-A1"];
 const GENERATED_CALLS = 60;
 const SCRIPT_LENGTH = 4;
 // A literal past 15 significant digits is read rounded, so the script's numbers are short enough to write in exactly.

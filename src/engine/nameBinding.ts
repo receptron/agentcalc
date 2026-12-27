@@ -11,7 +11,7 @@ import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
-import { answersNumber, bindsDrawOnce, bindsNames, callsDraw, inOperandPlaces, inOperandSpan, LET_MOST_NAMES, namesDrawOrLet } from "./drawingArgument";
+import { answersNumber, bindsDrawOnce, calculatesOver, callsDraw, inOperandPlaces, isWholeText, LET_MOST_NAMES, namesDrawOrLet } from "./drawingArgument";
 import { boundTextInPlace, standsBesideRangeOperator } from "./boundReferenceText";
 import { characterBefore, characterBeforeSpaces, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
@@ -173,12 +173,17 @@ const usesAsOperand = (lambda: Lambda, index: number, form: TextForm): boolean =
 
 /** The positions of the arguments a call of `lambda` binds once, as LET binds them (drawingArgument.ts); none where a LET
  *  would read otherwise than the arguments written in: a drawing argument it cannot bind, which would then draw out of
- *  turn, too many names for one LET, a body answering other than a number or binding names, two parameters named alike,
+ *  turn, too many names for one LET, a body calling a function or answering other than a number, two parameters named alike,
  *  or an argument naming a parameter, which a LET around the body would rebind. */
 function drawnArguments(lambda: Lambda, argumentTexts: readonly string[], form: TextForm): number[] {
   const drawn = argumentTexts.flatMap((text, index) => (callsDraw(text, form.quotes) ? [index] : []));
   if (drawn.length === 0 || drawn.length > LET_MOST_NAMES || !drawn.every((index) => bindsDrawOnce(argumentTexts[index] ?? "", form.quotes))) return [];
-  if (!answersNumber(lambda.body, form.quotes) || bindsNames(lambda.body, form.quotes) || namesParameterTwice(lambda)) return [];
+  const calculates = calculatesOver(
+    lambda.body,
+    lambda.params.map(({ name }) => name),
+    form.quotes,
+  );
+  if (!calculates || !answersNumber(lambda.body, form.quotes) || namesParameterTwice(lambda)) return [];
   if (!drawn.every((index) => usesAsOperand(lambda, index, form))) return [];
   return argumentTexts.some((text) => namesParameter(text, lambda, form)) ? [] : drawn;
 }
@@ -212,11 +217,13 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
   const end = endOfBracket(text, open, form);
   const args = splitArguments(text.slice(open + 1, end - 1), form);
   if ("lambda" in binding && sameName(name, binding.name)) {
+    // An argument's own calls land inside this call, not where their text stands alone.
+    const inArgument = { ...binding, bindsDraws: false };
     const inlined = inlinedCall(
       binding.lambda,
-      args.map((arg) => substituteName(arg, binding, form)),
+      args.map((arg) => substituteName(arg, inArgument, form)),
       form,
-      binding.bindsDraws === true && inOperandSpan(text, start, end, form.quotes),
+      binding.bindsDraws === true && isWholeText(text, start, end),
     );
     return { replacement: inlined ?? REFUSED_CALL, end };
   }
@@ -454,7 +461,7 @@ function inlinedStep(text: string, from: number, bindsDraws: boolean): { text: s
   const lambda = parseLambda(written);
   if (text[close] !== "(" || writtenLambda(written) === null) return { text, from: open + 1 };
   const end = endOfBracket(text, close);
-  const placed = bindsDraws && inOperandSpan(text, start, end, EVALUATOR_FORM.quotes);
+  const placed = bindsDraws && isWholeText(text, start, end);
   const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1)), EVALUATOR_FORM, placed) ?? REFUSED_CALL) : INVALID_PARAMETER;
   const calledAfter = text[end] === "(" ? endOfBracket(text, end) : end;
   return { text: text.slice(0, start) + splicedCall(inlined, text.slice(end, calledAfter)) + text.slice(calledAfter), from: start };

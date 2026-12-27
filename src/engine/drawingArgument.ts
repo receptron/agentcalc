@@ -2,11 +2,12 @@
  * Whether a LAMBDA call binds an argument that draws (`RAND()`, `OFFSET(A1,RAND(),0)`) once, as LET binds a value, so
  * every use of its parameter reads the one draw. Permitted, and nothing else, so that the LET reads as the call with
  * the drawn value written in for its parameter:
- * - the argument calls a drawing function outside its literals, names nothing but cells, ranges, sheets and the calls
- *   it makes (`namesOnlyCells`), and is a drawing reference LET binds as its reference (`isHeldReference`) or answers a
- *   value and never a reference (`answersValue`);
- * - the body answers a number (`answersNumber`), so a caller summing it reads it alike, and uses the parameter only as
- *   an operand of a value operator (`inOperandPlaces`), so no function or reference operator reads it as a name;
+ * - the call is the whole text it is read in (`isWholeText`), so no caller reads the LET written for it;
+ * - every argument that draws calls a drawing function outside its literals, names nothing but cells, ranges, sheets
+ *   and the calls it makes (`namesOnlyCells`), and is one whole drawing OFFSET LET binds as its reference
+ *   (`isWholeOffset`, `isHeldReference`) or answers a value and never a reference (`answersValue`);
+ * - the body calculates a number with operators alone over its parameters and cells (`calculatesOver`,
+ *   `answersNumber`), and uses each parameter only as an operand of a value operator (`inOperandPlaces`);
  * - the formula binds no name LET or a drawing function's (`namesDrawOrLet`), which would rebind the LET written.
  * Pure: the caller says how its text's literals end.
  */
@@ -23,8 +24,6 @@ const NAME_BEFORE = String.raw`(?<![\p{L}\p{N}_.\\])`;
 const DRAWING_CALL = new RegExp(String.raw`${NAME_BEFORE}(?:${DRAWING_NAMES})\s*\(`, "iu");
 // LET or a drawing function's name written other than as a call: a name a LET or LAMBDA binds, or a function handed on.
 const NAME_NOT_CALLED = new RegExp(String.raw`${NAME_BEFORE}(?:LET|${DRAWING_NAMES})(?![\p{L}\p{N}_.])(?!\s*\()`, "iu");
-// A LET or LAMBDA, the engine's forms of them too: a scope that may bind a name an argument moved out of it reads.
-const BINDING_WORD = new RegExp(String.raw`${NAME_BEFORE}(?:LET|LAMBDA)(?![\p{L}\p{N}_])`, "iu");
 const VALUE_OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%"]);
 const ARITHMETIC_OPERATORS = new Set(["+", "-", "*", "/", "^", "%"]);
 const NON_NUMBER_OPERATORS = new Set(["&", "=", "<", ">"]);
@@ -49,6 +48,7 @@ const VALUE_CALLS = new Set(
   ]),
 );
 const WHOLE_CALL = /^([A-Z][A-Z0-9.]*)\s*\(/i;
+const OFFSET_NAME = "OFFSET";
 const CELL_WORD = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const COLUMN_WORD = /^\$?[A-Z]{1,3}$/i;
 const LOGICAL_WORD = /^(?:TRUE|FALSE)$/i;
@@ -81,13 +81,20 @@ const outsideBrackets = (blanked: string): string[] => {
   return Array.from(blanked).filter((_, at) => depths[at] === 0);
 };
 
-/** Whether literal-blanked `blanked` is one call, whole, of a function answering values. */
-function callsForValue(blanked: string): boolean {
+/** The name of the function literal-blanked `blanked` calls, when it is that one call whole; null otherwise. */
+function wholeCallName(blanked: string): string | null {
   const call = WHOLE_CALL.exec(blanked);
-  if (call === null || !VALUE_CALLS.has((call[1] ?? "").toUpperCase())) return false;
+  if (call === null) return null;
   const open = call[0].length - 1;
-  return depthsAfter(blanked).findIndex((depth, at) => depth === 0 && at > open) === blanked.length - 1;
+  const closesAtEnd = depthsAfter(blanked).findIndex((depth, at) => depth === 0 && at > open) === blanked.length - 1;
+  return closesAtEnd ? (call[1] ?? "").toUpperCase() : null;
 }
+
+/** Whether literal-blanked `blanked` is one call, whole, of a function answering values. */
+const callsForValue = (blanked: string): boolean => VALUE_CALLS.has(wholeCallName(blanked) ?? "");
+
+/** Whether `text` is one OFFSET call, whole: a range joined to it reads as a value, as before. */
+export const isWholeOffset = (text: string, quotes: QuoteRule): boolean => wholeCallName(blankedWhole(text, quotes)) === OFFSET_NAME;
 
 /** `text` blanked and stripped of its outer brackets. */
 const blankedWhole = (text: string, quotes: QuoteRule): string => blankedWith(stripOuterParens(text.trim(), quotes).trim(), quotes);
@@ -114,8 +121,21 @@ export function answersNumber(text: string, quotes: QuoteRule): boolean {
   return outside.some((char) => ARITHMETIC_OPERATORS.has(char)) && !outside.some((char) => NON_NUMBER_OPERATORS.has(char));
 }
 
-/** Whether `text` writes a LET or a LAMBDA outside its literals. */
-export const bindsNames = (text: string, quotes: QuoteRule): boolean => BINDING_WORD.test(blankedWith(text, quotes));
+/** Whether `token`, a word of `tokens`, is one of `names` or a cell on the grid, and no call or sheet. */
+function isNameOrCell(tokens: readonly FormulaToken[], index: number, names: ReadonlySet<string>): boolean {
+  const word = tokens[index]?.text ?? "";
+  const after = nextSolidToken(tokens, index)?.text ?? "";
+  if (after === "(" || after === "!" || word.endsWith("!")) return false;
+  return names.has(word.toUpperCase()) || LOGICAL_WORD.test(word) || (CELL_WORD.test(word) && isOnExcelGrid(word));
+}
+
+/** Whether `text` calls no function and names nothing but `names` and cells: a calculation of operators alone, which
+ *  holds no lazy argument, no draw of its own and no scope. */
+export function calculatesOver(text: string, names: readonly string[], quotes: QuoteRule): boolean {
+  const tokens = formulaTokens(blankedWith(text, quotes));
+  const known = new Set(names.map((name) => name.toUpperCase()));
+  return tokens.every((token, index) => token.kind !== "word" || isNameOrCell(tokens, index, known));
+}
 
 /** Whether `token`, a word, names a cell, a column beside `:`, a sheet, a logical or a call rather than a name. */
 function isCellOrCall(tokens: readonly FormulaToken[], index: number): boolean {
@@ -162,9 +182,8 @@ export function inOperandPlaces(marked: string, mark: string, quotes: QuoteRule)
   return chars.every((char, at) => char !== mark || isOperandSpan(chars, at, at + 1));
 }
 
-/** Whether `text` from `from` to `to` (UTF-16 offsets) sits in it as an operand of a value operator, or is all of it. */
-export const inOperandSpan = (text: string, from: number, to: number, quotes: QuoteRule): boolean =>
-  isOperandSpan(blankedWith(text, quotes).split(""), from, to);
+/** Whether `text` from `from` to `to` is all of it but spaces: a call no caller in the text reads. */
+export const isWholeText = (text: string, from: number, to: number): boolean => text.slice(0, from).trim() === "" && text.slice(to).trim() === "";
 
 /** Whether `text` calls a drawing function outside its literals. */
 export const callsDraw = (text: string, quotes: QuoteRule): boolean => DRAWING_CALL.test(blankedWith(text, quotes));
@@ -173,7 +192,7 @@ export const callsDraw = (text: string, quotes: QuoteRule): boolean => DRAWING_C
 export function bindsDrawOnce(text: string, quotes: QuoteRule): boolean {
   const argument = stripOuterParens(text.trim(), quotes).trim();
   if (!callsDraw(argument, quotes) || !namesOnlyCells(argument, quotes)) return false;
-  return isHeldReference(argument) || answersValue(argument, quotes);
+  return (isWholeOffset(argument, quotes) && isHeldReference(argument)) || answersValue(argument, quotes);
 }
 
 /** Whether `text` writes LET or a drawing function's name other than as a call: bound to something else there. */

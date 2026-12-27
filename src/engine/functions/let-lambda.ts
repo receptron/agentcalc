@@ -56,7 +56,7 @@ import { mayHoldDecisions } from "../heldDecisionVeto";
 import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
 import { isHeldReference } from "../heldReferenceText";
 import { resolvedHeldReference } from "../heldReferenceResolution";
-import { namesDrawOrLet } from "../drawingArgument";
+import { isWholeOffset, namesDrawOrLet } from "../drawingArgument";
 import { EVALUATOR_QUOTES } from "../stringLiterals";
 import { committedOccurrence, releaseOccurrence, reserveReference, type ReferenceResolver } from "../heldOccurrences";
 
@@ -222,14 +222,12 @@ function boundReference(written: string, context: FunctionContext): string | nul
 // A cell or a bounded range, on a sheet or not: a whole row or column is bound as its value, as before.
 const BOUNDED_REFERENCE = /^(?:(?:'(?:[^']|'')+'|[^!:(),]+)!)?\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/i;
 
-// INDIRECT's text may name a whole row, which the held resolution does not read, so it is bound as its value as before.
-const OFFSET_CALL = /^OFFSET\s*\(/i;
-
-/** The binding of a drawing OFFSET (heldReferenceText.ts) resolved once now: the cell or bounded range it names, the
- *  error code it fails with, or the value of any other reference; null for any other text. */
+/** The binding of one whole drawing OFFSET (heldReferenceText.ts) resolved once now: the cell or bounded range it names,
+ *  the error code it fails with, or the value of any other reference; null for any other text, an INDIRECT included,
+ *  whose text may name a whole row the held resolution does not read. */
 function drawnBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
   const reference = stripOuterParens(written).trim();
-  if (!OFFSET_CALL.test(reference) || !isHeldReference(reference)) return null;
+  if (!isWholeOffset(reference, EVALUATOR_QUOTES) || !isHeldReference(reference)) return null;
   const resolved = resolvedHeldReference(reference, context);
   if (isSpreadsheetError(resolved) || BOUNDED_REFERENCE.test(resolved)) return { name, text: resolved };
   return { name, text: hold(shapedValueOf(resolved, context), holdings, resolved) };
