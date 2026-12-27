@@ -36,7 +36,7 @@ import { exactProductScores, exactShrunkMoves, type SlopeFactors } from "./glm-e
 import { timesPowerOfTwo } from "./scaledNumber";
 import { SMALLEST_NORMAL } from "./survreg-scaling";
 import { countRows, countsSeparate, mergedRows, type MergedRows } from "./glm-rows-math";
-import { positiveStart, signedStart } from "./glm-positive-start-math";
+import { positiveStart, signedStart, START_MARGIN_SHARE } from "./glm-positive-start-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -364,9 +364,6 @@ function constantFit(data: GlmData, model: GlmModel, average: number): number[] 
   const constant = constantEntry(data.design);
   return constant === null ? null : data.design.map((_, j) => (j === constant.column ? model.link.link(average) / constant.entry : 0));
 }
-
-// A point this near the edge, relative to the predictor's terms, is on it in some units and inside it in others.
-const START_MARGIN_SHARE = Math.sqrt(Number.EPSILON);
 
 /** Whether every mean at beta is inside the range by more than a share of the largest row's terms. */
 function clearlyInside(data: GlmData, model: GlmModel, beta: readonly number[]): boolean {

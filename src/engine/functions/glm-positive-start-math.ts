@@ -5,9 +5,11 @@
  * that sign and each column of mixed signs split into its two signs, that is the linear program "maximise t over
  * (v, t) ≥ 0 with every row's mean Bᵢv at least t and every row's terms |Bᵢ|v at most 1", solved by the simplex
  * over a working set of rows that grows by the rows the last solution misses most; d is then scaled so the largest
- * mean is the one asked for. Where every column's entries share a sign, signedStart is a quick start to try first. Pure.
+ * mean is the one asked for. That program runs only where the free program (glm-free-margin-math.ts) gives no start
+ * clearing the margin. Where every column's entries share a sign, signedStart is a quick start to try first. Pure.
  */
 
+import { freeMarginPoint, freeTableauCells } from "./glm-free-margin-math";
 import { LINEAR_WORK_BUDGET } from "./linear-program-math";
 import { solveLinear, type LinearProgram, type LinearResult, type LinearRow } from "./simplex-math";
 
@@ -20,9 +22,12 @@ const MOST_TABLEAU_CELLS = 2 ** 22;
 // Programs a start may solve, and the rows of each kind the working set takes from each solution's misses.
 const MOST_SOLVES = 16;
 const ROWS_PER_MISS = 32;
+// GLM's start margin, a share of the largest row's terms: a point this near the edge is on it in some units and inside
+// it in others.
+export const START_MARGIN_SHARE = Math.sqrt(Number.EPSILON);
 // The objective counts t in units of GLM's start margin, √ε of the terms: a gain the margin needs can be below the
 // simplex's tolerance in t's own units.
-const MARGIN_SCALE = 1 / Math.sqrt(Number.EPSILON);
+const MARGIN_SCALE = 1 / START_MARGIN_SHARE;
 
 /** One of the program's variables: a column of the design, turned to one sign. */
 interface Orientation {
@@ -90,7 +95,8 @@ function shareOf(oriented: readonly number[][], v: readonly number[]): number {
 const smallestOf = (values: readonly number[]): number => values.reduce((smallest, value) => Math.min(smallest, value), Infinity);
 
 /** The rows outside the working set that v misses: those whose mean is below the working set's smallest, or whose
- *  terms are above its largest, the worst of each first. With none, v is the whole program's optimum. */
+ *  terms are above its largest, the worst of each first. With none, v is the whole program's optimum where it is
+ *  the working set's. */
 function missedRows(oriented: readonly number[][], v: readonly number[], working: readonly number[]): number[] {
   const { means, terms } = meansAndTerms(oriented, v);
   const inWorking = new Set(working);
@@ -122,7 +128,7 @@ function solveOver(oriented: readonly number[][], search: Search, solve: Program
 }
 
 /** The working set's solutions until one keeps its margin over every row, the solves run out, or a solve fails,
- *  keeping the point with the largest margin over the whole design. */
+ *  keeping the point with the largest margin over the whole design and the work spent. */
 function searchFrom(oriented: readonly number[][], search: Search, solve: ProgramSolver, remaining: number): Search {
   const v = remaining > 0 ? solveOver(oriented, search, solve) : null;
   if (v === null) return search;
@@ -130,12 +136,6 @@ function searchFrom(oriented: readonly number[][], search: Search, solve: Progra
   const kept = share > search.share ? { ...search, best: v, share } : search;
   const missed = missedRows(oriented, v, search.working);
   return missed.length === 0 ? kept : searchFrom(oriented, { ...kept, working: [...search.working, ...missed] }, solve, remaining - 1);
-}
-
-/** The largest-margin point over the whole design from a first working set, or null where none has a positive margin. */
-function largestMargin(oriented: readonly number[][], first: readonly number[], solve: ProgramSolver): number[] | null {
-  const found = searchFrom(oriented, { working: [...first], best: [], share: 0, spent: { steps: 0 } }, solve, MOST_SOLVES);
-  return found.share > 0 ? found.best : null;
 }
 
 /** v with each one-signed column's variable raised as far as the largest terms allow: that lowers no mean and raises
@@ -198,17 +198,62 @@ function firstWorking(oriented: readonly number[][]): number[] {
   );
 }
 
-/** The largest-margin coefficients, with the largest mean `largestMean`, in the design's own units; null where no
- *  coefficients make every mean positive, they do not map back to finite ones with every mean positive, or the
- *  working set's programs find none before their solves or work run out. */
-export function positiveStart(design: readonly (readonly number[])[], largestMean: number, solve: ProgramSolver = solveLinear): number[] | null {
+/** Whether every mean at beta clears GLM's start margin, START_MARGIN_SHARE of the largest row's terms. */
+function clearsMargin(design: readonly (readonly number[])[], beta: readonly number[]): boolean {
+  const rows = design[0]?.length ?? 0;
+  const terms = Array.from({ length: rows }, (_, row) => design.reduce((total, column, j) => total + Math.abs((column[row] ?? 0) * (beta[j] ?? 0)), 0));
+  const margin = START_MARGIN_SHARE * largestOf(terms);
+  return meansAt(design, beta).every((mean) => mean > margin);
+}
+
+/** The first start of the first attempt that has one clearing GLM's margin, each attempt made only where those before
+ *  had none; else the first start any attempt gave. */
+function firstClearing(
+  design: readonly (readonly number[])[],
+  attempts: readonly (() => (number[] | null)[])[],
+  tried: readonly number[][] = [],
+): number[] | null {
+  const [attempt, ...rest] = attempts;
+  if (attempt === undefined) return tried[0] ?? null;
+  const starts = attempt().filter((start): start is number[] => start !== null);
+  return starts.find((start) => clearsMargin(design, start)) ?? firstClearing(design, rest, [...tried, ...starts]);
+}
+
+/** A design in its columns' units, the scale each column was divided by, and its start mapped back from there. */
+interface UnitDesign {
+  rows: number[][];
+  largest: number[];
+  mapped: (d: readonly number[] | null) => number[] | null;
+}
+
+function unitDesign(design: readonly (readonly number[])[], largestMean: number): UnitDesign {
   const largest = columnLargest(design);
   const rows = Array.from({ length: design[0]?.length ?? 0 }, (_, row) => unitRow(design, largest, row));
+  return { rows, largest, mapped: (d) => (d === null ? null : mappedBack(design, rows, largest, d, largestMean)) };
+}
+
+/** The oriented program's search's points, raised and then as found, mapped back; none where it finds no margin. */
+function searchedStarts(design: readonly (readonly number[])[], units: UnitDesign, solve: ProgramSolver): (number[] | null)[] {
   const orientations = orientationsOf(design);
-  const oriented = rows.map((_, row) => orientedRow(rows, orientations, row));
-  const found = largestMargin(oriented, firstWorking(oriented), solve);
-  if (found === null) return null;
-  const mapped = (v: readonly number[]): number[] | null => mappedBack(design, rows, largest, coefficientsOf(design, orientations, v), largestMean);
-  // Raising can push a column far below its largest entry past the doubles once mapped back; the found point may not.
-  return mapped(raisedOneSigned(oriented, orientations, found)) ?? mapped(found);
+  const oriented = units.rows.map((_, row) => orientedRow(units.rows, orientations, row));
+  const search = searchFrom(oriented, { working: firstWorking(oriented), best: [], share: 0, spent: { steps: 0 } }, solve, MOST_SOLVES);
+  const points = search.share > 0 ? [raisedOneSigned(oriented, orientations, search.best), search.best] : [];
+  return points.map((v) => units.mapped(coefficientsOf(design, orientations, v)));
+}
+
+/** The oriented program's start alone: its first point clearing GLM's margin, else its first; null where none maps
+ *  back to finite coefficients with every mean positive. */
+export const orientedStart = (design: readonly (readonly number[])[], largestMean: number, solve: ProgramSolver = solveLinear): number[] | null =>
+  firstClearing(design, [() => searchedStarts(design, unitDesign(design, largestMean), solve)]);
+
+/** The largest-margin coefficients, with the largest mean `largestMean`, in the design's own units. The free program's
+ *  point comes first, where its tableau fits the cap; only where it does not clear GLM's margin does the oriented
+ *  program's search run, its point raised and then as found, within its own budget. The first to clear the margin
+ *  is taken, else the first with every mean positive and finite coefficients; null where there is none. */
+export function positiveStart(design: readonly (readonly number[])[], largestMean: number, solve: ProgramSolver = solveLinear): number[] | null {
+  const units = unitDesign(design, largestMean);
+  const n = units.largest.length;
+  const free = (): (number[] | null)[] =>
+    freeTableauCells(units.rows.length, n) <= MOST_TABLEAU_CELLS ? [units.mapped(freeMarginPoint(units.rows, n, LINEAR_WORK_BUDGET))] : [];
+  return firstClearing(design, [free, () => searchedStarts(design, units, solve)]);
 }

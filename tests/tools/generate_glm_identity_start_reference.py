@@ -31,6 +31,17 @@ MISSED_TOLERANCE_ROWS = [
     ("missed-tolerance-1", [[9, -0.5, -1e-10, 10], [9, 1e-8, 0.5, 10], [9, -1, -0.5, 10], [9, 0.5, 0.5, 10]], ["-0.5", "0.6"]),
     ("missed-tolerance-2", [[9, -0.5, -1e-10, 10], [9, 1e-8, 1, 10], [9, -1, -1, 10], [9, 1e-6, 0.5, 10]], ["-1", "0.5"]),
 ]
+# Codex's rows, nine successes in ten trials each, as (x, z) columns, whose oriented program's rounded point has a mean
+# at or below the margin where main's program's does not; each starts from main's answer to a few digits.
+ROUNDED_POINT_COLUMNS = [
+    ([1e-9, -1e-6, 0.1, 0.1], [-1e-8, -1e-6, 0, -0.1], ["2.06", "-7.67"]),
+    ([-0.5, -1e-8, -1, -1], [1e-6, 1e-8, -1e-10, -0.5], ["-0.97", "0.65"]),
+    ([1e-8, -1e-9, -1e-6, -1], [-1e-8, -0.5, -0.1, 1e-9], ["-0.76", "-1.94"]),
+    ([-0.1, -1e-6, 1e-8, 1e-6], [-1e-10, -1e-6, -0.5, -1e-6], ["-1.12", "-1.95"]),
+    ([1e-10, -1e-9, -0.1, 1e-8], [-1e-6, -0.5, -0.1, 0], ["0.98", "-1.95"]),
+    ([0.1, 0.5, 0.1, 1e-8], [-1e-9, 1e-10, 1, -1e-9], ["1.93", "0.70"]),
+    ([-1e-8, -0.1, -0.1, 1e-8], [-1e-8, -1e-8, 1, -0.5], ["-9.72", "-0.51"]),
+]
 
 
 def tall_rows() -> list[list[float]]:
@@ -94,6 +105,9 @@ def main() -> None:
     mpmath.mp.prec = PRECISION_BITS
     cases = [fitted("narrow", NARROW_ROWS, NARROW_START), fitted("tall", tall_rows(), NARROW_START)]
     cases += [fitted(name, rows, start) for name, rows, start in MISSED_TOLERANCE_ROWS]
+    cases += [
+        fitted(f"rounded-point-{k + 1}", [[9, x, z, 10] for x, z in zip(xs, zs)], start) for k, (xs, zs, start) in enumerate(ROUNDED_POINT_COLUMNS)
+    ]
     FIXTURE.write_text(json.dumps({"mpmath": mpmath.__version__, "cases": cases}) + "\n")
 
 

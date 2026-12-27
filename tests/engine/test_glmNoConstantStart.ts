@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { positiveStart, type ProgramSolver, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
+import { orientedStart, positiveStart, type ProgramSolver, signedStart } from "../../src/engine/functions/glm-positive-start-math.ts";
 import { LINEAR_WORK_BUDGET } from "../../src/engine/functions/linear-program-math.ts";
 import { solveLinear, type LinearProgram } from "../../src/engine/functions/simplex-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -112,6 +112,14 @@ const MOST_TABLEAU_CELLS = 2 ** 22;
 // Codex's design whose programs together would spend past one budget, each solve's own budget being fresh.
 const BUDGET_COLUMNS = 256;
 const BUDGET_ROWS = 800;
+// Codex's designs whose oriented program's rounded point leaves a mean at or below the margin.
+const ROUNDED_POINT_CASES = 7;
+// Codex's design whose raised point maps back finite but rounds its first mean past the margin, the found point not.
+const RAISE_ROUNDING_DESIGN = [
+  [1e308, 0, 0],
+  [0, 1, 1.490116119384766e-8],
+];
+const RAISE_ROUNDING_MEAN = 1e-5;
 // Codex's design whose decisive gain in t's own units is about 5e-10, below the simplex's tolerance of 1e-9.
 const BELOW_TOLERANCE_DESIGN = [
   [1.46e-8, 1, 0, 0.5],
@@ -368,23 +376,39 @@ describe("positiveStart", () => {
     assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
   });
 
+  it("is null without rows or columns", () => {
+    assert.equal(positiveStart([], 1 / 2), null);
+    assert.equal(positiveStart([[]], 1 / 2), null);
+  });
+});
+
+describe("orientedStart, the search where the free program's start does not clear the margin", () => {
+  it("raises a column the margin does not need, so its coefficient does not underflow", () => {
+    const design = [
+      [1e308, 0, 0],
+      [0, 1, 1e-6],
+    ];
+    const start = orientedStart(design, 1e-12);
+    assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
+  });
+
   it("keeps the found point where raising a column far below its largest entry would map back past the doubles", () => {
     const design = [
       [1e-309, 0, 0],
       [0, 1, 1e-6],
     ];
-    const start = positiveStart(design, 1 / 2);
+    const start = orientedStart(design, 1 / 2);
     assert.ok(start !== null && start.every(Number.isFinite) && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
   });
 
-  it("reaches a start clearing the margin where its last gain is below the simplex's tolerance in t's own units", () => {
-    const start = positiveStart(BELOW_TOLERANCE_DESIGN, 1 / 2);
-    assert.ok(start !== null && clearsMargin(BELOW_TOLERANCE_DESIGN, start), JSON.stringify(start));
+  it("takes the found point where only it clears the margin once mapped back", () => {
+    const start = orientedStart(RAISE_ROUNDING_DESIGN, RAISE_ROUNDING_MEAN);
+    assert.ok(start !== null && clearsMargin(RAISE_ROUNDING_DESIGN, start), JSON.stringify(start));
   });
 
-  it("is null without rows or columns", () => {
-    assert.equal(positiveStart([], 1 / 2), null);
-    assert.equal(positiveStart([[]], 1 / 2), null);
+  it("reaches a start clearing the margin where its last gain is below the simplex's tolerance in t's own units", () => {
+    const start = orientedStart(BELOW_TOLERANCE_DESIGN, 1 / 2);
+    assert.ok(start !== null && clearsMargin(BELOW_TOLERANCE_DESIGN, start), JSON.stringify(start));
   });
 });
 
@@ -392,15 +416,15 @@ describe("positiveStart on a design too tall for one program", () => {
   it("never builds a program whose tableau passes its cap, and still finds a start for a tall design", () => {
     const { solve, cells } = tracking();
     const design = mixed(TALL_ROWS);
-    const start = positiveStart(design, 1 / 2, solve);
+    const start = orientedStart(design, 1 / 2, solve);
     assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
     assert.ok(cells.length > 0 && cells.every((count) => count <= MOST_TABLEAU_CELLS), JSON.stringify(cells));
   });
 
-  it("spends at most one budget across its programs, a pivot past it at most", () => {
+  it("spends at most one budget across its search's programs, a pivot past it at most", () => {
     const { solve, cells, spent } = tracking();
     const design = Array.from({ length: BUDGET_COLUMNS }, (_, j) => Array.from({ length: BUDGET_ROWS }, (_, row) => Number(row % BUDGET_COLUMNS === j)));
-    positiveStart(design, 1 / 2, solve);
+    orientedStart(design, 1 / 2, solve);
     assert.ok(cells.length > 1 && spent.steps <= LINEAR_WORK_BUDGET + Math.max(...cells), `${spent.steps} over ${cells.length} programs`);
   });
 
@@ -500,12 +524,12 @@ describe("GLM's identity start where only a narrow start clears the margin", () 
     const expected = [...coefficients, ...Array.from({ length: FURTHER_COLUMNS }, () => 1 / 2)];
     expected.forEach((value, k) => assertNear(numberAt(table, k + 1, COEFFICIENT_COLUMN), value, START_TOLERANCE, `column ${k}`));
     const { solve, spent } = tracking();
-    assert.ok(positiveStart(designOf(wide, width), 1 / 2, solve) !== null);
+    assert.ok(orientedStart(designOf(wide, width), 1 / 2, solve) !== null);
     assert.ok(spent.steps > 0 && spent.steps <= WIDE_START_STEPS, String(spent.steps));
   });
 
-  it("fits Codex's rows whose program's simplex point misses its rows' tolerance, as main did", () => {
-    ["missed-tolerance-1", "missed-tolerance-2"].forEach((name) => {
+  it("fits Codex's rows whose oriented program's rounded point misses the margin, as main did", () => {
+    ["missed-tolerance-1", "missed-tolerance-2", ...Array.from({ length: ROUNDED_POINT_CASES }, (_, k) => `rounded-point-${k + 1}`)].forEach((name) => {
       const { rows, coefficients, standardErrors } = startCase(name);
       const table = glmOver(rows, 2);
       [0, 1].forEach((k) => {
