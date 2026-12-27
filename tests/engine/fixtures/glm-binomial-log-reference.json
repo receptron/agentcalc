@@ -384,6 +384,28 @@
       "deviance": 1.9708166966226638e-19,
       "pearson": 1.9708101028848932e-19,
       "pseudoR2": 0.0
+    },
+    {
+      "name": "tinySuccesses",
+      "successes": [5.662137425588298e-17, 5.662137425588298e-17],
+      "trials": [0.507438, 0.507438],
+      "coefficients": [-36.73176437992393],
+      "standardErrors": [93971205.72094427],
+      "logLikelihood": -4.2025661930932394e-15,
+      "deviance": 0.0,
+      "pearson": 0.0,
+      "pseudoR2": 0.0
+    },
+    {
+      "name": "tinyFailures",
+      "successes": [0.4753029999999999, 0.4753029999999999],
+      "trials": [0.475303, 0.475303],
+      "coefficients": [-1.1679108112353137e-16],
+      "standardErrors": [1.108420536765338e-8],
+      "logLikelihood": -4.118459183577681e-15,
+      "deviance": 0.0,
+      "pearson": 0.0,
+      "pseudoR2": 0.0
     }
   ]
 }

@@ -66,6 +66,10 @@ CONSTANT_ONLY_CASES = [
     # Two rows of far fewer than one trial, whose log-likelihood is a fraction of an ulp of its Stirling terms; their
     # shares differ, so the deviance is not 0 to the reference's own rounding.
     ("tinyTrials", [253 * TINY_UNIT, 254 * TINY_UNIT], [351 * TINY_UNIT] * 2),
+    # Under one trial with nearly all of it failures, then nearly all of it successes: their log-gammas sit at nearly
+    # equal arguments.
+    ("tinySuccesses", [0.51 * 2.0**-53] * 2, [0.507438] * 2),
+    ("tinyFailures", [0.475303 - 2.0**-54] * 2, [0.475303] * 2),
 ]
 CASES = [
     # #675's rows: #601's, under the log link.

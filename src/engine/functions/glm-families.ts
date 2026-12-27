@@ -104,7 +104,7 @@ function binomialLogLikelihood(y: number, mean: number, weight: number, _scale: 
   if (tails === undefined) return binomialLogTerm(weight * y, weight, mean, 1 - mean);
   const [successes, failures] = [weight * y, weight * tails.observed];
   if (tails.residual === undefined || failures <= 0 || successes <= 0) return binomialLogTerm(successes, weight, mean, tails.fitted, failures);
-  if (weight < ONE_TRIAL) return smallTrialsLogTerm(successes, failures, weight, mean, tails.fitted);
+  if (weight < ONE_TRIAL) return smallTrialsLogTerm(successes, failures, mean, tails.fitted);
   return binomialLogTermOfDeviances(successes, failures, weight, tailedHalfDeviances(y, mean, weight, tails, tails.residual));
 }
 
