@@ -17,8 +17,9 @@ The same choices written inline answer as the decider evaluated once, in written
 `bindingFor` (let-lambda.ts) routes such a binding through `drawnChoiceBinding`. What is PERMITTED to change
 (`drawnChoiceParts` in `drawnChoiceDecider.ts`, plus the checks beside it): decisions may be held (no missing-sheet
 veto, `mayHoldDecisions`); the text writes a union it may answer, or chooses among functions; it is an IF or CHOOSE
-written bare (no bracket around the call) and against its bracket; its first argument draws and reads nothing else (numbers, operators, brackets and RAND()
-or RANDBETWEEN(…) only); and every other argument is a number, text or logical literal, a reference or union of
+written bare (no bracket around the call) and against its bracket; its first argument draws and reads nothing else (plain numbers without an exponent, operators,
+brackets, `RAND()` and `RANDBETWEEN(a,b)` of two plain numbers only, as `drawsOnlyNumbers` accepts); and every other
+argument is an unsigned number, text or logical literal, a reference or union of
 references, a function name (`answersAsWritten`), or a LAMBDA written whole, which is made and not run. There the decider is evaluated and held in the binding's turn, and the choice with it
 held binds as before (union, reference, function or value). The name then answers as `LET(c,decider,x,choice(c,…),…)`.
 Any other text binds as before. The rule lists what is permitted, so it also leaves some choices that would bind

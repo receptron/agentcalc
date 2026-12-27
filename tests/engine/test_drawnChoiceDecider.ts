@@ -4,8 +4,8 @@ import { answersAsWritten, drawnChoiceParts, drawsOnlyNumbers } from "../../src/
 
 describe("drawsOnlyNumbers", () => {
   it("permits a decider of draws, numbers and operators", () => {
-    ["RAND()", "RAND()<0.5", "1+RAND()", "RAND()*RAND()", "1-RAND()", "RANDBETWEEN(1,2)>1", "(rand()<0.5)", "RAND() >= 0.5"].forEach((decider) =>
-      assert.equal(drawsOnlyNumbers(decider), true, decider),
+    ["RAND()", "RAND()<0.5", "1+RAND()", "RAND()*RAND()", "1-RAND()", "RANDBETWEEN(1,2)>1", "RANDBETWEEN( -1 , 2.5 )", "(rand()<0.5)", "RAND() >= 0.5"].forEach(
+      (decider) => assert.equal(drawsOnlyNumbers(decider), true, decider),
     );
   });
 
@@ -24,6 +24,13 @@ describe("drawsOnlyNumbers", () => {
       'RAND()&"x"',
       "TRUE",
       "RAND()<1E-3",
+      "RAND(1)",
+      "RAND(1)<0.5",
+      "RANDBETWEEN(1)",
+      "RANDBETWEEN(1,2,3)",
+      "RANDBETWEEN(1,A1)",
+      "RANDBETWEEN(1,1+1)",
+      "RAND(),1",
     ].forEach((decider) => assert.equal(drawsOnlyNumbers(decider), false, decider));
   });
 });

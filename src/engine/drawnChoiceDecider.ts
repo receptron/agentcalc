@@ -5,15 +5,17 @@ import { unionPieces } from "./referenceAreas";
 import { adjacentCallParts } from "./writtenReferenceChoice";
 
 const DECIDED_BY_FIRST: ReadonlySet<string> = new Set(["IF", "CHOOSE"]);
-const SCALAR_DRAW = /\b(?:RAND|RANDBETWEEN)\(/gi;
-// What a decider may hold once its draws are struck out: numbers, operators and brackets.
-const PLAIN_ARITHMETIC = /^[0-9.\s+\-*/^<>=(),]*$/;
+// A draw spelled as the engine accepts it: RAND() empty, RANDBETWEEN(a,b) of two plain numbers.
+const SCALAR_DRAW = /\bRAND\(\s*\)|\bRANDBETWEEN\(\s*-?[0-9.]+\s*,\s*-?[0-9.]+\s*\)/gi;
+// What a decider may hold once its draws are struck out: plain numbers, operators and brackets.
+const PLAIN_ARITHMETIC = /^[0-9.\s+\-*/^<>=()]*$/;
 // A bracket around the call decides whether a function it answers is handed on, so a bracketed choice is left as written.
 const BARE_CALL = /^[A-Z]/i;
 
-/** Whether `decider` draws and reads nothing else: numbers, operators, brackets and RAND() or RANDBETWEEN(…) calls. */
+/** Whether `decider` draws and reads nothing else: plain numbers (no exponent), operators, brackets, `RAND()` and
+ *  `RANDBETWEEN(a,b)` of two plain numbers. */
 export function drawsOnlyNumbers(decider: string): boolean {
-  const struckOut = decider.replace(SCALAR_DRAW, "(");
+  const struckOut = decider.replace(SCALAR_DRAW, "0");
   return struckOut !== decider && PLAIN_ARITHMETIC.test(struckOut);
 }
 
@@ -29,8 +31,8 @@ const NUMBER_LITERAL = /^(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i;
 const TEXT_LITERAL = /^"(?:[^"]|"")*"$/;
 const LOGICAL_LITERAL = /^(?:TRUE|FALSE)$/i;
 
-/** Whether a choice's answer `arg` is one it hands on as written, drawing and calling nothing: a number, text or logical
- *  literal, a reference or union of references, or a name `isFunctionName` accepts. Anything else is not. */
+/** Whether a choice's answer `arg` is one it hands on as written, drawing and calling nothing: an unsigned number, text or
+ *  logical literal, a reference or union of references, or a name `isFunctionName` accepts. Anything else is not. */
 export function answersAsWritten(arg: string, isFunctionName: (name: string) => boolean): boolean {
   const written = arg.trim();
   const isLiteral = [NUMBER_LITERAL, TEXT_LITERAL, LOGICAL_LITERAL].some((literal) => literal.test(written));

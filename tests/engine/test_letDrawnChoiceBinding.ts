@@ -56,6 +56,11 @@ const CALCULATIONS = [
   'IFERROR(ROWS(x(A1:A3)),"c")&y',
 ];
 const GENERATED_FORMULAS = 120;
+// The whole first argument of a choice whose first argument holds no comma, and the choice with `c` in its place.
+const deciderNamed = (written: string): [string, string] => {
+  const [open, comma] = [written.indexOf("("), written.indexOf(",")];
+  return [written.slice(open + 1, comma), `${written.slice(0, open)}(c${written.slice(comma)}`];
+};
 const baseSeed = Number(process.env["LET_DRAWN_CHOICE_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`a drawn choice bound by LET answers as its decider bound just before it (seed ${baseSeed})`, () => {
@@ -64,8 +69,10 @@ describe(`a drawn choice bound by LET answers as its decider bound just before i
     Array.from({ length: GENERATED_FORMULAS }).forEach(() => {
       const [choice, decider, calculation] = [pick(random, CHOICES), pick(random, DECIDERS), pick(random, CALCULATIONS)];
       const script = Array.from({ length: SCRIPT.length }, () => random());
-      const formula = `LET(x,${choice.replace("$", decider)},y,RAND()<0.7,${calculation})`;
-      const bound = `LET(c,${decider},x,${choice.replace("$", "c")},y,RAND()<0.7,${calculation})`;
+      const written = choice.replace("$", decider);
+      const [wholeDecider, choiceOfC] = deciderNamed(written);
+      const formula = `LET(x,${written},y,RAND()<0.7,${calculation})`;
+      const bound = `LET(c,${wholeDecider},x,${choiceOfC},y,RAND()<0.7,${calculation})`;
       assert.deepEqual(measured(formula, script), measured(bound, script), `seed ${baseSeed}: ${formula}`);
     });
   });
@@ -82,6 +89,8 @@ describe("a drawn choice bound by LET outside the permitted shape (#755 review 1
       ["LET(x,IF (RAND()<0.5,1,(A1,B1)),x)", "#NAME?", 2],
       ["LET(x,IF(IF(RAND()<0.5,A11:A11,A2),ABS,A1),y,RAND(),ISREF(x)&y)", "FALSE0.3", 2],
       ["LET(x,IF(RAND()<0.5,ABS,RAND()),5)", 5, 0],
+      ["LET(x,IF(RAND(1),ABS,SUM),5)", 5, 0],
+      ["LET(x,CHOOSE(RANDBETWEEN(1),ABS,SUM),5)", 5, 0],
       ["LET(x,(IF(RAND()<0.5,ABS,(A1,B1))),x(-2))", "#VALUE!", 2],
       ["LET(x,(CHOOSE(1+RAND(),ABS,(A1,B1))),x(-2))", "#CALC!", 2],
       ["LET(x,IF(RAND()<1,SUM(MAP({1},{2},(RANDBETWEEN))),(A1,B1)),RAND())", 0.6, 4],
@@ -91,7 +100,7 @@ describe("a drawn choice bound by LET outside the permitted shape (#755 review 1
 
   it("binds a choice of a function written whole as its decider named just before it, its body not run", () => {
     const formula = "LET(fn,IF(RAND()<0.5,ABS,LAMBDA(t,RAND())),y,RAND(),fn(-2)+y)";
-    assert.deepEqual(measured(formula), measured("LET(c,RAND(),fn,IF(c<0.5,ABS,LAMBDA(t,RAND())),y,RAND(),fn(-2)+y)"));
+    assert.deepEqual(measured(formula), measured("LET(c,RAND()<0.5,fn,IF(c,ABS,LAMBDA(t,RAND())),y,RAND(),fn(-2)+y)"));
   });
 });
 
