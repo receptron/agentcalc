@@ -206,6 +206,8 @@ describe("withIntersectionsWritten over a chain with a bracketed chain in it", (
   it("keeps a spaced call's brackets a call after the chain before it is written", () => {
     assert.equal(written("SUM(A1 A1:LOG10 (A1))"), "SUM(A1 (A1))");
     assert.equal(written("SUM(A1 A1:LOG10 (B1))"), "SUM(A1 (B1))");
+    // A registered name before a spaced bracket is still a cell to a chain on its left, as without the brackets.
+    assert.equal(written("SUM((A1 A1) LOG10 (100))"), written("SUM(A1 A1 LOG10 (100))"));
   });
 
   it("writes a chain nested in brackets deeper than the call stack goes, in time close to its length", () => {
