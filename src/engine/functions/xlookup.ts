@@ -134,7 +134,7 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
 
 /** The argument XLOOKUP answers with as written (chosenReading.ts): the reference of the cell or line it
  *  finds in a return array that is a reference, written or answered by a call (`IF(TRUE,B1:B3)`), whatever
- *  its lookup array is, as Excel answers one; or its if_not_found when nothing matches. Null for an array of
+ *  its lookup array is, as Excel answers one; or, when nothing matches, its if_not_found or else `#N/A`. Null for an array of
  *  lookup values (it answers element by element), a return array that is no reference, and any error the
  *  lookup answers or throws: the call is then evaluated as it always is. */
 export const xlookupChosenArgument = (args: string[], context: FunctionContext): string | null => {
@@ -151,8 +151,9 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
  *  through brackets and IF or CHOOSE decided by a literal, and the empty cell a catcher around either answers
  *  (`IFNA(A4,0)` with A4 empty), which the evaluator hands on as that cell; the lookup value's empty cell likewise,
  *  beside an array searched as a reference. A blank compares as a cell or as written only with both read the same
- *  way, so an array newly read as its empty cell is read so only beside a lookup value that is a literal or a cell
- *  named through brackets and literal choices; beside any other both stay written. */
+ *  way, so an array newly read as its empty cell is read so only beside a lookup value that is a literal, a cell
+ *  named through brackets and literal choices, or a catcher shown to answer an empty cell; beside any other both stay
+ *  written. */
 function searchedWith(args: string[], context: FunctionContext): string[] {
   const [value = "", array = ""] = args;
   const reference = readable(array, context) ? literallyChosenReference(array, takesArguments) : null;
@@ -206,14 +207,15 @@ function pickedArgument(args: string[], once: FunctionContext, returnBounds: Ran
   const lookupArray = args[1] ?? "";
   const matchIdx = xlookupSearch(args, once);
   const fallback = args[3]?.trim() ?? "";
-  if (isSpreadsheetErrorValue(matchIdx) || (matchIdx === -1 && fallback === "") || calculatesToError(lookupArray, once)) return null;
-  if (matchIdx === -1) return fallback;
+  if (isSpreadsheetErrorValue(matchIdx) || calculatesToError(lookupArray, once)) return null;
+  if (matchIdx === -1) return fallback === "" ? NOT_FOUND_TEXT : fallback;
   const lookupBounds = lookupTable(lookupArray, once)?.bounds;
   const found = lookupBounds === undefined ? null : lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
   return found === null ? null : referenceText(found);
 }
 
 const XLOOKUP_ARGUMENTS = { min: 3, max: 6 };
+const NOT_FOUND_TEXT = "#N/A";
 
 /** Whether the lookup array `arg` is a calculation answering one error, which the whole call answers as its range
  *  place's error (computedRangeError) rather than a pick: no reference, or one naming that very error. Read as the

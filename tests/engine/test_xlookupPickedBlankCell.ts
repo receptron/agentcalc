@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 import { valueBelow, valuesOn } from "./formulaAnswers.ts";
 
 // A1:A3 = 1, 2, 3 with B1:B3 = 10, 20, 30; A4 empty beside B4 = 40. The formula is written in A5.
@@ -23,6 +24,20 @@ const aloneAndSummed = (call: string): [CellValue, CellValue] => [shown(valueBel
 // Calls naming the empty cell A4 through their text alone: a blank sorts after every value, so match mode 1 finds it
 // and -1 does not.
 const BLANK_NAMING = ["IFNA(A4,0)", "IFERROR(A4,0)", "IFERROR(A4,A1)", "IFNA((A4),0)", "IFNA(C9,0)", "IFNA(IF(TRUE,A4),0)", "IFNA(IFNA(A4,1),0)"];
+
+/** How many times `name` is called while `formula` is calculated below `rows`. */
+function callsBelow(rows: StoredCellValue[][], name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    valueBelow(rows, formula);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.length;
+}
 
 describe("XLOOKUP's picker under an aggregate", () => {
   it("searches the empty cell a call names, as the call alone does (the issue's row first)", () => {
@@ -90,5 +105,27 @@ describe("XLOOKUP's picker under an aggregate", () => {
       ["XLOOKUP(1,IFNA(A3,0),B4,99,1)", 99],
       ["XLOOKUP(LEN(1)*0+1,IFNA(A4,0),B4,,-1)", "#N/A"],
     ].forEach(([call, expected]) => assert.deepEqual(aloneAndSummed(String(call)), [expected, expected], String(call)));
+  });
+});
+
+describe("XLOOKUP's picker under an aggregate, missing without a fallback", () => {
+  // The handed-on blank misses a column holding 0 that the catcher's value matched; the miss costs what a miss with a
+  // written fallback costs, and no further reading of the whole call.
+  it("answers a miss without a fallback as #N/A alike alone and summed, at a written fallback's cost", () => {
+    const zeroFirst: StoredCellValue[][] = [
+      [0, 10],
+      [2, 20],
+      [3, 30],
+      ["", 40],
+    ];
+    ["IFNA(A4,0)", "IFERROR(A4,0)"].forEach((value) =>
+      ["0", "1"].forEach((mode) => {
+        const call = `XLOOKUP(${value},A1:A3,B1:B3,,${mode}+0*LEN(SPARKLINE({1,2})))`;
+        const answers = [valueBelow(zeroFirst, `=${call}`), valueBelow(zeroFirst, `=SUM(${call})`)].map(shown);
+        assert.deepEqual(answers, ["#N/A", "#N/A"], call);
+        const withFallback = call.replace(",,", ",NA(),");
+        assert.equal(callsBelow(zeroFirst, "SPARKLINE", `=SUM(${call})`), callsBelow(zeroFirst, "SPARKLINE", `=SUM(${withFallback})`), call);
+      }),
+    );
   });
 });

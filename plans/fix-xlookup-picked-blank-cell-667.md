@@ -16,10 +16,13 @@ reaching it first, as the call alone does:
 - `functions/xlookup.ts` `searchedWith`: the lookup array is searched as its literal reference or as the empty cell
   `cellNamed` gives; the lookup value is handed on as its empty cell beside an array searched as a reference. A blank
   lookup value matches a blank cell and a written one its value, so an array newly read as its empty cell is read so
-  only beside a lookup value that is a literal or a cell named through brackets and literal choices. A catcher is
-  not followed there: around a cell holding an error it answers its fallback. Beside any other lookup value (a
+  only beside a lookup value that is a literal, a cell named through brackets and literal choices, or a text
+  `cellNamed` shows to answer an empty cell (that cell is then handed on). A catcher around a filled cell is not
+  followed there: around a cell holding an error it answers its fallback. Beside any other lookup value (a
   calculation, `IF(A1=1,A4)`, `IFNA(A3,A4)`) both stay written, as on main. A bare cell, and a lookup value beside an
   array that is no reference, are not probed.
+- `pickedArgument`: a completed miss without a fallback is answered as `#N/A`, after the array error checks, rather
+  than by evaluating the whole call again; that read every argument a second time.
 
 ## Out of scope
 
