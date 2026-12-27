@@ -1,6 +1,7 @@
 /**
  * OFFSET, INDIRECT and TRIMRANGE answer a reference, so each call is replaced by the reference it names before
- * the formula is evaluated (`SUM(OFFSET(A1,1,0,2,1))` → `SUM(A2:A3)`): every function then reads a
+ * the formula is evaluated (`SUM(OFFSET(A1,1,0,2,1))` → `SUM(A2:A3)`), but for a call left for its own turn (an OFFSET
+ * whose base draws, drawingOffsetBase.ts): every function then reads a
  * real reference, ROW and blanks included. The calculator evaluates on demand and keeps no
  * dependency graph, so a reference worked out here is read fresh, its circular reads guarded as any.
  */
@@ -480,7 +481,7 @@ const REFERENCE_OF_CALL: Readonly<Record<string, ReferenceOfCall>> = {
 };
 
 /** The text a reference call is replaced by: its reference, or its error written out; the call as
- *  written when it names no reference (TRIMRANGE of an array). `referenceOf` reads the reference a call
+ *  written when it names no reference (TRIMRANGE of an array) or is left for its own turn (an OFFSET whose base draws). `referenceOf` reads the reference a call
  *  answers where OFFSET's reference is one; `readRange` reads TRIMRANGE's range for its error. */
 export function resolvedCall(
   name: string,
@@ -667,7 +668,8 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
-/** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, innermost first
+/** `formula` with each OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names (but one left as written),
+ *  innermost first
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
  *  string literals is left alone. A TRIMRANGE call that is the whole formula reads its range through `readWholeRange`. */
 export function resolveReferenceCalls(writtenFormula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
@@ -733,7 +735,7 @@ const leftTrimRange = (name: string, text: string, start: number, close: number,
   return name.toUpperCase() === "TRIMRANGE" && leftForItsScope(range.trim(), context);
 };
 
-/** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
+/** `formula` with each OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, but one left as written. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, reading: CallReading): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
