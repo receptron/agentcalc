@@ -98,6 +98,16 @@ function readArguments(reading: AreaReading, choosing: boolean, chosen: boolean)
   return reading.tokens[reading.at - 1] === ")" ? counted.arguments : null;
 }
 
+/** Whether `text` nests round brackets no deeper than a recursive reading of it may safely follow. */
+export function nestsShallowly(text: string): boolean {
+  const depth = { current: 0, most: 0 };
+  Array.from(text).forEach((character) => {
+    depth.current += character === "(" ? 1 : character === ")" ? -1 : 0;
+    depth.most = Math.max(depth.most, depth.current);
+  });
+  return depth.most <= MOST_NESTING;
+}
+
 /** How deeply `tokens` nest brackets at most. */
 const deepestNesting = (tokens: readonly string[]): number =>
   tokens.reduce(

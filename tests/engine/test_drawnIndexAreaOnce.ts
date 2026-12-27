@@ -10,6 +10,7 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { decidedLiteral, drawnIndexArea, withDrawnIndexAreaDecided } from "../../src/engine/drawnIndexArea.ts";
 import { callsOneDrawUnskipped } from "../../src/engine/drawnAreaGrammar.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { randomCallsMade } from "../../src/engine/randomCalls.ts";
 
 // A1:A4 hold 1 to 4.
 const STORED_ROWS = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }]];
@@ -240,12 +241,41 @@ describe("decidedLiteral", () => {
   });
 });
 
+/** How far `formula`'s cell advanced its random stream, as RANDBETWEEN's calls saw it after each. */
+function streamAdvance(formula: string): number {
+  const randbetween = functionRegistry.get("RANDBETWEEN");
+  assert.ok(randbetween);
+  const seen = { advance: 0 };
+  functionRegistry.register({
+    ...randbetween,
+    handler: (args, context) => {
+      const answer = randbetween.handler(args, context);
+      seen.advance = randomCallsMade(context.currentCell);
+      return answer;
+    },
+  });
+  try {
+    new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }]);
+    return seen.advance;
+  } finally {
+    functionRegistry.register(randbetween);
+  }
+}
+
+describe("a RANDBETWEEN area", () => {
+  it("advances the cell's random stream once, or not at all where its bounds fail", () => {
+    assert.equal(streamAdvance("=SINGLE(TRIMRANGE(INDEX((A1:A2,A3:A4),1,1,RANDBETWEEN(1,2))))"), 1);
+    assert.equal(streamAdvance("=SUM(A1:INDEX((A1:A2,A3:A4),1,1,RANDBETWEEN(1/0,2)))"), 0);
+  });
+});
+
 describe("drawnIndexArea and callsOneDrawUnskipped on deep formulas", () => {
   it("answer without exhausting the stack", () => {
     const deep = 10000;
     const readers = `${"SUM(".repeat(deep)}INDEX(A1:A4,1,1,RAND())${")".repeat(deep)}`;
     assert.equal(readers.slice(drawnIndexArea(readers)?.start, drawnIndexArea(readers)?.end), "RAND()");
     assert.equal(callsOneDrawUnskipped(`${"ABS(".repeat(deep)}RAND()${")".repeat(deep)}`), false);
+    assert.equal(drawnIndexArea(`INDEX(${"(".repeat(deep)}A1:A4${")".repeat(deep)},1,1,RAND())`), null);
   });
 });
 

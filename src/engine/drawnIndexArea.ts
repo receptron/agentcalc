@@ -10,7 +10,7 @@ import { unionPieces } from "./referenceAreas";
 import { referenceBounds } from "./referenceArithmetic";
 import { argumentSpans, scanBrackets } from "./streamSeedSlot";
 import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, type CallSpan } from "./indexRangeEnds";
-import { callsOneDrawUnskipped } from "./drawnAreaGrammar";
+import { callsOneDrawUnskipped, nestsShallowly } from "./drawnAreaGrammar";
 import { isOnExcelGrid } from "./excelGrid";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
@@ -88,7 +88,7 @@ function indexCallIn({ text, closes }: ScannedFormula, span: CallSpan): CallSpan
 function drawnAreaOf(formula: ScannedFormula, call: CallSpan): CallSpan | null {
   const args = argumentsOf(formula, call.start + INDEX_NAME_LENGTH, call);
   const [reference = "", row = "", column = "", area = ""] = args?.map(({ start, end }) => formula.text.slice(start, end)) ?? [];
-  const pieces = unionPieces(reference);
+  const pieces = nestsShallowly(reference) ? unionPieces(reference) : null;
   if (args?.length !== INDEX_MOST_ARGUMENTS || pieces === null || !pieces.every(isBoundedOnGrid)) return null;
   return [row, column].every(isPlainPosition) && callsOneDrawUnskipped(area) ? (args[INDEX_AREA_ARGUMENT] ?? null) : null;
 }
