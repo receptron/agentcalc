@@ -4,12 +4,35 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { cellAt } from "./cellAccess.ts";
+import { GRID, ROWS, answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
 const measured = (formula: string): [unknown, number] => {
   const { answer: value, draws } = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
+  return [value, draws];
+};
+
+// Dest3 names a cell of Sheet2, Here3 one of S, the formula's own sheet.
+const NAMES = [
+  { name: "Dest3", refersTo: "=Sheet2!B3" },
+  { name: "Here3", refersTo: "=S!B3" },
+];
+
+/** What `formula` answers on S, as `answer` does, with NAMES defined. */
+const namedAnswer = (formula: string): CellValue => {
+  const data = [...GRID.map((row) => [...row]), [{ v: `=${formula}` }]];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+    { name: "S", data, names: NAMES },
+    { name: "Sheet2", data: [[{ v: 5 }]] },
+  ]);
+  return sheet === undefined ? null : cellAt(sheet.data, ROWS, 0);
+};
+const measuredNamed = (formula: string): [unknown, number] => {
+  const { answer: value, draws } = withScriptedDraws(SCRIPT, () => namedAnswer(formula));
   return [value, draws];
 };
 
@@ -40,6 +63,15 @@ describe("a range fallback FILTER reads", () => {
   it("answers the range its ends name, drawing once", () => {
     ENDING_THIRD_ROW.forEach((fallback) => assert.deepEqual(measured(rows(EMPTY, fallback)), [3, 1], fallback));
     assert.deepEqual(measured(rows(EMPTY, "A1:OFFSET(A1,IF(TRUE,RAND()*0+2),0)")), [3, 1]);
+  });
+
+  it("answers the whole area an INDEX end picks", () => {
+    assert.deepEqual(measured(rows(EMPTY, "B1:INDEX(A2:A4,RANDBETWEEN(0,0))")), [4, 1]);
+  });
+
+  it("joins an end a name puts on a sheet as the range operator does", () => {
+    assert.deepEqual(measuredNamed('FILTER(A1:A2,A1:A2>99,INDIRECT("Dest"&RANDBETWEEN(3,3)):A1)'), ["#VALUE!", 1]);
+    assert.deepEqual(measuredNamed(rows(EMPTY, 'A1:INDIRECT("Here"&RANDBETWEEN(3,3))')), [3, 1]);
   });
 
   it("resolves its ends in the order written", () => {

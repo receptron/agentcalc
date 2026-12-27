@@ -64,13 +64,11 @@ const isRangeEnd = (end: string): boolean => isGridReference(end, false) || isDr
 /** The ends of `text` split at its range operators outside brackets and literals, each without its spaces. */
 export function referenceEnds(text: string): string[] {
   const blanked = blankedLiterals(text);
-  const cuts = Array.from(blanked).reduce<{ depth: number; at: number[] }>(
-    (seen, char, at) => ({
-      depth: seen.depth + (char === "(" ? 1 : 0) - (char === ")" ? 1 : 0),
-      at: char === RANGE_OPERATOR && seen.depth === 0 ? [...seen.at, at] : seen.at,
-    }),
-    { depth: 0, at: [] },
-  ).at;
+  const cuts: number[] = [];
+  Array.from(blanked).reduce((depth, char, at) => {
+    if (char === RANGE_OPERATOR && depth === 0) cuts.push(at);
+    return depth + (char === "(" ? 1 : 0) - (char === ")" ? 1 : 0);
+  }, 0);
   return [-1, ...cuts].map((cut, at) => text.slice(cut + 1, cuts[at] ?? text.length).trim());
 }
 
