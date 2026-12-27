@@ -15,6 +15,7 @@ import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
 import { isCellArray } from "./cellArray";
+import { isOneCellOfOneSheet, parseRangeBounds } from "./formulaRefs";
 import type { CellArray, CellValue } from "./types";
 
 const FALLBACK_ARGUMENTS = 2;
@@ -41,6 +42,15 @@ export function soleCell(text: string): string | null {
   return isSoleReference(inner) && !isSoleRangeReference(inner) ? inner : null;
 }
 
+/** The cell a range written over one cell of one sheet names (`A1:A1` → `A1`, perhaps in brackets); or null. */
+function oneCellRangeStart(text: string): string | null {
+  const inner = stripOuterParens(text.trim()).trim();
+  return isSoleRangeReference(inner) && isOneCellOfOneSheet(parseRangeBounds(inner)) ? inner.slice(0, inner.lastIndexOf(":")) : null;
+}
+
+/** The one cell `text` is written as: a cell's reference or a range over that one cell, perhaps in brackets; or null. */
+const writtenCell = (text: string): string | null => soleCell(text) ?? oneCellRangeStart(text);
+
 const REFERENCE_CALL = /^(?:INDEX|OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
 
 /** Whether `text`, whole, is an INDEX, OFFSET or INDIRECT call: a call that answers a reference. */
@@ -52,7 +62,7 @@ const isReferenceCall = (text: string): boolean => {
 
 /** The one cell `text` references, written or picked by an INDEX, OFFSET or INDIRECT call; or null. */
 function cellOf(text: string, cells: Cells): string | null {
-  const written = soleCell(text);
+  const written = writtenCell(text);
   if (written !== null || !isReferenceCall(text)) return written;
   const picked = cells.referenceOf?.(stripOuterParens(text.trim()).trim()) ?? null;
   return picked === null ? null : soleCell(picked);
@@ -63,7 +73,7 @@ function cellOf(text: string, cells: Cells): string | null {
  *  call is evaluated here. */
 function mayAnswerBlank(text: string, cells: Cells): boolean {
   if (isReferenceCall(text)) return cells.referenceOf !== undefined;
-  const cell = soleCell(text);
+  const cell = writtenCell(text);
   if (cell !== null) return cells.isCellEmpty(cell);
   const call = choosingCall(text);
   if (call === null) return false;

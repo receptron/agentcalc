@@ -161,6 +161,10 @@ export function parseRangeBounds(range: string): RangeBounds | null {
   return { sheetPrefix, startCol: start.col, startRow: start.rowNumber, endCol: end.col, endRow: end.rowNumber };
 }
 
+/** Whether a range's bounds cover one cell of one sheet (`A1:A1`, `S!A1:A1`; not a 3-D span), naming that cell as `A1` does. */
+export const isOneCellOfOneSheet = (bounds: RangeBounds | null): boolean =>
+  bounds !== null && !bounds.sheetPrefix.includes(":") && bounds.startRow === bounds.endRow && bounds.startCol === bounds.endCol;
+
 // Excel's `0` row/column index selects the entire row/column.
 const WHOLE_LINE_INDEX = 0;
 const FIRST_INDEX = 1;
