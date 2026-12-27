@@ -53,7 +53,7 @@ import { isCellReferenceArgument } from "./cellReferenceArgument";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
-import { isDrawingOffsetBase, isDrawingOffsetCall, isResolvingAhead, resolvingAhead } from "./drawingOffsetBase";
+import { isDrawingOffsetBase, isDrawingOffsetCall } from "./drawingOffsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
@@ -236,11 +236,10 @@ function refusedOffset(args: readonly string[], leavesDraws: boolean): Spreadshe
 }
 
 /** What OFFSET answers for a base naming no reference: #VALUE!, or for a drawn table its value's error, drawn in the
- *  call's turn only (left as written, null, where `leavesDraws`; #VALUE! as before while reading ahead). */
+ *  call's turn only (left as written, null, where `leavesDraws`). */
 function unnamedBaseAnswer(base: string, context: EvaluatorContext, leavesDraws: boolean): SpreadsheetError | null {
   if (!isDrawingOffsetBase(base)) return VALUE_ERROR;
   if (leavesDraws) return null;
-  if (isResolvingAhead()) return VALUE_ERROR;
   const value = tableValueOf(stripOuterParens(base.trim()), context);
   return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
 }
@@ -626,7 +625,7 @@ export function referenceCallAnswer(text: string, context: EvaluatorContext, ref
   const open = text.indexOf("(");
   if (name === undefined || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
   if (!answersAlikeReadAhead(text, blankedLiterals(text))) return null;
-  const reference = resolvingAhead(() => resolvedCall(name, text.slice(open + 1, -1), context, referenceOf));
+  const reference = resolvedCall(name, text.slice(open + 1, -1), context, referenceOf);
   return namesMissingSheet(reference, context.sheetNames) ? REF_ERROR.code : reference;
 }
 
@@ -672,11 +671,6 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
  *  string literals is left alone. A TRIMRANGE call that is the whole formula reads its range through `readWholeRange`. */
 export function resolveReferenceCalls(writtenFormula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
-  return resolvingAhead(() => resolvedReferenceCalls(writtenFormula, context, referenceOf, readWholeRange));
-}
-
-/** `resolveReferenceCalls`, inside its scope of reading ahead. */
-function resolvedReferenceCalls(writtenFormula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
   // A fallback surely left unread is not read ahead: its draws are not taken (drawingFallback.ts).
   const formula = context.unreadFallbacksAsBase?.(writtenFormula) ?? writtenFormula;
   const blanked = blankedLiterals(formula);

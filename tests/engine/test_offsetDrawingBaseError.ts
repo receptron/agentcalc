@@ -1,11 +1,12 @@
 // OFFSET whose base is a drawn table (a calculation that draws and can answer no reference) answers the base's error, or
-// #VALUE!, drawn once in the call's own turn, as the same base drawing nothing answers; read ahead of that turn it is left
-// as written rather than read as #VALUE! without drawing.
+// #VALUE!, drawn once in the call's own turn, as the same base drawing nothing answers, in the cell formulas
+// permittedOffsetFormula.ts lists. Every other formula reads it as before.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { isPermittedOffsetFormula } from "../../src/engine/permittedOffsetFormula.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6];
@@ -19,24 +20,21 @@ const measured = (formula: string): [unknown, number] => {
 /** `formula` with each RAND() replaced by a call answering alike. */
 const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(0.4)");
 
-describe("an OFFSET whose base is a drawn table answers as the base drawing nothing does", () => {
+const O = "OFFSET(RAND()/0,0,0)";
+const V = "OFFSET(RAND(),0,0)";
+
+describe("in a permitted formula it answers as the base drawing nothing does, drawn once", () => {
   const cases: readonly (readonly [string, unknown, number])[] = [
-    ["OFFSET(RAND()/0,0,0)", "#DIV/0!", 1],
-    ["ROWS(OFFSET(RAND()/0,0,0))", "#DIV/0!", 1],
-    ["SUM(OFFSET(RAND()/0,0,0))", "#DIV/0!", 1],
-    ["COUNTIF(OFFSET(RAND()/0,0,0),1)", "#DIV/0!", 1],
-    ["COUNTBLANK(OFFSET(RAND()/0,0,0))", "#DIV/0!", 1],
-    ["OFFSET(RAND(),0,0)", "#VALUE!", 1],
+    [O, "#DIV/0!", 1],
+    [`ROWS(${O})`, "#DIV/0!", 1],
+    [`COLUMNS(${O})`, "#DIV/0!", 1],
+    [`COUNTIF(${O},1)`, "#DIV/0!", 1],
+    [`COUNTBLANK(${O})`, "#DIV/0!", 1],
+    [V, "#VALUE!", 1],
     ["OFFSET(NA()+RAND(),0,0)", "#N/A", 0],
-    ["OFFSET(OFFSET(RAND()/0,0,0),0,0)", "#DIV/0!", 1],
-    ["OFFSET(OFFSET(OFFSET(RAND()/0,0,0),0,0),0,0)", "#DIV/0!", 1],
-    ["OFFSET(RAND()/0,RAND(),0)", "#DIV/0!", 1],
-    ["OFFSET(OFFSET(RAND()/0,RAND(),0),0,0)", "#DIV/0!", 1],
-    ["IFNA(OFFSET(RAND()/0,0,0)+1,1)", "#DIV/0!", 1],
-    ["ISERROR(OFFSET(RAND()/0,0,0)+1)", true, 1],
-    ["NA()+OFFSET(RAND()/0,0,0)", "#N/A", 0],
-    ["OFFSET(RAND()/0,1/0,0)", "#DIV/0!", 1],
-    ["IF(FALSE,OFFSET(RAND()/0,0,0),1)", 1, 0],
+    [`OFFSET(${O},0,0)`, "#DIV/0!", 1],
+    [`OFFSET(OFFSET(${O},0,0),0,0)`, "#DIV/0!", 1],
+    [`SUMIF(OFFSET(${O},0,0),1,#REF!)`, "#DIV/0!", 1],
   ];
   cases.forEach(([formula, expected, draws]) => {
     it(formula, () => {
@@ -45,57 +43,66 @@ describe("an OFFSET whose base is a drawn table answers as the base drawing noth
     });
   });
 
-  it("answers RANDARRAY(0)'s #CALC!, drawn once", () => assert.deepEqual(measured("OFFSET(RANDARRAY(0),0,0)"), ["#CALC!", 1]));
-});
-
-describe("its draw comes in written order", () => {
-  it("after a draw written before it, before one written after it", () => {
-    assert.deepEqual(measured("RAND()+IFERROR(OFFSET(RAND()/0,0,0),5)"), [5.3, 2]);
-    assert.deepEqual(measured("IFERROR(OFFSET(RAND()/0,0,0),5)+RAND()"), [5.8, 2]);
-    assert.deepEqual(measured("IFERROR(OFFSET(RAND()/0,0,0),RAND())"), [0.8, 2]);
-    assert.deepEqual(measured("IFERROR(OFFSET(RAND()/0,0,0)+1,RAND())"), [0.8, 2]);
+  it("answers RANDARRAY(0)'s #CALC!, drawn once, before a later range error", () => {
+    ["OFFSET(RANDARRAY(0),0,0)", "SUMIF(OFFSET(RANDARRAY(0),0,0),1,#REF!)", "XLOOKUP(1,OFFSET(RANDARRAY(0),0,0),#REF!)"].forEach((formula) =>
+      assert.deepEqual(measured(formula), ["#CALC!", 1], formula),
+    );
   });
 });
 
-describe("a held choice over it answers its error", () => {
-  // The same choice over a base drawing nothing answers 0 there, which ROWS and COUNTIF over the OFFSET alone do not.
-  ["COUNTIF(IF(TRUE,OFFSET(RAND()/0,0,0),1),1)", "COUNTIF(CHOOSE(1,OFFSET(RAND()/0,0,0),1),1)"].forEach((formula) => {
-    it(formula, () => assert.deepEqual(measured(formula), ["#DIV/0!", 1]));
+describe("outside the permitted formulas it reads as before", () => {
+  // Each answer and draw count is main's: a wrapper, another draw, a second computed argument or a deciding base each
+  // bring a reading order of their own (#698, #704, #817).
+  const AS_BEFORE: readonly (readonly [string, unknown, number])[] = [
+    [`SUM(${O})`, "#VALUE!", 0],
+    [`IFERROR(${O},RAND())`, 0.3, 1],
+    [`IFERROR(${O}+1,RAND())`, 0.3, 1],
+    [`COUNT(${O})`, 0, 0],
+    [`SUM(NA(),${O})`, "#N/A", 0],
+    [`NA()+${O}+{1,2}`, "#N/A", 0],
+    [`ROWS(IF(${O},1,2))`, "#VALUE!", 0],
+    [`COUNTIF(${O},{1,2})`, "#VALUE!", 0],
+    [`SUMIF(${V},1,${V})`, "#VALUE!", 0],
+    [`SUMIF(${V},RAND(),#REF!)`, "#VALUE!", 0],
+    [`SUM(SUMIF(${V},1,#REF!))`, "#VALUE!", 0],
+    ["ROWS(OFFSET(IF(RAND()<0.5,1/0,NA()),0,0))", "#VALUE!", 1],
+    ["OFFSET(RAND()/0,RAND(),0)", "#VALUE!", 0],
+    [`SUM(A1:${O})`, "#VALUE!", 0],
+    [`IFERROR(A1:${O},RAND())`, 0.3, 1],
+    ["SUM(OFFSET(SQRT(0.5-RAND()),0,0),INDIRECT(RAND()))", "#VALUE!", 1],
+    ["ISREF(OFFSET(XLOOKUP(1,A1:A3,B1:B3,RAND()),0,0))", true, 0],
+  ];
+  it("answers and draws as main does", () => {
+    const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
+    assert.deepEqual(differing, []);
   });
 });
 
-describe("at a range place before a later error it is read first, as bound by LET", () => {
-  [
-    ["SUMIF(OFFSET(RANDARRAY(0),0,0),1,#REF!)", "LET(b,OFFSET(RANDARRAY(0),0,0),SUMIF(b,1,#REF!))", "#CALC!", 1],
-    ["XLOOKUP(1,OFFSET(RANDARRAY(0),0,0),#REF!)", "LET(b,OFFSET(RANDARRAY(0),0,0),XLOOKUP(1,b,#REF!))", "#CALC!", 1],
-    ["SUMIF(RANDARRAY(0),1,OFFSET(RANDARRAY(0),0,0))", "LET(a,RANDARRAY(0),b,OFFSET(RANDARRAY(0),0,0),SUMIF(a,1,b))", "#CALC!", 2],
-    ["SUMIF(OFFSET(OFFSET(RAND()/0,0,0),0,0),1,#REF!)", "LET(b,OFFSET(OFFSET(RAND()/0,0,0),0,0),SUMIF(b,1,#REF!))", "#DIV/0!", 1],
-    ["SUMIF(OFFSET(RAND()/0,RAND(),0),1,#REF!)", "LET(b,OFFSET(RAND()/0,RAND(),0),SUMIF(b,1,#REF!))", "#DIV/0!", 1],
-  ].forEach(([formula, letForm, expected, draws]) => {
-    it(String(formula), () => {
-      assert.deepEqual(measured(String(formula)), [expected, draws]);
-      assert.deepEqual(measured(String(letForm)), [expected, draws]);
-    });
+describe("isPermittedOffsetFormula", () => {
+  it("permits the OFFSET call alone, nested, or as the one computed range argument of a reader", () => {
+    [O, `=${O}`, `OFFSET(${O},1,A1)`, `ROWS(${O})`, `ISREF(${O})`, `SUMIF(${O},"x",#REF!)`, `XLOOKUP(1,${O},B1:B3)`, `COUNTIFS(A1:A3,1,${O},TRUE)`].forEach(
+      (formula) => assert.equal(isPermittedOffsetFormula(formula), true, formula),
+    );
   });
-});
-
-describe("other readings stay as they were", () => {
-  it("a range ending at it is left to the range's own reading, inside a catcher too", () => {
-    assert.deepEqual(measured("SUM(A1:OFFSET(RAND()/0,0,0))"), ["#VALUE!", 0]);
-    assert.deepEqual(measured("IFERROR(A1:OFFSET(RAND()/0,0,0),RAND())"), [0.3, 1]);
-    assert.deepEqual(measured("IFERROR(OFFSET(RAND()/0,0,0):A1,RAND())"), [0.3, 1]);
-  });
-  it("a base that may answer a reference is followed to it", () => {
-    assert.deepEqual(measured("ISREF(OFFSET(XLOOKUP(1,A1:A3,B1:B3,RAND()),0,0))"), [true, 0]);
-  });
-  it("after a draw handed by name, a drawing sum range reads as another drawing calculation there", () => {
-    // Both lose the range's error there (#644), so only the answer is compared with the choice; the draws are the table's.
-    const formula = "SUMIF(REDUCE(1,{100},RANDBETWEEN),1,OFFSET(RANDARRAY(2),0,0))";
-    assert.equal(measured(formula)[0], measured("SUMIF(REDUCE(1,{100},RANDBETWEEN),1,IF(RAND()<2,NA()))")[0]);
-    assert.deepEqual(measured(formula), measured("SUMIF(REDUCE(1,{100},RANDBETWEEN),1,RANDARRAY(2))"));
-  });
-
-  it("after an earlier error in SUM it answers as TRIMRANGE over the same calculation does", () => {
-    assert.deepEqual(measured("SUM(NA(),OFFSET(RAND()/0,0,0))"), measured("SUM(NA(),TRIMRANGE(RAND()/0))"));
+  it("refuses a wrapper, a second computed argument, a drawing move, a deciding base and anything but OFFSET", () => {
+    [
+      "",
+      "RAND()",
+      `SUM(${O})`,
+      `${O}+1`,
+      `IFERROR(${O},1)`,
+      `SUMIF(${O},1,${O})`,
+      `COUNTIF(${O},{1,2})`,
+      `COUNTIF(${O},RAND())`,
+      `COUNTIF(1,${O})`,
+      "OFFSET(RAND()/0,RAND(),0)",
+      "OFFSET(RAND()/0,0)",
+      "OFFSET(IF(RAND()<0.5,1/0,NA()),0,0)",
+      "OFFSET(INDEX(RAND(),1),0,0)",
+      "OFFSET(RAND()+A1:A2,0,0)",
+      "OFFSET(RAND()+{1},0,0)",
+      `ROWS(${O},1)`,
+      `INDIRECT(${O})`,
+    ].forEach((formula) => assert.equal(isPermittedOffsetFormula(formula), false, formula));
   });
 });

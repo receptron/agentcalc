@@ -1,32 +1,32 @@
 /**
- * OFFSET's base when it is a drawn table (drawnTable.ts: it draws and can answer no reference): read ahead of the call it
- * names no reference, though in the call's turn its value is drawn once and an error it is answers. Reference calls are
- * resolved ahead of a formula's evaluation in a scope this module tracks, so the base is drawn only in that turn.
+ * OFFSET's base when it is a drawn table (drawnTable.ts: it draws and can answer no reference), in a cell formula
+ * permittedOffsetFormula.ts permits: the rewrite ahead of evaluation leaves the call as written, and in the call's turn
+ * its base is drawn once and an error it is answers. In any other formula it is read as before.
  */
 import { isDrawnTable } from "./drawnTable";
+import { isPermittedOffsetFormula } from "./permittedOffsetFormula";
 import { functionRegistry } from "./registry";
 import { stripOuterParens } from "./outerParens";
 import { closingBracket } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
 import { parseFunctionArgs } from "./expressionText";
 
-const ahead = { depth: 0 };
+const cell = { permitted: false };
 
-/** `run`'s answer, with reference calls read inside it read ahead of their turn. */
-export function resolvingAhead<T>(run: () => T): T {
-  ahead.depth += 1;
+/** `run`'s answer, for the cell formula `formula`: such an OFFSET is read in its own turn only where it permits. */
+export function withinCellFormula<T>(formula: string, run: () => T): T {
+  const before = cell.permitted;
+  cell.permitted = isPermittedOffsetFormula(formula);
   try {
     return run();
   } finally {
-    ahead.depth -= 1;
+    cell.permitted = before;
   }
 }
 
-/** Whether reference calls are being read ahead of their turn. */
-export const isResolvingAhead = (): boolean => ahead.depth > 0;
-
-/** Whether OFFSET's written `base` is a drawn table, or such an OFFSET call. */
+/** Whether OFFSET's written `base` is a drawn table, or such an OFFSET call, in a cell formula that permits it. */
 export function isDrawingOffsetBase(base: string): boolean {
+  if (!cell.permitted) return false;
   const inner = stripOuterParens(base.trim()).trim();
   return isDrawnTable(inner, (name) => functionRegistry.isBuiltIn(name)) || isDrawingOffsetCall(inner);
 }
