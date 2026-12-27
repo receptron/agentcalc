@@ -229,10 +229,10 @@ function plainPower(a: Series, r: number, p0: number): PlainPower {
     const inRange = Number.isFinite(powerStepSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
     return inRange && !lostBitsBelowNormal(a, steps, k, r);
   };
-  // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
-  const offRange = orders.find((k) => !keeps(k));
-  if (offRange !== undefined) return { series: steps, firstLost: offRange };
-  return { series: steps, firstLost: orders.find((k) => !weightsKeepPrecision(a, steps, k, r)) ?? a.length };
+  const offRange = orders.find((k) => !keeps(k)) ?? a.length;
+  // Weights are judged only before a step that left the range: past it, sums may not be numbers.
+  const weightLost = orders.find((k) => k < offRange && !weightsKeepPrecision(a, steps, k, r));
+  return { series: steps, firstLost: weightLost ?? offRange };
 }
 
 /** The smallest nonzero magnitude in a series, Infinity where it has none. */

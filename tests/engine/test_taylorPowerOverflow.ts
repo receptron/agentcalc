@@ -281,14 +281,27 @@ describe("a start whose power is below the normal numbers (#503)", () => {
   const PLAIN_LINEAR = 2.154199736365079e-46;
   const PLATFORM_ULPS = 4;
   it("keeps the plain series before its first lost step where the start's power is subnormal and not formed exactly", () => {
-    // generate_taylor_power_underflow_reference.py; main answered -0 for x², as the step's product lost its bits.
+    // generate_taylor_power_underflow_reference.py; main answered -0 for x², as the step's quotient by 2·a_0 overflowed.
     assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -4.9996459144337e-309]);
     // The plain route rests on Math.pow, whose last digit differs between platforms' math libraries.
     const start = 4.469444793151709e-247;
     const [power, linear] = powerSeries([start, 6665190414856574, 1e-300], 1.25) ?? [];
-    // Its x² step loses bits; the pair rounds the start's power a grid step off it, and x's the other way at a near tie.
+    // Its x² step loses bits. Before it, the plain start's power and x stand: the pair would round x the wrong way at a
+    // near tie, though it rounds the start's power to mpmath's 1.155625114462735e-308, a grid step from Math.pow's.
     assert.equal(power, start ** 1.25);
+    assert.equal(linear, (1.25 * 6665190414856574 * start ** 1.25) / start);
     assert.ok(linear !== undefined && Math.abs(linear - PLAIN_LINEAR) <= PLATFORM_ULPS * Number.EPSILON * PLAIN_LINEAR, String(linear));
+  });
+
+  // A weight that loses precision before a later product leaves the range is the first loss, so a longer truncation
+  // answers the shorter one's coefficients.
+  it("takes the first lost step whichever kind of loss comes later", () => {
+    const shorter = powerSeries([1.04e-104, 1e5, 0, 0, 0], 3.0004000000000004);
+    const longer = powerSeries([1.04e-104, 1e5, 0, 0, 0, 1e-200], 3.0004000000000004);
+    // generate_taylor_power_underflow_reference.py: x⁴ of both.
+    const fourth = 8.743632775917276e119;
+    [shorter, longer].forEach((series) => assert.equal(series?.[4], fourth, JSON.stringify(series)));
+    assert.deepEqual(longer?.slice(0, 5), shorter);
   });
 
   // Exact ties, worked by hand: a pair's approximation of a_0^r would round them away from even.
