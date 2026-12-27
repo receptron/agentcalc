@@ -91,6 +91,12 @@ describe("a LET read as before", () => {
     // A LET beside other text inside, which a range reader around it may read twice.
     ["COUNTIF(LET(x,ABS(LET(y,RAND(),y)+0),IF(x>0.5,NA(),0)),1)", 0, 2],
     ["COUNTIF(LET(x,IFERROR(COUNTIF(LET(y,RAND(),y/0)+1,1),1),1/x),2)", 0, 1],
+    // A draw inside a value, which a range reader around the LET may read twice.
+    ["COUNTIF(LET(z,1,x,ABS(IF(z,RAND(),0)+0),IF(x>0.5,NA(),0)),1)", 0, 2],
+    ["COUNTIF(LET(x,ABS((LET(y,RAND(),y))%),IF(x>0.005,NA(),0)),1)", 0, 2],
+    ["COUNTIF(LET(x,AGGREGATE(9,6,ABS(LET(y,RAND(),y))),IF(x>0.5,NA(),0)),1)", 0, 2],
+    // An error written before the LET, which blanking would hide.
+    ["XLOOKUP(1,#N/A LET(x,RAND(),x),A1,0)&RAND()", "00.6", 3],
     // A name spaced from its bracket is no call.
     ["XLOOKUP(1,LET(x,RAND(),LOG10 (1)),A1,0)&RAND()", "00.6", 3],
     ["XLOOKUP(1,LET(x,RAND(),SUM (1)),A1,0)&RAND()", "00.6", 3],

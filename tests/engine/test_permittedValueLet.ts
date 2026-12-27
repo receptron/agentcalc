@@ -9,8 +9,8 @@ const RULES = {
 };
 const permitted = (words: string): boolean => isPermittedValueLet(words, RULES);
 
-// A run of digits into a word long enough that trying each split of the digits would outlast SCAN_TIMEOUT_MS.
-const LONG_DIGITS = 100000;
+// A run of digits or letters long enough that rescanning it from each character would outlast SCAN_TIMEOUT_MS.
+const LONG_RUN = 100000;
 const SCAN_TIMEOUT_MS = 5000;
 
 const PERMITTED: readonly string[] = [
@@ -21,7 +21,8 @@ const PERMITTED: readonly string[] = [
   "LET(x,RAND(),1E3*x/0)",
   "LET(x,RAND(),1.5E-3*.5+x)",
   "LET(x,RAND(),{1;2}*x)",
-  "LET(x,ABS(LET(y,RAND(),y)),x)",
+  "LET(x,RANDBETWEEN(1,9),y,RANDARRAY(2),x/0)",
+  "LET(x,ABS(LET(y,1,y)),x)",
   "LET(x,RAND(),y,{1,2},x/0)",
   `LET(x,RAND(),${"(".repeat(MAX_BRACKET_DEPTH - 1)}x${")".repeat(MAX_BRACKET_DEPTH - 1)})`,
   "LET(x,RAND(),IF(x,x/0,    /((1))))",
@@ -30,6 +31,12 @@ const PERMITTED: readonly string[] = [
 ];
 
 const REFUSED: readonly string[] = [
+  // A draw anywhere but the whole value of one of the outer LET's names.
+  "LET(x,ABS(LET(y,RAND(),y)),x)",
+  "LET(x,RAND()+0,x)",
+  "LET(x,ABS(RAND()),x)",
+  "LET(x,RAND(),RAND()/x)",
+  "LET(x,RANDBETWEEN(1,RAND()),x)",
   "",
   "x",
   "SUM(LET(x,RAND(),x))",
@@ -83,9 +90,10 @@ describe("isPermittedValueLet", () => {
     assert.deepEqual(REFUSED.filter(permitted), []);
   });
 
-  it("refuses a long run of digits into a word in one pass", () => {
+  it("reads a long run of digits or letters in one pass", () => {
     const started_ms = performance.now();
-    assert.equal(permitted(`LET(x,RAND(),${"1".repeat(LONG_DIGITS)}A)`), false);
+    assert.equal(permitted(`LET(x,RAND(),${"1".repeat(LONG_RUN)}A)`), false);
+    assert.equal(permitted(`LET(x,RAND(),${"z".repeat(LONG_RUN)})`), false);
     assert.ok(performance.now() - started_ms < SCAN_TIMEOUT_MS);
   });
 });

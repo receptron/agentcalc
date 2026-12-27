@@ -15,7 +15,9 @@ guards below permit the LET bindings that are plain values.
 names it missed: the LET, its literals and errors blanked, is written only in numbers (no word or dot run on after one,
 so `1A1` and `.A2` are cells), array constants holding no word, operators, brackets no deeper than MAX_BRACKET_DEPTH,
 commas and words, with no word spaced from its bracket (`LOG10 (1)` is no call) and no LET inside beside other text
-(`ABS(LET(y,RAND(),y)+0)`, which a range reader around it may read twice); every called word is a kept call other than LAMBDA and any lookup or reference function (INDIRECT,
+(`ABS(LET(y,RAND(),y)+0)`, which a range reader around it may read twice); the LET is whole as written, no error before
+it hidden by blanking; a drawing call (RAND, RANDBETWEEN, RANDARRAY) is only the whole value of one of the outer LET's
+names (`x,ABS(RAND())` reads as before, since the reader may read the value it feeds twice); every called word is a kept call other than LAMBDA and any lookup or reference function (INDIRECT,
 OFFSET, INDEX, ANCHORARRAY, TRIMRANGE among them); every LET has an odd count of arguments, each name one word spelled as no cell or
 built-in (a lone R or C and an off-grid cell such as XYZ1 are refused too, though the engine binds them); and every bare word is a name bound where it is written (a value sees the names declared before it, the body
 all of them). Everything else keeps the old reading, some forms that would read rightly among them (an outer name, a

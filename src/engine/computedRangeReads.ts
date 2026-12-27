@@ -195,7 +195,7 @@ const isWholeLet = (arg: string): boolean => {
  *  unless `ownNames` and a LET in `text` binds it, spelled as no built-in. At a range place, a LET permittedValueLet.ts
  *  permits is kept too. */
 function keepsDrawnNames(text: string, ownNames: boolean, atRangePlace: boolean): boolean {
-  if (atRangePlace && isPermittedValueLet(blankedWords(text.trim()), LET_RULES)) return true;
+  if (atRangePlace && isWholeLet(text) && isPermittedValueLet(blankedWords(text.trim()), LET_RULES)) return true;
   const handsDraw = handsDrawOnly(text);
   const scopes = ownNames ? bindingScopes(text) : [];
   const boundInText = (written: WrittenName): boolean =>
