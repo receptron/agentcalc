@@ -12,6 +12,7 @@ import { isOnExcelGrid } from "./excelGrid";
 import { isWrittenSheetPrefix } from "./sheetReference";
 import { argumentStarts } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
+import { enclosingCalls, isSpace, spokenTokens, type EnclosingCall } from "./tokenCallees";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
@@ -35,28 +36,6 @@ interface Scan {
   readonly isBuiltIn: (name: string) => boolean;
 }
 
-/** The call whose bracket holds a token, and which of its arguments the token is in. */
-interface EnclosingCall {
-  callee: string;
-  place: number;
-}
-
-/** The call whose bracket holds each token, in one pass; callee "" outside any call's bracket or inside braces. */
-function enclosingCalls(tokens: readonly FormulaToken[]): EnclosingCall[] {
-  const open: EnclosingCall[] = [];
-  return tokens.map((token, at) => {
-    const inner = open.at(-1);
-    const enclosing = { callee: inner?.callee ?? "", place: inner?.place ?? 0 };
-    if (token.text === "," && inner) inner.place += 1;
-    if (token.text === "(" || token.text === "{") open.push({ callee: token.text === "(" ? calleeBefore(tokens, at) : "", place: 0 });
-    if (token.text === ")" || token.text === "}") open.pop();
-    return enclosing;
-  });
-}
-
-const calleeBefore = (tokens: readonly FormulaToken[], at: number): string =>
-  tokens[at - 1]?.kind === "word" ? (tokens[at - 1]?.text.toUpperCase() ?? "") : "";
-
 /** Whether a space stands between a name and its `(` or beside a `!`, where the evaluator reads no call or reference. */
 function spacesSplitAName(text: string): boolean {
   const tokens = evaluatorFormTokens(text);
@@ -67,11 +46,6 @@ function spacesSplitAName(text: string): boolean {
     return (before?.kind === "word" && next?.text === "(") || before?.text === "!" || next?.text === "!";
   });
 }
-
-const isSpace = (token: FormulaToken): boolean => token.kind === "other" && token.text.trim() === "";
-
-/** `text`'s tokens without the spaces between them. */
-const spokenTokens = (text: string): FormulaToken[] => evaluatorFormTokens(text).filter((token) => !isSpace(token));
 
 const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%", "(", ")", ",", ";", "{", "}", ":", "!"]);
 const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
