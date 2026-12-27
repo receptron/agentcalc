@@ -498,7 +498,7 @@ function openSheet(
     openSheet(targetSheet, processedAllSheets, { ...sheetDateOrder(targetSheet, { preferDDMMYYYY, monthFirstDates }), skipFormatting: true }, calculation);
     return opened.get(name) ?? null;
   };
-  const { getCellValue, isCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt } = sheetCellReads({
+  const { getCellValue, isCellEmpty, mayBeCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt } = sheetCellReads({
     resolveSheetData,
     sheetName,
     sheetNamed,
@@ -536,6 +536,7 @@ function openSheet(
     sourceSheetOf,
     getCellValue,
     isCellEmpty,
+    mayBeCellEmpty,
     cellFormula,
     cellFormat,
     writtenCellAt,
