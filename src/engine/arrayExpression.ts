@@ -102,6 +102,16 @@ export function argumentArrayOperands(call: string, names: CallNames, positions?
     .map(({ kind, start, end, text }) => ({ kind, start: start + open + 1, end: end + open + 1, text }));
 }
 
+/** The argument of `call` holding `position`, an index into `call`, as written between its top-level commas. */
+export function argumentHolding(call: string, position: number): string {
+  const open = call.indexOf("(");
+  const inner = call.slice(open + 1, call.lastIndexOf(")"));
+  const at = position - open - 1;
+  const commas = topLevelCommas(inner);
+  const start = commas.filter((comma) => comma < at).at(-1) ?? -1;
+  return inner.slice(start + 1, commas.find((comma) => comma >= at) ?? inner.length);
+}
+
 /** Where the commas that separate a call's arguments stand in `inner`, its argument text: outside
  *  string literals and outside nested brackets and array constants. */
 function topLevelCommas(inner: string): number[] {
