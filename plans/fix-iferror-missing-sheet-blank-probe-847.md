@@ -18,13 +18,12 @@ those as `#REF!` under the missing-sheet precedence, so they are left as they ar
   Below that call (an IFERROR inside `IF`, `LET`, a chosen answer, a fallback) nothing is caught.
 - `answeredReferences.ts`: `argumentsAsReferences` sets `untoldCaught` for an argument that answers alike again, where
   the cell catches. Array operands and the evaluator's range-operator path do not catch.
-- `untoldCatchScope.ts`: whether the cell catches, set where calculator.ts calculates a cell, from its formula with
-  names written in: only where that answers alike again and keeps what it reads (no chart or Database criteria). With a draw, held decisions and the lifted INDEX / MATCH
-  read-ahead still refuse a formula naming a sheet the workbook lacks, so a catch there would read the draw otherwise;
-  such a cell answers as before. A database call's computed criteria never catch.
-
-## Left out
-
+- `untoldCatchScope.ts`: whether the cell catches, set in the cell's own frame (heldDecisionVeto.ts
+  `withCellHolding`, so cells nesting deep cost no extra frame) from `catchesUntoldIn` on the formula with names
+  written in and literals in the evaluator's form: it answers alike again, keeps what it reads (no chart or Database
+  criteria) and binds no name with LET or LAMBDA (a bound name may stand for a built-in whose arguments the alike
+  reading takes as unread). With a draw, held decisions and the lifted INDEX / MATCH read-ahead still refuse a formula
+  naming a sheet the workbook lacks, so a catch there would read the draw otherwise; such a cell answers as before.
 - A missing sheet in a branch not taken, in `CHOOSE`/`IFS`/`SWITCH`, in an IFERROR inside a choosing call, a `LET` or
   another IFERROR's fallback, as a range end, under an operator (`&`, `+0`), in an IFERROR whose first argument may
   answer a table, or in a cell that may draw: as before. Lifting that last limit needs the held-decision veto and the

@@ -7,7 +7,6 @@
 import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
-import { withUntoldCaught } from "./untoldCatchScope";
 import { catchesUntoldIn } from "./answeredReferences";
 import { cellMayHoldDecisions } from "./decisionReader";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
@@ -347,16 +346,15 @@ function openSheet(
       const source = lineBreaksAsSpaces(formulaText.substring(1));
       const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+      const writtenLiterals = internalLiterals(written);
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
-        withCellHolding(cellMayHoldDecisions(resolved, internalLiterals(written), sheetNames), () =>
-          withUntoldCaught(catchesUntoldIn(internalLiterals(written)), () =>
-            evaluateAnswer(
-              withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-              { row, col },
-              arrayRanges.has(positionKey),
-              resolved === source,
-            ),
+        withCellHolding(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals), () =>
+          evaluateAnswer(
+            withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+            { row, col },
+            arrayRanges.has(positionKey),
+            resolved === source,
           ),
         ),
       );

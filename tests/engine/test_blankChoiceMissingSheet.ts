@@ -86,6 +86,20 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
     );
   });
 
+  it("answers as before where a bound name may stand for a built-in", () => {
+    [
+      "=SUM(IFERROR(Missing!A1,1),LET(PI,SUM,PI(LHS(1,1))))",
+      "=SUM(IFERROR(Missing!A1,1),LAMBDA(PI,PI(LHS(1,1)))(SUM))",
+      "=SUM(IFERROR(Missing!A1,1),LET(x,2,x))",
+    ].forEach((formula) => assert.deepEqual(drawnIn([[{ v: formula }]], [0, 0]), { answer: "#REF!", draws: 0 }, formula));
+  });
+
+  it("calculates a chain of cells as deep as before", () => {
+    const CHAIN_LENGTH = 250;
+    const data = Array.from({ length: CHAIN_LENGTH }, (_, row) => [{ v: row === CHAIN_LENGTH - 1 ? 1 : `=A${row + 2}+1` }]);
+    assert.equal(new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[0], CHAIN_LENGTH);
+  });
+
   it("answers as before in a database call's computed criteria", () => {
     const data = [
       [{ v: "amount" }, { v: "test" }],

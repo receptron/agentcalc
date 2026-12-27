@@ -30,6 +30,7 @@ import { SAMPLERS } from "./streamSeedSlot";
 import { answersAlikeReadAhead } from "./referenceCalls";
 import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
+import { calledNames } from "./answersAlike";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
@@ -245,6 +246,10 @@ function slicedArgument(name: string, place: number, arg: string, context: Evalu
 
 export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };
 
+// A name bound in LET or LAMBDA may stand for a built-in whose arguments the alike reading takes as unread.
+const BINDS_NAMES = new Set(["LET", "LAMBDA"]);
+
 /** Whether a cell whose formula, names written in and literals in the evaluator's form, is `literalForm` may catch a
- *  missing sheet (untoldCatchScope.ts): it answers alike again and keeps what it reads, no chart or Database criteria. */
-export const catchesUntoldIn = (literalForm: string): boolean => answersAlikeAgain(literalForm) && keepsOperand(literalForm);
+ *  missing sheet (untoldCatchScope.ts): it answers alike again, keeps what it reads (no chart or Database criteria) and binds no name. */
+export const catchesUntoldIn = (literalForm: string): boolean =>
+  answersAlikeAgain(literalForm) && keepsOperand(literalForm) && !calledNames(blankedLiterals(literalForm)).some((name) => BINDS_NAMES.has(name.toUpperCase()));
