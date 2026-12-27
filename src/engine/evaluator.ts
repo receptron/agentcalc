@@ -3,7 +3,17 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, keptTableIn, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
+import {
+  drawnArgumentKeys,
+  keepsDrawnArgument,
+  keepsOperand,
+  keptTableIn,
+  readAheadTableIn,
+  operandKeeper,
+  readsAlikeAgain,
+  type RangePlaceReads,
+  withComputedRanges,
+} from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -77,11 +87,15 @@ import { spreadUnionArguments, type UnionAnswer } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { mayAnswerUnion } from "./unionReach";
-import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, resolveReferenceCalls } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
-import { holdsTable, shapedValueOf } from "./functions/let-lambda";
+import { holdsTable, shapedValueOf, withReferenceHoldings } from "./functions/let-lambda";
+import { heldOccurrences, withSpansWritten, writtenAs } from "./filterOccurrences";
+import { resolvedHeldReference } from "./heldReferenceResolution";
+import type { ReferenceResolver } from "./heldOccurrences";
+import type { Span } from "./heldDecisions";
 import {
   computedRangeError,
   drawnTableReading,
@@ -94,7 +108,7 @@ import {
 } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
-import { resolveChoiceRanges } from "./choiceRanges";
+import { isCellFormula, resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
@@ -295,6 +309,11 @@ const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: rea
   refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
   takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
 
+/** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read. */
+function withOccurrencesHeld(formula: string, spans: readonly Span[], reserve: (resolve: ReferenceResolver) => string, context: EvaluatorContext): string {
+  return withSpansWritten(formula, spans, (fallback) => reserve(() => resolvedHeldReference(fallback, context)));
+}
+
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
@@ -302,6 +321,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
+  // A drawing reference FILTER or XLOOKUP reads only when it finds nothing is held unread, and resolved once if read.
+  const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
+  if (occurrences.length > 0) return withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, reserve, context), context));
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
   if (held !== null) return held;
@@ -408,7 +430,8 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
       if (func.maxArgs !== undefined && args.length > func.maxArgs) {
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
-      const reading = rangeReadingOf(context, ranges);
+      const rangePlaceReads: RangePlaceReads = new Map();
+      const reading = rangeReadingOf(context, ranges, rangePlaceReads);
       const earlierError = errorReadOnce(liftKept, ranges);
       // A drawing range argument settled where it is read is written into `args` as what it read as.
       const rangeError = errorAtRangeArgument(
@@ -462,6 +485,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
             getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
             keptTableOf: keptTableIn(ranges, args),
+            readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
             getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
             evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
             evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),

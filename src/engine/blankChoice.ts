@@ -15,15 +15,21 @@ import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
 import { isCellArray } from "./cellArray";
+import { isFormulaError } from "./formulaError";
 import type { CellArray, CellValue } from "./types";
 
 const FALLBACK_ARGUMENTS = 2;
 
 type IsCellEmpty = (ref: string) => boolean;
 
-/** What the reading needs: which cells are empty, and how a LET's names are written in place. */
+/** What the reading needs: which cells are empty, which may be before anything spills into them, and how a LET's
+ *  names are written in place. */
 interface Cells extends InPlaceWriting {
   isCellEmpty: IsCellEmpty;
+  // Telling a cell's emptiness calculates what could spill into it, so a cell the call does not choose is only sketched.
+  mayBeCellEmpty?: IsCellEmpty | undefined;
+  // IFERROR's first argument, where it answers no table, reads a cell whose emptiness cannot be told as filled.
+  untoldCaught?: boolean | undefined;
 }
 
 type CallParts = NonNullable<ReturnType<typeof callParts>>;
@@ -58,19 +64,41 @@ function cellOf(text: string, cells: Cells): string | null {
   return picked === null ? null : soleCell(picked);
 }
 
-/** Whether `text` is an empty cell's reference, a call that picks a cell, or a choosing call with one
- *  among its arguments, or a LET whose calculation is: only then can the call answer one, so no other
- *  call is evaluated here. */
+/** Whether `text` is a cell's reference that may be empty, a call that picks a cell, or a choosing call with one
+ *  among its arguments, or a LET whose calculation is: only then can the call answer one, so no other call is evaluated
+ *  here. Where `mayBeCellEmpty` is given, a cell in a branch not taken settles no spill. */
 function mayAnswerBlank(text: string, cells: Cells): boolean {
   if (isReferenceCall(text)) return cells.referenceOf !== undefined;
   const cell = soleCell(text);
-  if (cell !== null) return cells.isCellEmpty(cell);
+  if (cell !== null) return (cells.mayBeCellEmpty ?? cells.isCellEmpty)(cell);
   const call = choosingCall(text);
   if (call === null) return false;
-  if (call.args.some((arg) => mayAnswerBlank(arg, cells))) return true;
+  if (call.args.some((arg, at) => mayAnswerBlank(arg, caughtAt(call, at, cells)))) return true;
   const sketch = call.name === "LET" ? letWrittenInPlace(text, STAND_IN, cells) : null;
-  return sketch !== null && mayAnswerBlank(sketch, cells);
+  return sketch !== null && mayAnswerBlank(sketch, { ...cells, untoldCaught: false });
 }
+
+/** `cells` for the argument at `at` of `call`: where `untoldCaught`, the first argument, answering no table, of an
+ *  IFERROR that is the text read catches the #REF! of a cell whose emptiness cannot be told (on a sheet the workbook
+ *  lacks), so there such a cell is read as filled, answering its error, never a blank. Below that call nothing is caught. */
+function caughtAt({ name, args }: CallParts, at: number, cells: Cells): Cells {
+  if (!cells.untoldCaught) return cells;
+  const below = { ...cells, untoldCaught: false };
+  if (name !== "IFERROR" || at !== 0 || cells.mayAnswerTable(args[0] ?? "")) return below;
+  const { isCellEmpty, mayBeCellEmpty } = below;
+  return { ...below, isCellEmpty: filledWhereUntold(isCellEmpty), mayBeCellEmpty: mayBeCellEmpty && filledWhereUntold(mayBeCellEmpty) };
+}
+
+const filledWhereUntold =
+  (isEmpty: IsCellEmpty): IsCellEmpty =>
+  (ref) => {
+    try {
+      return isEmpty(ref);
+    } catch (failure) {
+      if (isFormulaError(failure)) return false;
+      throw failure;
+    }
+  };
 
 // A first value this reading takes as deciding nothing: a table answers one per element, and an empty
 // or non-finite value has always been read here as no error to catch.
@@ -82,7 +110,7 @@ const decidesNothing = (value: CellValue | null | undefined): boolean =>
  *  branches not taken are then never read. */
 function fallbackAnswer({ name, args }: CallParts, evaluate: Evaluate, cells: Cells): string | null {
   if (args.length !== FALLBACK_ARGUMENTS) return null;
-  const blank = answeredBlank(args[0] ?? "", evaluate, cells);
+  const blank = answeredBlank(args[0] ?? "", evaluate, caughtAt({ name, args }, 0, cells));
   if (blank !== null) return blank;
   const value = evaluate(args[0] ?? "");
   if (isCellArray(value) || decidesNothing(value)) return null;
@@ -103,7 +131,7 @@ function answeredBlank(text: string, evaluate: Evaluate, cells: Cells): string |
   if (cell !== null) return cells.isCellEmpty(cell) ? cell : null;
   const call = choosingCall(text);
   const answer = call === null ? null : answeredText(call, text, evaluate, cells);
-  return answer === null ? null : answeredBlank(answer, evaluate, cells);
+  return answer === null ? null : answeredBlank(answer, evaluate, cells.untoldCaught ? { ...cells, untoldCaught: false } : cells);
 }
 
 /** What reading a choosing call ahead of time needs: evaluation, which cells are empty, and which

@@ -4,8 +4,10 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
+import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
+import { catchesUntoldIn } from "./answeredReferences";
 import { cellMayHoldDecisions } from "./decisionReader";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
@@ -344,9 +346,10 @@ function openSheet(
       const source = lineBreaksAsSpaces(formulaText.substring(1));
       const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+      const writtenLiterals = internalLiterals(written);
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
-        withCellHolding(cellMayHoldDecisions(resolved, internalLiterals(written), sheetNames), () =>
+        withCellHolding(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals), () =>
           evaluateAnswer(
             withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
             { row, col },
@@ -536,6 +539,7 @@ function openSheet(
     sourceSheetOf,
     getCellValue,
     isCellEmpty,
+    mayBeCellEmpty: mayBeEmptyReader({ resolveSheetData, sourceSheetOf, isCellEmpty }),
     cellFormula,
     cellFormat,
     writtenCellAt,

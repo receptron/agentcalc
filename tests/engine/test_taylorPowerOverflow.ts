@@ -250,11 +250,9 @@ describe("a coefficient that is 0 or below the normal numbers beside others", ()
     });
   });
 
-  it("answers an order whose power coefficient rounds to 0 as main does without the overflowing order after it", () => {
-    // x²'s coefficient of the square root, 5E-355, rounds to 0, which main answers for (1E308 + 1E-200·x²)^0.5 too; the
-    // product with 1E150 after it cannot bring it back. Main answered #NUM! here only because x³ overflowed in the
-    // plain route.
-    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,1E150*SQRT(1E308+1E-200*x^2+1E307*x^3)),0,3)", [[0]]), [1.0000000000000001e304, 0, 0, 5e302]);
+  it("refuses an order whose power coefficient rounds to 0 where a later factor lifts it", () => {
+    // x²'s coefficient of the square root, 5E-355, rounds to 0, which the product with 1E150 would lift to 5E-205.
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,1E150*SQRT(1E308+1E-200*x^2+1E307*x^3)),0,3)", [[0]]), ["#NUM!"]);
     assert.deepEqual(powerSeries([1e308, 0, 1e-200], 0.5), [1e154, 0, 0]);
   });
 });
