@@ -49,6 +49,8 @@ const QUAD_MISSED_BODY = "(1.5)*TANH(1.5*x + 0.5)^6";
 const QUAD_MISSED_ENDS: readonly [number, number] = [2.82, -2.09];
 // A slip the size of quad's miss, which the check must still catch.
 const QUAD_MISS_SIZED_SLIP = "1E-4*x";
+// A slip inside the agreement but not inside it less the sixteen pieces' budget, each piece's floor of 1 included.
+const BUDGET_SIZED_SLIP = "8.79E-8*x";
 // Odd terms whose integral over [−r, r] is 0, while INTEGRATE's pieces of it cancel to their rounding.
 const CANCELLING_BODY = "(2)*SINH((3*x + 3)/2)^4 + (-2)*SINH((3*x + -3)/2)^4";
 // INTEGRATE summed over four pieces of [−3.89, 3.89] rounds to this slip's F(b) − F(a).
@@ -72,6 +74,7 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
     const text = String(integralOf(QUAD_MISSED_BODY));
     assert.ok(integralMatches(QUAD_MISSED_BODY, text, ...QUAD_MISSED_ENDS), text);
     assert.ok(!integralMatches(QUAD_MISSED_BODY, `${text} + ${QUAD_MISS_SIZED_SLIP}`, ...QUAD_MISSED_ENDS), text);
+    assert.ok(!integralMatches(QUAD_MISSED_BODY, `${text} + ${BUDGET_SIZED_SLIP}`, ...QUAD_MISSED_ENDS), text);
   });
 
   it("passes the right text where the pieces' sizes add to several times their sum", () => {
