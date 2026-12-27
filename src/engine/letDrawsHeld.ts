@@ -21,9 +21,12 @@ export interface DrawHolding {
   hold: (written: string) => { text: string; readsOn: boolean };
 }
 
+// Only `LET(` as the rewrite writes it: a spaced name or a bracket around the call reads otherwise where it is written.
+const WRITTEN_AS_LET_CALL = /^\s*LET\(/i;
+
 /** A LET's names and the texts bound to them, as written; null for no LET or a malformed one, which the probe leaves. */
 function letPairs(text: string): { pairs: { name: string; written: string }[]; args: string[] } | null {
-  const call = callParts(text);
+  const call = WRITTEN_AS_LET_CALL.test(text) ? callParts(text) : null;
   if (call?.name !== "LET" || call.args.length < 3 || call.args.length % 2 === 0) return null;
   const pairs = Array.from({ length: (call.args.length - 1) / 2 }, (_, index) => ({
     name: call.args[2 * index]?.trim() ?? "",

@@ -72,6 +72,9 @@ describe("a LET whose run stops ahead of a draw", () => {
       ["SUM(LET(x,INDEX(A1:B1,1,2),v,RAND(),IF(TRUE,x*v,(A1,B1))))", 1.6, 2],
       ["SUM(LET(v,RAND()*2,IF(TRUE,v,(A1,B1))))", 1.6, 2],
       ["SUM(LET(u,(A1,B1),s,u,v,RAND(),IF(TRUE,v,(A1,B1))))", 0.8, 2],
+      // A LET spelled apart from its bracket, or in brackets of its own, is read as written.
+      ["ROWS(LET (v,RAND(),IF(TRUE,42,(A1,B1))))", "#NAME?", 2],
+      ["SUM((LET(v,RAND(),IF(TRUE,v,(A1,B1)))))", 0.8, 2],
       // A LAMBDA, or a binding naming an earlier one, is read as the probe and LET each read it.
       ["SUM(LET(f,LAMBDA(q,q*2),v,RAND(),IF(TRUE,f(v),(A1,B1))))", 1.6, 2],
       ["SUM(LET(LAMBDA,LAMBDA(a,b,RAND()),f,LAMBDA(q,q),w,RAND(),IF(w<0.5,(A1,B1),(A2,B2))))", 23, 2],
@@ -111,8 +114,8 @@ describe("letWithLeadingDrawsHeld", () => {
   it("holds each leading draw naming no earlier binding, and passes a reference or a union", () => {
     const cases: readonly (readonly [string, string, string[]])[] = [
       ["LET(v,RAND(),v)", "LET(v,H1,v)", ["RAND()"]],
-      ["(LET(v,RAND(),w,RANDBETWEEN(1,2),v+w))", "LET(v,H1,w,H2,v+w)", ["RAND()", "RANDBETWEEN(1,2)"]],
-      ["(LET(v,RAND(),w,RANDBETWEEN(1,v),v+w))", "LET(v,H1,w,RANDBETWEEN(1,v),v+w)", ["RAND()"]],
+      [" let(v,RAND(),w,RANDBETWEEN(1,2),v+w)", "LET(v,H1,w,H2,v+w)", ["RAND()", "RANDBETWEEN(1,2)"]],
+      ["LET(v,RAND(),w,RANDBETWEEN(1,v),v+w)", "LET(v,H1,w,RANDBETWEEN(1,v),v+w)", ["RAND()"]],
       ["LET(r,A1:B1,u,(A1,B1),v,RAND(),v)", "LET(r,A1:B1,u,(A1,B1),v,H1,v)", ["RAND()"]],
       ["LET(v,RAND(),t,{1,2},w,RAND(),v)", "LET(v,H1,t,{1,2},w,RAND(),v)", ["RAND()"]],
       ["LET(r,A1:B1,v,RAND(),s,r,w,RAND(),w)", "LET(r,A1:B1,v,H1,s,r,w,RAND(),w)", ["RAND()"]],
@@ -134,6 +137,7 @@ describe("letWithLeadingDrawsHeld", () => {
     ["SUM(RAND())", "LET(v,RAND())", "LET(v,RAND(),w,v)x", "LET(1v,RAND(),v)", "LET(A1,RAND(),A1)", "LET(t,{1},v,RAND(),v)", "LET(v,RAND()*2,v)", ""]
       .concat(["LET(r,A1:B1,s,r,v,RAND(),v)", "LET(u,(A1,B1),s,u,v,RAND(),v)", "LET(f,LAMBDA(q,q),g,f,v,RAND(),v)", "LET(f,LAMBDA(q,q),v,RAND(),v)"])
       .concat(["LET(r,A1,v,RANDBETWEEN(1,r),v)", "LET(RAND,A1,v,RAND(),v)", "LET(LAMBDA,LAMBDA(a,b,RAND()),f,LAMBDA(q,q),w,RAND(),w)"])
+      .concat(["LET (v,RAND(),v)", "(LET(v,RAND(),v))"])
       .concat(["LET(r,A1,v,RANDBETWEEN(1,SUM(A1:r)),v)", "LET(r,A1,v,RANDBETWEEN(1,r!A1),v)", 'LET(r,A1,v,RANDBETWEEN(1,LEN("r")),v)'])
       .forEach((text) => {
         const fake = holding();
