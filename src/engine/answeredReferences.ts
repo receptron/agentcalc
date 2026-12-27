@@ -29,6 +29,7 @@ import { answersAlikeReadAhead } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
+import { isElementwise } from "./elementwiseFunctions";
 import { answersValueByGrammar } from "./valueGrammar";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
@@ -110,8 +111,18 @@ const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value:
     liftedOperands(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
 });
 
-/** Whether `operand` is a LET name's held value that is one value, which a lift over it keeps one value. */
-const holdsOneValue = ({ text }: ArrayOperand, context: EvaluatorContext): boolean => isHeldValueCall(text) && !isCellArray(shapeKeptOutcomeOf(text, context));
+/** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,
+ *  which a lift over it keeps one value. */
+const holdsOneValue = ({ kind, text }: ArrayOperand, context: EvaluatorContext): boolean => {
+  if (isHeldValueCall(text)) return !isCellArray(shapeKeptOutcomeOf(text, context));
+  return kind === "call" && liftsOnlyHeldValues(text, context);
+};
+
+/** Whether the call operand `call` is elementwise and its every lifted operand holds one value (`SQRT(-d)`, d one value). */
+function liftsOnlyHeldValues(call: string, context: EvaluatorContext): boolean {
+  const name = call.slice(0, call.indexOf("(")).trim();
+  return isElementwise(name) && liftedOperands(name, call).every((operand) => holdsOneValue(operand, context));
+}
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
 // piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.

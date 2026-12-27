@@ -24,7 +24,8 @@ catches its value the fallback cell is passed, else the range end's error, so th
 The catcher then costs what an IF or CHOOSE beside `:` in its place costs on main: a plain nest reads its core once, a
 position never reached (`NA()+SUM(A1:IFERROR(x/0,A3))`) decides it once ahead, and a LET binding evaluated more than once
 reads it once per evaluation. The answer is unchanged by any of these. Only a
-first answering alike discounts a LET name's one held value in the lift check: a draw beside one is held back as on main.
+first answering alike discounts a LET name's one held value in the lift check, written alone or inside an elementwise
+call lifted over nothing else (`SQRT(-d)`): a draw beside one is held back as on main.
 
 A lift over a LET name's held value (`LET.VALUE(n)`) that is one value keeps one value, so it no longer counts as a
 lift over a table; this lets `LET(d,1,SUM(IFERROR(d/0,A1):A3))` through, and the same for a name bound to a draw.

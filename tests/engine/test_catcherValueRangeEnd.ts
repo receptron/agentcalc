@@ -86,3 +86,23 @@ describe("a catcher beside `:` whose first argument answers a value", () => {
     assert.equal(valueBelow(counted, '=SUM(A1:IFERROR("a""b"+1,A3))'), 4);
   });
 });
+
+describe("a catcher beside `:` whose first argument wraps a LET name's value in an elementwise call", () => {
+  it("passes the fallback where every value the call is lifted over is one held value", () => {
+    expectAnswers([
+      ["=LET(d,1,SUM(A1:IFERROR(SQRT(-d),A3)))", 1],
+      ["=LET(d,1,SUM(IFERROR(SQRT(-d),A1):A3))", 1],
+      ["=LET(d,1,SUM(A1:IFERROR(SQRT(ABS(-d)*-1),A3)))", 1],
+    ]);
+  });
+
+  // Each answer is origin/main's, the time read from `1:0` included: a table held, a range lifted over, or a call that
+  // is not elementwise reads as on main.
+  it("answers as main does where the call may be lifted over a table", () => {
+    expectAnswers([
+      ["=LET(d,{1;2},SUM(A1:IFERROR(SQRT(-d),A3)))", "#VALUE!"],
+      ["=LET(d,1,SUM(A1:IFERROR(SQRT(-A1:A2),A3)))", "#VALUE!"],
+      ["=LET(d,1,SUM(A1:IFERROR(SEQUENCE(d)/0,A3)))", 1 / 24],
+    ]);
+  });
+});
