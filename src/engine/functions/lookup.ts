@@ -269,7 +269,7 @@ const positionHandler =
       if (!cell) return VALUE_ERROR;
       return axis === "row" ? cell.row + 1 : cell.col + 1;
     }
-    const written = readerArgument(requiredArg(context, args, 0), context);
+    const written = readerArgument(requiredArg(context, args, 0));
     enterReadAheadArgument(context.currentCell, written);
     try {
       const reference = namedReference(written, context);
@@ -309,7 +309,7 @@ function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
-    const written = readerArgument(requiredArg(context, args, 0), context);
+    const written = readerArgument(requiredArg(context, args, 0));
     enterReadAheadArgument(context.currentCell, written);
     try {
       const arg = namedReference(written, context);

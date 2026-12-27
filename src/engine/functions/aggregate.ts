@@ -226,7 +226,7 @@ function aggregateOnce(call: AggregateCall, args: string[], fourth: FourthReadin
 }
 
 /** The arguments of functions 14–19 with k as its reader reads it (`readerArgument`), for every reading of k after. */
-const withReaderK = (args: string[], context: FunctionContext): string[] => args.map((arg, index) => (index === K_INDEX ? readerArgument(arg, context) : arg));
+const withReaderK = (args: string[]): string[] => args.map((arg, index) => (index === K_INDEX ? readerArgument(arg) : arg));
 
 const aggregateHandler: FunctionHandler = (written, context) => {
   const functionNumber = numberArg(written, context, 0);
@@ -234,7 +234,7 @@ const aggregateHandler: FunctionHandler = (written, context) => {
   const optionsNumber = numberArg(written, context, 1);
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
-  const args = takesArrayAndK(functionNumber) ? withReaderK(written, context) : written;
+  const args = takesArrayAndK(functionNumber) ? withReaderK(written) : written;
   const call = { functionNumber, optionsNumber, context };
   const places = takesArrayAndK(functionNumber) ? [] : drawnPlaces(args, LEADING_ARGS);
   if (places.length === 0) return aggregateOver(call, args);

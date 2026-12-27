@@ -74,7 +74,7 @@ const mayAnswerReference = (text: string): boolean => mayNameReference(text) || 
  *  to an error is that error, ahead of its modes. */
 const trimRangeHandler: FunctionHandler = (args, context) => {
   const [written = "", ...modes] = args;
-  const range = readerArgument(written, context);
+  const range = readerArgument(written);
   // Out of its brackets, so an INDEX written in them keeps what its reading read for this scope.
   const unbracketed = stripOuterParens(range).trim();
   enterReadAheadArgumentOf(context.currentCell, unbracketed, `TRIMRANGE(${unbracketed})`);
@@ -153,7 +153,7 @@ function indexAreas(text: string, context: FunctionContext): FormulaValue {
 
 /** AREAS(reference): its number of areas; an error the argument is, or #VALUE! for no reference. */
 const areasHandler: FunctionHandler = (args, context) => {
-  const written = readerArgument(requiredArg(context, args, 0), context);
+  const written = readerArgument(requiredArg(context, args, 0));
   enterReadAheadArgument(context.currentCell, written);
   try {
     const reference = namedReference(written, context);

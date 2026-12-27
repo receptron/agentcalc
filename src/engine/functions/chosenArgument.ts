@@ -17,16 +17,8 @@ import { readsArgumentWhenNeeded } from "../pieceByPieceCalls";
 import { namesMissingSheet } from "../rangeArguments";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
-import {
-  answersChosenArgument,
-  answersTable,
-  decidingArgumentPlaces,
-  decidingOperands,
-  functionRegistry,
-  liftedOperands,
-  type FunctionContext,
-} from "../registry";
-import { isLiterallyDecidedChoice, WRITTEN_LITERAL } from "../literalChoice";
+import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
+import { literallyChosenArgument } from "./literalChoice";
 import { isUnion } from "../referenceAreas";
 import { adjacentCallParts, answersWrittenReference } from "../writtenReferenceChoice";
 import { randomCallsMade } from "../randomCalls";
@@ -238,16 +230,14 @@ export function followsToHandingChoice(choice: string, chosen: string): boolean 
 }
 
 /** What a reader of one whole argument reads in place of `arg`: the choice whose decision may hand its tables on that
- *  choosing calls decided by literals choose (`IF(TRUE,IF(RANDARRAY(1,2)<0.2,1,2),0)`), so the reader reads and calculates
- *  that occurrence alone; `arg` itself where the chain ends anywhere else. */
-export const readerArgument = (arg: string, context: FunctionContext): string => handingChoiceThrough(arg, context) ?? arg;
+ *  IF or CHOOSE decided by a written literal choose (`IF(TRUE,IF(RANDARRAY(1,2)<0.2,1,2),0)`), so the reader reads and
+ *  calculates that occurrence alone; `arg` itself where the chain ends anywhere else. */
+export const readerArgument = (arg: string): string => handingChoiceThrough(arg) ?? arg;
 
-function handingChoiceThrough(arg: string, context: FunctionContext): string | null {
-  if (!isLiterallyDecidedChoice(arg, decidingArgumentPlaces)) return null;
-  const chosen = chosenOf(stripOuterParens(arg.trim()), context);
-  if (chosen?.kind !== "argument") return null;
-  const text = chosen.text.trim();
-  return adjacentCallParts(text) !== null && handsDecidingOperands(text) ? text : handingChoiceThrough(text, context);
+function handingChoiceThrough(arg: string): string | null {
+  const chosen = literallyChosenArgument(arg, takesArgumentCount)?.trim();
+  if (chosen === undefined) return null;
+  return handsDecidingOperands(chosen) ? chosen : handingChoiceThrough(chosen);
 }
 
 /** `chosenOf` of the choice `choice`, whose calls in deciding places are noted as the decision calculates them. Undecided
@@ -335,6 +325,7 @@ function shapedByOperands(name: string, call: string, evaluated: readonly string
   });
 }
 
+const LITERAL = /^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|"(?:[^"]|"")*")$/i;
 const BOUND_NAME = /^[A-Z_][\w.]*$/i;
 
 /** Whether `text` is a LET binding only literals and answering one of its names. */
@@ -345,7 +336,7 @@ function isLiteralLet(text: string): boolean {
   const names = args.filter((_, at) => at % 2 === 0 && at < args.length - 1);
   const values = args.filter((_, at) => at % 2 === 1);
   const body = args[args.length - 1] ?? "";
-  return names.every((n) => BOUND_NAME.test(n)) && values.every((v) => WRITTEN_LITERAL.test(v)) && names.some((n) => n.toUpperCase() === body.toUpperCase());
+  return names.every((n) => BOUND_NAME.test(n)) && values.every((v) => LITERAL.test(v)) && names.some((n) => n.toUpperCase() === body.toUpperCase());
 }
 
 /** `decidedChoice`, read as a LET is unless it is a choosing call whose decision evaluated no LET, LAMBDA or range

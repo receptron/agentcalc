@@ -79,7 +79,7 @@ function namedAreas({ text, written, calculatedAs }: NamedReading, arg: string, 
 const referencedReader =
   (opensScope: boolean, readsChosen: boolean) =>
   (written: string, context: FunctionContext): Referenced => {
-    const arg = readsChosen ? readerArgument(written, context) : written;
+    const arg = readsChosen ? readerArgument(written) : written;
     if (opensScope) enterReadAheadArgument(context.currentCell, arg);
     try {
       const reading = argumentReading(arg.trim(), context);

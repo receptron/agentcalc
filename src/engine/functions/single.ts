@@ -20,7 +20,7 @@ const firstValue = (value: ReturnType<FunctionHandler>): ReturnType<FunctionHand
 const intersected = (named: string, context: Parameters<FunctionHandler>[1]): string => withIntersectionsResolved(`@${named}`, context.currentCell);
 
 const singleHandler: FunctionHandler = (args, context) => {
-  const arg = readerArgument(requiredArg(context, args, 0), context);
+  const arg = readerArgument(requiredArg(context, args, 0));
   enterReadAheadArgument(context.currentCell, arg);
   try {
     const named = referenceNamedBy(arg, context);

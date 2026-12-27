@@ -196,7 +196,8 @@ describe("a choice a choosing call chooses is read once by the list readers foll
 
   it("a choice the reader does not follow to its chosen argument draws as before", () => {
     assert.deepEqual(drawnBelow(`=SUM(IF(TRUE,${inner},0)+0)`, [LOW, HIGH]), once([[2]]));
-    assert.deepEqual(drawnBelow(`=SINGLE(IF(TRUE,${inner},0))`, [LOW, HIGH]), PINNED_NOT_FOLLOWED);
+    const referenceChoice = "IF(RANDARRAY(1,A2)<0.2,A1,A2:A3)";
+    assert.deepEqual(drawnBelow(`=SINGLE(IF(TRUE,${referenceChoice},0))`, [LOW, HIGH]), PINNED_NOT_FOLLOWED);
   });
 });
 
@@ -286,5 +287,60 @@ describe("a one-cell table a decision hands on answers as the call calculated af
     assert.deepEqual(drawnBelow("=SUM(IF(SEQUENCE({2})>0,1,2))", []).answer, [[2]]);
     assert.deepEqual(drawnBelow("=SUM(IF(SEQUENCE(A2)>0,1,2))", []).answer, [[2]]);
     assert.deepEqual(drawnBelow("=SUM(IFERROR(INDEX(A1:A2,{0}),0))", []).answer, [[3]]);
+  });
+});
+
+// Readers of one whole argument, each with `_` for it.
+const WHOLE_READERS = [
+  "=SINGLE(_)",
+  "=@_",
+  "=ROWS(_)",
+  "=COLUMNS(_)",
+  "=AREAS(_)",
+  "=TRIMRANGE(_)",
+  "=COUNTA(_)",
+  "=COUNTA(1,_)",
+  "=COUNTBLANK(_)",
+  "=ISREF(_)",
+  "=SHEET(_)",
+  '=CELL("row",_)',
+  "=AGGREGATE(14,4,A1:A4,_)",
+  "=SUBTOTAL(3,_)",
+  "=PHONETIC(_)",
+  "=GETPIVOTDATA(_,A1)",
+  '=GETPIVOTDATA("x",_)',
+  "=ROW(_)",
+  "=COLUMN(_)",
+];
+// Choices whose decision may hand its tables on, each answering values.
+const HANDING_CHOICES = ["IF(RANDARRAY(1,A2)<0.2,1,2)", 'IFS(RANDARRAY(1,A2)<0.2,"a",TRUE,"b")', "IFERROR(1/(RANDARRAY(1,A2)<0.2),A3)"];
+// IF and CHOOSE that a written literal decides to choose `_`, the last two nested.
+const LITERAL_CHOICES = ["IF(TRUE,_,0)", "if(1,_)", "IF(0.5,_,0)", "CHOOSE(2,0,_)", "(IF(TRUE,_,0))", "IF(TRUE,IF(FALSE,0,_),0)", "CHOOSE(1,IF(0,1,_))"];
+const DRAW_SCRIPT: readonly CellArray[] = [[[0.1, 0.1]], [[0.9, 0.9]], [[0.1, 0.9]]];
+
+describe("a whole-argument reader reads a choice literals decide as the choice it chooses", () => {
+  it("answers and draws as with the chosen choice written alone", () => {
+    WHOLE_READERS.forEach((reader) =>
+      HANDING_CHOICES.forEach((choice) => {
+        const alone = drawnBelow(reader.replace("_", choice), DRAW_SCRIPT);
+        LITERAL_CHOICES.forEach((outer) => {
+          const formula = reader.replace("_", outer.replace("_", choice));
+          assert.deepEqual(drawnBelow(formula, DRAW_SCRIPT), alone, formula);
+        });
+      }),
+    );
+  });
+
+  it("reads a choice anything but literals decides as before", () => {
+    const choice = HANDING_CHOICES[0] ?? "";
+    ["IFS(FALSE,0,TRUE,_)", 'IF("TRUE",_,0)', "IF(-1,_,0)"].forEach((outer) => {
+      const formula = `=SINGLE(${outer.replace("_", choice)})`;
+      assert.deepEqual(drawnBelow(formula, DRAW_SCRIPT), { answer: [[2]], draws: 2 }, formula);
+    });
+    assert.deepEqual(drawnBelow(`=SINGLE(IF(SUM(RANDARRAY(1,A2))<1,${choice},0))`, DRAW_SCRIPT), { answer: [[0]], draws: 3 });
+    assert.deepEqual(drawnBelow(`=SINGLE(IF (TRUE,${choice},0))`, DRAW_SCRIPT), { answer: [["#NAME?"]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=AGGREGATE(1,4,A1,IF(TRUE,${choice},0))`, DRAW_SCRIPT), { answer: [[4 / 3]], draws: 3 });
+    assert.deepEqual(drawnBelow(`=ROWS(IF(A1>0,${choice},0))`, DRAW_SCRIPT), { answer: [[1]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=AGGREGATE(9,4,A1,IF(TRUE,${choice},0))`, DRAW_SCRIPT), { answer: [[4]], draws: 3 });
   });
 });

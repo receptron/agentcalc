@@ -268,7 +268,7 @@ const countaHandler: FunctionHandler = (args, context) =>
   args.reduce((count, rawArg) => {
     const written = rawArg?.trim();
     if (!written) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
-    const arg = readerArgument(written, context);
+    const arg = readerArgument(written);
     return count + (handsDecidingOperands(arg) ? choiceCountaOf(arg, context) : countaOf(arg, context));
   }, 0);
 

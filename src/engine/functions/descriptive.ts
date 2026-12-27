@@ -85,7 +85,7 @@ function choiceBlanksIn(written: string, context: FunctionContext): number {
 }
 
 const countBlankHandler: FunctionHandler = (args, context) => {
-  const written = readerArgument(requiredArg(context, args, 0), context);
+  const written = readerArgument(requiredArg(context, args, 0));
   return handsDecidingOperands(written) ? choiceBlanksIn(written, context) : blanksIn(written, context);
 };
 
