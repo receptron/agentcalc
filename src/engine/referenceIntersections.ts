@@ -24,12 +24,6 @@ const isSpace = (token: FormulaToken): boolean => isOther(token, INTERSECTION_SP
 const OPEN = "(";
 const CLOSE = ")";
 
-/** A reference run, `outer` taking in any brackets around it that only group, `inner` the run itself. */
-interface Operand {
-  outer: [number, number];
-  inner: [number, number];
-}
-
 /** Rows 1-based, columns 0-based, both inclusive. */
 interface Span {
   top: number;
@@ -140,33 +134,6 @@ function onlyGroups(tokens: readonly FormulaToken[], at: number, isFunctionName:
   return before?.kind !== "word" || (isSpace(tokens[at - 1]) && !isFunctionName(before.text));
 }
 
-/** The pair of brackets right around `outer`, spaces aside, when it only groups; null for none. */
-function groupingAround(tokens: readonly FormulaToken[], outer: [number, number], isFunctionName: IsFunctionName): [number, number] | null {
-  const open = solidFrom(tokens, outer[0] - 1, -1);
-  const close = solidFrom(tokens, outer[1] + 1, 1);
-  const invoked = isOther(tokens[close + 1], OPEN);
-  return isOther(tokens[open], OPEN) && isOther(tokens[close], CLOSE) && !invoked && onlyGroups(tokens, open, isFunctionName) ? [open, close] : null;
-}
-
-/** The operand a run stands as: the run with every pair of brackets around it, spaces aside, that only groups. */
-function operandOf(tokens: readonly FormulaToken[], run: [number, number], isFunctionName: IsFunctionName): Operand {
-  let outer = run;
-  // A loop, not recursion: a deeply bracketed reference would otherwise exhaust the stack.
-  for (let around = groupingAround(tokens, outer, isFunctionName); around !== null; around = groupingAround(tokens, outer, isFunctionName)) outer = around;
-  return { outer, inner: run };
-}
-
-/** The operands grouped into chains, each operand after a chain's first standing only spaces after the one before. */
-function spaceChains(tokens: readonly FormulaToken[], operands: readonly Operand[]): Operand[][] {
-  return operands.reduce<Operand[][]>((chains, operand) => {
-    const chain = chains.at(-1);
-    const previous = chain?.at(-1);
-    if (chain !== undefined && previous !== undefined && onlySpacesBetween(tokens, previous.outer[1], operand.outer[0])) chain.push(operand);
-    else chains.push([operand]);
-    return chains;
-  }, []);
-}
-
 // Bind tighter than a space, spaces between allowed: a range's `:` or a sheet's `!` on either side, `@` before, spill `#` after.
 const BINDS_BEFORE = [":", "!", "@"];
 const BINDS_AFTER = [":", "!", "#"];
@@ -183,36 +150,10 @@ function standsFree(tokens: readonly FormulaToken[], first: number, last: number
   return !BINDS_BEFORE.some((char) => isOther(before, char)) && !BINDS_AFTER.some((char) => isOther(after, char));
 }
 
-/** What a chain of spaced runs is written as, or null to leave it: a run that writes no area, or an end bound tighter. */
-function chainText(tokens: readonly FormulaToken[], chain: readonly Operand[], formulaSheet: string): string | null {
-  const areas = chain.map(({ inner: [first, last] }) => writtenArea(tokens.slice(first, last + 1)));
-  if (!areas.every((area): area is WrittenArea => area !== null)) return null;
-  const [head, ...rest] = areas;
-  if (head === undefined) return null;
-  const result = rest.reduce<WrittenArea | string>((sofar, area) => (typeof sofar === "string" ? sofar : intersectedArea(sofar, area, formulaSheet)), head);
-  return typeof result === "string" ? result : areaText(result);
-}
-
 // Without the registry, any word before a spaced bracket is taken for a call's name, as the evaluator may read it.
 const ANY_NAME_CALLS: IsFunctionName = () => true;
 
 type Replacements = Map<number, { last: number; text: string }>;
-
-/** The text each chain of two or more operands standing free is written as, by its first token; null to leave it. */
-function chainTexts(
-  tokens: readonly FormulaToken[],
-  chains: readonly Operand[][],
-  formulaSheet: string,
-): { first: number; last: number; text: string | null }[] {
-  return chains.flatMap((chain) => {
-    const first = chain[0]?.outer[0];
-    const last = chain.at(-1)?.outer[1];
-    if (chain.length < 2 || first === undefined || last === undefined || !standsFree(tokens, first, last)) return [];
-    return [{ first, last, text: chainText(tokens, chain, formulaSheet) }];
-  });
-}
-
-const isGrouped = ({ outer, inner }: Operand): boolean => outer[0] !== inner[0];
 
 /** For each token, whether it stands inside square brackets (a table's column label or a workbook's name). */
 function insideSquareBrackets(tokens: readonly FormulaToken[]): boolean[] {
@@ -225,58 +166,156 @@ function insideSquareBrackets(tokens: readonly FormulaToken[]): boolean[] {
   });
 }
 
+/** What an operand stands for: an area, the error its chain came to, or null where it writes no area. */
+type OperandValue = WrittenArea | string | null;
+
+/** An operand of a chain: a reference run, or a pair of brackets that only group around one chain. */
+interface ChainItem {
+  first: number;
+  last: number;
+  value: OperandValue;
+  grouped: boolean;
+}
+
+/** A chain's operands intersected left to right, the first error answering; null where any writes no area. */
+function chainValue(items: readonly ChainItem[], formulaSheet: string): OperandValue {
+  const values = items.map((item) => item.value);
+  const [head, ...rest] = values;
+  if (head === undefined || values.includes(null)) return null;
+  const meet = (sofar: OperandValue, value: OperandValue): OperandValue =>
+    typeof sofar === "string" || sofar === null ? sofar : typeof value === "string" || value === null ? value : intersectedArea(sofar, value, formulaSheet);
+  return rest.reduce(meet, head);
+}
+
+/** What the pass reads of a formula: its tokens, where each run and each bracket pair ends, and the pairs found to stand
+ *  as one operand so far, by their `(`. */
+interface Reading {
+  tokens: readonly FormulaToken[];
+  runEnds: ReadonlyMap<number, number>;
+  pairEnds: ReadonlyMap<number, number>;
+  groups: Map<number, ChainItem>;
+  formulaSheet: string;
+  isFunctionName: IsFunctionName;
+}
+
+/** Each `(` with its `)`, in the order the `)`s stand, so a pair comes before any pair around it. */
+function bracketPairs(tokens: readonly FormulaToken[]): [number, number][] {
+  const opened: number[] = [];
+  const pairs: [number, number][] = [];
+  tokens.forEach((token, index) => {
+    if (isOther(token, OPEN)) opened.push(index);
+    const open = isOther(token, CLOSE) ? opened.pop() : undefined;
+    if (open !== undefined) pairs.push([open, index]);
+  });
+  return pairs;
+}
+
+/** The operand starting at `index`: a reference run, or a pair of brackets standing as one; null for anything else. */
+function itemAt(reading: Reading, index: number): ChainItem | null {
+  const last = reading.runEnds.get(index);
+  if (last === undefined) return reading.groups.get(index) ?? null;
+  return { first: index, last, value: writtenArea(reading.tokens.slice(index, last + 1)), grouped: false };
+}
+
+/** `item` added to the last chain where only spaces stand between them, or as a chain of its own. */
+function joined(tokens: readonly FormulaToken[], chains: ChainItem[][], item: ChainItem): void {
+  const chain = chains.at(-1);
+  const previous = chain?.at(-1);
+  if (chain !== undefined && previous !== undefined && onlySpacesBetween(tokens, previous.last, item.first)) chain.push(item);
+  else chains.push([item]);
+}
+
+/** The chains of operands standing from `start` to `end` at one depth of brackets, a pair inside taken whole, and
+ *  whether they are one chain with nothing else but spaces beside it. */
+function levelChains(reading: Reading, start: number, end: number): { chains: ChainItem[][]; whole: boolean } {
+  const chains: ChainItem[][] = [];
+  const scan = { at: start, others: false };
+  // A scan in place, a pair inside skipped whole: each token is read once at its own depth.
+  while (scan.at <= end) {
+    const token = reading.tokens[scan.at];
+    const item = token === undefined || isSpace(token) ? null : itemAt(reading, scan.at);
+    if (item !== null) joined(reading.tokens, chains, item);
+    else if (token !== undefined && !isSpace(token)) chains.push([]);
+    scan.others ||= item === null && token !== undefined && !isSpace(token);
+    scan.at = item?.last ?? reading.pairEnds.get(scan.at) ?? scan.at;
+    scan.at += 1;
+  }
+  const found = chains.filter((chain) => chain.length > 0);
+  return { chains: found, whole: !scan.others && found.length === 1 };
+}
+
+/** Whether the pair `open`..`close` only groups: its `(` reads as no call and no call follows its `)`. */
+const standsAsGroup = (reading: Reading, open: number, close: number): boolean =>
+  onlyGroups(reading.tokens, open, reading.isFunctionName) && !isOther(reading.tokens[close + 1], OPEN);
+
+/** Every chain inside the pairs of brackets, `pairs` inner first; a pair that only groups around one operand, or one
+ *  chain of areas, becomes an operand standing for it, or for the chain's overlap or error. */
+function chainsInsidePairs(reading: Reading, pairs: readonly [number, number][]): ChainItem[][] {
+  return pairs.flatMap(([open, close]) => {
+    const level = levelChains(reading, open + 1, close - 1);
+    const [chain] = level.chains;
+    if (!level.whole || chain === undefined || !standsAsGroup(reading, open, close)) return level.chains;
+    const value = chainValue(chain, reading.formulaSheet);
+    // One operand in brackets stands as it, a run writing no area included; a chain writing none is no operand.
+    if (value !== null || chain.length === 1) reading.groups.set(open, { first: open, last: close, value, grouped: true });
+    return level.chains;
+  });
+}
+
 interface ChainWritten {
   first: number;
   last: number;
   text: string;
 }
 
-/** The grouped chains to write, by span: all-area ones outside square brackets, with no workbook prefix before and no
- *  column label after. */
-function groupedSpans(
-  tokens: readonly FormulaToken[],
-  runs: readonly [number, number][],
-  formulaSheet: string,
-  isFunctionName: IsFunctionName,
-): ChainWritten[] {
-  const bracketed = insideSquareBrackets(tokens);
-  const chains = spaceChains(
-    tokens,
-    runs.map((run) => operandOf(tokens, run, isFunctionName)),
-  ).filter((chain) => chain.some(isGrouped));
-  return chainTexts(tokens, chains, formulaSheet).flatMap(({ first, last, text }) =>
-    text === null || bracketed[first] || isOther(tokens[first - 1], "]") || isOther(tokens[last + 1], "[") ? [] : [{ first, last, text }],
-  );
+/** What a chain of two or more operands standing free is written as; null to leave it. A chain with a grouped operand
+ *  is left inside square brackets, after a workbook prefix and before a column label. */
+function writtenChain(reading: Reading, chain: readonly ChainItem[], bracketed: readonly boolean[]): ChainWritten | null {
+  const { tokens } = reading;
+  const [first, last] = [chain[0]?.first, chain.at(-1)?.last];
+  if (chain.length < 2 || first === undefined || last === undefined || !standsFree(tokens, first, last)) return null;
+  const labelled = bracketed[first] === true || isOther(tokens[first - 1], "]") || isOther(tokens[last + 1], "[");
+  if (labelled && chain.some((item) => item.grouped)) return null;
+  const value = chainValue(chain, reading.formulaSheet);
+  return value === null ? null : { first, last, text: typeof value === "string" ? value : areaText(value) };
 }
 
-/** `body` (a formula without its `=`) with each intersection of written references written as its overlap. A chain
- *  with a bracketed operand replaces the bare chains inside it only where every operand writes an area; anywhere else the
- *  bare runs are chained as they stand. */
+/** The runs of `chain` between its grouped operands, each a chain of its own. */
+function runsBetweenGroups(chain: readonly ChainItem[]): ChainItem[][] {
+  const parts: ChainItem[][] = [[]];
+  chain.forEach((item) => (item.grouped ? parts.push([]) : parts.at(-1)?.push(item)));
+  return parts;
+}
+
+/** What a chain is written as; where a chain with a grouped operand is left, its runs between them as chains of their own. */
+function chainWrites(reading: Reading, chain: readonly ChainItem[], bracketed: readonly boolean[]): ChainWritten[] {
+  const written = writtenChain(reading, chain, bracketed);
+  if (written !== null) return [written];
+  if (!chain.some((item) => item.grouped)) return [];
+  return runsBetweenGroups(chain).flatMap((part) => writtenChain(reading, part, bracketed) ?? []);
+}
+
+/** The writes no other write takes in: a chain standing as an operand of a chain written around it goes with it. */
+function outermost(writes: readonly ChainWritten[]): ChainWritten[] {
+  const kept: ChainWritten[] = [];
+  writes
+    .toSorted((left, right) => left.first - right.first || right.last - left.last)
+    .forEach((write) => write.first > (kept.at(-1)?.last ?? -1) && kept.push(write));
+  return kept;
+}
+
+/** `body` (a formula without its `=`) with each intersection of written references written as its overlap. A pair of
+ *  brackets that only groups around one chain is an operand of the chain around it, standing for that chain's overlap
+ *  or error (`(A1 A1:B2) A1` is `A1`); a chain is intersected left to right, its first error answering. Inner pairs are
+ *  read first, in one pass over the tokens as written. */
 export function withIntersectionsWritten(body: string, formulaSheet: string, read?: readonly FormulaToken[], isFunctionName = ANY_NAME_CALLS): string {
   if (!body.includes(INTERSECTION_SPACE)) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
-  const runs = referenceRuns(tokens);
-  const bare = chainTexts(
-    tokens,
-    spaceChains(
-      tokens,
-      runs.map((run) => ({ outer: run, inner: run })),
-    ),
-    formulaSheet,
-  );
-  const grouped = groupedSpans(tokens, runs, formulaSheet, isFunctionName);
-  const covered = coveredBy(grouped);
-  const replacements: Replacements = new Map(grouped.map(({ first, last, text }) => [first, { last, text }]));
-  bare.forEach(({ first, last, text }) => text !== null && !covered(first) && replacements.set(first, { last, text }));
+  const pairs = bracketPairs(tokens);
+  const reading: Reading = { tokens, runEnds: new Map(referenceRuns(tokens)), pairEnds: new Map(pairs), groups: new Map(), formulaSheet, isFunctionName };
+  const chains = [...chainsInsidePairs(reading, pairs), ...levelChains(reading, 0, tokens.length - 1).chains];
+  const bracketed = insideSquareBrackets(tokens);
+  const writes = outermost(chains.flatMap((chain) => chainWrites(reading, chain, bracketed)));
+  const replacements: Replacements = new Map(writes.map(({ first, last, text }) => [first, { last, text }]));
   return replacements.size === 0 ? body : withRunsReplaced(tokens, replacements);
-}
-
-/** Whether a token index falls in one of `spans`, asked in rising order: spans and questions both rise, so one pass. */
-function coveredBy(spans: readonly ChainWritten[]): (at: number) => boolean {
-  let next = 0;
-  return (at) => {
-    while (next < spans.length && (spans[next]?.last ?? at) < at) next += 1;
-    const span = spans[next];
-    return span !== undefined && span.first <= at;
-  };
 }
