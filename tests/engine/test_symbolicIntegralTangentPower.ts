@@ -63,6 +63,10 @@ const [RIGHT_X_TERM, SLIPPED_X_TERM] = ["1/2*x", "0.49999875*x"];
 const SIZED_PIECES_BODY = "(3)*TANH(1.5*x + 0.5)^6 + (2)*TAN(0.25*x + 0)^7 + (3)*TANH(0.5*x + -2)^7";
 const SIZED_PIECES_ENDS: readonly [number, number] = [-2.09, 2.82];
 
+// The check's agreement about a sum of 0, and an error budget that takes part of it.
+const BOUNDARY_AGREEMENT = 1e-7;
+const BOUNDARY_BUDGET = 2e-8;
+
 describe("the check of F(b) − F(a) against INTEGRATE", () => {
   it("passes the right text where INTEGRATE over the whole interval misses, and fails a text off by as much", () => {
     const text = String(integralOf(QUAD_MISSED_BODY));
@@ -97,6 +101,10 @@ describe("the check of F(b) − F(a) against INTEGRATE", () => {
     assert.ok(!confirmedByPieces(2, [agreeing, { sum: 2, errorBudget: 1e-6 }]));
     assert.ok(!confirmedByPieces(Number.NaN, [agreeing]));
     assert.ok(!confirmedByPieces(2, [{ sum: Number.NaN, errorBudget: Number.NaN }]));
+    // Off by less than the agreement, but not by less than the agreement less the budget.
+    const budgeted = { sum: 0, errorBudget: BOUNDARY_BUDGET };
+    assert.ok(confirmedByPieces(BOUNDARY_AGREEMENT - BOUNDARY_BUDGET, [budgeted, budgeted]));
+    assert.ok(!confirmedByPieces(BOUNDARY_AGREEMENT - BOUNDARY_BUDGET / 2, [budgeted, budgeted]));
   });
 });
 

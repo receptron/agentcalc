@@ -11,9 +11,9 @@ interval. The check failed a correct text because its oracle was wrong.
 
 - `integralMatches` (tests/engine/symbolicIntegralChecks.ts) still compares F(b) − F(a) with `INTEGRATE` over [a, b]
   first. Where that misses, `confirmedByPieces` decides, and confirms only what it permits: the sums of `INTEGRATE` at a
-  tighter tolerance over equal pieces at two counts must both agree with F(b) − F(a), and each sum's error budget (the
-  tolerance of each piece, absolute or relative, added up) must fit inside the agreement. Pieces that cancel to their
-  errors carry a budget past it and confirm nothing; there the miss stands, as on main.
+  tighter tolerance over equal pieces at two counts must both agree with F(b) − F(a) to within the agreement less that
+  sum's error budget (the tolerance of each piece, absolute or relative, added up). Pieces that cancel to their errors
+  carry a budget past the agreement and confirm nothing; there the miss stands, as on main.
 - Review found a rescue at one count, then at both counts through cancelling pieces, then a guard that refused a
   correct text: the third finding on the rule turned it into this statement of what may confirm a miss.
 - The engine is unchanged: `INTEGRATE` keeps scipy parity.

@@ -88,11 +88,12 @@ function piecewiseQuadrature(body: string, a: number, b: number, count: number):
   return { sum: values.reduce((total, value) => total + value, 0), errorBudget };
 }
 
-/** Whether `found` is confirmed: permitted only where every piecewise sum agrees with it and carries an error budget
- *  inside the agreement, so pieces that cancel to their errors confirm nothing. */
+/** Whether `found` is confirmed: permitted only where it is off every piecewise sum by no more than the agreement less
+ *  that sum's error budget, so pieces that cancel to their errors confirm nothing. */
 export const confirmedByPieces = (found: unknown, sums: readonly PiecewiseSum[]): boolean =>
+  typeof found === "number" &&
   sums.length > 0 &&
-  sums.every(({ sum, errorBudget }) => errorBudget <= QUADRATURE_AGREEMENT * Math.max(1, Math.abs(sum)) && closeTo(found, sum, QUADRATURE_AGREEMENT));
+  sums.every(({ sum, errorBudget }) => Math.abs(found - sum) + errorBudget <= QUADRATURE_AGREEMENT * Math.max(1, Math.abs(sum)));
 
 /** F(b) − F(a) against INTEGRATE's value, a miss confirmed by INTEGRATE over pieces; true where INTEGRATE answers no number. */
 export function integralMatches(body: string, text: string, a: number, b: number): boolean {
