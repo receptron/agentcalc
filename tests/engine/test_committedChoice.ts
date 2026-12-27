@@ -41,7 +41,6 @@ describe("a choice decided by a draw, read by a function inspecting one value", 
       ["ISBLANK(IF(RAND()>0.5,A11,RAND()))", false, 2],
       ["ISNUMBER(IF(RAND()>0.5,A11,RAND()))", true, 2],
       ["ISBLANK(IF(RAND()<0.5,A1,RAND()))", false, 1],
-      ["ISBLANK(SWITCH(RAND()<0.5,1,A11,Sheet9!A1))", "#REF!", 1],
       ["ISBLANK(IF(RAND()<0.5,A11,RAND()))&RAND()", "TRUE0.8", 2],
     ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), [expected, draws], String(formula)));
   });
@@ -51,6 +50,9 @@ describe("a choice decided by a draw, read by a function inspecting one value", 
       ["ISNUMBER(IF(RAND()>0.5,RAND()+1,INDEX(A11,1)))", true, 1],
       ["ISBLANK(IF(RAND()<0.5,A11:A12,RAND()))", false, 1],
       ["ISBLANK(IF(A1>0,A11,RAND()))", true, 0],
+      ["ISBLANK(IF(RAND()>2,Sheet9!B2,A11))", "#REF!", 0],
+      ["ISBLANK(SWITCH(RAND()<0.5,1,A11,Sheet9!A1))", false, 1],
+      ["IFERROR(ISBLANK(IF(RAND()<2,Sheet9!A1,RAND())),RAND())", SCRIPT[0], 1],
     ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), [expected, draws], String(formula)));
   });
 });
@@ -61,6 +63,7 @@ function reading(values: Readonly<Record<string, FormulaValue>>): ChoiceReading 
   return {
     evaluated,
     takesArguments: (name, count) => name !== "IFS" || count >= 2,
+    isSheet: (name) => name === "Sheet2",
     evaluate: (text) => {
       evaluated.push(text);
       return values[text] ?? 0;
@@ -99,6 +102,11 @@ describe("committedChoice", () => {
       "IF(RAND()<0.5,A11:A12,RAND())",
       "IF(RAND()<0.5,5,RAND())",
       "IF(RAND()<0.5,XFE1,RAND())",
+      "CHOOSE(1+RAND(),A11,XFE1,RAND())",
+      "IFS(RAND(),A11,XFE1,RAND())",
+      "SWITCH(RAND(),XFE1,A11,RAND())",
+      "IF(RAND()<0.5,A11,Sheet9!A1)",
+      "IF(RAND()<0.5,A11,(Sheet9!A1))",
       "IF(RAND()<0.5,A11,NOW())",
       "IF(RAND()<0.5,A11,RAND(),1)",
       "IF(RAND()<0.5,A11,RAND())+1",

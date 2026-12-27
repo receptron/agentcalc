@@ -147,7 +147,8 @@ const CALL_NAME_START = /[^\s(]/;
 const readsTheClock = (answer: string): boolean => answer.trim() === "" || isGridValue(answer) || isClockCall(answer);
 
 /** Whether `text` is written as one value, a cell on the grid (not a name spelled as one past it, `XFE1`). */
-const isGridValue = (text: string): boolean => isWrittenScalar(text) && (soleCell(stripOuterParens(text.trim()).trim()) === null || isWrittenReference(text));
+export const isGridValue = (text: string): boolean =>
+  isWrittenScalar(text) && (soleCell(stripOuterParens(text.trim()).trim()) === null || isWrittenReference(text));
 
 /** Whether `text` is NOW() or TODAY(). */
 function isClockCall(text: string): boolean {

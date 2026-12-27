@@ -40,5 +40,9 @@ answer, a decider reading cells and the other function families keep their readi
 - `tests/engine/test_committedChoice.ts`: the inline forms against their LET-bound decider in answer and draws, drawn
   answers drawn once, near misses unchanged; the pure reader in both directions with what it evaluated.
 - Mutations: dropping the wiring, or reading a picked cell as a value, turns tests red.
-- Generated differential against main (`ISx(choice)` beside `LET(d,decider,ISx(choice))`): every changed row equals the
-  LET form in answer and draw count.
+- Generated differential against main (`ISx(choice)` beside `LET(d,decider,ISx(choice))`, with missing-sheet and
+  off-grid answers and an IFERROR catcher around it): every changed row equals the LET form in answer and draw count.
+  This holds for a standalone inspection; inside an aggregate (`SUM(ISBLANK(…))`) the inline form answers as the direct
+  `SUM(ISBLANK(A11))` while the LET form does not (#868).
+- A choice naming a sheet the workbook lacks, anywhere, is no such choice: the missing-sheet probe fails it before its
+  decider is drawn, as on main.

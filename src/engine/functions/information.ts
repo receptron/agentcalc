@@ -11,6 +11,7 @@ import { functionRegistry, isFunctionValueName, requiredArg, type FunctionContex
 import { isFunctionValueText } from "../functionValues";
 import { isOmittedText } from "../lambdaParameters";
 import { committedChoice } from "../committedChoice";
+import { sheetNameMatching } from "../sheetNames";
 import { takesArgumentCount } from "../functionArity";
 import { NA_ERROR, spreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
@@ -60,7 +61,8 @@ const valueReading = (context: FunctionContext): ArgumentReading => ({
 });
 
 /** How a choice decided by a draw is read: its decider and a value it picks once each, a failure as its error value. */
-const choiceReading = (read: (formula: string) => FormulaValue) => ({
+const choiceReading = (read: (formula: string) => FormulaValue, sheetNames: readonly string[] | undefined) => ({
+  isSheet: (name: string): boolean => sheetNames !== undefined && sheetNameMatching(sheetNames, name) !== null,
   takesArguments: (name: string, count: number): boolean => {
     const definition = functionRegistry.get(name);
     return definition !== undefined && takesArgumentCount(definition, count);
@@ -74,7 +76,7 @@ function inspectedArg(args: string[], context: FunctionContext, { read, oneCellI
   // A LAMBDA parameter left out of its call is blank, as Excel's ISBLANK reads it.
   if (isOmittedText(arg) || context.isBlankReference?.(arg) === true) return { kind: "blank" };
   if (isFunctionValueText(arg, isFunctionValueName)) return { kind: "function" };
-  const committed = committedChoice(arg, choiceReading(read));
+  const committed = committedChoice(arg, choiceReading(read, context.sheetNames));
   if (committed !== undefined && "cell" in committed) return inspectedArg([committed.cell], context, { read, oneCellIsTable });
   const value = committed === undefined ? caughtReading(arg, read) : committed.value;
   if (!isCellArray(value)) return inspectedCell(value);
