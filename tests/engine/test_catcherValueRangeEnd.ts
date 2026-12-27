@@ -18,6 +18,29 @@ const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer)
 const expectAnswers = (cases: readonly (readonly [string, CellValue])[]): void =>
   cases.forEach(([formula, expected]) => assert.deepEqual(shown(valueBelow(ROWS, formula)), expected, formula));
 
+// A draw beside a LET name's value, and the same formula with the value written in place: both draw the inner RAND.
+const NAMED_BESIDE_DRAW: readonly (readonly [string, string])[] = [
+  ["=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/d,A3))),RAND())", "=IFERROR(NA()+SUM(A1:IFERROR(RAND()/1,A3)),RAND())"],
+  ["=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/d,A3),0)),RAND())", "=IFERROR(OFFSET(1,A1:IFERROR(RAND()/1,A3),0),RAND())"],
+];
+// A draw beside an elementwise call of the name, which stays lifted over it: held back, so the fallback draws first.
+const LIFTED_BESIDE_DRAW = [
+  "=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/SQRT(d),A3))),RAND())",
+  "=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/SQRT(d),A3),0)),RAND())",
+];
+const SCRIPTED_DRAWS = [0.3, 0.8];
+
+const expectDrawn = (formulas: readonly string[], expected: { answer: number; draws: number }): void => {
+  const counted: StoredCellValue[][] = [[1], [2], [3]];
+  formulas.forEach((formula) =>
+    assert.deepEqual(
+      withScriptedDraws(SCRIPTED_DRAWS, () => valueBelow(counted, formula)),
+      expected,
+      formula,
+    ),
+  );
+};
+
 describe("a catcher beside `:` whose first argument answers a value", () => {
   it("passes its fallback reference where it catches that value, on either side of `:`", () => {
     expectAnswers([
@@ -67,24 +90,19 @@ describe("a catcher beside `:` whose first argument answers a value", () => {
     );
   });
 
-  // A draw beside a LET name's held value is held back as on main, so a skipped one leaves the stream to the fallback.
-  it("holds back a drawing first beside a LET name's value, as main does", () => {
-    const counted: StoredCellValue[][] = [[1], [2], [3]];
-    ["=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/d,A3))),RAND())", "=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/d,A3),0)),RAND())"].forEach((formula) =>
-      assert.deepEqual(
-        withScriptedDraws([0.3, 0.8], () => valueBelow(counted, formula)),
-        { answer: 0.3, draws: 1 },
-        formula,
-      ),
-    );
-  });
-
   // The ROWS answer is origin/main's, the same as with the quote left out of the literal.
   it("reads a text literal holding a quote as text", () => {
     const counted: StoredCellValue[][] = [[1], [""], [3]];
     assert.equal(valueBelow(counted, '=ROWS(A1:IFERROR(IF(TRUE,A2,"a""b)+"),A3))'), 1);
     assert.equal(valueBelow(counted, '=SUM(A1:IFERROR("a""b"+1,A3))'), 4);
   });
+});
+
+describe("a draw in a catcher's first argument beside `:`, beside a LET name's value", () => {
+  // A LET name's value reads as its text written in place, so a draw beside it draws as `RAND()/1` does.
+  it("draws first as with the value written in place", () => expectDrawn(NAMED_BESIDE_DRAW.flat(), { answer: 0.8, draws: 2 }));
+
+  it("is held back beside an elementwise call of the name, as main does", () => expectDrawn(LIFTED_BESIDE_DRAW, { answer: 0.3, draws: 1 }));
 });
 
 describe("a catcher beside `:` whose first argument wraps a LET name's value in an elementwise call", () => {
