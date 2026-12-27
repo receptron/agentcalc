@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cellOccurrences, drawnSelector, filterOccurrences, heldOccurrences, withSpansWritten, writtenAs } from "../../src/engine/filterOccurrences.ts";
+import { drawnSelector, filterOccurrences, heldOccurrences, withSpansWritten, writtenAs } from "../../src/engine/filterOccurrences.ts";
 
 /** The texts `filterOccurrences` finds in `formula`. */
 const found = (formula: string): string[] => filterOccurrences(formula).map(({ start, end }) => formula.slice(start, end));
@@ -170,27 +170,6 @@ describe("drawnSelector", () => {
     assert.ok(drawnSelector('"a"&RAND()'));
     assert.ok(!drawnSelector('"RAND()"'));
     assert.ok(!drawnSelector('"RANDBETWEEN(1,2)"&1'));
-  });
-});
-
-describe("cellOccurrences", () => {
-  const one = "XLOOKUP(1+(RAND()*0.5),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))";
-  const spans = (stored: string, evaluated: string): string[] => cellOccurrences(stored, evaluated).map(({ start, end }) => evaluated.slice(start, end));
-
-  it("finds the held arguments of the formula as stored, or as the calculator reads it alike", () => {
-    assert.deepEqual(spans(`=${one}`, one), ["1+(RAND()*0.5)", "OFFSET(A1,RAND()*2,0)"]);
-    assert.deepEqual(spans(`=${one}`, "XLOOKUP(1+RAND()*0.5,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), ["1+RAND()*0.5", "OFFSET(A1,RAND()*2,0)"]);
-    const long = "XLOOKUP(RAND()*0+1.1234567890123456,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))";
-    assert.deepEqual(spans(`=${long}`, "XLOOKUP(RAND()*0+1.12345678901234,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), [
-      "RAND()*0+1.12345678901234",
-      "OFFSET(A1,RAND()*2,0)",
-    ]);
-  });
-
-  it("finds none where the stored formula holds none, or the engine read it otherwise", () => {
-    assert.deepEqual(spans("=XLOOKUP(1+((RAND()*0.5)),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))", "XLOOKUP(1+RAND()*0.5,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), []);
-    assert.deepEqual(spans(`=${one}`, "XLOOKUP(1+RAND()*0.5,A1:A2,B1:B2,OFFSET(A1,RAND()*2,1))"), []);
-    assert.deepEqual(spans("=ROWS(B:B)", "ROWS(B1:B1048576)"), []);
   });
 });
 

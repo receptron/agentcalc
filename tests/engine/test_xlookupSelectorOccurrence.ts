@@ -45,12 +45,6 @@ describe("a drawing lookup value or mode is decided before the fallback", () => 
     assert.deepEqual(measured(`ABS(XLOOKUP(RANDBETWEEN(1,2)*10-9,${LOOKUP},OFFSET(A1,RAND()*2,0),(RAND()<0.5)*-1)+0)`), [1, 2]);
   });
 
-  it("holds a selector the calculator reads without its redundant brackets or past 15 significant digits", () => {
-    assert.deepEqual(measured("XLOOKUP(1+(RAND()*0.5),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), [11, 2]);
-    assert.deepEqual(measured("XLOOKUP(RAND()*0+1.1234567890123456,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))"), [11, 2]);
-    assert.deepEqual(measured(`ROW(XLOOKUP(1+(RAND()*0),${LOOKUP},OFFSET(A1,RAND()*2,0)))`), [1, 1]);
-  });
-
   it("shares a drawn mode and the fallback among lifted keys", () => {
     assert.deepEqual(measured(`SUM(XLOOKUP(A2:A3,${LOOKUP},OFFSET(A1,RAND()*2,0),RAND()*0))`), [22, 2]);
   });
@@ -71,6 +65,19 @@ describe("a drawing selector outside the held formulas reads as on main", () => 
       [`POWER(XLOOKUP(RAND()*0+99,${LOOKUP},OFFSET(A1,RAND()*2,0)),XLOOKUP(99,${LOOKUP},OFFSET(A1,RAND()*2,0)))`, 11, 3],
       [`IF(TRUE,XLOOKUP(RAND()*0+99,${LOOKUP},OFFSET(A1,RAND()*2,0)))`, 1, 2],
       ["XLOOKUP(1+((RAND()*0.5)),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))", 1, 2],
+    ].forEach(([formula, value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
+  });
+
+  // A cell's formula is held only as it is evaluated as written (writtenAs): one the calculator rewrites is not.
+  it("keeps main's order where the calculator rewrites the formula it reads", () => {
+    [
+      ["XLOOKUP(1+(RAND()*0.5),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))", 1, 2],
+      ["XLOOKUP(RAND()*0+1.1234567890123456,A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))", 1, 2],
+      ["SUM(XLOOKUP(RAND()*0+99,A1:A2,B1:B2,A1 : OFFSET(A1,RAND()*2,0)))", 1, 2],
+      ['XLOOKUP("a\\b"&RAND(),A1:A2,B1:B2,OFFSET(A1,RAND()*2,0))', 1, 2],
+      [`ROW(XLOOKUP(1+(RAND()*0),${LOOKUP},OFFSET(A1,RAND()*2,0)))`, "#VALUE!", 2],
+      [`FILTER(A1:A2,A1:A2>1.1234567890123456,OFFSET(A1,RAND(),0))${TRAILING}`, "11|0.8", 2],
+      [`XLOOKUP(1.0000000000000001,A1:A2,B1:B2,A1:OFFSET(A1,RAND(),0))${TRAILING}`, "2|0.8", 2],
       [`XLOOKUP(99,${LOOKUP},OFFSET(A1,RAND()*2,0),"RAND()")`, "#VALUE!", 1],
     ].forEach(([formula, value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });

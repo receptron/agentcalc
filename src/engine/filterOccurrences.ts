@@ -11,14 +11,10 @@
  */
 
 import { argumentStarts } from "./argumentStarts";
-import { formulaTokens } from "./formulaTokens";
 import { isGridReference, isHeldReference, referenceEnds } from "./heldReferenceText";
-import { tokensWithLiteralsAsRead } from "./literalDigits";
 import { followsNameCharacter } from "./nameCharacters";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
-import { withRedundantBracketsDropped } from "./redundantBrackets";
-import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { parseFunctionArgs } from "./expressionText";
 import type { Span } from "./heldDecisions";
 
@@ -82,24 +78,6 @@ const asciiUpperCase = (text: string): string => text.replace(LOWER_ASCII, (lett
 /** Whether `stored`, a cell's formula as its author wrote it, is `evaluated` but for ASCII letter case. */
 export const writtenAs = (stored: string, evaluated: string): boolean =>
   asciiUpperCase(stored.trim().replace(LEADING_EQUALS, "").trim()) === asciiUpperCase(evaluated.trim());
-
-/** `body` as the calculator reads it where no operator changes: brackets that change nothing dropped, and number
- *  literals past 15 significant digits cut. */
-function readAlike(body: string): string {
-  const tokens = formulaTokens(body, SPREADSHEET_ERRORS);
-  const plain = withRedundantBracketsDropped(body, tokens);
-  const plainTokens = plain === body ? tokens : formulaTokens(plain, SPREADSHEET_ERRORS);
-  const literalTokens = tokensWithLiteralsAsRead(plainTokens);
-  return literalTokens === plainTokens ? plain : literalTokens.map((token) => token.text).join("");
-}
-
-/** The arguments held in a cell's `evaluated` formula, `stored` as its author wrote it: none unless `evaluated` is
- *  `stored`, or is `stored` read alike (`readAlike`) where `stored` as written holds them too. */
-export function cellOccurrences(stored: string, evaluated: string): HeldSpan[] {
-  if (writtenAs(stored, evaluated)) return heldOccurrences(evaluated);
-  const body = stored.trim().replace(LEADING_EQUALS, "").trim();
-  return writtenAs(readAlike(body), evaluated) && heldOccurrences(body).length > 0 ? heldOccurrences(evaluated) : [];
-}
 
 /** Whether `include` is `range` compared with an unsigned number. */
 function comparesRange(include: string, range: string): boolean {
