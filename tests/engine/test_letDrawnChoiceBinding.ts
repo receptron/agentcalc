@@ -66,3 +66,23 @@ describe(`a drawn choice bound by LET answers as its decider bound just before i
     });
   });
 });
+
+describe("a drawn choice bound by LET outside the permitted shape (#755 review 1)", () => {
+  it("reads as before", () => {
+    [
+      ["LET(x,SWITCH(RAND()<0.5,TRUE,A1,SUM((A1,B1)),1,0),ISREF(x))", false, 1],
+      ["LET(x,IF(RAND()<0.5,ABS,A1),5)+ISERROR(#REF!)", 6, 0],
+      ["LET(x,IF(RAND()<0.5,A1,SUM((A1,B1))),ISREF(x))&ISERROR(#REF!)", "FALSETRUE", 1],
+      ["LET(x,IF(MAP({1},{2},RANDBETWEEN),1,(A1,B1)),x)", 1, 3],
+      ["LET(x,IF(RAND()<0.5,SUM(MAP({1},{2},RANDBETWEEN)),(A1,B1)),RAND())", 0.6, 3],
+      ["LET(x,IF (RAND()<0.5,1,(A1,B1)),x)", "#NAME?", 2],
+      ["LET(x,IF(IF(RAND()<0.5,A11:A11,A2),ABS,A1),y,RAND(),ISREF(x)&y)", "FALSE0.3", 2],
+      ["LET(x,IF(RAND()<0.5,ABS,RAND()),5)", 5, 0],
+    ].forEach(([formula = "", value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
+  });
+
+  it("binds a choice of a function written whole as its decider named just before it, its body not run", () => {
+    const formula = "LET(fn,IF(RAND()<0.5,ABS,LAMBDA(t,RAND())),y,RAND(),fn(-2)+y)";
+    assert.deepEqual(measured(formula), measured("LET(c,RAND(),fn,IF(c<0.5,ABS,LAMBDA(t,RAND())),y,RAND(),fn(-2)+y)"));
+  });
+});

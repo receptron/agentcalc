@@ -14,22 +14,30 @@ The same choices written inline answer as the decider evaluated once, in written
 
 ## Fix
 
-`bindingFor` (let-lambda.ts) routes such a binding through `drawnChoiceBinding`: where the text may answer a union or
-a function, draws, is an IF, IFS, CHOOSE or SWITCH, and only its first argument (the decider) draws, the decider is
-evaluated and held in the binding's turn, and the choice with it held is bound as before (union, reference, function
-or value). The name then answers as `LET(c,decider,x,choice(c,…),…)`.
-
-What is PERMITTED to change: only a binding meeting every condition above. Any other text binds as before.
+`bindingFor` (let-lambda.ts) routes such a binding through `drawnChoiceBinding`. What is PERMITTED to change
+(`drawnChoiceParts` in `drawnChoiceDecider.ts`, plus the checks beside it): decisions may be held (no missing-sheet
+veto, `mayHoldDecisions`); the text writes a union it may answer, or chooses among functions; it is an IF or CHOOSE
+written against its bracket; its first argument draws and reads nothing else (numbers, operators, brackets and RAND()
+or RANDBETWEEN(…) only); and every other argument answers alike with no draw handed to a helper, or is a LAMBDA written
+whole, which is made and not run. There the decider is evaluated and held in the binding's turn, and the choice with it
+held binds as before (union, reference, function or value). The name then answers as `LET(c,decider,x,choice(c,…),…)`.
+Any other text binds as before.
 
 ## Left out
 
-A choice whose branches draw too (`IF(RAND()<0.5,RAND(),(A1,B1))`) binds as before.
+Every binding outside that shape reads as on main: IFS and SWITCH (a later test decides too), a decider reading a cell,
+a name, a workbook function or a draw handed to a helper, a branch that draws (`IF(RAND()<0.5,RAND(),(A1,B1))`, which
+draws nothing while unread), a spaced call (`IF (…)`, #NAME?), and a formula vetoed for a missing sheet. A choice decided
+by a LET call holding such a choice (`IF(LET(t,IF(RAND()<0.5,1,(A1,B1)),t),ABS,A1)`) has its inner binding decided once,
+but the outer choice still reads its LET decider again (#693).
 
 ## Tests
 
 `tests/engine/test_letDrawnChoiceBinding.ts` pins the issue's formulas and the inline forms, and generates drawn
 choices, deciders, calculations and scripts, each against the decider bound by a name of its own just before it.
-`test_drawnDecisionHeld.ts`: an unread function choice now draws once, as every binding is evaluated in its turn.
+`test_drawnDecisionHeld.ts`: an unread function choice in the permitted shape now draws once, as `LET(x,RAND(),5)` does.
+`test_letDrawnChoiceBinding.ts` also pins the shapes left out as main reads them, and `test_drawnChoiceDecider.ts` covers the permitted
+deciders and calls in both directions.
 
 ## Compared with main
 

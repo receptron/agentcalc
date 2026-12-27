@@ -1,0 +1,23 @@
+// Which choice a LET binding decides in its own turn (#755): an IF or CHOOSE written against its bracket whose first
+// argument draws and reads nothing else, so holding that argument's value is what binding it to a name would hold.
+
+import { adjacentCallParts } from "./writtenReferenceChoice";
+
+const DECIDED_BY_FIRST: ReadonlySet<string> = new Set(["IF", "CHOOSE"]);
+const SCALAR_DRAW = /\b(?:RAND|RANDBETWEEN)\(/gi;
+// What a decider may hold once its draws are struck out: numbers, operators and brackets.
+const PLAIN_ARITHMETIC = /^[0-9.\s+\-*/^<>=(),]*$/;
+
+/** Whether `decider` draws and reads nothing else: numbers, operators, brackets and RAND() or RANDBETWEEN(…) calls. */
+export function drawsOnlyNumbers(decider: string): boolean {
+  const struckOut = decider.replace(SCALAR_DRAW, "(");
+  return struckOut !== decider && PLAIN_ARITHMETIC.test(struckOut);
+}
+
+/** The parts of `text` when it is such a choice: its name, its first argument and the rest; null for any other text. */
+export function drawnChoiceParts(text: string): { name: string; decider: string; rest: string[] } | null {
+  const call = adjacentCallParts(text);
+  const [decider, ...rest] = call?.args ?? [];
+  if (call === null || !DECIDED_BY_FIRST.has(call.name) || decider === undefined || !drawsOnlyNumbers(decider)) return null;
+  return { name: call.name, decider, rest };
+}
