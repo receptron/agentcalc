@@ -117,9 +117,17 @@ describe("TAYLOR's guard reading a function's lost coefficient through other nod
     assert.deepEqual(answerOf("SIN(1E-308*x)+SIN(-1E-308*x)", 1), NUM);
   });
 
-  it("keeps a coefficient far below any lift, through products and whole powers", () => {
-    ["1*EXP(-726500+1E-200*x)", "1E300*EXP(-726500+1E-200*x)", "EXP(-400000+x)^4", "1*(EXP(-400000+x)^2)"].forEach((body) =>
-      assert.deepEqual(answerOf(body, 1), [0, 0], body),
+  // A carried bound is carried however small: a quotient's steps, or a chain of factors, can lift it from any depth.
+  it("refuses a lift from deep below the doubles", () => {
+    assert.deepEqual(answerOf("EXP(-5800)/(1E-300+x)", 7), NUM);
+    assert.deepEqual(answerOf("1E300*1E300*1E300*1E300*1E300*1E300*1E300*1E300*EXP(-5800+x)", 1), NUM);
+  });
+
+  // Where a product or whole power of a carried bound leaves the exponent range the bounded steps take in, it is refused:
+  // conservative, as the true coefficients here round to 0.
+  it("refuses a carried bound whose products leave the bounded range", () => {
+    ["1*EXP(-726500+1E-200*x)", "EXP(-400000+x)^4", "1*(EXP(-400000+x)^2)", "(EXP(-800+x)^64)^64"].forEach((body) =>
+      assert.deepEqual(answerOf(body, 1), NUM, body),
     );
   });
 

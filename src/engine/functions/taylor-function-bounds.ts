@@ -28,9 +28,6 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
 export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_RULES, name);
 
 const SMALLEST_NORMAL_POWER = -1022;
-// A bound wholly below 2 to this power stands: no lift by doubles in reach brings it back, and its products and whole
-// powers (up to 64) stay inside the exponent range the bounded steps take in, where a deeper one would leave it.
-const FAR_BELOW_POWER = -8192;
 const SMALLEST_NORMAL = 2 ** SMALLEST_NORMAL_POWER;
 
 const mayHaveLost = (value: number): boolean => Math.abs(value) < SMALLEST_NORMAL;
@@ -42,8 +39,7 @@ const isWhollyBelow = ({ value, uncertainty }: Bounded, power: number): boolean 
 const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
   scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
 // A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
-const showsLoss = (bound: Bounded): boolean =>
-  isBounded(bound) && !isExactZero(bound) && !isWhollyBelow(bound, FAR_BELOW_POWER) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));
+const showsLoss = (bound: Bounded): boolean => isBounded(bound) && !isExactZero(bound) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));
 const standsAsExact = (value: number, bound: Bounded): boolean => !mayHaveLost(value) || !showsLoss(bound);
 
 /** The view of a call to `name` on `args` that answered `plain`; null where its rule has no bounded route here, or none of
