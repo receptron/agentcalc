@@ -12,7 +12,7 @@ import { divideSeries, expSeries, lnSeries, multiplySeries, type Series } from "
 import { boundedStep, exact, rounded, withinLimit, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
-import { dividedBy, minus, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+import { absolute, atMostRational, dividedBy, minus, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { at, sumOver } from "./truncatedSeries.ts";
 import { firstLnLoss } from "./lnStepLoss.ts";
@@ -26,8 +26,6 @@ const DECADES = [-100, 0, 100, 300, 305, 307, 308];
 const RELATIVE_TOLERANCE = 2 ** -39;
 // A single recovered coefficient is vouched for to this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
-// A double's fraction bits: a unit in its last place is 2^-52 of its leading power of two.
-const DOUBLE_FRACTION_BITS = 52;
 // The exponents the bound helpers take in.
 const SUPPORTED_EXPONENT = 2 ** 20;
 // The share of trials that must recover a coefficient, so the property cannot pass by recovering none.
@@ -122,20 +120,25 @@ const seriesOf = (random: Random, length: number): number[] =>
   Array.from({ length }, () => Math.min(Number.MAX_VALUE, Math.max(-Number.MAX_VALUE, coefficient(random))));
 const nonzeroStart = (series: number[], start: number): number[] => [start, ...series.slice(1)];
 
+interface LostFrom {
+  readonly firstLoss: number;
+  readonly exact: readonly Rational[];
+}
+
 interface Case {
   readonly label: string;
-  /** The first coefficient a plain step lost digits for: from there a finite plain coefficient may be wrong, so the
-   *  answer may take the reference in its place. None when left out. */
-  readonly firstLoss?: number;
+  /** From the first coefficient a plain step lost digits for, a finite plain coefficient may be wrong, so the answer may
+   *  stand in for it as the recurrence vouches against the exact coefficients. None when left out. */
+  readonly lostFrom?: LostFrom;
   readonly answer: Series | null;
   readonly plain: number[];
   readonly reference: number[];
 }
 
-/** Where LN's plain steps first lose digits, or past every coefficient when none does. */
-function lnFirstLoss(a: number[]): number {
+/** Where LN's plain steps first lose digits (past every coefficient when none does), with its exact coefficients. */
+function lnLostFrom(a: number[]): LostFrom {
   const lost = firstLnLoss(a, plain.ln(a));
-  return lost < 0 ? Number.POSITIVE_INFINITY : lost;
+  return { firstLoss: lost < 0 ? Number.POSITIVE_INFINITY : lost, exact: exactRecurrence.lnPastStart(exactly(a)) };
 }
 
 /** One drawn case of one operation. */
@@ -169,7 +172,7 @@ function drawCase(random: Random): Case {
   const positive = nonzeroStart(a, Math.abs(at(a, 0)) || 1);
   return {
     label: `ln ${JSON.stringify(positive)}`,
-    firstLoss: lnFirstLoss(positive),
+    lostFrom: lnLostFrom(positive),
     answer: lnSeries(positive),
     plain: plain.ln(positive),
     reference: references.ln(positive),
@@ -182,24 +185,26 @@ const meetsReference = (value: number, expected: number): boolean =>
   Number.isFinite(expected) &&
   Math.abs(value - expected) <= RELATIVE_TOLERANCE * Math.abs(expected) + (isNormal(expected) ? 0 : Number.MIN_VALUE);
 
-/** One unit in the last place of a normal number. */
-const unitOf = (value: number): number => 2 ** (Math.floor(Math.log2(Math.abs(value))) - DOUBLE_FRACTION_BITS);
-
-/** Whether a value may stand in for a lost plain coefficient as the recurrence vouches for one: a 0 only for an exact 0,
- *  else a normal number within its limit of the reference, plus the reference's own rounding. */
-const replacesLost = (value: number, expected: number): boolean => {
-  if (value === 0) return expected === 0;
-  return isNormal(value) && isNormal(expected) && Math.abs(value - expected) <= SCALED_ERROR_LIMIT * Math.abs(value) + unitOf(expected);
+/** Whether a value may stand in for a lost plain coefficient as the recurrence vouches for one, judged exactly: 0 only
+ *  where the coefficient is 0, else a normal number within its limit of itself of the coefficient. */
+const vouchedFor = (value: number, exact: Rational): boolean => {
+  if (value === 0) return exact.numerator === 0n;
+  const allowed = times(rationalOf(SCALED_ERROR_LIMIT), absolute(rationalOf(value)));
+  return isNormal(value) && atMostRational(absolute(minus(rationalOf(value), exact)), allowed);
 };
 
+/** Whether coefficient k may differ from the plain one: past the first loss, where the answer is vouched for. */
+const mayReplace = (lostFrom: LostFrom | undefined, value: number, k: number): boolean =>
+  lostFrom !== undefined && k >= lostFrom.firstLoss && vouchedFor(value, exactAt(lostFrom.exact, k));
+
 /** Checks one case and says whether it recovered a coefficient the plain recurrence lost and the reference checks. */
-function checkCase({ label, answer, plain: before, reference, firstLoss = Number.POSITIVE_INFINITY }: Case): boolean {
+function checkCase({ label, answer, plain: before, reference, lostFrom }: Case): boolean {
   assert.ok(answer !== null, `seed ${SEED}: ${label}`);
   return answer.reduce<boolean>((recovered, value, k) => {
     const old = at(before, k);
     const message = `seed ${SEED}: ${label} at k = ${k}: ${value}, plain ${old}, reference ${at(reference, k)}`;
     if (Number.isFinite(old)) {
-      assert.ok(Object.is(value, old) || (k >= firstLoss && replacesLost(value, at(reference, k))), message);
+      assert.ok(Object.is(value, old) || mayReplace(lostFrom, value, k), message);
       return recovered;
     }
     const expected = at(reference, k);
@@ -233,10 +238,11 @@ describe("a series operation whose plain steps leave the number range", () => {
   it("takes the reference for the LN coefficient seed 476401 drew past a plain step that lost digits", () => {
     const a = [1.3546585154253989e100, -1.1160401541274041e-100, 0, 1.325350953033194e-100, -7.682232544757426e306, 9.003605849575252e-101, 0];
     const [label, answer, reference] = [`ln ${JSON.stringify(a)}`, lnSeries(a), references.ln(a)];
-    checkCase({ label, firstLoss: lnFirstLoss(a), answer, plain: plain.ln(a), reference });
+    const lostFrom = lnLostFrom(a);
+    checkCase({ label, lostFrom, answer, plain: plain.ln(a), reference });
     const [sixth, expected, plainSixth] = [at(answer ?? [], 6), at(reference, 6), at(plain.ln(a), 6)];
     assert.ok(
-      replacesLost(sixth, expected) && !meetsReference(plainSixth, expected),
+      vouchedFor(sixth, exactAt(lostFrom.exact, 6)) && !meetsReference(plainSixth, expected),
       `${label} at k = 6: ${sixth}, plain ${plainSixth}, reference ${expected}`,
     );
   });

@@ -12,9 +12,9 @@ one does not, and the test failed on the engine being right.
 
 - The engine is unchanged.
 - A drawn LN case keeps every coefficient before its first lossy plain step bit for bit (`firstLnLoss`, shared with
-  test_taylorLnUnderflow.ts in lnStepLoss.ts). From that step on it may answer a finite plain coefficient as the
-  recurrence vouches for one: 0 only for an exact 0, else a normal number within 2^-40 of itself of the reference, plus
-  the reference's own rounding. Products, quotients and EXP still stand bit for bit.
+  test_taylorLnUnderflow.ts in lnStepLoss.ts). From that step on it may answer a finite plain coefficient only as the
+  recurrence vouches for one, judged against the exact rational coefficient: 0 only where it is 0, else a normal number
+  within 2^-40 of itself of it. Products, quotients and EXP still stand bit for bit.
 - The seed's case is pinned: its l₆ meets the reference, and its plain l₆ does not.
 
 ## Tests
