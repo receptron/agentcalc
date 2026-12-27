@@ -82,10 +82,9 @@ describe("a choosing call beside a cell a table spills into", () => {
 
   it("settles a cell a table may fill, as before, where a sampler is handed on by name", () => {
     ["MAP({1},{1},LHS)", 'MAP({"expon"},{1},{1},RANDOM.DRAW)', "MAP({2},{1},SAMPLE)"].forEach((sampled) => {
-      const formula = `=SUM(IF(SUM(${sampled})>0.4,C1,7))`;
-      const beside = withScriptedDraws([0.5, 0.5, 0.5], () => firstRow([formula, "=HSTACK(1,5)", null])[0]);
-      const written = withScriptedDraws([0.5, 0.5, 0.5], () => firstRow([formula, null, 5])[0]);
-      assert.deepEqual(beside, written, sampled);
+      // A later RAND() takes the stream's next value, so an extra sampler call moves it.
+      const formula = `=SUM(IF(SUM(${sampled})>0.4,C1,7))+RAND()`;
+      assert.equal(firstRow([formula, "=HSTACK(1,5)", null])[0], firstRow([formula, null, 5])[0], sampled);
     });
   });
 
