@@ -237,8 +237,14 @@ const NO_KEYS: DrawnKeys = new Map();
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
  *  first, so a call drawing nothing scans no sibling. A permitted LET is kept only at a range place of a call that is
  *  `isCellCall`, since a call around it may read it again, each read drawing anew, and only as the call's first drawing
- *  argument, since a reader may read its range before an earlier drawing criterion. */
-export const drawnArgumentKeys = (name: string, args: readonly string[], isCellCall: () => boolean = () => false): DrawnKeys => {
+ *  argument as written (`firstDrawing`, taken before an earlier range is settled into a value), since a reader may read
+ *  its range before an earlier drawing argument. */
+export const drawnArgumentKeys = (
+  name: string,
+  args: readonly string[],
+  isCellCall: () => boolean = () => false,
+  firstDrawing: number = firstDrawingPlace(args),
+): DrawnKeys => {
   const drawing = args.map(drawsAnew);
   if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
@@ -246,7 +252,6 @@ export const drawnArgumentKeys = (name: string, args: readonly string[], isCellC
   const handsCallback = args.map((arg) => mayHandCallback(arg) && !handsDrawOnly(arg));
   const callbacks = handsCallback.filter(Boolean).length;
   const ownNames = letNamesAreValues(name, args);
-  const firstDrawing = drawing.indexOf(true);
   // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
   const kept = (arg: string, place: number): boolean =>
     drawing[place] === true &&
@@ -260,10 +265,13 @@ export const drawnArgumentKeys = (name: string, args: readonly string[], isCellC
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 
+/** The place of the first of `args` that draws, or -1. */
+export const firstDrawingPlace = (args: readonly string[]): number => args.findIndex(drawsAnew);
+
 /** Whether `name`'s call writes a whole LET as its first drawing argument, at a range place: the only LET
  *  `drawnArgumentKeys` may keep. */
 export function writesRangeLet(name: string, args: readonly string[]): boolean {
-  const firstDrawing = args.findIndex(drawsAnew);
+  const firstDrawing = firstDrawingPlace(args);
   return firstDrawing >= 0 && rangeArgumentPlaces(name, args.length).includes(firstDrawing) && isWholeLet(args[firstDrawing] ?? "");
 }
 

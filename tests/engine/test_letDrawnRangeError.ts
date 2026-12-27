@@ -20,6 +20,15 @@ const measured = (formula: string): [unknown, number] => {
 const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(0.3)");
 
 // Enough of the stream to find the draw after a sampler read twice, and that draw on main.
+// Main's answers and draws for a LET after an earlier drawing range at the call's first place.
+const SETTLED_FIRST: readonly (readonly [string, unknown, number])[] = [
+  ["SUMIF(RAND(),1,LET(x,RAND(),IF(x>0.5,NA(),7)))", 0, 2],
+  ["AVERAGEIF(RAND(),1,LET(x,RAND(),IF(x>0.5,NA(),7)))", "#DIV/0!", 2],
+  ["COUNTIFS(RAND(),1,LET(x,RAND(),x/0),1)", "#VALUE!", 2],
+  ["XLOOKUP(1,RANDBETWEEN(1,2),LET(x,RAND(),x/0))", "#DIV/0!", 5],
+  ["LOOKUP(1,RAND(),LET(x,RAND(),x/0))", "#DIV/0!", 2],
+];
+
 const STREAM_DRAWS_SEEN = 10;
 const SAMPLED_DRAW_AFTER = 2;
 // A sampler read twice, as on main.
@@ -139,6 +148,18 @@ describe("a LET binding a draw at a range place", () => {
 });
 
 describe("a padded call", () => {
+  it("reads a LET after an earlier drawing range as before, padded or not", () => {
+    SETTLED_FIRST.forEach(([formula, answered, draws]) =>
+      [` ${formula}`, `${formula} `].forEach((padded) => assert.deepEqual(measured(padded), [answered, draws], JSON.stringify(padded))),
+    );
+  });
+
+  // A choice the cell decides ahead by a draw is held before any argument is read, so the LET stays its first draw.
+  it("answers the LET's error after a held drawn decision, padded or not, drawing as main does", () => {
+    const formula = "COUNTIFS(A1,IF(RAND(),A1,A2),LET(x,RAND(),x/0),1)";
+    [formula, ` ${formula}`, `${formula} `].forEach((written) => assert.deepEqual(measured(written), ["#DIV/0!", 2], JSON.stringify(written)));
+  });
+
   // Only a padded call writing a LET it may keep is read unpadded: any other keeps main's padded reading.
   it("leaves a padded call writing no LET at a range place as before", () => {
     [
@@ -164,6 +185,8 @@ describe("a LET read as before", () => {
     // After an earlier drawing argument, which a reader may read after the range.
     ["SUMIF(A1,1+INT(RAND()*2),LET(x,RAND(),IF(x<0.5,NA(),7)))", 0, 2],
     ["AVERAGEIF(A1,1+INT(RAND()*2),LET(x,RAND(),IF(x<0.5,NA(),7)))", "#DIV/0!", 2],
+    // After an earlier drawing range, settled into a value before the LET is read.
+    ...SETTLED_FIRST,
     ["COUNTIF(LET(x,E8,y,RAND(),x),1)", 0, 1],
     ["XLOOKUP(1,LET(x,E8,y,RAND(),x),A1)", "#N/A", 2],
     ['XLOOKUP(1,LET(x,INDIRECT("E8"),y,RAND(),x),A1)', "#N/A", 2],

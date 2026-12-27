@@ -8,6 +8,7 @@ import {
   drawnArgumentKeys,
   isCellCall,
   writesRangeLet,
+  firstDrawingPlace,
   keepsDrawnArgument,
   keepsOperand,
   keptTableIn,
@@ -447,6 +448,8 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
         throw refusal;
       }
       const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
+      // Taken before a drawing range is settled into `args` as a value, which would hide its draw.
+      const firstDrawing = firstDrawingPlace(handedArgs);
       const args = argumentsAsReferences(normalizedFuncName, handedArgs, context);
 
       // Validate argument count
@@ -484,7 +487,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls));
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls), firstDrawing);
       const readers = withComputedRanges(context, ranges, drawnKeys);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
