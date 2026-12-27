@@ -21,6 +21,7 @@ import { parseNumericString } from "./numericCoercion";
 import { isCodeText } from "./codeText";
 import { TEXT_FORMAT } from "./writtenEntry";
 import { splitSheetReference } from "./sheetReference";
+import { readSheetQualifier } from "./readSheetQualifier";
 import { sheetNameMatching } from "./sheetNames";
 import { answeredAheadOfMissingOperand, missingSheetOperand } from "./missingSheetOperands";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
@@ -485,7 +486,7 @@ function openSheet(
   // caller picks the terminal action (#REF! for a single cell, [] for a range). Values read across
   // sheets are RAW: an opened sheet is never formatted, so a date reads as its serial, not "03/04/2025".
   const resolveSheetData = (fullRef: string): ResolvedSheetRef | null => {
-    const qualified = splitSheetReference(fullRef);
+    const qualified = readSheetQualifier(fullRef, (name) => sheetNameMatching(workbookSheetNames, name) !== null);
     if (!qualified) return { sheetData: calculated, ref: fullRef, read: getRawValue, sheet: self };
     const name = sheetNamed(qualified.sheetName);
     const target = opened.get(name) ?? openOther(name);

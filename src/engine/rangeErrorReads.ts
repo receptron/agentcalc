@@ -24,8 +24,9 @@ export interface SettlingTests {
   readonly answersTable: (inner: string) => boolean;
   /** Whether the argument is one range chain with an operand that is no reference, read as a range. */
   readonly isRangeChain: (inner: string) => boolean;
-  /** Whether the argument names a sheet, whose qualifier the readers inspect (a missing one fails the call whole). */
-  readonly namesSheet: (inner: string) => boolean;
+  /** Whether the argument names a sheet the workbook may not have (a missing one, or a 3-D span), whose qualifier the
+   *  readers inspect: a missing one fails the call whole. */
+  readonly namesUnknownSheet: (inner: string) => boolean;
 }
 
 // The calls that draw: each evaluation takes the formula's next random numbers.
@@ -52,13 +53,13 @@ export function alikeBesideDraws(text: string, isBuiltIn: (name: string) => bool
 }
 
 /** Whether the range argument `arg` is settled where it is read: it draws, is not decided ahead only for its draws, and is no reference,
- *  union, table or range chain, which the readers read as such. A text naming a sheet keeps their path: they inspect its
- *  qualifiers (a missing sheet fails the call whole). */
+ *  union, table or range chain, which the readers read as such. A text naming a sheet the workbook may not have keeps their
+ *  path: they inspect its qualifiers (a missing sheet fails the call whole). */
 export const settlesWhereRead = (arg: string, tests: SettlingTests): boolean => {
   if (isUnion(arg.trim())) return false;
   const inner = stripOuterParens(arg.trim()).trim();
   if (inner === "" || isSoleReference(inner) || !drawsRandomly(inner) || tests.decidedAhead(inner) || !tests.decidedBesideDraws(inner)) return false;
-  return !tests.answersTable(inner) && !tests.isRangeChain(inner) && !tests.namesSheet(inner);
+  return !tests.answersTable(inner) && !tests.isRangeChain(inner) && !tests.namesUnknownSheet(inner);
 };
 
 /** What a settled range argument read as: the reference its choice picks, the error it is, a value, or nothing settled

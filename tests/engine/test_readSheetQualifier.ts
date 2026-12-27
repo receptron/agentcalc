@@ -1,0 +1,87 @@
+// A calculation at a range place that names another sheet is read as the same calculation naming its own sheet's cell
+// (#612): it is no reference, so the sheet it mentions is not where it is read. A reference, a union, and a calculation
+// naming a missing sheet or a 3-D span keep their qualifier. The generated check: each calculation naming S answers as
+// the same calculation naming the formula's own sheet, whose cells hold the same values. Rerun with
+// SHEET_QUALIFIER_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readSheetQualifier } from "../../src/engine/readSheetQualifier.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { cellAt } from "./cellAccess.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+const baseSeed = Number(process.env["SHEET_QUALIFIER_SEED"] ?? Date.now() % 1_000_000);
+const SAMPLES = 80;
+const isSheet = (name: string): boolean => ["S", "My S"].includes(name);
+
+describe("readSheetQualifier", () => {
+  it("keeps the qualifier of a reference, a union, and a calculation naming a missing sheet or a 3-D span", () => {
+    assert.deepEqual(readSheetQualifier("S!A1", isSheet), { sheetName: "S", ref: "A1" });
+    assert.deepEqual(readSheetQualifier("'My S'!A1:B2", isSheet), { sheetName: "My S", ref: "A1:B2" });
+    assert.deepEqual(readSheetQualifier("Nope!A1", isSheet), { sheetName: "Nope", ref: "A1" });
+    assert.notEqual(readSheetQualifier("(S!A1,S!B1)", isSheet), null);
+    assert.notEqual(readSheetQualifier("IF(TRUE,1,Nope!A1)", isSheet), null);
+    assert.notEqual(readSheetQualifier("SUM(S:S!A1)", isSheet), null);
+    assert.notEqual(
+      readSheetQualifier("IF(TRUE,1,S!A1)", () => false),
+      null,
+    );
+  });
+
+  it("reads a calculation naming only sheets the workbook has, and a text naming no sheet, on the formula's own sheet", () => {
+    ["IF(TRUE,1,S!A1)", "S!A1+ABS(1)", "SUM('My S'!A1:A2)", "IF(TRUE,#REF!,S!A1)", "A1", "IF(TRUE,1,B1)", "", "1"].forEach((text) =>
+      assert.equal(readSheetQualifier(text, isSheet), null, text),
+    );
+  });
+});
+
+// The formula's own sheet T and the sheet S hold the same values in A1:A2.
+const CELLS = [[{ v: 1 }], [{ v: 2 }]];
+
+/** What each formula answers, written on T below A1:A2 beside a sheet S. */
+function answers(formulas: readonly string[]): CellValue[] {
+  const data = [...CELLS, ...formulas.map((formula) => [{ v: formula }])];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+    { name: "T", data },
+    { name: "S", data: CELLS },
+  ]);
+  assert.ok(sheet, "the sheet is calculated");
+  return formulas.map((_, at) => cellAt(sheet.data, CELLS.length + at, 0));
+}
+
+// Calculations around a cell `@`, and range readers around a calculation `#`.
+const CALCULATIONS = ["IF(TRUE,1,@)", "IF(TRUE,1,@+ABS(1))", "@+0", "SUM(@)", "IF(TRUE,1/0,@+ABS(1))", "IF(FALSE,@,NA())", "IFERROR(@*1,2)", '@&""'];
+const READERS = ["COUNTIF(#,1)", "SUMIF(#,1)", "AVERAGEIF(#,1)", "COUNTIFS(#,1)", "SUMIFS(A1:A2,#,1)", "COUNTBLANK(#)", "VLOOKUP(1,#,1,FALSE)", "MATCH(1,#,0)"];
+const SHEET_CELLS: readonly (readonly [string, string])[] = [
+  ["S!A1", "A1"],
+  ["'S'!A2", "A2"],
+];
+
+/** A generated reader over a calculation naming S, and the same naming the formula's own sheet. */
+function generatedPair(random: Random): [string, string] {
+  const [named, own] = pick(random, SHEET_CELLS);
+  const formula = `=${pick(random, READERS).replace("#", pick(random, CALCULATIONS))}`;
+  return [formula.replaceAll("@", named), formula.replaceAll("@", own)];
+}
+
+describe("the issue's formulas", () => {
+  it("answer as the calculation naming the formula's own sheet does", () => {
+    assert.deepEqual(answers(["=COUNTIF(IF(TRUE,1,S!A1+ABS(1)),1)", "=COUNTIF(IF(TRUE,1,S!A1),1)", "=SUMIF(IF(TRUE,1,S!A1+ABS(1)),1)"]), [0, 0, 0]);
+    assert.deepEqual(answers(["=COUNTIF(IF(TRUE,1/0,S!A1+RAND()),1)", "=COUNTIF(IF(TRUE,1/0,S!A1+ABS(1)),1)"]), ["#DIV/0!", "#DIV/0!"]);
+  });
+
+  it("still answer #REF! where the sheet named is missing", () => {
+    assert.deepEqual(answers(["=COUNTIF(IF(TRUE,1,Nope!A1),1)", "=COUNTIF(Nope!A1,1)"]), ["#REF!", "#REF!"]);
+  });
+});
+
+describe(`a generated range reader over a calculation naming another sheet (seed ${baseSeed})`, () => {
+  it("answers as the calculation naming the formula's own sheet does", () => {
+    const random = seededRandom(baseSeed);
+    const pairs = Array.from({ length: SAMPLES }, () => generatedPair(random));
+    const values = answers(pairs.flat());
+    pairs.forEach(([named, own], at) => assert.deepEqual(values[2 * at], values[2 * at + 1], `${named} answers as ${own}`));
+  });
+});
