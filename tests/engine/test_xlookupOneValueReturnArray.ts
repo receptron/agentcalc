@@ -1,0 +1,75 @@
+// XLOOKUP answers a return array that is one value and no reference (`5`, `SUM(B1)`, `IF(A1=1,5)`) as one cell
+// holding that value, as it answers `{5}`.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+
+// A1:A3 hold 1, 2, 3 and A4 is blank; B1:B4 hold 10, 20, 30, 40.
+const STORED_ROWS = [
+  [{ v: 1 }, { v: 10 }],
+  [{ v: 2 }, { v: 20 }],
+  [{ v: 3 }, { v: 30 }],
+  [{ v: null }, { v: 40 }],
+];
+
+/** What each formula answers, one per row below the stored rows of sheet S. */
+function answersOnS(formulas: readonly string[]): CellValue[] {
+  const data = [...STORED_ROWS, ...formulas.map((formula) => [{ v: formula }])];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
+}
+
+/** How many times `name` is called while `formula` is calculated on S. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    answersOnS([formula]);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.length;
+}
+
+/** A value as a formula writes it in an array constant. */
+const written = (value: CellValue): string => (typeof value === "string" && !value.startsWith("#") ? JSON.stringify(value) : String(value).toUpperCase());
+
+describe("a one-value return array XLOOKUP answers from", () => {
+  it("answers its value, alone and under SUM", () => {
+    const formulas = ["=XLOOKUP(1,A1,5)", "=XLOOKUP(1,A1,5+0)", "=XLOOKUP(1,A1,SUM(B1))", "=SUM(XLOOKUP(1,A1,5))", "=XLOOKUP(1,{1},1)", "=XLOOKUP(1,1,7)"];
+    assert.deepEqual(answersOnS(formulas), [5, 5, 10, 5, 1, 7]);
+  });
+
+  it("answers the value a choice, catcher or LET decides", () => {
+    const formulas = ["=XLOOKUP(1,A1,IF(A1=1,5))", "=XLOOKUP(1,A1,IF(A1=2,5))", "=XLOOKUP(1,A1,CHOOSE(1,5,6))", "=XLOOKUP(1,A1,IFNA(5,0))"];
+    assert.deepEqual(answersOnS([...formulas, "=XLOOKUP(1,A1,IFS(TRUE,7))", "=XLOOKUP(1,A1,LET(x,5,x))"]), [5, false, 5, 5, 7, 5]);
+  });
+
+  it("answers as the array constant of its value does, in every match mode and whatever reads the answer", () => {
+    const returnArrays = ["5", "SUM(B1)", '"t"', '""', "TRUE", "A4+0", "IF(A1=1,5)", "CHOOSE(2,5,6)", "IFERROR(1/0,9)", 'B1&""'];
+    const readers = (text: string): string[] => [`=${text}`, `=SUM(${text})`, `=COUNTA(${text})`, `=ISBLANK(${text})`, `=ISREF(${text})`, `=TYPE(${text})`];
+    returnArrays.forEach((returnArray) => {
+      const constant = `{${written(answersOnS([`=${returnArray}`])[0] ?? null)}}`;
+      ["", ",,0", ",,1", ",,-1"].forEach((mode) => {
+        const call = (ret: string): string => `XLOOKUP(2,A2,${ret}${mode})`;
+        assert.deepEqual(answersOnS(readers(call(returnArray))), answersOnS(readers(call(constant))), call(returnArray));
+      });
+    });
+  });
+
+  it("answers its error, and #N/A for a return array left out", () => {
+    assert.deepEqual(answersOnS(["=XLOOKUP(1,A1,1/0)", "=XLOOKUP(1,A1,NA())", "=XLOOKUP(1,A1,)"]), ["#DIV/0!", "#N/A", "#N/A"]);
+  });
+
+  it("calculates the return array once, alone and under SUM", () => {
+    ["XLOOKUP(1,A1,RAND()+5)", "XLOOKUP(1,A1,IF(RAND()<2,5))", "XLOOKUP(1,A1,IFNA(RAND(),0))"].forEach((call) => {
+      assert.equal(callsOf("RAND", `=${call}`), 1, call);
+      assert.equal(callsOf("RAND", `=SUM(${call})`), 1, call);
+    });
+  });
+});

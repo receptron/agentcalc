@@ -1,7 +1,17 @@
 /**
  * XLOOKUP and XMATCH: their match and search modes, the search, and what XLOOKUP answers.
  */
-import { functionRegistry, numberArgument, answersTable, rawRangeReader, requiredArg, toString, type FunctionHandler, type FunctionContext } from "../registry";
+import {
+  functionRegistry,
+  numberArgument,
+  answersTable,
+  isRangeWithNonReferenceText,
+  rawRangeReader,
+  requiredArg,
+  toString,
+  type FunctionHandler,
+  type FunctionContext,
+} from "../registry";
 import { binarySearchIndex, firstMatchingText, isNearerOnSide, isSameLookupCell, type LookupCell } from "./lookup-math";
 import { compiledPattern, regexTest } from "./regex-math";
 import type { CellValue, FormulaValue } from "../types";
@@ -240,9 +250,23 @@ function returnedAt(context: FunctionContext, lookupArrayRange: string, returnAr
     return matchedLine(returnTable, isRowRange(lookupBounds), matchIdx);
   }
   const returnArray = context.valueOnlyRange?.(returnArrayRange)?.values ?? rawRangeReader(context)(returnArrayRange);
+  if (returnArray.length === 0) return oneValueReturned(context, returnArrayRange, matchIdx);
   const answer = returnArray[matchIdx];
   if (answer === undefined) return NA_ERROR;
   return isBlankReturnedCell(context, returnArrayRange, matchIdx) ? BLANK_ELEMENT : answer;
+}
+
+/** A return array the range reader finds no cells in, read as the one cell its value is (`5`, `SUM(B1)`, `IF(A1=1,5)`),
+ *  as `{5}` is; #N/A past that cell, and for one left out or written as a reference. */
+function oneValueReturned(context: FunctionContext, returnArrayRange: string, matchIdx: number): FormulaValue {
+  const cells = isWrittenValue(returnArrayRange) ? context.getCalledTableKeepingBlanks?.(returnArrayRange).flat() : undefined;
+  return cells?.[matchIdx] ?? NA_ERROR;
+}
+
+/** Whether an argument is written as a value: not left out, and no reference, union or range chain. */
+function isWrittenValue(arg: string): boolean {
+  const inner = arg.trim();
+  return inner !== "" && !isUnion(inner) && !isSoleReference(inner) && !isRangeWithNonReferenceText(inner);
 }
 
 /** Whether the return array holds a blank at `matchIdx`: a blank element of a call's table, or a blank cell
