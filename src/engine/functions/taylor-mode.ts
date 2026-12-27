@@ -22,6 +22,7 @@ import {
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { correctedVariablePower, recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
+import { functionView } from "./taylor-function-bounds";
 import { negatedSeries, plainView, rangeKeptOperation, rangeKeptPower, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 
 interface TaylorPoint {
@@ -188,14 +189,15 @@ type Predicate = (node: Expr) => boolean;
 
 /** +, −, ·, / and whole powers kept from underflow (taylor-rational-bounds.ts): every node keeps its plain coefficients,
  *  and one whose bound cannot keep them is refused. Consumers read an operation's or power's own view, a negation's and
- *  an IF's picked arm's from their operand, and any other node's plain coefficients, trusted and taken as exact. */
+ *  an IF's picked arm's from their operand, a function call's from its rule's bounded route (functionView), and any other
+ *  node's plain coefficients, trusted and taken as exact. */
 function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settled: Predicate): Guard {
   const views = new Map<number, SeriesView>();
   const refused = new Set<number>();
   const viewOf = (node: Expr): SeriesView => {
     const plain = evaluate(node);
     const series = isSeries(plain) ? plain : [];
-    return views.get(node.id) ?? derivedView(node, series, viewOf, evaluate, steady) ?? plainView(series);
+    return views.get(node.id) ?? derivedView(node, series, viewOf, evaluate, steady) ?? calledView(node, series, evaluate) ?? plainView(series);
   };
   const kept = (node: Expr, plain: Series): Outcome => {
     const range = keptOf(node, plain, viewOf, evaluate, settled);
@@ -266,6 +268,13 @@ function derivedView(node: Expr, plain: Series, viewOf: (node: Expr) => SeriesVi
   if (node.kind !== "call" || node.name !== "IF") return null;
   const arm = pickedArm(node.args, evaluate, steady);
   return arm === null || arm === LEFT_OUT ? null : { ...viewOf(arm), plain };
+}
+
+/** A function call's view from its rule's bounded route (functionView); null for any other node. */
+function calledView(node: Expr, plain: Series, evaluate: (node: Expr) => Outcome): SeriesView | null {
+  if (node.kind !== "call") return null;
+  const args = allSeries(node.args, evaluate);
+  return isSpreadsheetErrorValue(args) ? null : functionView(node.name, args, plain);
 }
 
 /** A power's base and exponent, written either way, or null. */
