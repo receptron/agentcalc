@@ -27,6 +27,10 @@ import { slicesWrittenRange } from "./ownCellReach";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { answersAlikeReadAhead } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
+import { isHeldValueCall } from "./functions/let-lambda";
+import { isCellArray } from "./cellArray";
+import { isElementwise } from "./elementwiseFunctions";
+import { answersValueByGrammar } from "./valueGrammar";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
@@ -91,15 +95,34 @@ function takesLetArguments(count: number): boolean {
   return definition !== undefined && takesArgumentCount(definition, count);
 }
 
+/** Whether `name` is a built-in function a formula may write, the engine's own internal ones left out. */
+const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
+
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
-const passingReader = (context: EvaluatorContext, readsAnewAhead: boolean): PassingReader => ({
+const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean }): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
-  readsAnewAhead,
-  liftsOverTable: (text) => liftedOperands(callParts(text)?.name ?? "", text).length > 0,
+  answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
+  readsAnewAhead: ahead.anew,
+  readsValueAhead: ahead.value,
+  liftsOverTable: (text, heldValuesAside) =>
+    liftedOperands(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
 });
+
+/** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,
+ *  which a lift over it keeps one value. */
+const holdsOneValue = ({ kind, text }: ArrayOperand, context: EvaluatorContext): boolean => {
+  if (isHeldValueCall(text)) return !isCellArray(shapeKeptOutcomeOf(text, context));
+  return kind === "call" && liftsOnlyHeldValues(text, context);
+};
+
+/** Whether the call operand `call` is elementwise and its every lifted operand holds one value (`SQRT(-d)`, d one value). */
+function liftsOnlyHeldValues(call: string, context: EvaluatorContext): boolean {
+  const name = call.slice(0, call.indexOf("(")).trim();
+  return isElementwise(name) && liftedOperands(name, call).every((operand) => holdsOneValue(operand, context));
+}
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
 // piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.
