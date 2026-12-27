@@ -8,7 +8,7 @@
  */
 
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
-import { boundedRecurrence, boundedStep, exact, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
+import { boundedRecurrence, boundedStep, exact, isSupportedFactor, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
 import { powerStep } from "./taylor-power-start-math";
 import { boundedProduct, boundedQuotientSeries, boundedSum, exactSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
@@ -58,8 +58,8 @@ const isConstant = (series: Series): boolean => series.slice(1).every((c) => c =
 const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bounded[] | null =>
   a === undefined || exponent === undefined || rest.length > 0 || isConstant(a) || !isConstant(exponent) ? null : boundedConstantPower(a, exponent[0] ?? 0);
 
-// Math.atan and the worksheet's ATANH are within an ulp or two of the exact value.
-const INVERSE_START_ROUNDING = 4 * Number.EPSILON;
+// Math.atan, Math.tanh and the worksheet's inverse functions are within an ulp or two of the exact value.
+const ELEMENTARY_START_ROUNDING = 4 * Number.EPSILON;
 
 /** ATAN (sign 1) or ATANH (sign −1): f₀ from the worksheet's start, then f_k = (1/k)·Σ j·a_j·g_{k−j} over the bounded
  *  g = 1/(1 + sign·a²); null where the start is no finite number or g's divisor bound reaches 0. */
@@ -70,7 +70,7 @@ function boundedInverseTangent(a: Series, sign: number, start: number): readonly
   if (g === null) return null;
   const tail = (k: number): Bounded =>
     boundedStep({ products: Array.from({ length: k }, (_, i) => [exact(i + 1), exact(a[i + 1] ?? 0), g[k - i - 1] ?? UNBOUNDED]), divisors: [k] });
-  return a.map((_, k) => (k === 0 ? rounded(scaledOf(start), INVERSE_START_ROUNDING) : tail(k)));
+  return a.map((_, k) => (k === 0 ? rounded(scaledOf(start), ELEMENTARY_START_ROUNDING) : tail(k)));
 }
 
 const SQUARE_ROOT_ROUNDING = 2 * Number.EPSILON;
@@ -127,8 +127,36 @@ const rootInverse = ({ start, constant, sign, direction }: RootInverse): Bounded
     const slope = a.map((_, k) => boundedStep({ products: [[exact(direction * (k + 1)), exact(a[k + 1] ?? 0)]], divisors: [] }));
     const q = root === null ? null : boundedQuotientSeries(slope, root);
     if (typeof value !== "number" || q === null) return null;
-    return a.map((_, k) => (k === 0 ? rounded(scaledOf(value), INVERSE_START_ROUNDING) : boundedStep({ products: [[q[k - 1] ?? UNBOUNDED]], divisors: [k] })));
+    return a.map((_, k) =>
+      k === 0 ? rounded(scaledOf(value), ELEMENTARY_START_ROUNDING) : boundedStep({ products: [[q[k - 1] ?? UNBOUNDED]], divisors: [k] }),
+    );
   });
+
+/** sech²(a₀) = 4z/(1 + z)², z = e^{−2|a₀|} from EXP's bounded start, so a slope below the doubles keeps its size; null
+ *  where that start is past EXP's range or the bound leaves the supported form. */
+function boundedSechSquared(a0: number): Bounded | null {
+  if (a0 === 0) return exact(1);
+  const z = boundedExpSeries([-2 * Math.abs(a0)])?.[0];
+  const inverse = z === undefined ? null : reciprocal(boundedStep({ products: [[exact(1)], [z]], divisors: [] }));
+  if (z === undefined || inverse === null) return null;
+  const slope = boundedStep({ products: [[boundedStep({ products: [[exact(4), z]], divisors: [] }), inverse, inverse]], divisors: [] });
+  return isSupportedFactor(slope) ? slope : null;
+}
+
+/** TANH from t′ = a′·u, u = 1 − t²: t_k = (1/k)·Σ j·a_j·u_{k−j} and u_m = −Σ t_i·t_{m−i}, worked in turn from t₀ and
+ *  the scaled sech²(a₀); null where that slope has no bound. */
+function boundedTanh(a: Series): readonly Bounded[] | null {
+  const a0 = a[0] ?? 0;
+  const slope = a.every(Number.isFinite) ? boundedSechSquared(a0) : null;
+  if (slope === null) return null;
+  const [t, u] = [[rounded(scaledOf(Math.tanh(a0)), ELEMENTARY_START_ROUNDING)], [slope]];
+  a.slice(1).forEach((_, index) => {
+    const k = index + 1;
+    t.push(boundedStep({ products: Array.from({ length: k }, (_, i) => [exact(i + 1), exact(a[i + 1] ?? 0), u[k - i - 1] ?? UNBOUNDED]), divisors: [k] }));
+    u.push(boundedStep({ products: Array.from({ length: k + 1 }, (_, i) => [negated(t[i] ?? UNBOUNDED), t[k - i] ?? UNBOUNDED]), divisors: [] }));
+  });
+  return t;
+}
 
 const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   EXP: unary(boundedExpSeries),
@@ -151,6 +179,7 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   ACOS: rootInverse({ start: arcCosine, constant: 1, sign: -1, direction: -1 }),
   ASINH: rootInverse({ start: Math.asinh, constant: 1, sign: 1, direction: 1 }),
   ACOSH: rootInverse({ start: inverseHyperbolicCosine, constant: -1, sign: 1, direction: 1 }),
+  TANH: unary(boundedTanh),
 };
 
 /** The rules with a bounded route, in the order they were given one. A route's bound can vouch for a lift an earlier
@@ -162,6 +191,7 @@ const FOURTH_ROUTES = [...THIRD_ROUTES, "SQRT"];
 /** POWER names both `^` and POWER(): a power the rational bounds take (a whole one from 0 to 64) keeps their view. */
 const FIFTH_ROUTES = [...FOURTH_ROUTES, "POWER"];
 const SIXTH_ROUTES = [...FIFTH_ROUTES, "ATAN", "ATANH"];
+const SEVENTH_ROUTES = [...SIXTH_ROUTES, "ASIN", "ACOS", "ASINH", "ACOSH"];
 export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [
   FIRST_ROUTES,
   SECOND_ROUTES,
@@ -169,7 +199,8 @@ export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [
   FOURTH_ROUTES,
   FIFTH_ROUTES,
   SIXTH_ROUTES,
-  [...SIXTH_ROUTES, "ASIN", "ACOS", "ASINH", "ACOSH"],
+  SEVENTH_ROUTES,
+  [...SEVENTH_ROUTES, "TANH"],
 ];
 
 /** Whether `name`'s rule has a bounded route here. */

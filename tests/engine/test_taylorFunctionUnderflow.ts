@@ -330,6 +330,33 @@ describe("TAYLOR of ASIN, ACOS, ASINH and ACOSH, bounded as the integral of ±a�
     ["ASIN(1+x)", "ACOS(-1+x)", "ACOSH(1+x)", "ACOSH(1E200+x)"].forEach((body) => assert.deepEqual(answerOf(body, 1), NUM, body)));
 });
 
+describe("TAYLOR of TANH, bounded by t′ = a′·sech² from a scaled slope (#737)", () => {
+  it("refuses a lifted lost coefficient, at 0, away from it and where the slope is below the doubles", () =>
+    [
+      ["1E300*TANH(1E-120*x)", 3],
+      ["1E300*TANH(0.5+1E-200*x)", 2],
+      ["1E300*TANH(20+1E-307*x)", 1],
+      ["1E300*TANH(370+x)", 1],
+      ["1E300*TANH(400+x)", 1],
+      ["1E300*TANH(-400+x)", 1],
+      ["1E300*TANH(400+x^2)", 2],
+      ["1E300*TANH(720+1E100*x)", 1],
+    ].forEach(([body, order]) => assert.deepEqual(answerOf(String(body), Number(order)), NUM, String(body))));
+
+  it("keeps the unlifted call, structural zeros, a cancellation of equal calls and what the slope's bound holds", () => {
+    assert.deepEqual(answerOf("TANH(400+x)", 1), [1, 0]);
+    assert.deepEqual(answerOf("TANH(0.5+1E-200*x)", 2), [0.46211715726000974, 7.864477329658937e-201, 0]);
+    assert.deepEqual(answerOf("1E300*TANH(400+x^2)", 1), [1e300, 0]);
+    assert.deepEqual(answerOf("1E300*TANH(1E-200*x^2)", 4), [0, 0, 9.99999999999978e99, 0, 0]);
+    assert.deepEqual(answerOf("1E300*TANH(1E-310*x)", 1), [0, 9.999999999999969e-11]);
+    assert.deepEqual(answerOf("1E300*TANH(1E-310+x)", 1), [9.999999999999969e-11, 1e300]);
+    assert.deepEqual(answerOf("1E300*TANH(400+1E39*x)", 1), [1e300, 1.4671498336710343e-8]);
+    assert.deepEqual(answerOf("1E300*TANH(750+x)", 1), [1e300, 0]);
+    assert.deepEqual(answerOf("1E300*(TANH(x)-TANH(x))", 1), [0, 0]);
+    assert.deepEqual(answerOf("1*TANH(0.5+1.6E-160*x)", 3), [0.46211715726000974, 1.2583163727454714e-160, -9.303e-321, 0]);
+  });
+});
+
 describe("boundedQuotientSeries", () => {
   it("carries the divisor's rounding into the quotient, and is null where the divisor's bound reaches 0", () => {
     const radiusOver = (divisor: Bounded): number => plainValue((boundedQuotientSeries([exact(1)], [divisor]) ?? [])[0]?.uncertainty ?? scaledOf(0));
@@ -366,9 +393,10 @@ describe("hasBoundedRoute", () => {
       "ACOS",
       "ASINH",
       "ACOSH",
+      "TANH",
     ];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
-    assert.deepEqual(["IF", "TANH", "ABS", "toString", "constructor"].filter(hasBoundedRoute), []);
+    assert.deepEqual(["IF", "ABS", "SIGN", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
   // Every generation is a reading of its own: dropping one would drop the refusals only it makes.
@@ -386,6 +414,7 @@ describe("hasBoundedRoute", () => {
       ["POWER"],
       ["ATAN", "ATANH"],
       ["ASIN", "ACOS", "ASINH", "ACOSH"],
+      ["TANH"],
     ]);
   });
 
@@ -395,7 +424,7 @@ describe("hasBoundedRoute", () => {
 
 describe("functionView", () => {
   it("is null for a rule with no bounded route, a call of another arity or a series with nothing below the normal doubles", () => {
-    assert.equal(functionView("TANH", [[0, 1, 0]], [0, 1, 0]), null);
+    assert.equal(functionView("ABS", [[0, 1, 0]], [0, 1, 0]), null);
     assert.equal(functionView("EXP", [], [1, 0]), null);
     assert.equal(
       functionView(
@@ -577,6 +606,27 @@ describe("functionView of ASIN, ACOS, ASINH and ACOSH", () => {
     const view = functionView("ACOS", [[0, 1e-310]], [Math.PI / 2, 0]);
     const bound = view?.bounds()[1];
     assert.ok(view !== null && view.trusted[1] === false && bound !== undefined && bound.value.mantissa < 0);
+  });
+});
+
+describe("functionView of TANH", () => {
+  it("bounds the slope above 0 at both saturations, and is null past EXP's range or for another arity", () => {
+    [400, -400].forEach((a0) => {
+      const bound = functionView("TANH", [[a0, 1]], [Math.sign(a0), 0])?.bounds()[1];
+      assert.ok(bound !== undefined && bound.value.mantissa > 0, String(a0));
+    });
+    assert.equal(functionView("TANH", [[1e10, 1]], [1, 0]), null);
+    assert.equal(
+      functionView(
+        "TANH",
+        [
+          [0.5, 1e-310],
+          [1, 0],
+        ],
+        [Math.tanh(0.5), 0],
+      ),
+      null,
+    );
   });
 });
 
