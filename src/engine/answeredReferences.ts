@@ -30,7 +30,7 @@ import { SAMPLERS } from "./streamSeedSlot";
 import { answersAlikeReadAhead } from "./referenceCalls";
 import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
-import { calledNames } from "./answersAlike";
+import { answersAnew } from "./answersAlike";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
@@ -246,10 +246,16 @@ function slicedArgument(name: string, place: number, arg: string, context: Evalu
 
 export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };
 
-// A name bound in LET or LAMBDA may stand for a built-in whose arguments the alike reading takes as unread.
-const BINDS_NAMES = new Set(["LET", "LAMBDA"]);
+// Names a catching cell may not write anywhere, called or not: a binding may stand for a built-in whose arguments the
+// alike reading takes as unread, and a draw or sampler may run where an enclosing call is refused only after lifting.
+const REFUSED_BESIDE_A_CATCH = new Set(["LET", "LAMBDA", ...SAMPLERS.keys()]);
+const NAME_RUN = /[\p{L}_][\p{L}\p{N}_.]*/gu;
 
 /** Whether a cell whose formula, names written in and literals in the evaluator's form, is `literalForm` may catch a
- *  missing sheet (untoldCatchScope.ts): it answers alike again, keeps what it reads (no chart or Database criteria) and binds no name. */
+ *  missing sheet (untoldCatchScope.ts): it answers alike again, keeps what it reads (no chart or Database criteria) and
+ *  writes no draw, sampler or binding (`REFUSED_BESIDE_A_CATCH`). */
 export const catchesUntoldIn = (literalForm: string): boolean =>
-  answersAlikeAgain(literalForm) && keepsOperand(literalForm) && !calledNames(blankedLiterals(literalForm)).some((name) => BINDS_NAMES.has(name.toUpperCase()));
+  answersAlikeAgain(literalForm) && keepsOperand(literalForm) && !writesRefusedName(blankedLiterals(literalForm));
+
+const writesRefusedName = (blanked: string): boolean =>
+  Array.from(blanked.matchAll(NAME_RUN), ([name]) => name.toUpperCase()).some((name) => REFUSED_BESIDE_A_CATCH.has(name) || answersAnew(name));

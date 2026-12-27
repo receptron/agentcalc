@@ -21,8 +21,9 @@ those as `#REF!` under the missing-sheet precedence, so they are left as they ar
 - `untoldCatchScope.ts`: whether the cell catches, set in the cell's own frame (heldDecisionVeto.ts
   `withCellHolding`, so cells nesting deep cost no extra frame) from `catchesUntoldIn` on the formula with names
   written in and literals in the evaluator's form: it answers alike again, keeps what it reads (no chart or Database
-  criteria) and binds no name with LET or LAMBDA (a bound name may stand for a built-in whose arguments the alike
-  reading takes as unread). With a draw, held decisions and the lifted INDEX / MATCH read-ahead still refuse a formula
+  criteria) and writes no draw, sampler or LET / LAMBDA name anywhere (a bound name may stand for a built-in whose
+  arguments the alike reading takes as unread, and a sampler may run where an enclosing call is refused only after
+  lifting). With a draw, held decisions and the lifted INDEX / MATCH read-ahead still refuse a formula
   naming a sheet the workbook lacks, so a catch there would read the draw otherwise; such a cell answers as before.
 
 ## Left out

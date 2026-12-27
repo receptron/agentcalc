@@ -86,11 +86,15 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
     );
   });
 
-  it("answers as before where a bound name may stand for a built-in", () => {
+  it("answers as before where a bound name may stand for a built-in, or a sampler is written", () => {
     [
       "=SUM(IFERROR(Missing!A1,1),LET(PI,SUM,PI(LHS(1,1))))",
       "=SUM(IFERROR(Missing!A1,1),LAMBDA(PI,PI(LHS(1,1)))(SUM))",
       "=SUM(IFERROR(Missing!A1,1),LET(x,2,x))",
+      "=SUM(IFERROR(Missing!A1,1),IFERROR(ABS(LHS(1,1),2),0))",
+      "=SUM(IFERROR(Missing!A1,1),IFERROR(ABS(SAMPLE({1;2},1),2),0))",
+      '=SUM(IFERROR(Missing!A1,1),IFERROR(ABS(RANDOM.DRAW("normal",{0,1},1),2),0))',
+      "=INDEX((B1:B2,C1:C2),{1;2},1,SUM(IFERROR(Missing!A1,1),IFERROR(ABS(LHS(1,1),2),0)))",
     ].forEach((formula) => assert.deepEqual(drawnIn([[{ v: formula }]], [0, 0]), { answer: "#REF!", draws: 0 }, formula));
   });
 
