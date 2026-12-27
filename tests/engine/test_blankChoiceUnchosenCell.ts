@@ -76,6 +76,22 @@ describe("a choosing call beside a cell a table spills into", () => {
     assert.deepEqual({ answer, draws }, { answer: "#REF!", draws: 0 });
     const counted = withCountingFoo(() => withScriptedDraws([0.1], () => firstRow(["=SUM(IF(SUM(MAP({1},FOO))=1,C1,RAND()))", "=HSTACK(1,5)", null])[0]));
     assert.deepEqual(counted, { answer: { answer: 5, draws: 0 }, calls: 1 });
+    const settled = withCountingFoo(() => firstRow(["=SUM(IF(SUM(MAP({1},FOO))=1,C1,7))", "=HSTACK(1,5)", null])[0]);
+    assert.deepEqual(settled, { answer: 5, calls: 1 });
+  });
+
+  it("meets a missing sheet past a cell a table may fill when the call reads it, where a catcher catches it", () => {
+    assert.equal(firstRow(["=SUM(IFERROR(IFS(C1,5,Missing!A1,7),9))", "=HSTACK(1,0)", null])[0], 9);
+    assert.equal(firstRow(["=SUM(IFERROR(SWITCH(C1,Missing!A1,5,7),9))", "=HSTACK(1,0)", null])[0], 9);
+  });
+
+  // Sibling choices settle their chosen cells as the evaluation reaches them, so the later spill (B2) wins the collision.
+  it("settles two chosen cells a table may fill in the order the formula reads them", () => {
+    const [[a1, , , d1] = [], [, b2] = []] = grid([
+      ["=SUM(IF(TRUE,D1,7),IF(TRUE,C2,7))", null, null, "=VSTACK(1,2)"],
+      [null, "=HSTACK(1,5,3)", null, null],
+    ]);
+    assert.deepEqual([a1, b2, d1], ["#SPILL!", 1, "#SPILL!"]);
   });
 
   it("keeps a workbook function's blank answer and a name bound over it", () => {

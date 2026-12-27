@@ -20,9 +20,15 @@ sketched cell turns out filled. So the check answers as on main wherever no spil
 Settled with Codex over two rounds: a wider rule (the check never fails on a missing sheet) changed results across the
 engine that lean on that failure, and refusing to read ahead a workbook function lost the chosen blank.
 
-Consequences, on purpose, only where a spill is pending into a cell the check reaches: the condition's reads come before
-that spill; the check stops there, so a missing sheet in a later branch not taken no longer fails the formula; and the
-deciding argument is evaluated ahead and again by the call, as main already does where the cell is empty (#228).
+Consequences, on purpose, only where a spill is pending into a cell the check reaches (accepted by Codex as the rule's
+whole set, not case by case):
+
+- Tables are calculated in the order the formula reads them: a condition before the chosen cell's spill, and sibling
+  choices' chosen cells as the evaluation reaches them. Which of two colliding spills wins, and which draw a table
+  takes, can change.
+- A missing sheet the check would have met past such a cell is met only when the call reads it, failing or caught as
+  that reading is (`=IFERROR(Missing!A1,7)` is 7), whether in a branch taken or not.
+- The deciding argument is evaluated ahead and again by the call, as main already does where the cell is empty (#228).
 
 ## Change
 
