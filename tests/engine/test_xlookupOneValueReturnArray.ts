@@ -98,3 +98,16 @@ describe("a one-value return array XLOOKUP answers from", () => {
     });
   });
 });
+
+describe("a one-value return array a draw settled before the call", () => {
+  it("answers a draw the evaluator settled before the call as its value, drawn once, whatever the lookup value", () => {
+    [
+      ["RANDBETWEEN", "RANDBETWEEN(1,1)"],
+      ["RAND", "IF(RAND()<2,1,2)"],
+    ].forEach(([drawn = "", ret = ""]) => {
+      const calls = [`XLOOKUP(1,A1,${ret})`, `XLOOKUP(A1,A1,${ret})`];
+      assert.deepEqual(answersOnS(calls.map((call) => `=${call}`)), [1, 1], ret);
+      calls.forEach((call) => assert.equal(callsOf(drawn, `=${call}`), 1, call));
+    });
+  });
+});

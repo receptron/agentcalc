@@ -18,6 +18,8 @@ import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { referenceBounds } from "./reference-math";
 import { isUnion } from "../referenceAreas";
+import { blankedLiterals } from "../percentOperator";
+import { writtenNames } from "../calledText";
 import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
 import { lookedUpBounds, lookupDirection } from "../lookedUpReference";
@@ -257,12 +259,21 @@ function returnedAt(context: FunctionContext, lookupArrayRange: string, returnAr
 }
 
 /** A return array the range reader finds no cells in, read as the one cell its value is (`5`, `SUM(B1)`, `IF(A1=1,5)`),
- *  as `{5}` is, where the evaluator read that value ahead and kept it, so nothing is calculated again; #N/A past that
- *  cell, and for anything else: a value not kept, one left out, or one written as a reference. */
+ *  as `{5}` is, where reading it calculates nothing: a value the evaluator read ahead and kept, or one written as a
+ *  literal (a draw the evaluator settled before the call reaches here as its value). #N/A past that cell, and for
+ *  anything else: a value not kept, one left out, or one written as a reference. */
 function oneValueReturned(context: FunctionContext, returnArrayRange: string, matchIdx: number): FormulaValue {
-  const cells = isWrittenValue(returnArrayRange) ? context.keptTableOf?.(returnArrayRange)?.flat() : undefined;
+  if (!isWrittenValue(returnArrayRange)) return NA_ERROR;
+  const literal = isWrittenLiteral(returnArrayRange) ? context.getCalledTableKeepingBlanks?.(returnArrayRange) : undefined;
+  const cells = (literal ?? context.keptTableOf?.(returnArrayRange))?.flat();
   return cells?.[matchIdx] ?? NA_ERROR;
 }
+
+// The only names a literal holds: a logical.
+const LOGICAL_NAME = /^(?:TRUE|FALSE)$/i;
+
+/** Whether `arg` is written as a literal: no call, range operator or name but a logical, so reading it calculates nothing. */
+const isWrittenLiteral = (arg: string): boolean => !/[(:]/.test(blankedLiterals(arg)) && writtenNames(arg).every((written) => LOGICAL_NAME.test(written.name));
 
 /** Whether an argument is written as a value: not left out, and no reference, union or range chain. */
 function isWrittenValue(arg: string): boolean {
