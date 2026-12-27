@@ -74,6 +74,8 @@ export interface FunctionContext {
   evaluateKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
   /** The table a call answers as `getRangeGrid` reads it, its blank elements kept (one value as a 1×1 table). */
   getCalledTableKeepingBlanks?: ((call: string) => CellValue[][]) | undefined;
+  /** The table the evaluator read ahead and kept for an argument, blank elements kept; undefined where it kept none. */
+  keptTableOf?: ((arg: string) => CellValue[][] | undefined) | undefined;
   /** A range's numbers as `getRangeValues` reads them, or a call's table's numbers with its blank elements
    *  left out rather than read as 0 (COUNT). */
   getRangeNumbersKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
