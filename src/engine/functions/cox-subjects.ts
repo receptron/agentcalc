@@ -6,27 +6,14 @@
  */
 
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import type { SparseCells, SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
-import { blockKeptCells, blockShape, isSparse, type CellBlock } from "./cellBlock";
+import { blockKeptCells, blockShape, isSparse, storedColumns, type CellBlock } from "./cellBlock";
 import type { CoxSubject } from "./cox-math";
 import { filledRows, firstError, groupNumbers, isStored, lengthOf, subjectOf, type SubjectColumn } from "./survival-subjects";
 import { allRead, type Read } from "./table-args";
 
 const columnsOf = (grid: readonly (readonly CellValue[])[], width: number): CellValue[][] =>
   Array.from({ length: width }, (_, col) => grid.map((row) => row[col] ?? ""));
-
-/** Each column of a stored block as its own stored cells, a place per row. */
-function storedColumnsOf({ size, columns, places, values }: SparseGrid): SparseCells[] {
-  const height = columns === 0 ? 0 : size / columns;
-  const split = Array.from({ length: columns }, (): { places: number[]; values: CellValue[] } => ({ places: [], values: [] }));
-  places.forEach((place, at) => {
-    const column = split[place % columns];
-    column?.places.push(Math.floor(place / columns));
-    column?.values.push(values[at] ?? "");
-  });
-  return split.map((column) => ({ size: height, ...column }));
-}
 
 /** A stratum of 0 wherever `durations` can hold a subject. */
 const noStrata = (durations: SubjectColumn): SubjectColumn =>
@@ -55,7 +42,7 @@ function subjectsOf(rows: readonly CellValue[][], width: number): Read<CoxSubjec
 export function coxSubjects(durations: SubjectColumn, events: SubjectColumn, covariates: CellBlock, strata: SubjectColumn | null): Read<CoxSubject[]> {
   const { height, width, even } = blockShape(covariates);
   if (height !== lengthOf(durations) || !even) return NA_ERROR;
-  const covariateColumns = isSparse(covariates) ? storedColumnsOf(covariates) : columnsOf(covariates, width);
+  const covariateColumns = isSparse(covariates) ? storedColumns(covariates) : columnsOf(covariates, width);
   const rows = filledRows([durations, events, strata ?? noStrata(durations), ...covariateColumns]);
   if (isSpreadsheetErrorValue(rows)) return rows;
   const failed = firstError([durations, events, blockKeptCells(covariates), strata ?? []]);
