@@ -136,10 +136,11 @@ function argumentAt(
   blanked: string,
   index: number,
   enclosing: Opening | undefined,
-  answer: UnionAnswer,
+  reading: Reading,
 ): { written: string; close: number } | null {
   if (!enclosing || enclosing.insideDeferred || enclosing.name === "") return null;
-  const reader = readsUnionAreas(enclosing.name, enclosing.position);
+  const { answer, spreadsAreas } = reading;
+  const reader = spreadsAreas && readsUnionAreas(enclosing.name, enclosing.position);
   if (!ARGUMENT_START.test(blanked.slice(Math.max(0, index - NAME_WINDOW), index))) return null;
   const close = argumentClose(blanked, index);
   if (close === -1 || !endsArgumentAt(blanked, close + 1)) return null;
@@ -152,9 +153,26 @@ function argumentAt(
 
 const noCalls: UnionAnswer = () => null;
 
+/** How a pass writes arguments anew: each call asked about through `answer`, and each union given to a union-reading
+ *  function as its areas where `spreadsAreas`. */
+interface Reading {
+  answer: UnionAnswer;
+  spreadsAreas: boolean;
+}
+
 /** `formula` with each union given to a union-reading function written as its areas, in one pass; a
  *  call answering a union is read through `answer`. */
-export function spreadUnionArguments(formula: string, answer: UnionAnswer = noCalls): string {
+export const spreadUnionArguments = (formula: string, answer: UnionAnswer = noCalls): string => argumentsWritten(formula, { answer, spreadsAreas: true });
+
+/** The calls `spreadUnionArguments` asks `answer` about in `formula`, in the order written. */
+export function askedCalls(formula: string): string[] {
+  const asked: string[] = [];
+  argumentsWritten(formula, { answer: (call) => (asked.push(call), null), spreadsAreas: false });
+  return asked;
+}
+
+/** `formula` with its arguments written anew by `reading`, in one pass. */
+function argumentsWritten(formula: string, reading: Reading): string {
   if (!MAY_HOLD_UNION.test(formula)) return formula;
   const blanked = blankedLiterals(formula);
   const pieces: string[] = [];
@@ -162,7 +180,7 @@ export function spreadUnionArguments(formula: string, answer: UnionAnswer = noCa
   const cursor = { at: 0, index: 0 };
   while (cursor.index < blanked.length) {
     const char = blanked[cursor.index] ?? "";
-    const rewritten = char === "(" || /[A-Za-z]/.test(char) ? argumentAt(formula, blanked, cursor.index, opened.at(-1), answer) : null;
+    const rewritten = char === "(" || /[A-Za-z]/.test(char) ? argumentAt(formula, blanked, cursor.index, opened.at(-1), reading) : null;
     if (rewritten) {
       pieces.push(formula.slice(cursor.at, cursor.index), rewritten.written);
       cursor.at = cursor.index = rewritten.close + 1;

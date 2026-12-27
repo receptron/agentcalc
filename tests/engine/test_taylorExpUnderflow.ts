@@ -75,8 +75,9 @@ describe("TAYLOR of EXP whose start is below the normal doubles (#582)", () => {
     },
   );
 
-  it("leaves EXP that a later step reads to the plain recurrence, which a division would lift", () => {
-    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-750+1E308*x)/1E-300),0,1)", [[0]]), [0, 0]);
+  // A later step reads the plain series; its lost start, which the division would lift, is refused there (#737).
+  it("refuses EXP that a later step lifts", () => {
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-750+1E308*x)/1E-300),0,1)", [[0]]), ["#NUM!"]);
   });
 
   // The bound of x²'s exact 0 is not small beside it, so the route vouches for no series holding it.
