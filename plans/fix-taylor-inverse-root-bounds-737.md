@@ -8,8 +8,8 @@ true coefficient is about 1.7E−61.
 ## Design (Codex consultation on #737, posted there)
 
 - Radicand r = c + s·a² (ASIN, ACOS: 1 − a²; ASINH: 1 + a²; ACOSH: a² − 1). Each coefficient's products are exact and
-  its sum rounded once, in one `boundedStep`. Near an endpoint a separately rounded square would leave a bound
-  reaching 0.
+  its sum rounded once, in one `boundedStep` (`boundedRadicand`). Near an endpoint a separately rounded square would
+  leave a bound reaching 0. `ATAN` and `ATANH` read the same helper for their 1 ± a².
 - Root h = √r from h² = r: h₀ is the scaled square root of r₀'s bound, carrying δ/√v and the root's rounding. Then
   h_k = (r_k − Σ_{0<i<k} h_i·h_{k−i})·(1/h₀)/2, with the reciprocal from `taylor-rational-bounds.ts`.
 - Then f_k = q_{k−1}/k, where q is the bounded quotient ±a′/h. f₀ is the worksheet's start (`arcSine`, `arcCosine`,
@@ -22,7 +22,7 @@ true coefficient is about 1.7E−61.
 
 ## Tests
 
-In `tests/engine/test_taylorFunctionUnderflow.ts`:
+In `tests/engine/test_taylorRootInverseUnderflow.ts` (the generations in `test_taylorFunctionUnderflow.ts`):
 
 - Codex's refusals: at 0, away from it, near an endpoint, and where a² passes the doubles.
 - Keeps: structural zeros, the unlifted call, subnormals the bound holds (up to x³), and an equal-call cancellation.

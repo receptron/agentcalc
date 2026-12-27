@@ -8,9 +8,7 @@
  * numerics.
  */
 
-import { deviance, poissonLogTerm } from "./binomialTerm";
-import { logGammaOnePlusOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
-import { logGamma } from "./special-functions";
+import { deviance, poissonLogTerm, poissonLogTermOfLogMean } from "./binomialTerm";
 
 const SMALLEST_NORMAL = 2 ** -1022;
 // Below this d = ln(μ/y), μ/y itself leaves the normal doubles and e^d is negligible beside 1 + |d|.
@@ -32,9 +30,6 @@ function pearsonPart(y: number, mean: number): number {
 /** True where μ keeps a double's digits and the mean's own forms apply: a normal mean or a count of 0. */
 const meanHolds = (y: number, mean: number): boolean => y === 0 || mean >= SMALLEST_NORMAL;
 
-/** ln Γ(1 + y)/y for y > 0, through its series where y is small, so a tiny count keeps its digits. */
-const logGammaOnePlusOverY = (y: number): number => (y <= SMALL_SHAPE ? logGammaOnePlusOverB(y) : logGamma(1 + y) / y);
-
 /** r − 1 − ln r, from the series in s = r − 1 near 1 (ln r taken from r itself, as s rounds to −1 where r is tiny). */
 function minusLogRatio(ratio: number): number {
   const s = ratio - 1;
@@ -52,7 +47,7 @@ function meanOverCount(y: number, eta: number): number {
 /** ln(e^(−μ)·μʸ / Γ(y + 1)), from η where μ is below the normal doubles: y·(η − ln Γ(1 + y)/y) − μ. */
 export function countLogTerm(y: number, mean: number, eta: number): number {
   if (meanHolds(y, mean)) return poissonLogTerm(y, mean);
-  return y * (eta - logGammaOnePlusOverY(y)) - mean;
+  return poissonLogTermOfLogMean(y, eta, mean);
 }
 
 /** y·ln(y/μ) − (y − μ), half the unit deviance (μ at y = 0), from η where μ is below the normal doubles:
