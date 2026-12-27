@@ -30,7 +30,9 @@ describe("readSheetQualifier", () => {
   });
 
   it("keeps the qualifier of a calculation holding an error literal a rewrite may have written for a reference", () => {
-    ["IF(TRUE,1,#VALUE!)", "IF(TRUE,#REF!,S!A1)"].forEach((text) => assert.notEqual(readSheetQualifier(text, READING), null, text));
+    ["IF(TRUE,1,#VALUE!)", "IF(TRUE,#REF!,S!A1)", "IF(TRUE,1,#NUM!)", "IF(TRUE,1,#SPILL!)", "IF(TRUE,1,#CALC!)", "IF(TRUE,1,#ERROR!)"].forEach((text) =>
+      assert.notEqual(readSheetQualifier(text, READING), null, text),
+    );
   });
 
   it("keeps the qualifier of a calculation that does not calculate alike again", () => {
@@ -41,21 +43,36 @@ describe("readSheetQualifier", () => {
     ["'S'!RAND()", "1+S!ABS(1)", "S! SUM (A1)"].forEach((text) => assert.notEqual(readSheetQualifier(text, READING), null, text));
   });
 
-  it("finds every sheet named plainly: a known sheet's qualifier before a cell or range", () => {
-    ["S!A1+ABS(1)", "SUM('My S'!A1:A2)", "IF(TRUE,1,S!$A$1:A2)", '"S! ABS("&S!A1', "A1", "", "INDEX((A1:A2,A3:A4),1,1,2)"].forEach((text) =>
-      assert.equal(namesSheetsPlainly(text, isSheet), true, text),
-    );
+  it("finds every sheet named plainly: a known sheet's qualifier before a cell or range written at once", () => {
+    [
+      "S!A1+ABS(1)",
+      "SUM('My S'!A1:A2)",
+      "IF(TRUE,1,S!$A$1:A2)",
+      "IF(TRUE,1,'My S'!A2)",
+      '"S! ABS("&S!A1',
+      "A1",
+      "",
+      "INDEX((A1:A2,A3:A4),1,1,2)",
+      "IF(RAND()<0,1,#VALUE! +1)",
+      "IFERROR((A1,A2),#VALUE!+RAND())",
+    ].forEach((text) => assert.equal(namesSheetsPlainly(text, isSheet), true, text));
   });
 
-  it("refuses a qualified call, a spaced qualifier, an error literal, a 3-D span, a sheet-to-sheet range and a union", () => {
+  it("refuses a qualified call or bracket, a spaced qualifier, a 3-D span, a range across sheets or to a computed end, a union and an error literal beside a sheet", () => {
     [
       "'S'!RAND()",
       "1+S!ABS(1)",
       "IF(TRUE,1,S! A1)",
+      "IF(TRUE,1,S!(A1))",
+      "IF(TRUE,1,S!1)",
       "SUM(S:S!A1)",
       "IF(TRUE,1,S!A1:S!A2)",
       "IF(TRUE,1,S!A1:'My S'!A2)",
+      "IF(TRUE,1,S!A1:IF(TRUE,S!A2,A1))",
+      "IF(TRUE,1,S!A1:CHOOSE(1,A2,A1))",
       "IFERROR((S!A1,S!A2),1)",
+      "S!A1+#VALUE!",
+      "S!A1+#NAME?",
       "IF(TRUE,1,Nope!A1)",
     ].forEach((text) => assert.equal(namesSheetsPlainly(text, isSheet), false, text));
   });
@@ -122,6 +139,14 @@ describe("the issue's formulas", () => {
 
   it("answer #REF! as on main where a sheet is not named plainly, drawing nothing", () => {
     const formulas = [
+      "=COUNTIF(IF(RAND()<0,1,S!A1+S!A1:T!A2),1)",
+      "=COUNTIF(IF(TRUE,1,S!A1+(T:S!A1)),1)",
+      "=COUNTIF(IF(RAND()<0,1,S!A1:IF(TRUE,T!A2,A1)),1)",
+      "=COUNTIF(IF(TRUE,1,S!A1:CHOOSE(1,T!A2,A1)),1)",
+      "=COUNTIF(IF(RAND()<0,1,S!(A1)),1)",
+      "=COUNTIF(IF(RAND()<0,1,S!1),1)",
+      "=COUNTIF(IF(TRUE,1,#NUM!),1)",
+      '=COUNTIF(IF(TRUE,1,"!"),1)',
       "=COUNTIF(IF(TRUE,1,S!A1:T!A2),1)",
       "=COUNTIF(IF(TRUE,1,S!A1:Nope!A2),1)",
       "=COUNTIF(IF(TRUE,1,S:T!A1),1)",

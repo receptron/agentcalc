@@ -13,14 +13,18 @@ so `=COUNTIF(IF(TRUE,1/0,S!A1+RAND()),1)` was `#REF!` too.
 - `readSheetQualifier.ts` (pure): a sheet-qualified reference or union keeps its qualifier; a calculation naming only
   sheets the workbook has (`namesOnlyKnownSheets`: no 3-D span, every `!` an error literal or a known sheet's) is read on
   the formula's own sheet when calculating it again changes nothing (no draw, clock, callback or chart, injected as
-  `calculatesAlikeAgain`), so it is not calculated an extra time there. Only a calculation naming sheets plainly
-  (`namesSheetsPlainly`: no qualified call such as `'S'!RAND()`, spaced qualifier, sheet-to-sheet range, 3-D span or
-  union) and holding no error literal ending in `!` (which a rewrite writes for `S!A1:T!A2`) is read so. `resolveSheetData` uses it.
+  `calculatesAlikeAgain`), so it is not calculated an extra time there. Only a calculation naming sheets plainly is read so
+  (`namesSheetsPlainly`, stated as what is permitted after review found forms slipping past a list of refusals): every
+  `!` outside literals and error literals is a known sheet's qualifier before a cell or a range of cells written at
+  once, nothing glued after it, and the text holds no other range, no union and no error literal (a rewrite writes one
+  for a reference it could not form, `S!A1:T!A2` or a bracketed 3-D span). A text naming no sheet passes, so the draw
+  settlement of sheet-free texts is as on main. `resolveSheetData` uses it.
 - `argumentReadAhead.ts` / `rangeErrorReads.ts`: a drawing range argument is kept on the readers' path only where it names
   a sheet the workbook may not have or names one other than plainly (`namesUnknownSheet` = not `namesSheetsPlainly`), so one naming existing sheets is settled as
   one naming none.
-- Moved pins: an XLOOKUP return array `S!A1+RAND()` / `S!A1+IFERROR(A1:RAND(),5)` on sheet S now calculates as the same
-  array naming `A1` plainly does, rather than answering `#N/A` with one draw fewer.
+- Moved pin: an XLOOKUP return array `S!A1+RAND()` on sheet S now calculates as the same array naming `A1` plainly
+  does, rather than answering `#N/A` with one draw fewer; `S!A1+IFERROR(A1:RAND(),5)` (a range to a computed end) keeps
+  main's answer.
 
 ## Checked
 
