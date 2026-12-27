@@ -97,7 +97,7 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
   const alike = reader.answersAlike(first);
   const ahead = alike ? reader.readsValueAhead && reader.answersValue(first) : reader.readsAnewAhead;
-  // Only a first answering alike reads a held value as one value: a draw beside one is held back as on main.
+  // Only a first answering alike reads a held value as one value: a draw beside a call still lifted over one is held back.
   if (!ahead || reader.liftsOverTable(`${name}(${first},${second})`, alike)) return null;
   const value = reader.evaluateKeepingTables(first);
   if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
