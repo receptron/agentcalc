@@ -226,9 +226,7 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,(5*2^(-1022)+3*x+3.003*x^2)/(10+10*x)-(3*x+3.003*x^2)/(10+10*x)+1E-20*x^2),0,2)",
   "=TAYLOR(LAMBDA(x,(2^100+2^(-530)*x+1.6*x^3)^2-(2^100+1.6*x^3)^2+x^3),0,3)",
   "=TAYLOR(LAMBDA(x,POWER(2^100+2^(-530)*x+1.6*x^3,2)-POWER(2^100+1.6*x^3,2)+x^3),0,3)",
-  "=TAYLOR(LAMBDA(x,((5*2^(-1022)*x+3*x^2)/10-3*x^2/10)*1E20+x^2),0,2)",
-  // A quotient carries its tainted step into every later one, so a later cancellation of its own is bounded too.
-  "=TAYLOR(LAMBDA(x,(2^(-1030)+x+x^3)/(1+x^2)),0,3)",
+  // A kept value off its bound's centre is read through its bound, which nested powers widen.
   "=TAYLOR(LAMBDA(x,(((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520)^64)^64*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
   "=TAYLOR(LAMBDA(x,POWER(POWER((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520,64),64)*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
   "=TAYLOR(LAMBDA(x,x*x/x),1E-200,2)",
@@ -312,5 +310,40 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
     const cases = referenceCases("taylor-rational-underflow-reference.json", isReferenceCase);
     const answered = cases.map(agrees).filter((outcome) => outcome === "answered").length;
     assert.ok(answered >= LEAST_ANSWERED_SHARE * cases.length, `answered ${answered} of ${cases.length}`);
+  });
+});
+
+// Each body at 0 to its order: a quotient coefficient whose step reads no lost coefficient through a term keeps its plain
+// value, here a normal-sized cancellation; the true series in the comment.
+const QUOTIENT_ANSWERED: [string, number, number[]][] = [
+  // (2 − 2)/0.5 at x⁴: the divisor has no odd term to carry the lost x coefficient there.
+  ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 0, 2, 0, 0]],
+  // The same through SIN's view of its lost x coefficient (#737).
+  ["SIN(2^-1023*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 2 ** -1022, 2, -(2 ** -1021), 0]],
+  // The lost constant is read at even indices only: 1 − 1 at x³ stands.
+  ["(2^(-1030)+x+x^3)/(1+x^2)", 3, [2 ** -1030, 1, -(2 ** -1030), 0]],
+  // A divisor without a linear term leaves 3/10's rounding at x² the same twice, so 0 lifted by 1E20 stays 0.
+  ["((5*2^(-1022)*x+3*x^2)/10-3*x^2/10)*1E20+x^2", 2, [0, 2 ** -1023 * 1e20, 1]],
+];
+
+// Each body at 0 to its order: a step reading a lost coefficient through a term, or b₀, stays refused.
+const QUOTIENT_REFUSED: [string, number][] = [
+  // q₃ reads the lost q₁ through 1E300·x², which lifts it to about 1E−100.
+  ["(1E-200*1E-200*x)/(1+1E300*x^2)", 3],
+  // b₀ is read by every step.
+  ["1E200/(1E-100+(1E-200*x)*1E-200)", 1],
+  // b₀ = 1 + 0·(1/(2^−100 − 2^−100)) has no bound: that quotient is no number.
+  ["x/(1+x*(1/(2^(-100)-2^(-550)*2^(-550)*2^1000)))", 1],
+  // q₀ = 0 does not absorb b₂, whose bound, about e^−1453000, leaves the range the bounds carry: conservative.
+  ["x/(1+(x*EXP(-726500+x))^2)", 2],
+];
+
+describe("TAYLOR's quotient reads a loss only through the terms of its steps (#802)", () => {
+  QUOTIENT_ANSWERED.forEach(([body, order, expected]) => {
+    it(`answers ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), expected));
+  });
+
+  QUOTIENT_REFUSED.forEach(([body, order]) => {
+    it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
   });
 });
