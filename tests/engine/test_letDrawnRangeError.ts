@@ -23,7 +23,6 @@ const LETS = [
   "LET(x,RAND(),x/0)",
   "LET(x,RAND(),IF(x<2,NA(),1))",
   "LET(x,RAND(),{1;2}*x)",
-  "LET(x,RAND(),A1:A2*x)",
   "LET(x,RAND(),y,x*2,y/0)",
   "LET(x,RAND(),SUM(x,1)/0)",
   "LET(x,RAND(),x,x)",
@@ -56,6 +55,19 @@ describe("a LET binding a draw at a range place", () => {
 
   it("keeps its error ahead of a later draw", () => {
     assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),1)&RAND()"), ["#DIV/0!", 1]);
+  });
+});
+
+describe("a LET binding a reference beside a draw", () => {
+  it("reads the reference, drawing once", () => {
+    assert.deepEqual(measured('SUMIF(LET(x,A1:A2,y,RAND(),OFFSET(x,0,0)),">0")'), [12, 1]);
+  });
+});
+
+describe("a drawing LET outside a range place", () => {
+  // AGGREGATE reads no range place, so a LET there keeps its own reading (test_aggregateDrawnTables.ts).
+  it("is read as before", () => {
+    assert.deepEqual(measured("SUM(LET(x,RAND(),x/0))"), ["#DIV/0!", 1]);
   });
 });
 

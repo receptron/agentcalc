@@ -160,19 +160,22 @@ export function keepsDrawnArgument(name: string, args: readonly string[], text: 
 /** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
  *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, `keepsOperand`
  *  permits it (it also sees a name right after `:`), and no other argument may hand a callback that could read like it. */
-const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean): boolean =>
-  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg) && keepsOperand(arg);
+const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean, atRangePlace: boolean): boolean =>
+  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg, atRangePlace) && keepsOperand(arg);
 
-/** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
-function keepsDrawnNames(text: string): boolean {
+/** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback,
+ *  unless `text`, at a range place, is one LET call binding it. */
+function keepsDrawnNames(text: string, atRangePlace: boolean): boolean {
   const handsDraw = handsDrawOnly(text);
-  const letBound = letBoundNames(text);
+  const letBound = atRangePlace && WHOLE_LET.test(text.trim()) ? letBoundNames(text) : () => false;
   return writtenNames(text).every(
     (written) =>
       (!isBareName(written) || handsDraw || letBound(written.name.toUpperCase(), written.start)) &&
       (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
   );
 }
+
+const WHOLE_LET = /^LET\(.*\)$/is;
 
 /** Whether a name at a place in `text` is one a LET in it binds, spelled as no built-in; none where `text` calls LAMBDA,
  *  whose names stand for a callback's arguments. */
@@ -197,7 +200,8 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
   const handsCallback = args.map((arg) => mayHandCallback(arg) && !handsDrawOnly(arg));
   const callbacks = handsCallback.filter(Boolean).length;
   // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
-  const kept = (arg: string, place: number): boolean => drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0));
+  const kept = (arg: string, place: number): boolean =>
+    drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0), places.has(place));
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 

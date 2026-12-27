@@ -11,9 +11,10 @@ name LET binds is no callback.
 
 ## Fix
 
-`keepsDrawnNames` permits a bare name where a LET in the argument binds it at that place (`bindingScopes` /
-`isBoundAt`), spelled as no built-in. An argument that calls LAMBDA keeps the old reading, since its names stand for a
-callback's arguments.
+`keepsDrawnNames` permits a bare name where the argument, at one of the call's range places, is one whole LET call that
+binds the name at that place (`bindingScopes` / `isBoundAt`), spelled as no built-in. An argument that calls LAMBDA
+keeps the old reading, since its names stand for a callback's arguments, and so does a LET anywhere but a range place
+(AGGREGATE's arguments among them, whose own reading `test_aggregateDrawnTables.ts` pins).
 
 ## Tests
 
@@ -24,3 +25,4 @@ LET drawing nothing, each drawing once; the issue's rows; the error kept ahead o
 
 - A LET whose body calls LAMBDA (`COUNTIF(LET(x,RAND(),MAP({1},LAMBDA(v,v/0))),1)`) still answers 0.
 - A binding name spelled as a built-in (`LET(rand,RAND(),rand/0)`) reads as before.
+- A LET beside other text at a range place (`COUNTIF(LET(x,RAND(),x/0)+1,1)`) reads as before.
