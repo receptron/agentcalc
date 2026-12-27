@@ -7,7 +7,8 @@ from a linear program (#681, #783). Three kinds of design still answered #NUM! w
 exists:
 
 - a narrow margin: the simplex stopped where the objective's gain per pivot was below its own tolerance, short of
-  the start the margin needs (`=GLM(A1:A4,B1:C4,"binomial","identity",FALSE,,,D1:D4)` on the issue's rows);
+  the start the margin needs (the restated program below reaches it with its objective unscaled; scaling t by 1/√ε
+  changed no start over a scan of designs near the margin, so it is not kept) (`=GLM(A1:A4,B1:C4,"binomial","identity",FALSE,,,D1:D4)` on the issue's rows);
 - a wide design with one column of mixed signs: the program's free coefficients and their bounds made the tableau
   large enough that the simplex ran out of work;
 - a tall design: a program over every row passes the tableau's cap, so there was no start at all.
@@ -20,8 +21,6 @@ Codex's design consult on the issue. All in `glm-positive-start-math.ts`; `glm-m
   it against its sign lowers every mean at the same terms); a column of mixed signs is split into its two signs; a
   column of zeros drops out. That leaves every row's mean at least t and every row's terms at most 1, with no
   bound rows, and the same optimum.
-- The objective counts t in units of GLM's start margin, √ε, so a gain the margin needs is far above the simplex's
-  tolerance.
 - The program is solved over a working set of rows: every row where the whole program fits the tableau's cap, else
   the rows the all-ones point misses most. After each solve, the rows outside the set whose mean is below the set's
   smallest, or whose terms are above its largest, join it, the worst of each kind first. With none, the solution is

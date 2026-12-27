@@ -16,9 +16,6 @@ import type { SpreadsheetError } from "../spreadsheet-errors";
 /** The linear program solver the start is found with. */
 export type ProgramSolver = (spec: LinearProgramSpec, meter: WorkMeter) => LinearOptimum | SpreadsheetError;
 
-// The objective counts t in units of GLM's start margin, √ε of the terms, so a gain the margin needs is far above the
-// simplex's tolerance.
-const MARGIN_SCALE = 1 / Math.sqrt(Number.EPSILON);
 // The simplex's dense tableau is allocated before its work budget is checked; no program it is given passes this.
 const MOST_TABLEAU_CELLS = 2 ** 22;
 // Programs a start may solve, and the rows of each kind the working set takes from each solution's misses.
@@ -63,14 +60,14 @@ const orientedRow = (rows: readonly number[][], orientations: readonly Orientati
 /** The cells of the simplex's tableau for `programRows` ≤ rows over `variables` columns, each starting at 0. */
 const tableauCells = (programRows: number, variables: number): number => (programRows + 1) * (variables + 2 * programRows + 1);
 
-/** The program over the working set's rows: every mean at least t, every row's terms at most 1, t scaled by the margin. */
+/** The program over the working set's rows: every mean at least t, every row's terms at most 1. */
 function programOver(oriented: readonly number[][], working: readonly number[]): LinearProgramSpec {
   const width = oriented[0]?.length ?? 0;
   const meanAtLeastT = working.map((row) => [...(oriented[row] ?? []).map((entry) => -entry), 1]);
   const termsAtMostOne = working.map((row) => [...(oriented[row] ?? []).map(Math.abs), 0]);
   const inequalities: LinearRows = { coefficients: [...meanAtLeastT, ...termsAtMostOne], rhs: [...working.map(() => 0), ...working.map(() => 1)] };
   const bounds = Array.from({ length: width + 1 }, () => ({ lower: 0, upper: Infinity }));
-  const c = [...Array.from({ length: width }, () => 0), -MARGIN_SCALE];
+  const c = [...Array.from({ length: width }, () => 0), -1];
   return { c, inequalities, equalities: { coefficients: [], rhs: [] }, bounds, whole: bounds.map(() => false) };
 }
 
