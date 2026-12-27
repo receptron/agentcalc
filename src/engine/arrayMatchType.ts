@@ -49,7 +49,7 @@ export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsVa
   if (!liftsAt(LOOKUP_VALUE_PLACE) || liftsAt(MATCH_TYPE_PLACE)) return null;
   const matchType = evaluate(matchTypeText);
   if (typeof matchType !== "number" && !writableAsValue(matchTypeText)) return null;
-  const readType = writtenMatchType(matchType, answersOnlyValues(matchTypeText, isPublicBuiltIn));
+  const readType = writtenMatchType(matchType, isSpreadsheetErrorValue(matchType) && answersOnlyValues(matchTypeText, isPublicBuiltIn));
   if (readType === null || readType === matchTypeText) return null;
   return `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${readType})`;
 }

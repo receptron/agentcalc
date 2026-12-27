@@ -16,6 +16,7 @@ describe("answersOnlyValues", () => {
     ["IF(RAND()>0.4,NA(),SUM(LET(x,1,x)))", "IF(RAND()>0.4,NA(),B1+1)", "if(A1,1,2)", "IF(A1,1)", "IF(A1,,2)", "(IF(A1,1,2))"].forEach((text) =>
       assert.equal(answersValues(text), true, text),
     );
+    ["SINGLE(Z9+1)", "@(Z9+1)", "@SUM(Z9,1)", "IF(A1,NA(),SINGLE(B1*2))", "single(1)"].forEach((text) => assert.equal(answersValues(text), true, text));
     ["IFS(A1,1,B1,2)", "CHOOSE(A1,1,B1+1)", "SWITCH(A1,1,2,3)", "SWITCH(A1,1,2)", "IFERROR(A1+1,0)", "IFNA(B1*2,NA())", "IF(A1,IF(B1,1,2),3)"].forEach((text) =>
       assert.equal(answersValues(text), true, text),
     );
@@ -26,6 +27,9 @@ describe("answersOnlyValues", () => {
       assert.equal(answersValues(text), false, text),
     );
     ["IF(RAND()<2,A1)", "IF(RAND()<2,NA(),A1)", "IF(A1,1,(B1))", "IFS(A1,1,TRUE,B1)", "CHOOSE(1,A1,1)", "IFERROR(A1,1)", "IFNA(1,A1)"].forEach((text) =>
+      assert.equal(answersValues(text), false, text),
+    );
+    ["SINGLE(A1)", "@A1", "@(A1)", "@+A1", "SINGLE(A1:A2)", "SINGLE(1,2)", "SINGLE()", "@", "SINGLE(IF(A1,B1,1))", "SINGLE (1)"].forEach((text) =>
       assert.equal(answersValues(text), false, text),
     );
     ["SWITCH(1,1,A1)", "SWITCH(1,1,2,A1)", "IF(A1,IF(B1,1,C1),3)", "IF (A1,1,2)", "IF(A1)", "LET(x,1,x)", "UNKNOWN(1)", "A1 B1"].forEach((text) =>
