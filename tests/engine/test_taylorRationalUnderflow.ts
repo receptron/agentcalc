@@ -189,11 +189,10 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,IF(x*x/x>0,x,2*x)),1E-200,1)",
   "=TAYLOR(LAMBDA(x,2^(x*x/x)),1E-200,1)",
   "=TAYLOR(LAMBDA(x,IF(TRUE,x*x/x,0)*1),1E-200,1)",
-  // A power quotient rounded below the normals is read through its bound: the bound shows the plain x⁵ off.
+  // A power quotient rounded below the normals, read by a later step through a nonzero term, is checked against its
+  // bound, which cannot vouch for the twins' cancellation.
   "=TAYLOR(LAMBDA(x,(1E30+1E-180*x+x^3)^3-(1E30+x^3)^3+x^3),0,3)",
   "=TAYLOR(LAMBDA(x,POWER(1E30+1E-180*x+x^3,3)-POWER(1E30+x^3,3)+x^3),0,3)",
-  "=TAYLOR(LAMBDA(x,(1E30+1E-180*x^2+x^5)^3-(1E30+x^5)^3+x^5),0,5)",
-  "=TAYLOR(LAMBDA(x,POWER(1E30+1E-180*x^2+x^5,3)-POWER(1E30+x^5,3)+x^5),0,5)",
   "=TAYLOR(LAMBDA(x,(2^60+2^(-630)*x+2^400*x^3+2^(-930)*x^5)^5-(2^60+2^(-630)*x+2^400*x^3)^5-5*2^(-690)*x^5+2^(-740)*x^5),0,5)",
   // So do twins whose power recurrence rounded a quotient below the normals, where the plain route cancels them.
   "=TAYLOR(LAMBDA(x,(2^100+2^(-540)*x^2+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,6)",
@@ -460,6 +459,72 @@ describe("TAYLOR's product reads a loss only through the terms of its steps (#80
   });
 
   PRODUCT_REFUSED.forEach(([body, order]) => {
+    it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
+  });
+});
+
+// Each body at 0 to its order: a whole power's coefficient whose terms read no lost coefficient keeps its plain value;
+// the true series in the comment.
+const NESTED_SQUARE = [1, 0, 0, 0.20000000000000004, 0, 0.6, 0.010000000000000004, 0, 0.06000000000000001, 0, 0.09, 0, 2, 0];
+const POWER_ANSWERED: [string, number, number[]][] = [
+  // 1 − 0.5·2 + … at x⁴ reads the lost x³ only through 2·a₁·a₃, and a₁ = 0.
+  ["(1+x^2-0.5*x^4+1E-200*1E-200*x^3)^2", 4, [1, 0, 2, 0, 0]],
+  ["POWER(1+x^2-0.5*x^4+1E-200*1E-200*x^3,2)", 4, [1, 0, 2, 0, 0]],
+  ["(1+x^2-0.5*x^4+1E-200*1E-200*x^5)^5", 8, [1, 0, 5, 0, 7.5, 0, 0, 0, -7.5]],
+  // 2^−1023 is below the normal doubles but exact, and the square lifts it to 2^−1022 at x³.
+  ["(1+x^2-0.5*x^4+(0.5^64)^16*2*x^3)^2", 4, [1, 0, 2, 2 ** -1022, 0]],
+  // From a start of 0, by repeated squaring: x⁶ is 2·(−0.5) + 1 + 2·a₂·a₄, and a₂ = 0.
+  ["(x+x^3-0.5*x^5+(0.5^64)^16*2*x^4)^2", 6, [0, 0, 1, 0, 2, 2 ** -1022, 0]],
+  ["(x+x^3-0.5*x^5+1E-200*1E-200*x^4)^2", 6, [0, 0, 1, 0, 2, 0, 0]],
+  // The cube's x⁴, 3E−330, rounds to 0, and its x⁵ does not read it: 3E60 − 3E60 + 1. #618 refused it from x⁴ on.
+  ["(1E30+1E-180*x^2+x^5)^3-(1E30+x^5)^3+x^5", 5, [0, 0, 3e-120, 0, 0, 1]],
+  ["POWER(1E30+1E-180*x^2+x^5,3)-POWER(1E30+x^5,3)+x^5", 5, [0, 0, 3e-120, 0, 0, 1]],
+  // The base's x² is vouched for, so #835's prefix checks nothing; the underflowing a₁² must not add a check.
+  ["(1+1E-200*x+(1E-200*1E-200+x)*2*x-2*x^2)^2", 2, [1, 2e-200, 0]],
+  ["POWER(1+1E-200*x+(1E-200*1E-200+x)*2*x-2*x^2,2)", 2, [1, 2e-200, 0]],
+  // The square's x⁵ is proved 0 by the check the narrowed reading skips; the sum must still read it as exact.
+  ["(1E30+1E-170*x+x^3)^2+((1E-200*1E-200+x)*2*x^4-2*x^5)", 5, [1.0000000000000001e60, 2e-140, 0, 2e30, 2e-170, 0]],
+  ["POWER(1E30+1E-170*x+x^3,2)+((1E-200*1E-200+x)*2*x^4-2*x^5)", 5, [1.0000000000000001e60, 2e-140, 0, 2e30, 2e-170, 0]],
+  // The inner cube vouches for x¹² anew, so both of the square's readings skip x¹³; #618's reading still proves it 0.
+  ["(1+0.1*x^3+0.3*x^5+(x^4+1E-160*x^6)^3)^2+((1E-200*1E-200+x)*2*x^12-2*x^13)", 13, NESTED_SQUARE],
+  ["POWER(1+0.1*x^3+0.3*x^5+POWER(x^4+1E-160*x^6,3),2)+((1E-200*1E-200+x)*2*x^12-2*x^13)", 13, NESTED_SQUARE],
+  // Miller's slope reads the subnormal p₀ and stands within 2^−40, but only through its bound.
+  ["(2E-156+x)^2", 1, [4e-312, 3.999999999998802e-156]],
+];
+
+// Each body at 0 to its order: a step reading a lost coefficient through a term, or losing a value itself, stays refused.
+const POWER_REFUSED: [string, number][] = [
+  // p₀ = 1E−400 rounds to 0, so 2·a₁·p₀ reads a lost a₁ (about 1E−100) through a 0 that is no exact one: x is 2E−300.
+  ["(1E-200+1E-200*1E-200*1E300*x)^2", 1],
+  ["(1E-200+1E-200*1E-200*1E300*x)^2", 2],
+  // A product of the repeated squaring loses its own term, about 3E−200·x⁵·1E100, which later steps read.
+  ["(1E100*x+1E-200*x^2)^3", 5],
+  // The lost x³ (about 2E−400 at x³ of the square) lifted by 1E300.
+  ["(1+x^2-0.5*x^4+1E-200*1E-200*x^3)^2*1E300", 4],
+  ["(1+1E-200*1E-200*x)^2*1E300", 2],
+  ["(x+1E-200*1E-200*x^2)^2*1E300", 4],
+  // a₀ = 0 does not absorb a₂, which has no bound: 1/(1E−200 − 1E−200) is no number.
+  ["(x+x^2*(1/(1E-200-1E-200*1E-200*1E200)))^2", 2],
+  // a₀ = 0 does not absorb a₂, whose bound leaves the range the bounds carry: conservative, the series is 0, 0, 1.
+  ["(x+(x*((1E-200)^64)^16)^2)^2", 2],
+  // Every product of the square is normal, but their x² sum, −2^−1070, is a subnormal the square loses itself.
+  ["(1+(0.5^51)^10*x-(0.5^64)^15*0.5^61*(1+0.5^50)*x^2)^2", 2],
+  // The first square's x⁴ cancels to 0 and its x⁸ loses (1E−200)²: a cancelled 0 does not absorb it at x¹².
+  ["(x+x^2-0.5*x^3+1E-200*x^4)^4-0.0625*x^12", 12],
+  // Miller's slope, 2·(a₀²)·a₁/a₀ with a₀² subnormal, is off 2·a₀ by far more than its rounding; the difference lifts it.
+  ["((2E-156+x)^2-2*2E-156*x)*1E168", 1],
+  ["(POWER(2E-156+x,2)-2*2E-156*x)*1E168", 1],
+  // Outside the grammar, so read with #618's refusals: conservative, both series are exact (#802's examples).
+  ["(1+x^2-0.5*x^4+SIN(2^-1023*x^3))^2", 4],
+  ["(x+x^3-0.5*x^5+SIN(2^-1023*x^4))^2", 6],
+];
+
+describe("TAYLOR's whole power reads a loss only through the terms of its steps (#802)", () => {
+  POWER_ANSWERED.forEach(([body, order, expected]) => {
+    it(`answers ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), expected));
+  });
+
+  POWER_REFUSED.forEach(([body, order]) => {
     it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
   });
 });

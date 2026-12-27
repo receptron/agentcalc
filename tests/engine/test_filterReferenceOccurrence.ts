@@ -15,7 +15,9 @@ const measured = (formula: string, script: readonly number[] = SCRIPT): [unknown
   return [value, draws];
 };
 
-const filter = (bound: string, displacement: string): string => `FILTER(A1:A2,A1:A2>${bound},OFFSET(A1,${displacement},0))`;
+const OFFSET_FALLBACK = "OFFSET(A1,@,0)";
+const filter = (bound: string, displacement: string, fallback = OFFSET_FALLBACK): string =>
+  `FILTER(A1:A2,A1:A2>${bound},${fallback.replace("@", displacement)})`;
 const [KEPT, EMPTY] = ["0", "99"];
 const TRAILING = '&"|"&RAND()';
 
@@ -103,17 +105,19 @@ describe("the engine's own spelling", () => {
 
 const DISPLACEMENTS = ["RAND()", "RAND()*2", "RAND()-2", "IF(TRUE,RAND())", "IF(TRUE,RAND()*2)", "RAND()<0.5"];
 const WRAPPERS = ["@1", "ROWS(@1)", "ABS(@1+0)", "POWER(@1,@2)"];
+const FALLBACKS = [OFFSET_FALLBACK, "A1:OFFSET(A1,@,0)", "OFFSET(A1,@,0):A3"];
 const GENERATED_FORMULAS = 60;
 const baseSeed = Number(process.env["FILTER_OCCURRENCE_SEED"] ?? Date.now() % 1_000_000);
 
 interface Part {
   readonly bound: string;
   readonly displacement: string;
+  readonly fallback: string;
 }
 
 /** `wrapper` with its places filled by FILTER calls over each part's bound and the displacement `displacementOf` gives. */
 const filled = (wrapper: string, parts: readonly Part[], displacementOf: (part: Part, at: number) => string): string =>
-  parts.reduce((text, part, at) => text.replace(`@${at + 1}`, filter(part.bound, displacementOf(part, at))), wrapper);
+  parts.reduce((text, part, at) => text.replace(`@${at + 1}`, filter(part.bound, displacementOf(part, at), part.fallback)), wrapper);
 
 /** The LET name binding the draw of the fallback at `at`: letters only, so no name reads as a cell. */
 const drawnName = (at: number): string => `draw${"ab".charAt(at)}`;
@@ -142,8 +146,13 @@ describe(`fallbacks FILTER reads draw in the order written, those it does not re
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_FORMULAS }).forEach(() => {
       const wrapper = pick(random, WRAPPERS);
-      const parts = (wrapper.includes("@2") ? [0, 1] : [0]).map(() => ({ bound: pick(random, [KEPT, EMPTY]), displacement: pick(random, DISPLACEMENTS) }));
-      const trailing = pick(random, ["", TRAILING]);
+      const fallbacks = wrapper.includes("@2") ? [OFFSET_FALLBACK] : FALLBACKS;
+      const parts = (wrapper.includes("@2") ? [0, 1] : [0]).map(() => ({
+        bound: pick(random, [KEPT, EMPTY]),
+        displacement: pick(random, DISPLACEMENTS),
+        fallback: pick(random, fallbacks),
+      }));
+      const trailing = parts.every(({ fallback }) => fallback === OFFSET_FALLBACK) ? pick(random, ["", TRAILING]) : "";
       const script = Array.from({ length: SCRIPT.length }, () => random());
       const formula = `${filled(wrapper, parts, ({ displacement }) => displacement)}${trailing}`;
       assertWrittenOrder(formula, writtenOrder(wrapper, parts, trailing), script);

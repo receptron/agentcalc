@@ -230,8 +230,16 @@ describe("TAYLOR of TAN, COT, SEC and CSC, bounded from the sine and cosine quot
     assert.deepEqual(answerOf("TAN(1+1E-200*x)", 2), [Math.tan(1), 3.425518820814759e-200, 0]);
   });
 
-  // The circular, not the hyperbolic, pair bounds x within half a subnormal step.
-  it("keeps a subnormal its bound holds", () => assert.deepEqual(answerOf("1*TAN(1+(1E-160*1E-160)*x)", 1), [Math.tan(1), 3.4254e-320]));
+  // The circular, not the hyperbolic, pair, and each quotient's own numerator, bound x within half a subnormal step.
+  it("keeps a subnormal its bound holds", () => {
+    assert.deepEqual(answerOf("1*TAN(1+(1E-160*1E-160)*x)", 1), [Math.tan(1), 3.4254e-320]);
+    assert.deepEqual(answerOf("1*COT(1+5*2^-1074*x)", 1), [1 / Math.tan(1), -7 * Number.MIN_VALUE]);
+    assert.deepEqual(answerOf("1*CSC(1+3*2^-1074*x)", 1), [1 / Math.sin(1), -2 * Number.MIN_VALUE]);
+  });
+
+  // Only the reading with the logarithms' routes and not TAN's refuses this lift, and that refusal stays.
+  it("keeps the refusal the logarithms' generation makes", () =>
+    assert.deepEqual(answerOf("1E280*(LOG10(1E24+1.30709196936574E-299*x)+TAN(1+2*2^-1074*x))", 1), NUM));
 });
 
 describe("TAYLOR of SQRT, bounded by Miller's recurrence (#737)", () => {
