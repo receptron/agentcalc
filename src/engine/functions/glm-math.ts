@@ -87,6 +87,8 @@ export interface GlmModel {
 export interface GlmFit extends LogitFit {
   means: number[];
   scale: number;
+  /** The fitted failure shares the summary takes, where the model takes them from η. */
+  fittedFailures?: readonly number[];
 }
 
 /** Weights divided by a common power of two when the largest is far from 1, and its exponent: a weighted system's
@@ -126,6 +128,10 @@ function weightBase({ family, link, countRange }: GlmModel, mean: number, fitted
   if (countRange === true) return mean;
   return fitted === undefined ? 1 / (family.variance(mean) * link.slope(mean) ** 2) : mean / fitted;
 }
+
+/** The fitted failure shares at η where the model takes them from η, else null. */
+const fittedFailuresAt = ({ fittedFailure }: GlmModel, design: readonly number[][], beta: readonly number[]): FittedFailures =>
+  fittedFailure === undefined ? null : etasAt(design, beta).map(fittedFailure);
 
 /** The fitted failure shares at η where the model takes them from η, else null. */
 const fittedFailuresOf = ({ fittedFailure }: GlmModel, etas: readonly number[]): FittedFailures =>
@@ -231,7 +237,7 @@ function irlsStepIn(
   beta: readonly number[],
   means: readonly number[],
 ): Read<{ target: number[]; rounding: (row: number) => number }> {
-  const weighted = irlsWeightsIn(scaling, model, data.weights, means, fittedFailuresOf(model, etasAt(data.design, beta)));
+  const weighted = irlsWeightsIn(scaling, model, data.weights, means, fittedFailuresAt(model, data.design, beta));
   const weights = weighted.scaled;
   // The working residual is formed before its weight, which alone can pass the doubles' range.
   const residuals = means.map((mean, row) => timesSlope(model, (data.ys[row] ?? 0) - mean, mean));
@@ -596,6 +602,20 @@ const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => m
 const equalCountsFit = (data: GlmData, model: GlmModel): number[] | null =>
   model.countRange === true && data.ys.every((y) => y === data.ys[0]) ? constantFit(data, model, data.ys[0] ?? Number.NaN) : null;
 
+/** Whether the design is one column of a single nonzero entry: a constant-only fit. */
+const constantOnly = (design: readonly (readonly number[])[]): boolean =>
+  design.length === 1 && (design[0] ?? []).every((entry) => entry !== 0 && entry === design[0]?.[0]);
+
+/** The means and fitted failure shares the summary takes. A constant-only fit's maximum is exactly the weighted mean
+ *  outcome and failure share, which e^η of its rounded constant misses by a rounding that a tiny failure share
+ *  magnifies into a residual; it takes those means, as the null model does. */
+function fittedShares(model: GlmModel, data: GlmData, coefficients: readonly number[], means: number[]): { means: number[]; fitted: FittedFailures } {
+  if (model.fittedFailure === undefined) return { means, fitted: null };
+  if (!constantOnly(data.design)) return { means, fitted: fittedFailuresAt(model, data.design, coefficients) };
+  const [average, failureAverage] = [weightedAverage(data), weightedAverage({ ...data, ys: data.ys.map((_, row) => failureOf(data, row)) })];
+  return { means: means.map(() => average), fitted: means.map(() => failureAverage) };
+}
+
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const average = averageOf(model, data);
@@ -608,11 +628,19 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   // Equal counts' means are the counts themselves, which e^η of their coefficients is only to a rounding.
   const means = exact === null ? meansOf(model, etasAt(data.design, coefficients)) : [...data.ys];
   if (isSpreadsheetErrorValue(means)) return means;
-  const scale = scaleOf(model, data, means, data.ys.length - coefficients.length);
-  const fitted = fittedFailuresOf(model, etasAt(data.design, coefficients));
-  const covariance = covarianceAt(model, data, means, fitted, scale);
+  const shares = fittedShares(model, data, coefficients, means);
+  const scale = scaleOf(model, data, shares.means, data.ys.length - coefficients.length);
+  const covariance = covarianceAt(model, data, shares.means, shares.fitted, scale);
   if (isSpreadsheetErrorValue(covariance)) return covariance;
-  return { coefficients, ...covariance, logLikelihood: logLikelihood(model, data, means, fitted, scale), means, scale };
+  const logLikelihoodAt = logLikelihood(model, data, shares.means, shares.fitted, scale);
+  return {
+    coefficients,
+    ...covariance,
+    logLikelihood: logLikelihoodAt,
+    means: shares.means,
+    scale,
+    ...(shares.fitted === null ? {} : { fittedFailures: shares.fitted }),
+  };
 }
 
 /** The constant-only model's log-likelihood, statsmodels' llnull: every mean the weighted mean of
@@ -627,7 +655,7 @@ function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number): numbe
 /** The summary rows under the coefficient table: POISSON.REG's, then the scale. */
 export function glmRows(model: GlmModel, data: GlmData, fit: GlmFit): CellValue[][] {
   const n = data.ys.length;
-  const fitted = fittedFailuresOf(model, etasAt(data.design, fit.coefficients));
+  const fitted = fit.fittedFailures ?? null;
   const coefficients = fit.coefficients.length;
   return [
     ["Log-Likelihood", fit.logLikelihood],

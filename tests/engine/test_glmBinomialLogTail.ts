@@ -54,6 +54,24 @@ describe("GLM's binomial log-link fit with means near 1, against high-precision 
   });
 });
 
+// Codex's rows: three identical rows of 2^125 trials, a failure share of 2^-20; a perfect constant-only fit.
+const PERFECT_TRIALS = 2 ** 125;
+const PERFECT_ROWS = [0, 1, 2].map(() => [PERFECT_TRIALS - 2 ** 105, 1, PERFECT_TRIALS]);
+// Main's log-likelihood there: the saddle-point term of each row at its own share.
+const PERFECT_LOG_LIKELIHOOD = -111.92749510729325;
+
+describe("GLM's constant-only binomial log-link fit with a tiny failure share", () => {
+  it("reports the perfect fit: no deviance, Pearson χ² or pseudo R², and main's log-likelihood", () => {
+    const table = spilledBeside('=GLM(A1:A3,B1:B3,"binomial","log",FALSE,,,C1:C3)', PERFECT_ROWS);
+    const value = (label: string): unknown => table.find((row) => row[0] === label)?.[1];
+    assert.equal(value("Deviance"), 0);
+    assert.equal(value("Pearson chi2"), 0);
+    // −expm1(0) is −0, as on main.
+    assert.ok(value("Pseudo R-squ. (CS)") === 0);
+    assertNear(value("Log-Likelihood"), PERFECT_LOG_LIKELIHOOD, "Log-Likelihood");
+  });
+});
+
 describe("failureShares", () => {
   it("takes T − s over T at or above half the trials, where T − s is exact", () => {
     const trials = 1e15;
