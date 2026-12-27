@@ -159,15 +159,6 @@ describe("a choosing call decided by a draw", () => {
     assert.deepEqual(measured("LET(t,IF(RAND()<2,A1:A3,B1:B3),ISREF(t))"), [true, 1]);
   });
 
-  it("is bound by LET as the reference a catcher answers, drawn once (#771)", () => {
-    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))"), [true, 1]);
-    assert.deepEqual(measured("LET(x,IFNA(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))"), [true, 1]);
-    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A1,A11),5),ISREF(x))"), [true, 1]);
-    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A1,A11),5),ISBLANK(x))"), [false, 1]);
-    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,1/0,A1),5),ISREF(x))"), [false, 1]);
-    assert.deepEqual(measured('LET(x,IFNA(IF(RAND()<0.5,NA(),A1),"n"),x)'), ["n", 1]);
-  });
-
   it("is bound by LET as the reference it chooses through the call it is bound in", () => {
     [
       ["IFERROR(IF($,A11,A1),5)", "ISBLANK(x)"],
@@ -192,6 +183,17 @@ describe("a choosing call decided by a draw", () => {
 
   it("draws anew in each LAMBDA call", () => {
     assert.deepEqual(measured("SUM(--MAP({1,2},LAMBDA(x,ISBLANK(IF(RAND()<0.5,A11,A1)))))"), [1, 2]);
+  });
+});
+
+describe("a drawn reference choice a catcher answers", () => {
+  it("is bound by LET as the reference a catcher answers, drawn once (#771)", () => {
+    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))"), [true, 1]);
+    assert.deepEqual(measured("LET(x,IFNA(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))"), [true, 1]);
+    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A1,A11),5),ISREF(x))"), [true, 1]);
+    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,A1,A11),5),ISBLANK(x))"), [false, 1]);
+    assert.deepEqual(measured("LET(x,IFERROR(IF(RAND()<0.5,1/0,A1),5),ISREF(x))"), [false, 1]);
+    assert.deepEqual(measured('LET(x,IFNA(IF(RAND()<0.5,NA(),A1),"n"),x)'), ["n", 1]);
   });
 });
 
