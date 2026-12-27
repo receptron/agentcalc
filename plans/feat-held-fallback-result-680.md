@@ -14,9 +14,10 @@ A held FILTER if_empty or XLOOKUP if_not_found had to be a drawing reference its
   reference; or a held reference computed with a number written before or after it (`+ - * /`).
 - `filterOccurrences.ts`: such a fallback is held whole, as a `result` span; its formula takes the range forms (a
   calculated fallback is no whole reference).
-- `evaluator.ts`: a `result` span is reserved like a reference, and the one time its call reads it, calculated as
-  written, its value written in as a literal (or held as a value), so the aggregate reads its references as references
-  (a blank or text cell skipped) and in its turn.
+- `occurrencesHeld.ts`: a `result` span is reserved like a reference. The one time its call reads it, its references
+  are resolved in the order written (`resolvedHeldReference`, a range's ends too), written into it as the references or
+  errors they are, and it is calculated, its value written in as a literal (or held as a value), so the aggregate reads
+  its references as references (a blank or text cell skipped) and in its turn.
 - Nested choices (`IF(…,OFFSET(…),…)`, `CHOOSE`) already read only the selected branch; pinned unchanged.
 
 ## Left out

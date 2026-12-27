@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
+import { answer, spilledAnswer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
@@ -32,13 +32,28 @@ describe("a fallback calculated from drawing references is held whole", () => {
     assert.deepEqual(measured(`${xlookup("99", "SUM(OFFSET(A1,RAND()*2,0),3)")}${TRAILING}`), ["4|0.8", 2]);
     assert.deepEqual(measured(xlookup("99", "10-OFFSET(A1,RAND()*2,0)")), [9, 1]);
     assert.deepEqual(measured(xlookup("99", "PRODUCT(OFFSET(A11,RAND(),0),2)")), [2, 1]);
-    assert.deepEqual(measured(xlookup("99", "COUNTA(A1:OFFSET(A1,RAND()*2,0),OFFSET(A1,RAND()-2,0))")), [3, 2]);
+    assert.deepEqual(measured(xlookup("99", "COUNTA(A1:OFFSET(A1,RAND()*2,0),OFFSET(A1,RAND()-2,0))")), [2, 2]);
     assert.deepEqual(measured("FILTER(A1:A2,A1:A2>50,MIN(OFFSET(A1,RAND()*2,0),5))"), [1, 1]);
   });
 
   it("answers its value, or its error, to the reader around the call", () => {
     assert.deepEqual(measured(`ROWS(${xlookup("99", "AVERAGE(OFFSET(A11,RAND(),0))")})`), ["#DIV/0!", 1]);
     assert.deepEqual(measured(`ISREF(${xlookup("99", "SUM(OFFSET(A1,RAND(),0))")})`), [false, 1]);
+  });
+
+  it("resolves its references in the order written, a range's ends too", () => {
+    const range = "OFFSET(A1,RAND()*2,0):OFFSET(B1,RAND()*4,0)";
+    const script = [0.3, 0.8];
+    assert.deepEqual(measured(xlookup("99", `SUM(${range})`), script), [132, 2]);
+    assert.deepEqual(measured(`FILTER(A1:A2,A1:A2>50,SUM(${range}))`, script), [132, 2]);
+    assert.deepEqual(measured(xlookup("99", "SUM(OFFSET(A1,RAND()*2,0),OFFSET(B1,RAND()*4,0))"), script), [33, 2]);
+    assert.deepEqual(measured(xlookup("99", "SUM(OFFSET(A1,RAND()-2,0):OFFSET(B1,RAND()*4,0))"), script), ["#REF!", 1]);
+    assert.deepEqual(measured(xlookup("99", "SUM(OFFSET(A1,IF(TRUE,RAND()*2),0):B3)"), script), [69, 1]);
+  });
+
+  it("spills a calculated table whole", () => {
+    const spilled = withScriptedDraws(SCRIPT, () => spilledAnswer("=FILTER(A1:A2,A1:A2>50,OFFSET(A1:A3,RAND(),0)/2)", 3, 1));
+    assert.deepEqual(spilled, { answer: [[0.5], [5.5], [10.5]], draws: 1 });
   });
 
   it("calculates it once where the formula around it is evaluated again, or among lifted keys", () => {
@@ -78,6 +93,7 @@ const GENERATED_FORMULAS = 40;
 const SCRIPT_LENGTH = 6;
 const baseSeed = Number(process.env["HELD_RESULT_SEED"] ?? Date.now() % 1_000_000);
 const ERROR_ANSWERS: readonly unknown[] = SPREADSHEET_ERRORS;
+const DRAW = "RAND()";
 
 /** A generated calculated fallback: an aggregate over references and ranges, or a one-cell reference computed with a number. */
 function generatedFallback(random: () => number): string {
@@ -103,13 +119,13 @@ function generatedCall(random: () => number): GeneratedCall {
   return { call: (fallback) => xlookup(key, fallback), misses: !["1", "11", "A2"].includes(key), wrappers: XLOOKUP_WRAPPERS, trailings: ["", TRAILING] };
 }
 
-/** What the formula reads where its call reads the fallback only on a miss: the fallback calculated first, under the
- *  script's first draws, then the formula with the call's fallback written as that value, under the draws left. */
+/** What the formula reads where its call reads the fallback only on a miss: the fallback's draws taken first, in the
+ *  order written, under the script's first numbers, each written in as the number it drew; then the rest. */
 function readOnlyOnMiss(wrap: (call: string) => string, generated: GeneratedCall, fallback: string, script: readonly number[]): [CellValue, number] {
   if (!generated.misses) return measured(wrap(generated.call("0")), script);
-  const [value, fallbackDraws] = measured(fallback, script);
-  const written = typeof value === "string" && !ERROR_ANSWERS.includes(value) ? JSON.stringify(value) : String(value);
-  const [answered, laterDraws] = measured(wrap(generated.call(written)), script.slice(fallbackDraws));
+  const fallbackDraws = fallback.split(DRAW).length - 1;
+  const drawn = fallback.split(DRAW).reduce((text, piece, at) => `${text}${String(script[at - 1] ?? 0)}${piece}`);
+  const [answered, laterDraws] = measured(wrap(generated.call(drawn)), script.slice(fallbackDraws));
   return [answered, fallbackDraws + laterDraws];
 }
 
