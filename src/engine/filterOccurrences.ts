@@ -4,7 +4,7 @@
  * - FILTER's if_empty in `FILTER(range,range<op>number,fallback)`, the include the same range compared with an
  *   unsigned number;
  * - XLOOKUP's if_not_found in `XLOOKUP(key,range,range,fallback[,mode[,mode]])`, the key written without a draw
- *   (`WRITTEN_KEY`) and the modes whole numbers;
+ *   (`WRITTEN_KEY`) or a range of keys the call is lifted over, alone in its formula, and the modes whole numbers;
  * each range written on the grid of the formula's own sheet, the fallback a reference `isHeldReference`
  * (heldReferenceText.ts) permits; and the whole formula one of that call's forms around such calls. Pure.
  */
@@ -39,6 +39,8 @@ const FILTER_FORMS = placed(withTrailingDraw(["@", "ROWS(@)", "ABS(@+0)", "POWER
 const FILTER_RANGE_FORMS = placed(["@", "ROWS(@)", "ABS(@+0)"]);
 const XLOOKUP_READERS = ["@", '@&"X"', "ISREF(@)", "ISBLANK(@)", "ROWS(@)", "SUM(@)", "ABS(@+0)", "POWER(@,@)"];
 const XLOOKUP_FORMS = placed([...withTrailingDraw(XLOOKUP_READERS), "ROW(@)"]);
+// A lifted call's operand siblings are read ahead of it, so a lifted lookup is held only as the formula's one call.
+const LIFTED_XLOOKUP_FORMS = placed([...withTrailingDraw(XLOOKUP_READERS.filter((form) => !form.includes("@,@"))), "ROW(@)"]);
 const LOWER_ASCII = /[a-z]/g;
 const LEADING_EQUALS = /^=/;
 
@@ -49,6 +51,8 @@ interface HeldCall {
   readonly fallbackOf: (args: readonly string[]) => number | null;
   readonly forms: ReadonlySet<string>;
   readonly rangeForms: ReadonlySet<string>;
+  readonly lifts: (args: readonly string[]) => boolean;
+  readonly liftedForms: ReadonlySet<string>;
 }
 
 /** `text` with its ASCII letters upper-cased and nothing else changed: Unicode folding turns `ſ` into `S`. */
@@ -73,24 +77,43 @@ function filterFallback(args: readonly string[]): number | null {
   return permitted ? FILTER_ARGUMENTS - 1 : null;
 }
 
+/** Whether an XLOOKUP's key is a written range of the grid, the call lifted over its cells. */
+const liftsKey = (args: readonly string[]): boolean => isGridReference(args[0] ?? "", true);
+
 /** XLOOKUP's if_not_found, where the call is `XLOOKUP(key, range, range, fallback[, mode[, mode]])`: the key written
- *  without a draw (`WRITTEN_KEY`), the modes whole numbers. */
+ *  without a draw (`WRITTEN_KEY`) or a range of keys, the modes whole numbers. */
 function xlookupFallback(args: readonly string[]): number | null {
   const [key = "", lookup = "", returned = "", fallback = "", ...modes] = args;
   const sized = args.length >= XLOOKUP_ARGUMENTS.min && args.length <= XLOOKUP_ARGUMENTS.max;
-  const searched = WRITTEN_KEY.test(key) && isGridReference(lookup, true) && isGridReference(returned, true);
+  const searched = (WRITTEN_KEY.test(key) || liftsKey(args)) && isGridReference(lookup, true) && isGridReference(returned, true);
   const permitted = sized && searched && isHeldReference(fallback) && modes.every((mode) => PLAIN_INTEGER.test(mode));
   return permitted ? XLOOKUP_FALLBACK : null;
 }
 
-const FILTER: HeldCall = { call: FILTER_CALL, name: "FILTER", fallbackOf: filterFallback, forms: FILTER_FORMS, rangeForms: FILTER_RANGE_FORMS };
-const XLOOKUP: HeldCall = { call: XLOOKUP_CALL, name: "XLOOKUP", fallbackOf: xlookupFallback, forms: XLOOKUP_FORMS, rangeForms: XLOOKUP_FORMS };
+const FILTER: HeldCall = {
+  call: FILTER_CALL,
+  name: "FILTER",
+  fallbackOf: filterFallback,
+  forms: FILTER_FORMS,
+  rangeForms: FILTER_RANGE_FORMS,
+  lifts: () => false,
+  liftedForms: new Set(),
+};
+const XLOOKUP: HeldCall = {
+  call: XLOOKUP_CALL,
+  name: "XLOOKUP",
+  fallbackOf: xlookupFallback,
+  forms: XLOOKUP_FORMS,
+  rangeForms: XLOOKUP_FORMS,
+  lifts: liftsKey,
+  liftedForms: LIFTED_XLOOKUP_FORMS,
+};
 
 /** The arguments of the call `call`, each without its spaces. */
 const argumentsOf = (call: string): string[] => parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1)).map((arg) => arg.trim());
 
 /** The `held` call starting at `start` of `formula` and the span of its held argument, when it is a permitted one; or null. */
-function heldFallback(held: HeldCall, formula: string, blanked: string, start: number): { call: Span; fallback: Span } | null {
+function heldFallback(held: HeldCall, formula: string, blanked: string, start: number): { call: Span; fallback: Span; lifted: boolean } | null {
   const close = closingBracket(blanked, start + held.name.length);
   const call = close < 0 ? "" : formula.slice(start, close + 1);
   const starts = argumentStarts(call);
@@ -98,14 +121,12 @@ function heldFallback(held: HeldCall, formula: string, blanked: string, start: n
   const at = starts === null ? null : held.fallbackOf(args);
   if (at === null || starts?.length !== args.length) return null;
   const from = start + (starts[at] ?? 0);
-  return { call: { start, end: close + 1 }, fallback: { start: from, end: from + (args[at] ?? "").length } };
+  return { call: { start, end: close + 1 }, fallback: { start: from, end: from + (args[at] ?? "").length }, lifted: held.lifts(args) };
 }
 
-/** Whether `formula`, each of `calls` written as one place, is one of `held`'s forms, or of its range forms where a
- *  fallback is a range. */
-function enclosesPermitted(held: HeldCall, formula: string, calls: readonly Span[], wholeCalls: boolean): boolean {
+/** Whether `formula`, each of `calls` written as one place, is one of `forms`. */
+function enclosesPermitted(forms: ReadonlySet<string>, formula: string, calls: readonly Span[]): boolean {
   const shape = withSpansWritten(formula, calls, () => CALL_PLACE).trim();
-  const forms = wholeCalls ? held.forms : held.rangeForms;
   return !formula.includes(CALL_PLACE) && forms.has(asciiUpperCase(shape));
 }
 
@@ -119,7 +140,8 @@ function occurrencesOf(held: HeldCall, formula: string): Span[] {
   const fallbacks = found.map(({ fallback }) => fallback);
   const wholeCalls = fallbacks.every(({ start, end }) => referenceEnds(formula.slice(start, end)).length === 1);
   const calls = found.map(({ call }) => call);
-  return found.length > 0 && enclosesPermitted(held, formula, calls, wholeCalls) ? fallbacks : [];
+  const forms = found.some(({ lifted }) => lifted) ? held.liftedForms : wholeCalls ? held.forms : held.rangeForms;
+  return found.length > 0 && enclosesPermitted(forms, formula, calls) ? fallbacks : [];
 }
 
 /** The if_empty arguments of `formula`'s permitted FILTER calls, in the order written, where the whole formula is a

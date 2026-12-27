@@ -43,8 +43,6 @@ describe("draws taken before a later draw", () => {
     [`ABS(${xlookup("1", "OFFSET(A1,RAND(),0)")})`, 0],
     [xlookup("99", "OFFSET(A1,RAND(),0)"), 1],
     // Every shape below keeps main's reading ahead, so its draw is taken on a hit too.
-    [xlookup("A1:A2", BLANK_FALLBACK), 1],
-    [xlookup("A3:A4", BLANK_FALLBACK), 1],
     [xlookup("ABS(1)", BLANK_FALLBACK), 1],
     [xlookup("(1)", BLANK_FALLBACK), 1],
     [xlookup("1", "OFFSET(A1,OFFSET(A1,RAND(),0),0)"), 1],
@@ -56,6 +54,8 @@ describe("draws taken before a later draw", () => {
     ["XLOOKUP(1,A1:A12,A1:A12,OFFSET(A1,RAND(),0))", 0],
     ["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RANDBETWEEN(0,1),0),0,1)", 0],
     ["XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0),RAND()*0)", 2],
+    [xlookup("A1:A2", BLANK_FALLBACK), 0],
+    [xlookup("A3:A4", BLANK_FALLBACK), 1],
   ];
   cases.forEach(([formula, count]) => {
     it(`${formula} takes ${count}`, () => assert.equal(drawsBefore(formula), count));
