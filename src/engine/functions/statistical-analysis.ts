@@ -6,7 +6,7 @@
 
 import { numberArgumentAt, blankAwareRangeReader, functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { criteriaMatchArg, type CriteriaMatch } from "../criteriaMatching";
-import { candidateRows, orderedCount, orderedSum, readCriteriaCells, readCriteriaRange, sparseOf, type CriteriaRead } from "./criteriaRows";
+import { candidateRows, orderedCount, orderedSum, readCriteriaCells, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMeetingAll, type SparseCells, type SparseCondition } from "../sparseCells";
 import { collectNumbersOrError, overNumbers } from "./statistical";
 import { worksheetPopulationStdev, worksheetPopulationVariance } from "./worksheet-spread-math";
@@ -90,9 +90,8 @@ export const rankingHandler =
 
 const rankHandler = rankingHandler(rankOf);
 
-/** How a criteria range is read: whole (`wholeRead`), or sparse where it reaches past the sheet. */
+/** How a criteria range is read: whole, or sparse where it reaches past the sheet. */
 type CriteriaReader = (context: FunctionContext, range: string) => CriteriaRead;
-const wholeRead: CriteriaReader = (context, range) => ({ dense: readCriteriaRange(context, range) });
 
 interface ReadCondition {
   read: CriteriaRead;
@@ -164,13 +163,9 @@ function matchedOf({ values, conditions }: ConditionalReads): CellValue[] | Spre
   return dense && "dense" in values ? denseMatched(values.dense.values, dense) : sparseMatched(sparseOf(values), conditions.map(sparseCondition));
 }
 
-/** The values of the value range (argument 0) in the rows that meet every condition after it, a blank one included. */
-export const matchedValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError =>
-  matchedOf(conditionalReads(args, context, wholeRead));
-
-/** The matched values as `matchedValues` finds them, but with a range reaching past the sheet read
- *  sparse, so the blank cells there are left out: what an aggregate that skips blanks reads. */
-const matchedFilledValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError =>
+/** The values of the value range (argument 0) in the rows that meet every condition after it, with a range reaching
+ *  past the sheet read sparse, so the blank cells there are left out: what an aggregate that skips blanks reads. */
+export const matchedFilledValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError =>
   matchedOf(conditionalReads(args, context, readCriteriaCells));
 
 /** The sum a lone ordering condition over a range of stored values gives from its order index, or null. */
