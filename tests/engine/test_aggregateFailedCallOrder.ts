@@ -3,7 +3,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { answer } from "./passedReferenceSheet.ts";
+import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { answer, engineValues } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const DRAWN = [0.4, 0.7];
@@ -12,8 +13,8 @@ const DRAWN = [0.4, 0.7];
 const drawn = (formula: string) => withScriptedDraws(DRAWN, () => answer(formula));
 
 const AGGREGATES = ["SUM", "AVERAGE", "MAX", "MIN", "COUNT", "COUNTA", "PRODUCT", "MEDIAN", "STDEV", "AVERAGEA", "SUMSQ", "GEOMEAN"];
-// E8 holds #N/A; "x" is #VALUE! where a number is read.
-const BESIDE = ["NA()", "1/0", "1", "A1:A2", "E8", '"x"'];
+// A11 is blank; "x" is #VALUE! where a number is read.
+const BESIDE = ["NA()", "1/0", "1", "A1:A2", "A11", '"x"'];
 const FAILING_BASES = ["RAND()/0", "1/0", "NA()+RAND()"];
 const failingCalls = (base: string): string[] => [
   `TRIMRANGE(${base})`,
@@ -53,9 +54,20 @@ describe("an aggregate over a call that fails", () => {
     );
   });
 
+  it("reads on past the failure, drawing a later argument once", () => {
+    assert.deepEqual(drawn("=COUNT(SORT(1/0),RAND())"), { answer: 1, draws: 1 });
+    assert.deepEqual(drawn("=SUM(SORT(1/0),RAND())"), { answer: "#DIV/0!", draws: 1 });
+  });
+
+  it("answers an earlier error cell first", () => {
+    const values = engineValues(["SUM(E8,SORT(1/0))", "SUM(F8,INDEX(NA(),1))", "SUM(SORT(1/0),E8)"]);
+    assert.deepEqual([...values.values()], [spreadsheetError("#N/A"), spreadsheetError("#DIV/0!"), spreadsheetError("#DIV/0!")]);
+  });
+
   it("keeps a missing sheet's #REF! ahead of an earlier error, written alone or inside the call", () => {
     assert.equal(answer("=SUM(NA(),SORT(Nope!A1))"), "#REF!");
     assert.equal(answer("=COUNT(NA(),Nope!A1)"), "#REF!");
     assert.equal(answer("=COUNT(1,FILTER(A1:A2,Nope!A1))"), "#REF!");
+    assert.equal(answer("=COUNT(SORT(1/0),SORT(Nope!A1))"), "#REF!");
   });
 });

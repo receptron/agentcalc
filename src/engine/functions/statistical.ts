@@ -62,6 +62,8 @@ export interface ArgumentValue {
   value: CellValue;
   isScalar: boolean;
   fromArrayConstant?: boolean;
+  /** Set where `value` is the error a call's calculation failed with, rather than a value it answered. */
+  failed?: boolean;
 }
 
 /** Whether an aggregate reads `arg` as a table: a held value written alone stays one, while one inside a calculation
@@ -83,7 +85,7 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
 
 /** The cells read for `arg`, as a range's; a failure read in their place as a value written there. */
 function rangeArgumentValues(arg: string, cells: CellValue[] | SpreadsheetError): ArgumentValue[] {
-  if (!Array.isArray(cells)) return [{ value: cells, isScalar: true }];
+  if (!Array.isArray(cells)) return [{ value: cells, isScalar: true, failed: true }];
   const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
   return cells.map((value) => ({ value, isScalar: false, fromArrayConstant }));
 }
