@@ -9,6 +9,7 @@ import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
 import { isBareName, writtenNames } from "./calledText";
 import { blankedLiterals } from "./percentOperator";
+import { selectedScalarOperand } from "./selectedScalarOperand";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import type { SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
@@ -55,10 +56,24 @@ export function alikeBesideDraws(text: string, isBuiltIn: (name: string) => bool
  *  union, table or range chain, which the readers read as such. A text naming a sheet keeps their path: they inspect its
  *  qualifiers (a missing sheet fails the call whole). */
 export const settlesWhereRead = (arg: string, tests: SettlingTests): boolean => {
-  if (isUnion(arg.trim())) return false;
+  const inner = drawingInner(arg, tests);
+  return inner !== null && !tests.answersTable(inner);
+};
+
+/** The range argument `arg` without its brackets, when it draws, is not decided ahead only for its draws, and is no
+ *  reference, union, range chain or text naming a sheet; else null. */
+function drawingInner(arg: string, tests: SettlingTests): string | null {
+  if (isUnion(arg.trim())) return null;
   const inner = stripOuterParens(arg.trim()).trim();
-  if (inner === "" || isSoleReference(inner) || !drawsRandomly(inner) || tests.decidedAhead(inner) || !tests.decidedBesideDraws(inner)) return false;
-  return !tests.answersTable(inner) && !tests.isRangeChain(inner) && !tests.namesSheet(inner);
+  if (inner === "" || isSoleReference(inner) || !drawsRandomly(inner) || tests.decidedAhead(inner) || !tests.decidedBesideDraws(inner)) return null;
+  return tests.isRangeChain(inner) || tests.namesSheet(inner) ? null : inner;
+}
+
+/** The operand a drawing range argument that may answer a table selects without drawing (`selectedScalarOperand`):
+ *  read alone, its error is the argument's, while any other value leaves the argument to the readers. */
+export const selectedWithoutDrawing = (arg: string, tests: SettlingTests): string | null => {
+  const inner = drawingInner(arg, tests);
+  return inner !== null && tests.answersTable(inner) ? selectedScalarOperand(inner) : null;
 };
 
 /** What a settled range argument read as: the reference its choice picks, the error it is, a value, or nothing settled
