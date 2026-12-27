@@ -9,6 +9,7 @@
 
 import { ddAdd, ddDivideBy, ddOf, ddValue, twoSum } from "./double-double-math";
 import { nearestOf, over, type Rational, ratio, UNIT_EXPONENT, unitsOf } from "./exactRational";
+import { predictorRounding } from "./glm-observed-math";
 import { constantEntry } from "./glm-settle-math";
 
 /** The design's first constant column and its entry, through which 1 = entry · (1/entry) enters the predictor. */
@@ -60,6 +61,18 @@ const RESOLVED_TAIL_SHARE = Math.sqrt(Number.EPSILON);
 /** Whether every fitted mean's upper tail 1 − μ keeps its digits: the mean's rounding, ε, is within
  *  RESOLVED_TAIL_SHARE of 1 − μ. A mean at or below ½ always does. */
 export const tailResolved = (means: readonly number[]): boolean => means.every((mean) => Number.EPSILON <= RESOLVED_TAIL_SHARE * (1 - mean));
+
+/** Whether every row's fitted mean keeps its digits against its predictor's rounding: within RESOLVED_TAIL_SHARE of
+ *  μ, so a mean a retry forms by cancellation is not taken as resolved. */
+export const predictorsResolved = (columns: readonly (readonly number[])[], coefficients: readonly number[], means: readonly number[]): boolean =>
+  means.every(
+    (mean, row) =>
+      predictorRounding(
+        columns.map((column) => column[row] ?? 0),
+        coefficients,
+      ) <=
+      RESOLVED_TAIL_SHARE * mean,
+  );
 
 /** The successes' coefficients from the failures': 1 − Σ xⱼβ′ⱼ with 1 = entry · (1/entry) on the constant column. */
 export const successCoefficients = (failureCoefficients: readonly number[], { column, entry }: ConstantColumn): number[] =>

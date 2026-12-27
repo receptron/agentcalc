@@ -22,8 +22,12 @@ is, every fitted mean's rounding ε is within √ε of its 1 − μ (`tailResolv
     smallest-share rule. A differential run of the old and new `failureSide` over generated inputs gave no diffs.
   - `tailResolved(means)`.
 - `glm.ts`: `resolvedSide` takes the first side's fit where its tail is resolved, and the other side's where that
-  one's is. It answers `#NUM!` where neither is, as #677 asks. Where the design has no other side (no constant column,
-  or failures not exact), the first fit stands as before. Models other than binomial identity fit as before.
+  one's is. A retried side must also resolve each mean against its predictor's rounding (`predictorsResolved`), so a
+  mean formed by cancellation is not taken as resolved. It answers `#NUM!` where no side is resolved, as #677 asks.
+  Where the design has no other side (no constant column, or failures not exact), the first fit stands as before.
+  Models other than binomial identity fit as before.
+- `successSide` takes a constant-only fit's coefficient exact from the counts wherever either side reflects through
+  a constant column, so a retry back onto the successes keeps #692's exact constant.
 
 ## Scope
 
@@ -39,7 +43,8 @@ is, every fitted mean's rounding ε is within √ε of its 1 − μ (`tailResolv
 - SE and Pearson χ² within a tight relative tolerance of the closed forms;
 - equal to the complemented input;
 - `#NUM!` for Codex's rows with groups near both edges (1E14 and 8E14 trials);
-- the exact constant kept on a resolved failure side;
-- `tailResolved` and `complementedSide` unit cases.
+- the exact constant kept on a resolved failure side, and on a retry back onto the successes;
+- `#NUM!` where the retry forms a mean by cancellation;
+- `tailResolved`, `predictorsResolved` and `complementedSide` unit cases.
 
 Two of these fail on main.

@@ -11,7 +11,15 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
-import { complementedSide, type ConstantColumn, constantOnlyShare, failureSide, successCoefficients, tailResolved } from "./glm-complement-math";
+import {
+  complementedSide,
+  type ConstantColumn,
+  constantOnlyShare,
+  failureSide,
+  predictorsResolved,
+  successCoefficients,
+  tailResolved,
+} from "./glm-complement-math";
 import { nearestOf, type Rational } from "./exactRational";
 import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
@@ -65,10 +73,6 @@ function outcomes(family: Family, ys: number[], trials: number[]): { ys: number[
 const exactConstant = (coefficients: readonly number[], constant: ConstantColumn, successes: readonly number[], trials: readonly number[]): Rational[] =>
   coefficients.length === 1 ? [constantOnlyShare(successes, trials, constant.entry)] : [];
 
-/** The successes' coefficients from the failures': a constant-only fit's its exact one rounded once. */
-const mappedBack = (coefficients: readonly number[], constant: ConstantColumn, exact: readonly Rational[]): number[] =>
-  exact.length === 1 ? exact.map((value) => nearestOf(value, 0)) : successCoefficients(coefficients, constant);
-
 /** The supplied design, with each column's power of two, that a saturation check reads beside the counts. */
 interface SaturationFrame {
   columns: number[][];
@@ -99,6 +103,25 @@ function sideFit(model: GlmModel, glmData: GlmData, successes: readonly number[]
   return isSpreadsheetErrorValue(fit) ? fit : { fit, rows: glmRows(model, fitted, fit), reflected };
 }
 
+interface OrientedFit {
+  fit: GlmFit;
+  rows: CellValue[][];
+  exactCoefficients: Rational[];
+}
+
+/** A retried side's fit resolves both tails: its means against 1 and against their predictors' rounding. */
+const retryResolved = (side: SideFit, design: readonly (readonly number[])[]): boolean =>
+  tailResolved(side.fit.means) && predictorsResolved(design, side.fit.coefficients, side.fit.means);
+
+/** The chosen side's coefficients on the successes, a constant-only fit's exact from the counts wherever either side
+ *  reflects through a constant column, so a retry back onto the successes keeps it. */
+function successSide(chosen: SideFit, constant: ConstantColumn | null, successes: readonly number[], trials: readonly number[]): OrientedFit {
+  const { fit, rows, reflected } = chosen;
+  const exact = constant === null ? [] : exactConstant(fit.coefficients, constant, successes, trials);
+  const mapped = reflected === null ? fit.coefficients : successCoefficients(fit.coefficients, reflected.constant);
+  return { fit: { ...fit, coefficients: exact.length === 1 ? exact.map((value) => nearestOf(value, 0)) : mapped }, rows, exactCoefficients: exact };
+}
+
 /** The first side's fit where its upper tail is resolved; else the other side's where that one is, #NUM! where it
  *  is not, and the first as before where the design has no other side. */
 function resolvedSide(first: SideFit, model: GlmModel, glmData: GlmData, successes: readonly number[], frame: SaturationFrame): Read<SideFit> {
@@ -106,18 +129,12 @@ function resolvedSide(first: SideFit, model: GlmModel, glmData: GlmData, success
   const other = first.reflected === null ? complementedSide(successes, glmData.weights, glmData.design) : null;
   if (first.reflected === null && other === null) return first;
   const second = sideFit(model, glmData, successes, frame, other);
-  return !isSpreadsheetErrorValue(second) && tailResolved(second.fit.means) ? second : NUM_ERROR;
+  return !isSpreadsheetErrorValue(second) && retryResolved(second, glmData.design) ? second : NUM_ERROR;
 }
 
 /** The fit and its summary rows, a binomial identity fit near all its trials taken on its failures and its
  *  coefficients mapped back; the rows are the same either way. */
-function orientedFit(
-  name: FamilyName,
-  model: GlmModel,
-  glmData: GlmData,
-  successes: readonly number[],
-  frame: SaturationFrame,
-): Read<{ fit: GlmFit; rows: CellValue[][]; exactCoefficients: Rational[] }> {
+function orientedFit(name: FamilyName, model: GlmModel, glmData: GlmData, successes: readonly number[], frame: SaturationFrame): Read<OrientedFit> {
   if (name !== "binomial" || model.link !== LINKS.identity) {
     const fit = fitGlm(glmData, model);
     return isSpreadsheetErrorValue(fit) ? fit : { fit, rows: glmRows(model, glmData, fit), exactCoefficients: [] };
@@ -126,10 +143,7 @@ function orientedFit(
   if (isSpreadsheetErrorValue(first)) return first;
   const chosen = resolvedSide(first, model, glmData, successes, frame);
   if (isSpreadsheetErrorValue(chosen)) return chosen;
-  const { fit, rows, reflected } = chosen;
-  if (reflected === null) return { fit, rows, exactCoefficients: [] };
-  const exact = exactConstant(fit.coefficients, reflected.constant, successes, glmData.weights);
-  return { fit: { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, exact) }, rows, exactCoefficients: exact };
+  return successSide(chosen, chosen.reflected?.constant ?? first.reflected?.constant ?? null, successes, glmData.weights);
 }
 
 // GLM(known_y, [known_x], [family], [link], [const], [has_header], [summary], [trials_or_alpha])

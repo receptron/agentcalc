@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { complementedSide, tailResolved } from "../../src/engine/functions/glm-complement-math.ts";
+import { complementedSide, predictorsResolved, tailResolved } from "../../src/engine/functions/glm-complement-math.ts";
 import { nearestOf, ratio } from "../../src/engine/functions/exactRational.ts";
 
 const FORMULA = '=GLM(A1:A3,B1:B3,"binomial","identity",FALSE,,,C1:C3)';
@@ -66,6 +66,36 @@ describe("GLM's binomial identity fit where neither side resolves its upper tail
   it("keeps a resolved failure side and its exact constant", () => {
     const table = spilledBeside('=GLM(A1:A5,B1:B5,"binomial","identity",FALSE,,,C1:C5)', RESOLVED_FAILURE_ROWS);
     assert.equal(table[COEFFICIENT_ROW]?.[1], EXACT_CONSTANT);
+  });
+});
+
+// Codex's rows: the retried side forms the x = 3 group's mean by cancellation, so its Pearson χ² loses digits.
+const CANCELLING_GROUP = 2 ** 34 - 1;
+const cancellingRows = [
+  [0, 2, CANCELLING_GROUP],
+  [5 * CANCELLING_GROUP, 2, 5 * CANCELLING_GROUP],
+  [0, 3, 1],
+  [CANCELLING_GROUP, 3, CANCELLING_GROUP],
+];
+// Codex's rows: the failure side is tried first and the fit comes back to the successes, still constant-only.
+const REVERSED_ROWS = [[199999999, 3, 200000000], ...[0, 1, 2, 3].map(() => [51000000, 3, 2 ** 53])];
+const REVERSED_CONSTANT = nearestOf(ratio(403999999n, 3n * (4n * 2n ** 53n + 200000000n)), 0);
+
+describe("GLM's binomial identity fit retried onto its other side", () => {
+  it("is #NUM! where the retry forms a mean by cancellation", () => {
+    assert.equal(spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', cancellingRows)[0]?.[0], "#NUM!");
+  });
+
+  it("keeps the exact constant on a retry back onto the successes", () => {
+    const table = spilledBeside('=GLM(A1:A5,B1:B5,"binomial","identity",FALSE,,,C1:C5)', REVERSED_ROWS);
+    assert.equal(table[COEFFICIENT_ROW]?.[1], REVERSED_CONSTANT);
+  });
+});
+
+describe("predictorsResolved", () => {
+  it("holds only where each predictor's rounding is within √ε of its mean", () => {
+    assert.equal(predictorsResolved([[1, 1]], [0.25], [0.25, 0.25]), true);
+    assert.equal(predictorsResolved([[1], [1]], [0.5, -0.5 + 2 ** -34], [2 ** -34]), false);
   });
 });
 
