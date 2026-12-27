@@ -11,7 +11,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
-import { exactDesignExponentOf, exactResidualSquares, keepsFiniteCells } from "./glm-gaussian-exponent-math";
+import { exactDesignExponentOf, exactResidualSquares, keepsFiniteCells, reportedDeviance } from "./glm-gaussian-exponent-math";
 import { type ConstantColumn, constantOnlyCoefficient, failureSide, successCoefficients } from "./glm-complement-math";
 import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
@@ -129,12 +129,13 @@ function fittedTable(
 const suppliedColumns = (read: OlsData): number[][] => [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns];
 
 /** Of two least-squares candidates, the one with the smaller residual sum of squares, exactly, provided it answers
- *  every cell `kept` answers as a number; `kept` on a tie. */
+ *  every cell `kept` answers as a number and reports no larger a deviance; `kept` on a tie. */
 function closerFit(read: OlsData, kept: Read<FittedTable>, candidate: Read<FittedTable>): Read<FittedTable> {
   if (isSpreadsheetErrorValue(candidate)) return kept;
   if (isSpreadsheetErrorValue(kept)) return candidate;
   const squares = (fit: FittedTable): bigint => exactResidualSquares(suppliedColumns(read), read.data.ys, fit.coefficients);
-  return keepsFiniteCells(kept.table, candidate.table) && squares(candidate) < squares(kept) ? candidate : kept;
+  const keepsStatistics = keepsFiniteCells(kept.table, candidate.table) && !(reportedDeviance(candidate.table) > reportedDeviance(kept.table));
+  return keepsStatistics && squares(candidate) < squares(kept) ? candidate : kept;
 }
 
 /** The fit's table: a Gaussian identity fit through columns kept exact, where dividing near 1 would round an entry,
@@ -142,7 +143,7 @@ function closerFit(read: OlsData, kept: Read<FittedTable>, candidate: Read<Fitte
  *  kept lossless). */
 function glmTable(name: FamilyName, model: GlmModel, observed: Observed, read: OlsData): Read<CellValue[][]> {
   const nearOne = fittedTable(name, model, observed, read, model.countRange === true ? losslessNearOneExponent : nearOneExponent);
-  const exactOf = name === "gaussian" && model.link === LINKS.identity ? exactDesignExponentOf(read.data.columns, observed.ys) : null;
+  const exactOf = name === "gaussian" && model.link === LINKS.identity ? exactDesignExponentOf(read.data.columns) : null;
   const chosen = exactOf === null ? nearOne : closerFit(read, nearOne, fittedTable(name, model, observed, read, exactOf));
   return isSpreadsheetErrorValue(chosen) ? chosen : chosen.table;
 }

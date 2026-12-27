@@ -53,6 +53,26 @@ const ROUNDED_ONTO_OUTCOMES = [
   [0.9047619047619047, 4],
   [1.0476190476190474, 5],
 ];
+// Codex's rows (y, x) where a candidate with the smaller exact RSS reports a far larger deviance from its rounded means.
+const REPORTED_DEVIANCE_ROWS = [
+  [0.09090909090909091, 0],
+  [0.09090909090909091, 0],
+  [0.09090909090909091, 5e-324],
+  [1.0909090909090908, 4],
+  [1.5909090909090908, 6],
+];
+// The near-1 fit reports a deviance a little above the exact least-squares RSS; the rejected candidate's is far above.
+const DEVIANCE_FACTOR = 2;
+// Codex's rows (x, y) whose cross products cancel, at units where a moment bound would have refused the exact shift.
+const CANCELLING_SCALES = [1, 2, 4, 10, 1000];
+const cancellingRows = (scale: number): number[][] => [
+  [scale * 2 ** 272, 2 ** 507],
+  [scale * 2 ** 272, -(2 ** 507)],
+  [scale * 2 ** -805, 2 ** 510],
+  [scale * 2 ** -1074, 0],
+];
+// Summary rows GLM answers, every one a number for an ordinary fit.
+const SUMMARY_ROWS = 8;
 // Exact least squares puts the intercept at (Σy − b·Σx)/n with b far below the smallest double; as doubles the
 // intercept may be one rounding either side of it.
 const INTERCEPT_ULPS = 1;
@@ -74,10 +94,21 @@ function leastSquaresIntercept(rows: readonly number[][]): number {
   return nearestOf(ratio(sy * sxx - sx * sxy, (count * sxx - sx * sx) << BigInt(UNIT_EXPONENT)), 0);
 }
 
+/** The least-squares RSS with an intercept, (n·Σy² − (Σy)² − C²/D)/n with C = n·Σxy − ΣxΣy, D = n·Σx² − (Σx)²,
+ *  exactly, rounded once. */
+function leastSquaresResidualSquares(rows: readonly number[][]): number {
+  const units = rows.map(([x = 0, y = 0]) => [unitsOf(x), unitsOf(y)]);
+  const total = (term: (x: bigint, y: bigint) => bigint): bigint => units.reduce((sum, [x = 0n, y = 0n]) => sum + term(x, y), 0n);
+  const [sx, sy, sxx, sxy, syy] = [total((x) => x), total((_, y) => y), total((x) => x * x), total((x, y) => x * y), total((_, y) => y * y)];
+  const count = BigInt(rows.length);
+  const [crossed, spread, outcomeSpread] = [count * sxy - sx * sy, count * sxx - sx * sx, count * syy - sy * sy];
+  return nearestOf(ratio(outcomeSpread * spread - crossed * crossed, (count * spread) << BigInt(2 * UNIT_EXPONENT)), 0);
+}
+
 describe("GLM's Gaussian identity fit over a column spanning past the doubles' precision", () => {
   const fitOf = (rows: readonly number[][]): CellValue[][] =>
     spilledBeside(
-      '=GLM(A1:A3,B1:B3,"gaussian","identity",FALSE)',
+      `=GLM(A1:A${rows.length},B1:B${rows.length},"gaussian","identity",FALSE)`,
       rows.map(([x, y]) => [y ?? 0, x ?? 0]),
     );
 
@@ -114,13 +145,29 @@ describe("GLM's Gaussian identity fit over a column spanning past the doubles' p
 
   it("keeps the near-1 fit where the exact one would lose a statistic it answers", () => {
     const table = spilledBeside('=GLM(A1:A5,B1:B5,"gaussian","identity",TRUE,FALSE,TRUE)', ROUNDED_ONTO_OUTCOMES);
-    const numbers = table
-      .slice(1)
-      .flatMap((row) => row.slice(1))
-      .filter((cell) => cell !== "");
-    assert.ok(
-      numbers.every((cell) => typeof cell === "number" && Number.isFinite(cell)),
-      JSON.stringify(table),
+    const coefficientRows = table.slice(1, 3);
+    const summaryRows = table.slice(3);
+    assert.deepEqual(
+      coefficientRows.map((row) => row[0]),
+      ["const", "x1"],
     );
+    assert.equal(summaryRows.length, SUMMARY_ROWS);
+    [...coefficientRows.flatMap((row) => row.slice(1, 3)), ...summaryRows.map((row) => row[1])].forEach((cell) =>
+      assert.ok(typeof cell === "number" && Number.isFinite(cell), JSON.stringify(table)),
+    );
+  });
+
+  it("keeps the near-1 fit where the exact one would report a far larger deviance", () => {
+    const table = spilledBeside('=GLM(A1:A5,B1:B5,"gaussian","identity",TRUE,FALSE,TRUE)', REPORTED_DEVIANCE_ROWS);
+    const deviance = Number(table.find((row) => row[0] === "Deviance")?.[1]);
+    const optimum = leastSquaresResidualSquares(REPORTED_DEVIANCE_ROWS.map(([y = 0, x = 0]) => [x, y]));
+    assert.ok(deviance <= DEVIANCE_FACTOR * optimum, `${deviance} vs ${optimum}`);
+  });
+
+  it("keeps a slope whose cross products cancel in every unit", () => {
+    CANCELLING_SCALES.forEach((scale) => {
+      const rows = cancellingRows(scale);
+      assert.equal(fitOf(rows)[1]?.[1], leastSquaresSlope(rows), `scale ${scale}`);
+    });
   });
 });

@@ -14,11 +14,10 @@ The rule is stated as what is permitted (review rounds 1 and 2 found four inputs
 - GLM fits the near-1 design exactly as before, for every family and link.
 - Only for Gaussian identity, and only where dividing some column near 1 would round an entry, it also fits a
   candidate design with those columns divided by `exactNearOneExponent` (the near-1 power backed off to one dividing
-  every entry exactly), provided that keeps every entry and the column's paired moments with the outcomes (Σx²,
-  Σ|xy|) stay below the largest double by pairScale's headroom (`glm-gaussian-exponent-math.ts`).
+  every entry exactly), where that keeps every entry (`glm-gaussian-exponent-math.ts`).
 - The candidate is answered only where it fits, its residual sum of squares, computed exactly from the supplied
-  columns and the mapped-back coefficients, is strictly the smaller, and it answers every cell the near-1 fit answers as
-  a finite number. Otherwise the near-1 answer stands.
+  columns and the mapped-back coefficients, is strictly the smaller, its reported deviance is no larger, and it answers
+  every cell the near-1 fit answers as a finite number. Otherwise the near-1 answer stands.
 
 So no input loses a fit or a statistic the near-1 design answers, and a changed answer is a better least-squares fit.
 
@@ -41,5 +40,6 @@ and rounded once:
 - the issue's rows, with the first x at `1e60` and `1e40` (red on main);
 - review cases: an entry only an unfloored exact shift keeps; an exact shift whose products overflow (the near-1 fit
   stands, its SE mapping back exactly); largest square and largest product on different rows; tiny outcomes beside a
-  constant, in four units each; a candidate whose means round onto the outcomes (the near-1 fit's finite statistics
-  stand).
+  constant, in four units each; cross products that cancel, in five units; a candidate whose means round onto the
+  outcomes (the near-1 fit's finite statistics stand); a candidate whose rounded means report a far larger deviance (the
+  near-1 fit's, within a factor of the exact least-squares RSS, stands).
