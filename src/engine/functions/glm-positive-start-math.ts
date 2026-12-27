@@ -12,6 +12,16 @@ import { solveLinearProgram, type LinearRows } from "./linear-program-math";
 
 // The largest share any mean can be of its row's terms; it bounds t, so the program is bounded.
 const MOST_SHARE = 1;
+// The simplex's dense tableau is allocated before its work budget is checked; past this many cells there is no start.
+const MOST_TABLEAU_CELLS = 2 ** 22;
+
+/** The cells of the program's tableau for m rows and n columns, its rows and columns as the simplex lays them out:
+ *  every free d split in two, a slack per row, and one row spare for each bound. */
+const tableauCells = (m: number, n: number): number => {
+  const programRows = 2 * m + 2 * n + 1;
+  const programColumns = 3 * n + 1;
+  return (programRows + 1) * (programColumns + 2 * programRows + 1);
+};
 
 const largestOf = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, value), -Infinity);
 
@@ -68,10 +78,12 @@ export function signedStart(design: readonly (readonly number[])[], largestMean:
 }
 
 /** The largest-margin coefficients, with the largest mean `largestMean`, in the design's own units; null where no
- *  coefficients make every mean positive or they do not map back to finite ones with every mean positive. */
+ *  coefficients make every mean positive, they do not map back to finite ones with every mean positive, or the
+ *  program's tableau would pass its cap. */
 export function positiveStart(design: readonly (readonly number[])[], largestMean: number): number[] | null {
   const largest = columnLargest(design);
   const n = largest.length;
+  if (tableauCells(design[0]?.length ?? 0, n) > MOST_TABLEAU_CELLS) return null;
   const rows = Array.from({ length: design[0]?.length ?? 0 }, (_, row) => unitRow(design, largest, row));
   const free = { lower: -Infinity, upper: Infinity };
   const bounds = [...largest.map(() => free), ...largest.map(() => ({ lower: 0, upper: Infinity })), { lower: -Infinity, upper: MOST_SHARE }];

@@ -82,6 +82,16 @@ const narrowRows = (size: number): number[][] => [
   [0, size, size / 2, 10],
   [160, 0, 0.5, 200],
 ];
+// Narrow rows whose third row's z entry is negative: no shared sign, so only the program finds a start.
+const MIXED_SIGN_ROWS = [
+  [1e-3, -2.5e-4],
+  [0.1, -0.02],
+].map(([x = 0, z = 0]) => [
+  [5, 1, 0, 10],
+  [5, 0, 1, 10],
+  [0, x, z, 10],
+  [160, 0, 0.5, 200],
+]);
 // The narrow fits differ only through the third row's tiny terms.
 const NARROW_TOLERANCE = 1e-6;
 // #681's rows beside further columns, each with one success and one failure on its own unit vector.
@@ -92,6 +102,8 @@ const wideRows = (): number[][] => {
   const unitRows = Array.from({ length: further }, (_, k) => [1, 0].map((y) => [y, 0, 0, ...Array.from({ length: further }, (_, j) => (j === k ? 1 : 0))]));
   return [...padded, ...unitRows.flat()];
 };
+// Rows enough that the program's tableau passes its cap.
+const TALL_ROWS = 2000;
 // #681's rows with counts far past 1: the Poisson start must sit at the counts' scale, not at a mean of a half.
 const LARGE_COUNT = 2 ** 80;
 const OPPOSITE_ROWS = [
@@ -234,14 +246,10 @@ describe("GLM's start without a constant column where the projected start lies o
       .forEach((pair, size) => pair.forEach((value, at) => assertNear(value, coefficients[0]?.[at] ?? Number.NaN, NARROW_TOLERANCE, `narrow ${size}`)));
   });
 
-  it("keeps refusing where no coefficients clear the margin beside a row of tiny terms", () => {
-    const table = spilledBeside('=GLM(A1:A4,B1:C4,"binomial","identity",FALSE,,,D1:D4)', narrowRows(TOO_NARROW_ROW_SIZE));
-    assert.equal(table[0]?.[0], "#NUM!");
-  });
-
   it("fits a wide design, each further column's own rows splitting evenly", () => {
     const table = spilledBeside('=GLM(A1:A20,B1:K20,"binomial","identity",FALSE)', wideRows());
     const coefficients = table.slice(1, WIDE_COLUMNS + 1).map((row) => Number(row[COEFFICIENT_COLUMN]));
+    assert.equal(coefficients.length, WIDE_COLUMNS);
     const expected = [...ON_EDGE_EXPECTED, ...Array.from({ length: WIDE_COLUMNS - ON_EDGE_EXPECTED.length }, () => 1 / 2)];
     coefficients.forEach((value, at) => assertNear(value, expected[at] ?? Number.NaN, PROJECTED_START_TOLERANCE, `column ${at}`));
   });
@@ -260,6 +268,23 @@ describe("GLM's start without a constant column where the projected start lies o
     [table[1]?.[COEFFICIENT_COLUMN], table[2]?.[COEFFICIENT_COLUMN]].forEach((value) =>
       assertNear(Number(value), POISSON_ON_EDGE, PROJECTED_START_TOLERANCE, "poisson"),
     );
+  });
+});
+
+describe("GLM's start without a constant column beside a row of tiny terms", () => {
+  it("fits narrow rows with a column of mixed signs, whose start only the largest-margin program finds", () => {
+    MIXED_SIGN_ROWS.forEach((rows) => {
+      const table = spilledBeside('=GLM(A1:A4,B1:C4,"binomial","identity",FALSE,,,D1:D4)', rows);
+      assert.equal(typeof table[1]?.[COEFFICIENT_COLUMN], "number", JSON.stringify(table[0]));
+      const design = [rows.map((row) => row[1] ?? 0), rows.map((row) => row[2] ?? 0)];
+      assert.equal(signedStart(design, 1 / 2), null);
+      assert.ok(positiveStart(design, 1 / 2) !== null);
+    });
+  });
+
+  it("keeps refusing where no coefficients clear the margin beside a row of tiny terms", () => {
+    const table = spilledBeside('=GLM(A1:A4,B1:C4,"binomial","identity",FALSE,,,D1:D4)', narrowRows(TOO_NARROW_ROW_SIZE));
+    assert.equal(table[0]?.[0], "#NUM!");
   });
 });
 
@@ -309,6 +334,11 @@ describe("positiveStart", () => {
     ];
     const start = positiveStart(design, 1e-12);
     assert.ok(start !== null && meansOf(design, start).every((mean) => mean > 0), JSON.stringify(start));
+  });
+
+  it("is null where the program's tableau would pass its cap", () => {
+    const tall = Array.from({ length: 2 }, (_, j) => Array.from({ length: TALL_ROWS }, (_, row) => (row % 2 === j ? 1 : -1 / 2)));
+    assert.equal(positiveStart(tall, 1 / 2), null);
   });
 
   it("is null without rows or columns", () => {

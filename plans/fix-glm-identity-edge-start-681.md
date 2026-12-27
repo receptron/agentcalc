@@ -45,3 +45,8 @@ column's largest entry).
 - `positiveStart`: every mean positive with the largest a half in any column units; null for infeasible designs, a
   zero row, no rows or columns, and coefficients that would not be finite; positive means beside a column whose largest entry is far above its
   others; `signedStart` for shared and mixed signs.
+
+## Left for #792
+
+The program runs only where its tableau is within a cap checked before it is built. Past the cap, where the simplex's
+tolerance loses a narrow margin, or where many columns include one of mixed signs, the fit stays `#NUM!` as on main.
