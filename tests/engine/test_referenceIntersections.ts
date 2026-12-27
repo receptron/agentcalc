@@ -181,6 +181,14 @@ describe("withIntersectionsWritten over brackets", () => {
     );
   });
 
+  it("reads a bracketed chain written as its overlap as an operand in turn", () => {
+    assert.equal(written("SUM((A1 A1:B2) A1)"), "SUM(A1)");
+    assert.equal(written("SUM(A1 (A1:B2 A1))"), "SUM(A1)");
+    assert.equal(written("(A1:B2 B1:B3) B2:C3"), "B2");
+    assert.equal(written("SUM(((A1:C3 B1:C3) (A2:C3 A1:B3)) B2)"), "SUM(B2)");
+    assert.equal(written("SUM((A1 B1) C1)"), "SUM((#NULL!) C1)");
+  });
+
   it("writes a reference under brackets deeper than the call stack goes", () => {
     const depth = DEEP_BRACKETS;
     assert.equal(written(`SUM(${"(".repeat(depth)}A1:B2${")".repeat(depth)} B2)`), "SUM(B2)");
@@ -210,6 +218,10 @@ describe("the intersection operator in a sheet", () => {
       ["=SUM(((A1:C3)) ( B:B ) (2:2))", "=SUM(A1:C3 B:B 2:2)"],
       ["=B2 (A1:C3)", "=B2 A1:C3"],
       ["=(A1) (B1)", "=A1 B1"],
+      ["=SUM((A1 A1:B2) A1)", "=SUM(A1 A1:B2 A1)"],
+      ["=SUM((A1:B2 B1:B3) B2:C3)", "=SUM(A1:B2 B1:B3 B2:C3)"],
+      ["=(A1:B2 B1:B3) B2:C3", "=A1:B2 B1:B3 B2:C3"],
+      ["=SUM((A1 B1) C1)", "=SUM(A1 B1 C1)"],
     ].forEach(([bracketed = "", plain = ""]) => assert.equal(valueBelow(rows, bracketed), valueBelow(rows, plain), bracketed));
     assert.equal(valueBelow(rows, "=(B2) A1:C3"), 5);
   });

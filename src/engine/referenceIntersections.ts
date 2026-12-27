@@ -251,8 +251,17 @@ function groupedSpans(
 
 /** `body` (a formula without its `=`) with each intersection of written references written as its overlap. A chain
  *  with a bracketed operand replaces the bare chains inside it only where every operand writes an area; anywhere else the
- *  bare runs are chained as they stand. */
+ *  bare runs are chained as they stand. A bracketed chain written as its overlap is an operand in turn, so the pass is
+ *  repeated until nothing changes: `(A1 A1:B2) A1` is `(A1) A1`, then `A1`. */
 export function withIntersectionsWritten(body: string, formulaSheet: string, read?: readonly FormulaToken[], isFunctionName = ANY_NAME_CALLS): string {
+  let written = withIntersectionsWrittenOnce(body, formulaSheet, read, isFunctionName);
+  // A loop, not recursion: each pass writes a chain of two or more operands as one, so it ends, but nesting may be deep.
+  for (let before = body; written !== before; written = withIntersectionsWrittenOnce(written, formulaSheet, undefined, isFunctionName)) before = written;
+  return written;
+}
+
+/** One pass of `withIntersectionsWritten`: the chains standing in `body` as written. */
+function withIntersectionsWrittenOnce(body: string, formulaSheet: string, read: readonly FormulaToken[] | undefined, isFunctionName: IsFunctionName): string {
   if (!body.includes(INTERSECTION_SPACE)) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
   const runs = referenceRuns(tokens);
