@@ -10,6 +10,7 @@ import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
+import { followsNameCharacter } from "./nameCharacters";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
 import { callsNothing } from "./valueCallRangeEnd";
@@ -111,20 +112,21 @@ export const keepsOperand = (text: string): boolean => {
 const ARGUMENT_JOINT = "\u0000";
 const writtenOnce = (args: readonly string[], text: string): boolean => args.join(ARGUMENT_JOINT).split(text).length === 2;
 
-/** Whether `text` is written exactly once across `args` where it is calculated: a copy inside a text literal is not. */
+/** Whether `text` is written exactly once across `args` where it is calculated: a copy inside a text literal, or one
+ *  continuing a longer name (`myDSUM(` for `DSUM(`), is not. */
 export const calculatedOnce = (args: readonly string[], text: string): boolean => {
+  if (text === "") return false;
   const joined = args.join(ARGUMENT_JOINT);
   const blanked = blankedLiterals(joined);
   const blankedText = blankedLiterals(text);
-  return startsOf(joined, text).filter((at) => blanked.startsWith(blankedText, at)).length === 1;
+  const isCopy = (at: number): boolean => blanked.startsWith(blankedText, at) && !followsNameCharacter(joined, at);
+  const scan = { at: joined.indexOf(text), copies: 0 };
+  while (scan.at !== -1 && scan.copies < 2) {
+    if (isCopy(scan.at)) scan.copies += 1;
+    scan.at = joined.indexOf(text, scan.at + text.length);
+  }
+  return scan.copies === 1;
 };
-
-/** Where each copy of `text` starts in `joined`, copies not overlapping. */
-const startsOf = (joined: string, text: string): number[] =>
-  joined
-    .split(text)
-    .slice(0, -1)
-    .reduce<number[]>((starts, piece) => [...starts, (starts.length === 0 ? 0 : (starts.at(-1) ?? 0) + text.length) + piece.length], []);
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
