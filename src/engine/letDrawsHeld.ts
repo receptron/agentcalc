@@ -1,10 +1,11 @@
 /**
  * A LET the union reading asks about (`chosenAnswer`, unionCalls.ts) has its bindings evaluated, in order, to look for a
  * union, and where none is found LET evaluates them again. Its leading bindings that are direct draws are therefore
- * drawn once, ahead, and written as the values held for them, as LET itself binds a draw; the probe and LET then read
- * the same value. Permitted in the run: a direct draw, held; a LAMBDA, a reference or a union, which both read on
- * without evaluating, left as written. The run stops at anything else, and after a draw whose value the probe does not
- * write in, since the probe reads nothing past either. Pure: finding a draw and holding its value are injected.
+ * drawn once, as the union reading reaches the LET, and written as the values held for them, as LET itself binds a
+ * draw; the probe and LET then read the same value. Permitted in the run: a direct draw, held; a LAMBDA, a reference or a union as written, which both
+ * read on past without evaluating, left as written. The run stops at anything else, and after a draw the probe does not
+ * write in as LET reads it, since past either the probe's reading and LET's may differ. Pure: finding a draw and holding
+ * its value are injected.
  */
 
 import { callParts } from "./unionCalls";
@@ -32,12 +33,8 @@ function letPairs(text: string): { pairs: { name: string; written: string }[]; a
 }
 
 /** Whether the LET `text` binds a direct draw before anything the run stops at, so the probe draws it. */
-export function bindsDrawFirst(text: string, isDirectDraw: (text: string) => boolean): boolean {
-  const pairs = letPairs(text)?.pairs ?? [];
-  const firstAt = pairs.findIndex(({ name, written }) => passedAsWritten(name, written) === null);
-  const passed = pairs.slice(0, Math.max(firstAt, 0)).flatMap(({ name, written }) => passedAsWritten(name, written) ?? []);
-  return firstAt !== -1 && isDirectDraw(substituteNames(pairs[firstAt]?.written ?? "", passed));
-}
+export const bindsDrawFirst = (text: string, isDirectDraw: (text: string) => boolean): boolean =>
+  letWithLeadingDrawsHeld(text, { isDirectDraw, hold: (written) => ({ text: written, readsOn: false }) }) !== null;
 
 /** The LET `text` with its leading direct draws written as held values, or null when it binds none first. */
 export function letWithLeadingDrawsHeld(text: string, holding: DrawHolding): string | null {
@@ -48,7 +45,8 @@ export function letWithLeadingDrawsHeld(text: string, holding: DrawHolding): str
   const drawn = { count: 0 };
   parts.pairs.every(({ name, written }, index) => {
     const bound = substituteNames(written, bindings);
-    const passed = passedAsWritten(name, bound);
+    // Classified as written: an alias of a reference (`s,r`) is a name the probe evaluates, not a reference it passes.
+    const passed = passedAsWritten(name, written);
     if (passed !== null) return bindings.push(passed) > 0;
     if (!holding.isDirectDraw(bound)) return false;
     const held = holding.hold(bound);

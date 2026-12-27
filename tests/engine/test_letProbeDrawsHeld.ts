@@ -4,11 +4,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bindsDrawFirst, letWithLeadingDrawsHeld, type DrawHolding } from "../../src/engine/letDrawsHeld.ts";
-import { askedCalls, askedCallsWritten } from "../../src/engine/unionArguments.ts";
+import { askedCalls } from "../../src/engine/unionArguments.ts";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const SCRIPT = [0.3, 0.8, 0.1];
+const LAST_DRAW = 0.7;
 type Case = readonly [string, unknown, number];
 const drawnBelow = (formula: string): { answer: unknown; draws: number } => withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
 const assertCases = (cases: readonly Case[]): void =>
@@ -28,8 +29,10 @@ describe("a LET the union reading probes and that answers no union", () => {
       // A held draw keeps LET's reading: one value marked as such, a table of one draw a table.
       ["SUM(LET(t,RAND(),IF(TRUE,ROWS(SWITCH(t,0,{1;2;3},{1;2})),(A1,B1))))", 2, 1],
       ["SUM(LET(v,RANDARRAY(1,1),IF(TRUE,TYPE(v),(A1,B1))))", 64, 1],
-      // The probe reads past a table of one draw, as it is read where it is written, and stops at an error.
-      ["SUM(LET(v,RANDARRAY(1,1),w,RAND(),IF(TRUE,w,(A1,B1))))", 0.3, 2],
+      // The run stops after a table of one draw, which the probe writes in as one value, and after an error.
+      ["SUM(LET(v,RANDARRAY(1,1),w,RAND(),IF(TRUE,w,(A1,B1))))", 0.8, 3],
+      ["SUM(LET(v,RANDARRAY(1,1),w,RANDBETWEEN(TYPE(v),TYPE(v)),IF(w=1,(A1,B1),(A2,B2))))", 3, 2],
+      ["SUM(LET(v,RANDARRAY(1,1),w,RANDBETWEEN(TYPE(v),TYPE(v)),IF(TRUE,w,(A1,B1))))", 64, 3],
       ["SUM(LET(v,RANDBETWEEN(2,1),w,RAND(),IF(TRUE,w,(A1,B1))))", 0.3, 2],
       // A draw past that error is LET's own, after the draw written before the LET.
       ["RAND()-SUM(LET(v,RANDBETWEEN(2,1),w,RAND(),IF(TRUE,w,(A1,B1))))", -0.5, 3],
@@ -41,13 +44,33 @@ describe("a LET the union reading probes and that answers no union", () => {
       ["SUM(LET(v,RAND(),IF(TRUE,v,(A1,B1))),LET(v,RAND(),IF(TRUE,v,(A1,B1))))", 1.1, 2],
       ["RAND()+SUM(LET(v,RAND(),IF(TRUE,v,(A1,B1))))", 1.1, 2],
       ["SUM(LET(v,RAND(),IF(v<0.5,(A1,B1),A2)))", 3, 1],
+      ["SUM(LET(v,RAND(),IF(TRUE,v,(A1,B1))))-SUM(LET(w,RAND(),IF(TRUE,2*w,(A1,B1))))", -1.3, 2],
+      ["RAND()-SUM(LET(v,RAND(),IF(TRUE,v,(A1,B1))))", 0.5, 2],
     ]);
+  });
+
+  it("draws as the union reading reaches each LET, after the formula's references are resolved", () => {
+    assertCases([
+      ["SUM(LET(x,RAND()*1,IF(x<0.5,(A1,B1),(A2,B2))),LET(v,RAND(),IF(v<0.5,(A1,B1),(A3,B3))))", 46, 2],
+      ["SUM(LET(t,RAND(),x,RAND()*1,IF(x<0.5,(A1,B1),(A2,B2))),LET(v,RAND(),IF(v<0.5,(A1,B1),(A3,B3))))", 26, 3],
+      ["SUM(LET(v,RAND(),IF(TRUE,(A1,B1),A1)),A1:IF(RAND()<0.5,A2,A3))", 15, 2],
+      ["SUM(LET(v,RAND(),IF(TRUE,(A1,B1),A1)),A1:IFERROR(NA(),A3))", "#VALUE!", 1],
+      // Too many arguments: read as OFFSET reads the value held, as `OFFSET(A1,0,0,1,1,1)` is.
+      ["SUM(OFFSET(A1,0,0,1,1,LET(v,RAND(),IF(TRUE,1,(A1,B1)))))", "#VALUE!", 1],
+    ]);
+    const aliasing = "SUM(LET(r,A1:B1,v,RAND(),s,r,w,RAND(),IF(TRUE,w,(A1,B1))),LET(x,RAND(),IF(x<0.5,(A1,B1),(A3,B3))))";
+    assert.deepEqual(
+      withScriptedDraws([...SCRIPT, LAST_DRAW], () => answer(`=${aliasing}`)),
+      { answer: 43.1, draws: 3 },
+    );
   });
 
   it("is read as before where the run stops ahead of a draw", () => {
     assertCases([
       ["SUM(LET(x,INDEX(A1:B1,1,2),v,RAND(),IF(TRUE,x*v,(A1,B1))))", 1.6, 2],
       ["SUM(LET(v,RAND()*2,IF(TRUE,v,(A1,B1))))", 1.6, 2],
+      ["SUM(LET(u,(A1,B1),s,u,v,RAND(),IF(TRUE,v,(A1,B1))))", 0.8, 2],
+      ["SUM(LET(f,LAMBDA(q,q),g,f,v,RAND(),IF(TRUE,v,(A1,B1))))", 0.8, 2],
       ["LET(t,LET(v,RAND(),IF(TRUE,v,(A1,B1))),t)", 0.8, 2],
       ["SUM(IF(TRUE,LET(v,RAND(),IF(TRUE,v,(A1,B1))),0))", 0.8, 2],
       // Where no union is looked for, and where a missing sheet keeps the formula's reading, the draw is LET's own.
@@ -71,6 +94,7 @@ describe("letWithLeadingDrawsHeld", () => {
       ["LET(r,A1:B1,f,LAMBDA(q,q),u,(A1,B1),v,RAND(),v)", "LET(r,A1:B1,f,LAMBDA(q,q),u,(A1,B1),v,H1,v)", ["RAND()"]],
       ["LET(r,A1,v,RANDBETWEEN(1,r),v)", "LET(r,A1,v,H1,v)", ["RANDBETWEEN(1,A1)"]],
       ["LET(v,RAND(),t,{1,2},w,RAND(),v)", "LET(v,H1,t,{1,2},w,RAND(),v)", ["RAND()"]],
+      ["LET(r,A1:B1,v,RAND(),s,r,w,RAND(),w)", "LET(r,A1:B1,v,H1,s,r,w,RAND(),w)", ["RAND()"]],
     ];
     cases.forEach(([text, expected, held]) => {
       const fake = holding();
@@ -86,17 +110,24 @@ describe("letWithLeadingDrawsHeld", () => {
   });
 
   it("is null, holding nothing, for no LET, a malformed one, or one binding no draw first", () => {
-    ["SUM(RAND())", "LET(v,RAND())", "LET(v,RAND(),w,v)x", "LET(1v,RAND(),v)", "LET(A1,RAND(),A1)", "LET(t,{1},v,RAND(),v)", "LET(v,RAND()*2,v)", ""].forEach(
-      (text) => {
+    ["SUM(RAND())", "LET(v,RAND())", "LET(v,RAND(),w,v)x", "LET(1v,RAND(),v)", "LET(A1,RAND(),A1)", "LET(t,{1},v,RAND(),v)", "LET(v,RAND()*2,v)", ""]
+      .concat(["LET(r,A1:B1,s,r,v,RAND(),v)", "LET(u,(A1,B1),s,u,v,RAND(),v)", "LET(f,LAMBDA(q,q),g,f,v,RAND(),v)"])
+      .forEach((text) => {
         const fake = holding();
         assert.equal(letWithLeadingDrawsHeld(text, fake), null, text);
         assert.deepEqual(fake.held, [], text);
-      },
-    );
+      });
   });
 
   it("agrees with bindsDrawFirst on whether anything is held", () => {
-    const texts = ["LET(v,RAND(),v)", "LET(r,A1,v,RAND(),v)", "LET(t,{1},v,RAND(),v)", "LET(v,RAND()*2,v)", "IF(TRUE,LET(v,RAND(),v))", "LET(r,A1,s,B1,s)"];
+    const texts = [
+      "LET(v,RAND(),v)",
+      "LET(r,A1,v,RAND(),v)",
+      "LET(t,{1},v,RAND(),v)",
+      "LET(v,RAND()*2,v)",
+      "IF(TRUE,LET(v,RAND(),v))",
+      "LET(r,A1,s,B1,s)",
+    ].concat(["LET(u,(A1,B1),s,u,v,RAND(),v)", "LET(f,LAMBDA(q,q),g,f,v,RAND(),v)"]);
     texts.forEach((text) =>
       assert.equal(
         bindsDrawFirst(text, (written) => DRAW.test(written)),
@@ -114,16 +145,5 @@ describe("the calls the union reading asks about", () => {
       "IF(c,(A1,B1),A2)",
     ]);
     assert.deepEqual(askedCalls("=LET(v,1,IF(v,(A1,B1),A2))"), []);
-  });
-
-  it("are written as answered, every union left as written", () => {
-    assert.equal(
-      askedCallsWritten("=SUM(LET(v,1,IF(v,(A1,B1),A2)),(A1,B1))", () => "X"),
-      "=SUM(X,(A1,B1))",
-    );
-    assert.equal(
-      askedCallsWritten("=SUM(LET(v,1,IF(v,(A1,B1),A2)),(A1,B1))", () => null),
-      "=SUM(LET(v,1,IF(v,(A1,B1),A2)),(A1,B1))",
-    );
   });
 });

@@ -4,8 +4,9 @@
  */
 
 import { decisionSpans, isDirectDraw, withDecisionsHeld } from "./heldDecisions";
-import { askedCalls, askedCallsWritten } from "./unionArguments";
-import { bindsDrawFirst, letWithLeadingDrawsHeld } from "./letDrawsHeld";
+import { askedCalls, type UnionAnswer } from "./unionArguments";
+import { isCellArray } from "./cellArray";
+import { bindsDrawFirst, letWithLeadingDrawsHeld, type DrawHolding } from "./letDrawsHeld";
 import { mayAnswerUnion } from "./unionReach";
 import { functionRegistry } from "./registry";
 import { writesBindingValue } from "./unionCalls";
@@ -42,21 +43,36 @@ const pickedReferenceOf =
 const LET_CALL = /\bLET\s*\(/i;
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
-/** `formula` evaluated by `evaluate` with the leading draws of each LET the union reading probes held (letDrawsHeld.ts),
- *  or null when it probes none that binds a draw first. */
-export function evaluatedWithLetDrawsHeld(formula: string, context: EvaluatorContext, evaluate: (formula: string) => FormulaValue): FormulaValue | null {
-  if (!mayHoldDecisions() || !LET_CALL.test(formula)) return null;
+/** `evaluate` given the union reading's answer `probe`; where `formula` asks it about a LET binding a draw first, it is
+ *  given one that holds that LET's leading draws (letDrawsHeld.ts) as the LET is asked, and they stay held throughout. */
+export function withLetProbesHolding(
+  formula: string,
+  context: EvaluatorContext,
+  probe: UnionAnswer,
+  evaluate: (answer: UnionAnswer) => FormulaValue,
+): FormulaValue {
+  if (!mayHoldDecisions() || !LET_CALL.test(formula)) return evaluate(probe);
   const reader = decisionReader(context.sheetNames);
   const isDraw = (text: string): boolean => isDirectDraw(text, reader);
   const probed = (call: string): boolean => answersUnion(call) && bindsDrawFirst(call, isDraw);
-  if (!askedCalls(formula).some(probed)) return null;
+  if (!askedCalls(formula).some(probed)) return evaluate(probe);
+  return withHoldingScope((hold) => {
+    const holding: DrawHolding = { isDirectDraw: isDraw, hold: drawHolder(context, hold) };
+    return evaluate((call) => {
+      const held = probed(call) ? letWithLeadingDrawsHeld(call, holding) : null;
+      return held === null ? probe(call) : (probe(held) ?? held);
+    });
+  });
+}
+
+/** A draw evaluated as LET evaluates a binding and held with its text; the probe reads on past it where it writes the
+ *  value in as LET reads it, which a table does not (the probe writes a one-cell table as its value). */
+function drawHolder(context: EvaluatorContext, hold: (value: FormulaValue, written?: string) => string): DrawHolding["hold"] {
   const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);
   const evaluateAsProbed = failureAsValue(context.evaluateFormula);
-  return withHoldingScope((hold) => {
-    const holdDraw = (written: string): { text: string; readsOn: boolean } => {
-      const text = hold(evaluateShaped(written), written);
-      return { text, readsOn: writesBindingValue(evaluateAsProbed(text)) };
-    };
-    return evaluate(askedCallsWritten(formula, (call) => (probed(call) ? letWithLeadingDrawsHeld(call, { isDirectDraw: isDraw, hold: holdDraw }) : null)));
-  });
+  return (written) => {
+    const value = evaluateShaped(written);
+    const text = hold(value, written);
+    return { text, readsOn: !isCellArray(value) && writesBindingValue(evaluateAsProbed(text)) };
+  };
 }

@@ -171,9 +171,6 @@ export function askedCalls(formula: string): string[] {
   return asked;
 }
 
-/** `formula` with each call `spreadUnionArguments` asks about written as `answer` gives it, every union as written. */
-export const askedCallsWritten = (formula: string, answer: UnionAnswer): string => argumentsWritten(formula, { answer, spreadsAreas: false });
-
 /** `formula` with its arguments written anew by `reading`, in one pass. */
 function argumentsWritten(formula: string, reading: Reading): string {
   if (!MAY_HOLD_UNION.test(formula)) return formula;
