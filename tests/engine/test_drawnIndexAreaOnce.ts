@@ -8,7 +8,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { decidedLiteral, drawnIndexArea, withDrawnIndexAreaDecided } from "../../src/engine/drawnIndexArea.ts";
-import { drawsSurelyOnce } from "../../src/engine/drawnAreaGrammar.ts";
+import { callsOneDrawUnskipped } from "../../src/engine/drawnAreaGrammar.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 // A1:A4 hold 1 to 4.
@@ -131,6 +131,13 @@ describe("a cell beside the permitted form", () => {
       ["=ROWS(INDEX((A1:A2,A3:A4),1,1,RAND()+))", "#ERROR!", 0],
     ];
     asOnMain.forEach(([formula, answer, count]) => assert.deepEqual(drawnAnswer(formula, AREA_ONE_FIRST), { answer: [[answer]], draws: count }, formula));
+    const failedBeforeTheDraw: readonly (readonly [string, CellValue])[] = [
+      ["=ROWS(INDEX((A1:A2,A3:A4),1,1,MOD(1/0,RAND())))", "#DIV/0!"],
+      ["=SUM(A1:INDEX((A1:A2,A3:A4),1,1,ROUND(1/0,RAND())))", "#DIV/0!"],
+      ["=ISREF(INDEX((A1:A2,A3:A4),1,1,CHOOSE(0,1)+RAND()))", false],
+      ["=SUM(A1:INDEX((A1:A2,A3:A4),1,1,RANDBETWEEN(1/0,2)))", "#DIV/0!"],
+    ];
+    failedBeforeTheDraw.forEach(([formula, answer]) => assert.deepEqual(drawnAnswer(formula, AREA_ONE_FIRST), { answer: [[answer]], draws: 0 }, formula));
     const zzz = [{ name: "ZZZ1", refersTo: "=IF(RAND()<0.5,A1,A3)" }];
     assert.deepEqual(drawnAnswer("=INDEX(ZZZ1,1,1,1+INT(2*RAND()))", AREA_ONE_FIRST, zzz), { answer: [["#REF!"]], draws: 2 });
   });
@@ -233,7 +240,16 @@ describe("decidedLiteral", () => {
   });
 });
 
-describe("drawsSurelyOnce", () => {
+describe("drawnIndexArea and callsOneDrawUnskipped on deep formulas", () => {
+  it("answer without exhausting the stack", () => {
+    const deep = 10000;
+    const readers = `${"SUM(".repeat(deep)}INDEX(A1:A4,1,1,RAND())${")".repeat(deep)}`;
+    assert.equal(readers.slice(drawnIndexArea(readers)?.start, drawnIndexArea(readers)?.end), "RAND()");
+    assert.equal(callsOneDrawUnskipped(`${"ABS(".repeat(deep)}RAND()${")".repeat(deep)}`), false);
+  });
+});
+
+describe("callsOneDrawUnskipped", () => {
   it("admits a scalar expression that surely draws once", () => {
     [
       "RAND()",
@@ -246,7 +262,7 @@ describe("drawsSurelyOnce", () => {
       "1+INT(300%*RAND())",
       "TRUNC(RAND()*2)+1",
       "RAND()>=0.5",
-    ].forEach((area) => assert.ok(drawsSurelyOnce(area), area));
+    ].forEach((area) => assert.ok(callsOneDrawUnskipped(area), area));
   });
 
   it("refuses anything else", () => {
@@ -277,6 +293,6 @@ describe("drawsSurelyOnce", () => {
       "RAND ()",
       "RANDBETWEEN(RAND(),2)",
     ];
-    refused.forEach((area) => assert.equal(drawsSurelyOnce(area), false, area));
+    refused.forEach((area) => assert.equal(callsOneDrawUnskipped(area), false, area));
   });
 });

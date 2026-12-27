@@ -1,8 +1,9 @@
 /**
- * Whether an INDEX area, as a cell formula reads it, is a scalar expression that surely draws exactly once: numbers,
- * arithmetic and comparison operators, brackets and a few scalar functions called with the arguments they take, one of
- * them `RAND` or `RANDBETWEEN`, read whatever any choice decides (in no branch of `IF` or `CHOOSE`). The grammar is
- * permitted, not inferred: text, names, references, arrays, `&`, `@`, `:` and anything else are refused. Pure.
+ * Whether an INDEX area, as a cell formula reads it, is a scalar expression calling one draw that no choice can skip:
+ * numbers, arithmetic and comparison operators, brackets and a few scalar functions called with the arguments they take,
+ * one of them `RAND` or `RANDBETWEEN`, read whatever any `IF` or `CHOOSE` decides. Such an area draws once, or fails
+ * before its draw (`MOD(1/0,RAND())`) and then fails alike at every reading, drawing nothing. The grammar is permitted,
+ * not inferred: text, names, references, arrays, `&`, `@`, `:` and anything else are refused. Pure.
  */
 
 // Each permitted function and the fewest and most arguments it takes.
@@ -24,6 +25,8 @@ const DRAWS = new Set(["RAND", "RANDBETWEEN"]);
 const CHOOSING = new Set(["IF", "CHOOSE"]);
 const BINARY = new Set(["+", "-", "*", "/", "^", "<", ">", "=", "<=", ">=", "<>"]);
 const SIGNS = new Set(["+", "-"]);
+// Deeper brackets are refused rather than read, keeping the recursive reading within the stack.
+const MOST_NESTING = 64;
 const NUMBER = /^\d+(?:\.\d+)?%?$/;
 // Spaces, a number, a function name before its `(`, or an operator or bracket; anything else stops the reading.
 const TOKEN = /\s+|\d+(?:\.\d+)?%?|[A-Za-z][A-Za-z.]*(?=\()|<=|>=|<>|[-+*/^<>=(),]/y;
@@ -95,10 +98,20 @@ function readArguments(reading: AreaReading, choosing: boolean, chosen: boolean)
   return reading.tokens[reading.at - 1] === ")" ? counted.arguments : null;
 }
 
-/** Whether `area` is a permitted scalar expression that surely draws exactly once. */
-export function drawsSurelyOnce(area: string): boolean {
+/** How deeply `tokens` nest brackets at most. */
+const deepestNesting = (tokens: readonly string[]): number =>
+  tokens.reduce(
+    (depth, token) => {
+      const current = depth.current + (token === "(" ? 1 : token === ")" ? -1 : 0);
+      return { current, most: Math.max(depth.most, current) };
+    },
+    { current: 0, most: 0 },
+  ).most;
+
+/** Whether `area` is a permitted scalar expression calling one draw that no choice skips. */
+export function callsOneDrawUnskipped(area: string): boolean {
   const tokens = areaTokens(area);
-  if (tokens === null || tokens.length === 0) return false;
+  if (tokens === null || tokens.length === 0 || deepestNesting(tokens) > MOST_NESTING) return false;
   const reading: AreaReading = { tokens, at: 0, draws: 0, skippable: 0 };
   return readExpression(reading, false) && reading.at === tokens.length && reading.draws === 1 && reading.skippable === 0;
 }

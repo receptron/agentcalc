@@ -10,7 +10,7 @@ import { unionPieces } from "./referenceAreas";
 import { referenceBounds } from "./referenceArithmetic";
 import { argumentSpans, scanBrackets } from "./streamSeedSlot";
 import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, type CallSpan } from "./indexRangeEnds";
-import { drawsSurelyOnce } from "./drawnAreaGrammar";
+import { callsOneDrawUnskipped } from "./drawnAreaGrammar";
 import { isOnExcelGrid } from "./excelGrid";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
@@ -84,13 +84,13 @@ function indexCallIn({ text, closes }: ScannedFormula, span: CallSpan): CallSpan
 }
 
 /** The span of the area of the INDEX call at `call`, when the call picks from a bounded reference or union on the grid
- *  at plain positions and its area surely draws once (`drawsSurelyOnce`); null otherwise. */
+ *  at plain positions and its area calls one draw no choice skips (`callsOneDrawUnskipped`); null otherwise. */
 function drawnAreaOf(formula: ScannedFormula, call: CallSpan): CallSpan | null {
   const args = argumentsOf(formula, call.start + INDEX_NAME_LENGTH, call);
   const [reference = "", row = "", column = "", area = ""] = args?.map(({ start, end }) => formula.text.slice(start, end)) ?? [];
   const pieces = unionPieces(reference);
   if (args?.length !== INDEX_MOST_ARGUMENTS || pieces === null || !pieces.every(isBoundedOnGrid)) return null;
-  return [row, column].every(isPlainPosition) && drawsSurelyOnce(area) ? (args[INDEX_AREA_ARGUMENT] ?? null) : null;
+  return [row, column].every(isPlainPosition) && callsOneDrawUnskipped(area) ? (args[INDEX_AREA_ARGUMENT] ?? null) : null;
 }
 
 /** Whether `piece` is a bounded reference whose every corner lies on Excel's grid. */
@@ -111,13 +111,18 @@ export function drawnIndexArea(formula: string): CallSpan | null {
   if (formula.includes("!")) return null;
   const blanked = blankedLiterals(formula);
   const scanned: ScannedFormula = { text: formula, blanked, closes: scanBrackets(blanked).closes };
-  const descend = (span: CallSpan): CallSpan | null => {
-    const call = indexCallIn(scanned, span);
+  return areaThroughReaders(scanned, trimmedSpan(formula, { start: 0, end: formula.length }));
+}
+
+/** The drawn area of the INDEX call `span` reads through permitted readers, followed in a loop so depth costs no stack. */
+function areaThroughReaders(scanned: ScannedFormula, span: CallSpan): CallSpan | null {
+  let current: CallSpan | null = span;
+  while (current !== null) {
+    const call = indexCallIn(scanned, current);
     if (call !== null) return drawnAreaOf(scanned, call);
-    const read = readArgument(scanned, span);
-    return read === null ? null : descend(read);
-  };
-  return descend(trimmedSpan(formula, { start: 0, end: formula.length }));
+    current = readArgument(scanned, current);
+  }
+  return null;
 }
 
 // A number as a cell writes one plainly, which bracketing would make read as an area written otherwise.

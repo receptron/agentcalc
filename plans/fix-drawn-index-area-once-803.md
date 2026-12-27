@@ -21,9 +21,10 @@ no defined name or table: one INDEX call, alone or as one end of a range from a 
 `COUNTA`, `COUNT`, `SINGLE`, `ROWS`, `COLUMNS`, `ROW`, `COLUMN`, `ISREF`, `SHEET`, `FORMULATEXT`, `TRIMRANGE` with plain
 modes or `CELL` with an info type, each reading it as its one argument; the INDEX picks from a bounded reference or union
 of references on the grid, at positions written as whole numbers or rectangular arrays of them, and its area is a scalar
-expression of a small token grammar (`drawsSurelyOnce`, `drawnAreaGrammar.ts`): numbers, arithmetic and comparison
+expression of a small token grammar (`callsOneDrawUnskipped`, `drawnAreaGrammar.ts`): numbers, arithmetic and comparison
 operators, brackets and `RAND`, `RANDBETWEEN`, `INT`, `ABS`, `TRUNC`, `ROUND*`, `MOD`, `IF`, `CHOOSE` at their arities,
-calling exactly one draw that no choice can skip. Nothing else in such a formula draws, so the order of draws cannot
+calling exactly one draw that no choice can skip; such an area draws once, or fails before its draw (`MOD(1/0,RAND())`)
+and then fails alike at every reading, drawing nothing. Nothing else in such a formula draws, so the order of draws cannot
 change. Every other formula is calculated as written. The area is evaluated as the cell would read it, and a formula error
 it throws is written as that error.
 
