@@ -11,6 +11,7 @@ import { negativeBinomialFractionLogTerm } from "./nb-fraction-log-term-math";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
 import { logGamma } from "./special-functions";
+import type { Tails } from "./glm-tail-math";
 
 export type FamilyName = "gaussian" | "binomial" | "poisson" | "gamma" | "negativebinomial";
 export const FAMILY_NAMES: readonly FamilyName[] = ["gaussian", "binomial", "poisson", "gamma", "negativebinomial"];
@@ -28,9 +29,10 @@ export interface Family {
   validOutcomes: (ys: readonly number[], weights: readonly number[]) => boolean;
   validMean: (mean: number) => boolean;
   start: (y: number, average: number) => number;
-  /** The observation's share of the deviance, twice its unit deviance times its weight. */
-  deviance: (y: number, mean: number, weight: number) => number;
-  logLikelihood: (y: number, mean: number, weight: number, scale: number) => number;
+  /** The observation's share of the deviance, twice its unit deviance times its weight; a binomial's from its tails
+   *  where given. */
+  deviance: (y: number, mean: number, weight: number, tails?: Tails) => number;
+  logLikelihood: (y: number, mean: number, weight: number, scale: number, tails?: Tails) => number;
 }
 
 /** x ln(x / m) + m − x, 0 ln 0 read as 0. */
@@ -84,9 +86,11 @@ const binomial: Family = {
   validOutcomes: (ys, weights) => ys.every((y, row) => y >= 0 && y <= 1 && (weights[row] ?? 0) > 0 && Number.isFinite(weights[row] ?? 0)),
   validMean: (mean) => mean > 0 && mean < 1,
   start: (y) => halfwayToAverage(y, EVEN_ODDS),
-  deviance: (y, mean, weight) => 2 * (halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (1 - y), weight * (1 - mean))),
+  deviance: (y, mean, weight, tails) =>
+    2 * (halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (tails?.observed ?? 1 - y), weight * (tails?.fitted ?? 1 - mean))),
   // ln C(n, ny) μ^(ny) (1 − μ)^(n − ny) by the saddle point: ln Γ of n would cancel away past a million trials.
-  logLikelihood: (y, mean, weight) => binomialLogTerm(weight * y, weight, mean, 1 - mean),
+  logLikelihood: (y, mean, weight, _scale, tails) =>
+    binomialLogTerm(weight * y, weight, mean, tails?.fitted ?? 1 - mean, tails === undefined ? undefined : weight * tails.observed),
 };
 
 /** The negative binomial family with variance μ + αμ², α fixed. */

@@ -19,6 +19,7 @@ import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
 import { losslessNearOneExponent, nearOneExponent } from "./pairScale";
 import { glmModel } from "./glm-model";
+import { failureShares } from "./glm-tail-math";
 import { saturatedCandidate } from "./glm-saturation-math";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
@@ -122,7 +123,9 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(observed)) return observed;
   const exponentOf = model.countRange === true ? losslessNearOneExponent : nearOneExponent;
   const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
-  const glmData = { ...observed, design: data.design };
+  // Under the binomial's log link a mean near 1 keeps its failure share only where the counts give it.
+  const failures = model.fittedFailure === undefined ? {} : { failures: failureShares(read.data.ys, trials) };
+  const glmData = { ...observed, design: data.design, ...failures };
   const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
   const oriented = orientedFit(name, model, glmData, read.data.ys, frame);
   if (isSpreadsheetErrorValue(oriented)) return oriented;
