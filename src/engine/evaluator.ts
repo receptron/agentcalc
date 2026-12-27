@@ -131,10 +131,11 @@ const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
 /** Whether the call `name` is the cell's whole formula `written`, read as written: no reader around it reads it again
- *  or as a range, no reference call was resolved (and drawn) ahead of it, and no unary `+` made a draw whole. */
-function isWholeCellCall(name: string, written: string, resolved: string, context: EvaluatorContext): boolean {
-  const text = written.trim();
-  if (context.rootFormula?.trim() !== text || resolved.trim() !== text || withoutUnaryPlus(text) !== text) return false;
+ *  or as a range, no reference call was resolved (and drawn) ahead of it, and no unary `+` made a draw whole in the
+ *  text as `read` (its unions written). */
+function isWholeCellCall(name: string, { inlined, resolved, read }: WrittenForms, context: EvaluatorContext): boolean {
+  const text = inlined.trim();
+  if (context.rootFormula?.trim() !== text || resolved.trim() !== text || withoutUnaryPlus(read.trim()) !== read.trim()) return false;
   const [, writtenName, argsStr] = text.match(SIMPLE_CALL) ?? [];
   return writtenName?.toUpperCase() === name && argsStr !== undefined && !closesBeforeEnd(argsStr);
 }
@@ -410,7 +411,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const ranges = new Map<string, FormulaValue>();
   const { resolved, comparedForm } = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  const written: WrittenForms = { inlined, resolved: comparedForm, ranges };
+  const written: WrittenForms = { inlined, resolved: comparedForm, read: resolved, ranges };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
@@ -418,11 +419,13 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 interface WrittenForms {
   inlined: string;
   resolved: string;
+  read: string;
   ranges: Map<string, FormulaValue>;
 }
 
 /** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
-function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: WrittenForms, context: EvaluatorContext): FormulaValue {
+function evaluateReferenced(referenced: string, written: WrittenForms, context: EvaluatorContext): FormulaValue {
+  const { inlined, resolved, ranges } = written;
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
@@ -517,7 +520,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
           {
             evaluator: context,
             tests: settlingTests(reading),
-            written: isWholeCellCall(normalizedFuncName, inlined, resolved, context) ? handedArgs : undefined,
+            written: isWholeCellCall(normalizedFuncName, written, context) ? handedArgs : undefined,
           },
           earlierError,
           (arg, place) =>

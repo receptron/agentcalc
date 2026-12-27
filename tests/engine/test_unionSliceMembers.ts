@@ -243,6 +243,10 @@ describe("a union beside an earlier drawn table that fails", () => {
     [
       ["SUMIF(RANDARRAY(0),1,IF(TRUE,#REF!,(TAKE(A1:A2,1),A3)))", "SUMIF(RANDARRAY(0),1,IF(TRUE,#REF!,(A1,A3)))"],
       ["XLOOKUP(AREAS((TAKE(A1:A2,1),A3)),RANDARRAY(0),#REF!)", "XLOOKUP(AREAS((A1,A3)),RANDARRAY(0),#REF!)"],
+      ["COUNTIFS(A1,RAND(),RAND(),AREAS((TAKE(A1:A2,+1),A3)))", "COUNTIFS(A1,RAND(),RAND(),AREAS((A1,A3)))"],
+      ["SUMIFS(A1,A1,RAND(),IF(RAND()<0.7,1/0,NA()),SUM((TAKE(A1:A2,+1),A3)))", "SUMIFS(A1,A1,RAND(),IF(RAND()<0.7,1/0,NA()),SUM((A1,A3)))"],
+      ["SUMIFS(A1,A1,RAND(),IF(RAND()<0.7,1/0,NA()),SUM((INDEX(A1:A2,+1),A3)))", "SUMIFS(A1,A1,RAND(),IF(RAND()<0.7,1/0,NA()),SUM((A1,A3)))"],
+      ["SUMIFS(A1,A1,RAND(),IF(RAND()<0.7,1/0,NA()),SUM((DROP(A1:A2,+1),A3)))", "SUMIFS(A1,A1,RAND(),IF(RAND()<0.7,1/0,NA()),SUM((A2,A3)))"],
     ].forEach(([sliced = "", written = ""]) => {
       const measure = (formula: string): unknown => {
         const { answer: answered, draws } = withScriptedDraws([0.5, 0.6], () => answer(formula));
