@@ -9,7 +9,7 @@ import { stripOuterParens } from "./outerParens";
 import { callParts } from "./unionCalls";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
-import { answersAnew, callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
+import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { blankedWords, holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
@@ -20,7 +20,6 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { isFormulaError, propagatedError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
 import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
-import { SAMPLERS } from "./streamSeedSlot";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
 
@@ -196,7 +195,7 @@ const isWholeLet = (arg: string): boolean => {
  *  unless `ownNames` and a LET in `text` binds it, spelled as no built-in. At a range place, a LET permittedValueLet.ts
  *  permits is kept too. */
 function keepsDrawnNames(text: string, ownNames: boolean, atRangePlace: boolean): boolean {
-  if (atRangePlace && isWholeLet(text) && isPermittedValueLet(blankedWords(text.trim()), LET_RULES)) return true;
+  if (atRangePlace && isWholeLet(text) && !WRITES_TEXT.test(text) && isPermittedValueLet(blankedWords(text.trim()), LET_RULES)) return true;
   const handsDraw = handsDrawOnly(text);
   const scopes = ownNames ? bindingScopes(text) : [];
   const boundInText = (written: WrittenName): boolean =>
@@ -208,15 +207,18 @@ function keepsDrawnNames(text: string, ownNames: boolean, atRangePlace: boolean)
   );
 }
 
-const readsReferences = (name: string): boolean => {
-  const definition = functionRegistry.get(name);
-  return definition === undefined || categoryOf(definition) === "Lookup & Reference";
-};
+// A permitted LET is read again, so its calls are only those answering from numbers, logicals and errors alone: no
+// reference, sampler, clock or text, which may read as a date in the year the second read sees.
+const NUMERIC_CALLS = new Set(
+  "IF IFS IFERROR IFNA CHOOSE SWITCH AND OR NOT XOR NA ISERROR ISERR ISNA ISNUMBER ABS SIGN INT TRUNC ROUND ROUNDUP ROUNDDOWN MOD POWER SQRT EXP LN LOG LOG10 MIN MAX SUM PRODUCT".split(
+    " ",
+  ),
+);
+// A string literal or a joining `&` writes text.
+const WRITES_TEXT = /["&]/;
 
 const LET_RULES = {
-  // A lookup or reference function may read its argument as a reference (ANCHORARRAY, TRIMRANGE), so none is permitted.
-  // A sampler (SAMPLE, RANDOM.DRAW, LHS) or a call answering anew (NOW, TODAY) may answer otherwise when read again.
-  isPermittedCall: (name: string): boolean => keptCall(name) && name !== DRAWS_A_CHART && !readsReferences(name) && !SAMPLERS.has(name) && !answersAnew(name),
+  isPermittedCall: (name: string): boolean => NUMERIC_CALLS.has(name) && keptCall(name),
   isBuiltIn: (name: string): boolean => functionRegistry.isBuiltIn(name),
 };
 

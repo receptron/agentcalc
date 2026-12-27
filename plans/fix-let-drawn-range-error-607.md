@@ -18,9 +18,10 @@ commas and words, with no word spaced from its bracket (`LOG10 (1)` is no call) 
 (`ABS(LET(y,RAND(),y)+0)`, which a range reader around it may read twice); the LET is whole as written, no error before
 it hidden by blanking; a drawing call (RAND, RANDBETWEEN, RANDARRAY) is only the whole value of one of the outer LET's
 names (`x,ABS(RAND())` reads as before, since the reader may read the value it feeds twice; the value is judged with
-literals and errors blanked, so `x,#N/A RAND()` counts as whole), and a sampler (SAMPLE, RANDOM.DRAW, LHS) or a clock (NOW,
-TODAY), which may answer otherwise when read again, is not permitted anywhere; every called word is a kept call other than LAMBDA and any lookup or reference function (INDIRECT,
-OFFSET, INDEX, ANCHORARRAY, TRIMRANGE among them); every LET has an odd count of arguments, each name one word spelled as no cell or
+literals and errors blanked, so `x,#N/A RAND()` counts as whole), and, since the range reader may read the LET again, every called word is one of the calls in
+`NUMERIC_CALLS` (computedRangeReads.ts), which answer from numbers, logicals and errors alone, and the LET writes no
+string literal or `&` (text may read as a date in the year the second read sees): no reference, sampler (SAMPLE,
+RANDOM.DRAW, LHS), clock (NOW, TODAY) or text call is permitted, some calls that would read rightly among them; every LET has an odd count of arguments, each name one word spelled as no cell or
 built-in (a lone R or C and an off-grid cell such as XYZ1 are refused too, though the engine binds them); and every bare word is a name bound where it is written (a value sees the names declared before it, the body
 all of them). Everything else keeps the old reading, some forms that would read rightly among them (an outer name, a
 cell, a sheet, a range, a callback). A LET anywhere but a range place keeps the old reading too

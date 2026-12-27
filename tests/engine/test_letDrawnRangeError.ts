@@ -178,3 +178,29 @@ describe("a LET whose value reads the clock", () => {
     );
   });
 });
+
+// The year the first date read sees, then the year every later read sees; and the serial of 1 January of the later.
+const YEAR_SEEN_FIRST = 2024;
+const YEAR_SEEN_LATER = 2025;
+const LATER_NEW_YEAR_SERIAL = 45658;
+
+/** What `formula` (no `=`) answers while the year turns after the first time a date reads it. */
+function acrossNewYear(formula: string): unknown {
+  const getFullYear = Date.prototype.getFullYear;
+  const seen: number[] = [];
+  Date.prototype.getFullYear = (): number => (seen.push(1) === 1 ? YEAR_SEEN_FIRST : YEAR_SEEN_LATER);
+  try {
+    return answer(`=${formula}`);
+  } finally {
+    Date.prototype.getFullYear = getFullYear;
+  }
+}
+
+describe("a LET whose value writes text", () => {
+  // Text may read as a date in the year a read sees, so a second read across the new year answers otherwise; main's.
+  it("is read as before", () => {
+    ['DATEVALUE("1/1")', 'ABS("1/1")', "ABS(1&CHAR(47)&1)", 'DATEPARSE("1/1","m/d")'].forEach((dated) =>
+      assert.equal(acrossNewYear(`COUNTIF(LET(z,RAND(),x,ABS(IF(z,${dated},0)+0),IF(x>=${LATER_NEW_YEAR_SERIAL},NA(),0)),1)`), 0, dated),
+    );
+  });
+});
