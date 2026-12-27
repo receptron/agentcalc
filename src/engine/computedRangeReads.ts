@@ -1,6 +1,5 @@
 import { blankElementsAsZero } from "./blankElement";
 import { parseFunctionArgs } from "./expressionText";
-import { MATCH_TYPE_PLACE } from "./arrayMatchType";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { closesBeforeEnd } from "./callExtent";
 import { bindingScopes, isBoundAt } from "./bindingScopes";
@@ -21,8 +20,8 @@ import { mayAnswerUnion } from "./unionReach";
 import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
-import { isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
-import { isFormulaError, propagatedError, type FormulaError } from "./formulaError";
+import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { isFormulaError, propagatedError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
 import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
 import type { CellCoordinates } from "./cellCoordinates";
@@ -240,9 +239,9 @@ const NO_KEYS: DrawnKeys = new Map();
 
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
  *  first, so a call drawing nothing scans no sibling. A permitted LET is kept only at a range place of a call that is
- *  `isCellCall`, since a call around it may read it again, each read drawing anew, and only as the call's first drawing
- *  argument as written (taken from `handedArgs`, before an earlier range is settled into a value), since a reader may read
- *  its range before an earlier drawing argument. */
+ *  `isCellCall`, since a call around it may read it again, each read drawing anew, and only as the call's one drawing
+ *  argument as written (taken from `handedArgs`, before a range is settled into a value), since a reader or a probe may
+ *  take another draw before it. */
 export const drawnArgumentKeys = (
   name: string,
   args: readonly string[],
@@ -250,6 +249,7 @@ export const drawnArgumentKeys = (
   handedArgs: readonly string[] = args,
 ): DrawnKeys => {
   const firstDrawing = firstDrawingPlace(handedArgs);
+  const drawingArguments = handedArgs.filter(drawsAnew).length;
   const drawing = args.map(drawsAnew);
   if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
@@ -265,18 +265,9 @@ export const drawnArgumentKeys = (
       joined,
       callbacks > (handsCallback[place] === true ? 1 : 0),
       ownNames,
-      place === firstDrawing && places.has(place) && isWholeLet(arg) && !readsDrawAhead(name, args, place) && isCellCall(),
+      place === firstDrawing && drawingArguments === 1 && places.has(place) && isWholeLet(arg) && isCellCall(),
     );
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
-};
-
-/** Whether an argument after `place` draws and a probe may read it before the range: one that may answer a table (the
- *  lift probe), or a MATCH's match type where its lookup value may (the lifted MATCH probe, arrayMatchType.ts, which
- *  reads it even where it then leaves the call as written). */
-const readsDrawAhead = (name: string, args: readonly string[], place: number): boolean => {
-  const later = args.slice(place + 1);
-  if (later.some((arg) => drawsAnew(arg) && answersTable(arg))) return true;
-  return name === "MATCH" && place < MATCH_TYPE_PLACE && drawsAnew(args[MATCH_TYPE_PLACE] ?? "") && answersTable(args[0] ?? "");
 };
 
 /** Whether `rewritten`, a call rewritten whole from one written with `argsText`, keeps as many drawing arguments: a
@@ -299,11 +290,16 @@ export function isSoleRangeLetCall(text: string): boolean {
   return name !== undefined && argsText !== undefined && !closesBeforeEnd(argsText) && writesRangeLet(name.toUpperCase(), parseFunctionArgs(argsText));
 }
 
-/** Whether `name`'s call writes a whole LET as its first drawing argument, at a range place: the only LET
+/** Whether `name`'s call writes a whole LET as its one drawing argument, at a range place: the only LET
  *  `drawnArgumentKeys` may keep. */
 export function writesRangeLet(name: string, args: readonly string[]): boolean {
   const firstDrawing = firstDrawingPlace(args);
-  return firstDrawing >= 0 && rangeArgumentPlaces(name, args.length).includes(firstDrawing) && isWholeLet(args[firstDrawing] ?? "");
+  return (
+    firstDrawing >= 0 &&
+    args.filter(drawsAnew).length === 1 &&
+    rangeArgumentPlaces(name, args.length).includes(firstDrawing) &&
+    isWholeLet(args[firstDrawing] ?? "")
+  );
 }
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
@@ -347,39 +343,15 @@ function fromValues(found: (text: string) => FormulaValue | undefined, enabled: 
   };
 }
 
-// The failures a kept LET throws at a range place, told apart where a lookup reads its table in place.
-const rangeLetFailures = new WeakSet<object>();
-
-/** Whether `failure` is a kept LET's error thrown at a range place (`failingAtRangePlace`). */
-export const isRangeLetFailure = (failure: unknown): boolean => typeof failure === "object" && failure !== null && rangeLetFailures.has(failure);
-
-/** The failure a kept error of `text` throws at a range place, marked where `text` is a whole LET. */
-function rangePlaceFailure(text: string, code: SpreadsheetErrorCode): FormulaError {
-  const failure = propagatedError(code);
-  if (isWholeLet(text)) rangeLetFailures.add(failure);
-  return failure;
-}
-
 /** `found`, for a table reading: a kept error at a range place fails the call with it, as the same error bound by LET
  *  and written there does (read as a one-cell table a lookup would pass over it); anywhere else it is that cell. */
 const failingAtRangePlace =
   (found: (text: string) => FormulaValue | undefined, drawnKeys: DrawnKeys) =>
   (text: string): FormulaValue | undefined => {
-    if (drawnKeys.get(keptKey(text)) !== true) return found(text);
-    const value = markingFailure(text, () => found(text));
-    if (isSpreadsheetErrorValue(value)) throw rangePlaceFailure(text, value.code);
+    const value = found(text);
+    if (isSpreadsheetErrorValue(value) && drawnKeys.get(keptKey(text)) === true) throw propagatedError(value.code);
     return value;
   };
-
-/** What `read` gives; what it throws is thrown on, marked where `text` is a whole LET (`isRangeLetFailure`). */
-function markingFailure<T>(text: string, read: () => T): T {
-  try {
-    return read();
-  } catch (failure) {
-    if (isWholeLet(text) && typeof failure === "object" && failure !== null) rangeLetFailures.add(failure);
-    throw failure;
-  }
-}
 
 /** The value kept for `text`: one read ahead, or for a key in `drawnKeys` the value its first served reading draws,
  *  an error included, so no later reading of the call draws again. */

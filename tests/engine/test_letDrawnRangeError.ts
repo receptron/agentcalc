@@ -127,14 +127,15 @@ describe("a LET binding a draw at a range place", () => {
     );
   });
 
-  // A written criterion leaves the LET the call's first drawing argument, however late its place.
+  // A written criterion leaves the LET the call's one drawing argument, however late its place.
   it("fails the call at a later place when no earlier argument draws", () => {
     assert.deepEqual(measured("SUMIF(A1,2,LET(x,RAND(),IF(x<0.5,NA(),7)))"), ["#N/A", 1]);
     assert.deepEqual(measured("AVERAGEIF(A1,2,LET(x,RAND(),IF(x<0.5,NA(),7)))"), ["#N/A", 1]);
   });
 
-  it("fails the call before a later argument draws", () => {
-    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),RAND())"), ["#DIV/0!", 1]);
+  // Main's answer: a LET is kept only as the call's one drawing argument.
+  it("is read as before beside a later drawing argument", () => {
+    assert.deepEqual(measured("COUNTIF(LET(x,RAND(),x/0),RAND())"), [0, 2]);
   });
 
   it("draws by RANDBETWEEN or RANDARRAY as by RAND", () => {
@@ -149,7 +150,8 @@ describe("a LET binding a draw at a range place", () => {
 });
 
 describe("a LET at a lookup's table place", () => {
-  it("fails a lookup before a later option draws or answers an error", () => {
+  // Main's answers: a LET is kept only as the call's one drawing argument.
+  it("reads a lookup with a later drawing option as before", () => {
     const LET_RANGE = "LET(x,RAND(),x/0)";
     [
       `MATCH(1,${LET_RANGE},RAND()+NA())`,
@@ -159,7 +161,7 @@ describe("a LET at a lookup's table place", () => {
       `VLOOKUP(1,${LET_RANGE},1,RAND()+NA())`,
       `HLOOKUP(1,${LET_RANGE},RAND()+NA())`,
       `HLOOKUP(1,${LET_RANGE},1,RAND()+NA())`,
-    ].forEach((formula) => assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula));
+    ].forEach((formula) => assert.deepEqual(measured(formula), ["#N/A", 2], formula));
   });
 
   // Main's answer: a drawing table other than a LET keeps the lookup's own order.
@@ -169,7 +171,8 @@ describe("a LET at a lookup's table place", () => {
 });
 
 describe("a LET at a lookup's table place that throws", () => {
-  it("fails the lookup before a later option draws", () => {
+  // Main's answers: a LET is kept only as the call's one drawing argument.
+  it("reads the lookup with a later drawing option as before", () => {
     const THROWING = "LET(x,RAND(),ROUND(x))";
     [
       `MATCH(1,${THROWING},RAND()+NA())`,
@@ -179,7 +182,7 @@ describe("a LET at a lookup's table place that throws", () => {
       `VLOOKUP(1,${THROWING},1,RAND()+NA())`,
       `HLOOKUP(1,${THROWING},RAND()+NA())`,
       `HLOOKUP(1,${THROWING},1,RAND()+NA())`,
-    ].forEach((formula) => assert.deepEqual(measured(formula), ["#ERROR!", 1], formula));
+    ].forEach((formula) => assert.deepEqual(measured(formula), ["#N/A", 2], formula));
   });
 });
 
@@ -406,5 +409,12 @@ describe("a LET at XLOOKUP's return array", () => {
     const formula = "XLOOKUP(1,A1,LET(x,RAND(),x),0)";
     assert.deepEqual(measured(formula), [measured(drawless(formula))[0], 1]);
     assert.deepEqual(measured(formula), [SCRIPT[0], 1]);
+  });
+
+  // Main's answer: a drawing return argument is another drawing argument.
+  it("reads a drawing return argument as before", () => {
+    ["XLOOKUP(0.3,LET(x,RAND(),x),RAND(),0)", "XLOOKUP(0.3,LET(x,RAND(),x),RAND(),0) "].forEach((formula) =>
+      assert.deepEqual(measured(formula), [0, 2], JSON.stringify(formula)),
+    );
   });
 });

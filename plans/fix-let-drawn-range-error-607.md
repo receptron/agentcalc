@@ -30,18 +30,18 @@ the cell's formula does not write at its top (`topLevelCalls.ts`: inside another
 since a call around it may read it again, each read drawing anew; a formula the evaluator reads in pieces (one drawing
 after the call, such as `…&RAND()`) cannot tell its calls apart, so it keeps the old reading too.
 
-A lookup that reads its table in place (`drawnArgumentOrder.ts`) before a later drawing option fails there with the kept
-LET's error or what it throws (`isRangeLetFailure`), so the option neither draws nor answers its own error first; any
-other table it reads in place is replayed where the lookup reads it, as before. A LET before a later argument that draws
-and may answer a table (`RANDARRAY(1,1)`, `RAND()+{1}`) keeps the old reading, since the lift probe reads that argument
-before the range; so does a lifted `MATCH` whose drawing match type its probe reads, into a rewrite (`keepsDrawingArguments`) or not
-(`readsDrawAhead`).
+A LET is kept only as the call's one drawing argument as written (`drawingArguments`, `writesRangeLet`): with another
+drawing argument before or after it, a reader, the lift probe or a lifted MATCH's probe may take that draw first, so
+the call reads as before. Successive review rounds found one more such order each (a later drawing table, a drawing
+lookup option, a lifted MATCH's match type rewritten or not, XLOOKUP's drawing return argument), so the rule names the
+one case permitted rather than the orders refused. A lifted MATCH rewritten from a drawing match type keeps the old
+reading too (`keepsDrawingArguments`): the rewrite has taken that draw.
 
 ## Tests
 
 `tests/engine/test_permittedValueLet.ts`: the permitted shapes and the refused ones, both ways.
 `tests/engine/test_letDrawnRangeError.ts`: a generated set of drawing LETs at selected range-reading callers against the same
-LET drawing nothing, each drawing once; the issue's rows; the error kept ahead of a later draw; a LAMBDA left as a callback (MAP's) as before, one called where it is written read as its body.
+LET drawing nothing, each drawing once; the issue's rows; main's readings beside another drawing argument; a LAMBDA left as a callback (MAP's) as before, one called where it is written read as its body.
 
 ## Left open
 
@@ -49,10 +49,9 @@ LET drawing nothing, each drawing once; the issue's rows; the error kept ahead o
 - A binding name spelled as a built-in (`LET(rand,RAND(),rand/0)`) reads as before.
 - Another argument that may be a callback the call invokes, a bare bound name included (`COUNTIF(L,LET(y,1,y))`),
   keeps the LET's old reading (0, as on main).
-- A LET after an earlier drawing argument (`SUMIF(A1,1+INT(RAND()*2),LET(…))`) reads as before: SUMIF and AVERAGEIF
-  read their value range before the criterion, so failing on the LET would skip the criterion's draw. The first drawing
-  argument is taken as written, before an earlier drawing range is settled into a value (`SUMIF(RAND(),1,LET(…))` reads
-  as before, padded or not). A choice the cell decides ahead by a draw (`COUNTIFS(A1,IF(RAND(),A1,A2),LET(…),1)`) is
+- A LET beside another drawing argument, before it (`SUMIF(A1,1+INT(RAND()*2),LET(…))`, `SUMIF(RAND(),1,LET(…))`) or
+  after it (`COUNTIF(LET(…),RAND())`, `MATCH(1,LET(…),RAND()+NA())`, `XLOOKUP(0.3,LET(…),RAND(),0)`), reads as before,
+  padded or not. Drawing arguments are counted as written, before a drawing range is settled into a value. A choice the cell decides ahead by a draw (`COUNTIFS(A1,IF(RAND(),A1,A2),LET(…),1)`) is
   held before any argument is read, as an outer LET binds it, so its draw does not count: the LET's error is answered,
   the draws taken in the same order as on main.
 - A LET beside other text at a range place (`COUNTIF(LET(x,RAND(),x/0)+1,1)`) reads as before.
