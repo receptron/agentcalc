@@ -228,11 +228,21 @@ export function liftedIndexCall(base: string): string | null {
   return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
 }
 
-/** Whether `call`, a range read for a reference outside any reader's scope, is a lifted INDEX (`liftedIndexCall`) that
- *  answers anew: read here its area would be drawn once more, so it is left for the scoped read that keeps the draw. */
-const leftForItsScope = (call: string, context: EvaluatorContext): boolean => {
+/** Whether position `at` of `text` lies inside an OFFSET call, which the root resolves only once its base is a reference. */
+function insideOffsetCall(text: string, at: number): boolean {
+  const blanked = blankedLiterals(text);
+  return matchesStartingNames(blanked, OFFSET_CALL).some((match) => {
+    const open = (match.index ?? 0) + match[0].length - 1;
+    return open < at && at < closingBracket(blanked, open);
+  });
+}
+
+/** Whether `call`, written at `at` of `text` and read for a reference outside any reader's scope, is a lifted INDEX
+ *  (`liftedIndexCall`) that answers anew: read here its area would be drawn once more, so it is left for the scoped read
+ *  that keeps the draw. Inside an OFFSET it is read here, as OFFSET needs its base resolved. */
+const leftForItsScope = (call: string, context: EvaluatorContext, text: string, at: number): boolean => {
   const lifted = liftedIndexCall(call);
-  return lifted !== null && !readsInScope(context.currentCell) && !answersAlikeAhead(lifted);
+  return lifted !== null && !readsInScope(context.currentCell) && !answersAlikeAhead(lifted) && !insideOffsetCall(text, at);
 };
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
@@ -321,7 +331,6 @@ export function trimRangeModes(args: string[], context: EvaluatorContext): [Trim
  *  trimmed by the function itself. The range read ahead for its error is read through `readRange`. */
 function trimRangeReference(args: string[], context: EvaluatorContext, _referenceOf?: ReferenceOf, readRange?: RangeRead): string | SpreadsheetError | null {
   if (args.length < TRIMRANGE_ARGS.min || args.length > TRIMRANGE_ARGS.max) return VALUE_ERROR;
-  if (leftForItsScope(args[0] ?? "", context)) return null;
   // Read inline, scope included, as OFFSET's base is: a chain of cells costs no more stack than it did.
   const lifted = readsArgument(context.currentCell, `TRIMRANGE(${args.join(",")})`) ? liftedIndexCall(args[0] ?? "") : null;
   const read: { failed?: SpreadsheetError } = {};
@@ -543,7 +552,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
-    if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
+    if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context, text, match.index ?? 0)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
@@ -617,6 +626,12 @@ interface CallReading {
 /** Whether the call at `start`..`close` of `text` is all of it, spaces aside. */
 const isWholeText = (text: string, start: number, close: number): boolean => text.slice(0, start).trim() === "" && text.slice(close + 1).trim() === "";
 
+/** Whether the call named `name` at `start`..`close` of `text` is a TRIMRANGE whose range is left for its scoped read. */
+const leftTrimRange = (name: string, text: string, start: number, close: number, context: EvaluatorContext): boolean => {
+  const range = parseFunctionArgs(text.slice(text.indexOf("(", start) + 1, close))[0] ?? "";
+  return name.toUpperCase() === "TRIMRANGE" && leftForItsScope(range.trim(), context, text, start);
+};
+
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, reading: CallReading): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
@@ -627,7 +642,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
-    if (close === -1) return text;
+    if (close === -1 || leftTrimRange(match[1] ?? "", text, match.index ?? 0, close, context)) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];

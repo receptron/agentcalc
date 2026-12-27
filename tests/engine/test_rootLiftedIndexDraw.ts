@@ -1,6 +1,7 @@
 // An INDEX over a union taken element by element whose area draws without a choice, read for a reference outside any
 // reader's scope (TRIMRANGE's range, or standing as a range end), is left for the scoped read that keeps its draw: the
-// area is drawn once and the answer follows that draw, as the area written as a choice already does.
+// area is drawn once and the answer follows that draw, as the area written as a choice already does. Inside an OFFSET,
+// whose base the root resolves first, and where nothing draws, it is read as before.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -45,6 +46,27 @@ describe("a lifted INDEX whose area draws without a choice, read outside a reade
     assert.deepEqual(drawnAnswer(formula, AREA_ONE_FIRST), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawnAnswer(formula, AREA_TWO_FIRST), { answer: "#REF!", draws: 1 });
     assert.equal(drawnAnswer("=SUM(A1:INDEX((A1:A2,A3:A4),{1;2},1,1+INT(RAND()*2)))", AREA_ONE_FIRST).draws, 1);
+  });
+
+  it("is read as before inside an OFFSET, one draw answering as the area written as a choice does", () => {
+    const [arithmetic, choice] = ["1+INT(3*RAND())", "IF(RAND()<0.5,1,3)"].map((area) => `=OFFSET(SUM(A1:INDEX((A1:A2,A3:A4),{1;2},1,${area})),0,0)`);
+    [AREA_ONE_FIRST, AREA_TWO_FIRST].forEach((draws) => {
+      assert.deepEqual(drawnAnswer(arithmetic ?? "", draws), drawnAnswer(choice ?? "", draws));
+      assert.equal(drawnAnswer(arithmetic ?? "", draws).draws, 1);
+    });
+    assert.deepEqual(drawnAnswer("=OFFSET(SUM(TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,1+INT(2*RAND())))),0,0)", AREA_TWO_FIRST).draws, 1);
+  });
+
+  it("is read as before where its area draws nothing", () => {
+    const formulas = [
+      "=OFFSET(A1:INDEX((A1:A2,A3:A4),{1;2},1,NOFUNC()),0,0)",
+      "=OFFSET(A1:INDEX((A1:A2,A3:A4),{1;2},1,3+0*TODAY()),0,0)",
+      "=SUM(TRIMRANGE(INDEX((A1:A2,A3:A4),{1;2},1,1+0*TODAY())))",
+    ];
+    assert.deepEqual(
+      formulas.map((formula) => drawnAnswer(formula, AREA_ONE_FIRST).answer),
+      ["#NAME?", "#REF!", 3],
+    );
   });
 
   it("answers as the area written as a choice of the same draw", () => {
