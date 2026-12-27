@@ -7,11 +7,11 @@
  * nothing. Consumers keep their plain answer only within a carried bound. Every other coefficient is taken as exact. Pure.
  */
 
-import { scaledSum, type Piece } from "./exact-residual-math";
-import { boundedRecurrence, exact, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
+import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
+import { boundedRecurrence, boundedStep, exact, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
 import { powerStep } from "./taylor-power-start-math";
-import { boundedQuotientSeries, type SeriesView } from "./taylor-rational-bounds";
+import { boundedProduct, boundedQuotientSeries, boundedSum, exactSeries, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 
 type BoundedRule = (args: readonly Series[]) => readonly Bounded[] | null;
@@ -56,6 +56,21 @@ const isConstant = (series: Series): boolean => series.slice(1).every((c) => c =
 const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bounded[] | null =>
   a === undefined || exponent === undefined || rest.length > 0 || isConstant(a) || !isConstant(exponent) ? null : boundedConstantPower(a, exponent[0] ?? 0);
 
+// Math.atan and the worksheet's ATANH are within an ulp or two of the exact value.
+const INVERSE_START_ROUNDING = 4 * Number.EPSILON;
+
+/** ATAN (sign 1) or ATANH (sign −1): f₀ from the worksheet's start, then f_k = (1/k)·Σ j·a_j·g_{k−j} over the bounded
+ *  g = 1/(1 + sign·a²); null where the start is no finite number or g's divisor bound reaches 0. */
+function boundedInverseTangent(a: Series, sign: number, start: number): readonly Bounded[] | null {
+  const exactA = exactSeries(a);
+  const one = a.map((_, k) => exact(k === 0 ? 1 : 0));
+  const g = Number.isFinite(start) && a.every(Number.isFinite) ? boundedQuotientSeries(one, boundedSum(one, boundedProduct(exactA, exactA), sign)) : null;
+  if (g === null) return null;
+  const tail = (k: number): Bounded =>
+    boundedStep({ products: Array.from({ length: k }, (_, i) => [exact(i + 1), exact(a[i + 1] ?? 0), g[k - i - 1] ?? UNBOUNDED]), divisors: [k] });
+  return a.map((_, k) => (k === 0 ? rounded(scaledOf(start), INVERSE_START_ROUNDING) : tail(k)));
+}
+
 const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   EXP: unary(boundedExpSeries),
   LN: unary(boundedLnSeries),
@@ -71,6 +86,8 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   CSC: circularQuotient(({ sine }, one) => [one, sine]),
   SQRT: unary((a) => boundedConstantPower(a, SQUARE_ROOT)),
   POWER: boundedPower,
+  ATAN: unary((a) => boundedInverseTangent(a, 1, Math.atan(a[0] ?? 0))),
+  ATANH: unary((a) => boundedInverseTangent(a, -1, Math.atanh(a[0] ?? 0))),
 };
 
 /** The rules with a bounded route, in the order they were given one. A route's bound can vouch for a lift an earlier
@@ -80,7 +97,15 @@ const SECOND_ROUTES = [...FIRST_ROUTES, "LOG", "LOG10"];
 const THIRD_ROUTES = [...SECOND_ROUTES, "TAN", "COT", "SEC", "CSC"];
 const FOURTH_ROUTES = [...THIRD_ROUTES, "SQRT"];
 /** POWER names both `^` and POWER(): a power the rational bounds take (a whole one from 0 to 64) keeps their view. */
-export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [FIRST_ROUTES, SECOND_ROUTES, THIRD_ROUTES, FOURTH_ROUTES, [...FOURTH_ROUTES, "POWER"]];
+const FIFTH_ROUTES = [...FOURTH_ROUTES, "POWER"];
+export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [
+  FIRST_ROUTES,
+  SECOND_ROUTES,
+  THIRD_ROUTES,
+  FOURTH_ROUTES,
+  FIFTH_ROUTES,
+  [...FIFTH_ROUTES, "ATAN", "ATANH"],
+];
 
 /** Whether `name`'s rule has a bounded route here. */
 export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_RULES, name);
