@@ -13,8 +13,9 @@ guards below permit the LET bindings that are plain values.
 
 `keepsDrawnNames` keeps the argument where, at one of the call's range places, it is one whole LET call that `permittedValueLet.ts` permits. The rule says what is PERMITTED, after review kept finding
 names it missed: the LET, its literals and errors blanked, is written only in numbers (no word or dot run on after one,
-so `1A1` and `.A2` are cells), operators, brackets, commas and words; every called word is a kept call other than
-LAMBDA, INDIRECT, OFFSET and INDEX; every LET has an odd count of arguments, each name one word spelled as no cell or
+so `1A1` and `.A2` are cells), array constants holding no word, operators, brackets no deeper than MAX_BRACKET_DEPTH,
+commas and words; every called word is a kept call other than LAMBDA and any lookup or reference function (INDIRECT,
+OFFSET, INDEX, ANCHORARRAY, TRIMRANGE among them); every LET has an odd count of arguments, each name one word spelled as no cell or
 built-in; and every bare word is a name bound where it is written (a value sees the names declared before it, the body
 all of them). Everything else keeps the old reading, some forms that would read rightly among them (an outer name, a
 cell, a sheet, a range, a callback). A LET anywhere but a range place keeps the old reading too
@@ -31,7 +32,7 @@ LET drawing nothing, each drawing once; the issue's rows; the error kept ahead o
 - A LET whose body hands a LAMBDA on as a callback (`COUNTIF(LET(x,RAND(),MAP({1},LAMBDA(v,v/0))),1)`) still answers 0.
 - A binding name spelled as a built-in (`LET(rand,RAND(),rand/0)`) reads as before.
 - A LET beside other text at a range place (`COUNTIF(LET(x,RAND(),x/0)+1,1)`) reads as before.
-- A LET naming a cell, a sheet or a reference call, a name before its binding, a cell run into a number, or of an even
+- A LET naming a cell, a sheet or a lookup or reference function, a name before its binding, a cell run into a number, or of an even
   argument count (`COUNTIF(LET(x,RAND(),x,x),1)`, 0 on main where the drawless form is #VALUE!) reads as before.
 - "Drawn once" is per scalar call: a call lifted over an array criterion (`COUNTIF(LET(x,RAND(),x/0),{1;2})`) draws once
   per element, and an argument that fails the call before the reader runs (`SUMIF(…,1,NA())`) answers first, both as

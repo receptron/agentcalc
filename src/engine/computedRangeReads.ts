@@ -207,8 +207,14 @@ function keepsDrawnNames(text: string, ownNames: boolean, atRangePlace: boolean)
   );
 }
 
+const readsReferences = (name: string): boolean => {
+  const definition = functionRegistry.get(name);
+  return definition === undefined || categoryOf(definition) === "Lookup & Reference";
+};
+
 const LET_RULES = {
-  isPermittedCall: (name: string): boolean => keptCall(name) && name !== DRAWS_A_CHART,
+  // A lookup or reference function may read its argument as a reference (ANCHORARRAY, TRIMRANGE), so none is permitted.
+  isPermittedCall: (name: string): boolean => keptCall(name) && name !== DRAWS_A_CHART && !readsReferences(name),
   isBuiltIn: (name: string): boolean => functionRegistry.isBuiltIn(name),
 };
 

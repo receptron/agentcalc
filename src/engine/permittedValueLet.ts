@@ -1,16 +1,21 @@
 /**
  * The LET calls a range reader may read once at a range place (computedRangeReads.ts), said as what is PERMITTED: one
- * whole LET written, its literals and errors blanked, only in numbers, operators, brackets, commas and words; every
+ * whole LET written, its literals and errors blanked, only in numbers, array constants of no word, operators, brackets
+ * no deeper than MAX_BRACKET_DEPTH, commas and words; every
  * called word a call `isPermittedCall` allows, and every bare word a name a LET binds where it is written (its own
  * declaration, or a use after that binding's value). Anything else is refused, so some formulas that would read rightly
  * keep the old reading: an outer name, a cell, a sheet, a reference call, a callback or a name run into a number. Pure.
  */
 
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
+
 // A number, its exponent included, with no word or dot run on after it (`1A1` and `.A2` are cells, not numbers).
 const NUMBER = /(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?(?![\w.])/iy;
 const WORD = /[A-Z_][\w.]*/iy;
 const SPACE = /\s+/y;
-const PUNCTUATION = /[-+*/^&=<>%,;(){}]/y;
+const PUNCTUATION = /[-+*/^&=<>%,()]/y;
+// An array constant holding no word, so no name: its commas and semicolons stay inside it.
+const ARRAY_CONSTANT = /\{[^{}A-Z_]*\}/iy;
 // A word read as a cell or an R1C1 reference: refused as a bound name.
 const CELL_WORD = /^(?:[A-Z]{1,3}\d+|R\d*C?\d*|C\d*)$/i;
 // Calls whose arguments are no plain values: a callback's names, or a reference answered from text or a reference.
@@ -25,6 +30,7 @@ type Item = { kind: "word"; name: string } | { kind: "call"; name: string; args:
 const TOKEN_PATTERNS: readonly [RegExp, Token["kind"] | null][] = [
   [SPACE, null],
   [NUMBER, "other"],
+  [ARRAY_CONSTANT, "other"],
   [WORD, "word"],
   [PUNCTUATION, "other"],
 ];
@@ -106,10 +112,21 @@ function permittedLet(args: readonly Item[][], visible: ReadonlySet<string>, rul
   return pairsPermitted && permittedItems(args[args.length - 1] ?? [], bound, rules);
 }
 
+/** How deep `tokens`' brackets nest at most. */
+const deepestBracket = (tokens: readonly Token[]): number =>
+  tokens.reduce(
+    (scan, { text }) => {
+      const depth = scan.depth + (text === "(" ? 1 : text === ")" ? -1 : 0);
+      return { depth, deepest: Math.max(scan.deepest, depth) };
+    },
+    { depth: 0, deepest: 0 },
+  ).deepest;
+
 /** Whether `words` (a whole argument, literals and errors blanked) is one LET call the rules permit. */
 export function isPermittedValueLet(words: string, rules: Rules): boolean {
   const tokens = tokensOf(words);
-  if (tokens === null || tokens[0]?.text.toUpperCase() !== "LET") return false;
+  // The reading below recurses once per bracket, so a deeper text is refused before it.
+  if (tokens === null || tokens[0]?.text.toUpperCase() !== "LET" || deepestBracket(tokens) > MAX_BRACKET_DEPTH) return false;
   const parsed = itemAt(tokens, 0);
   return parsed?.item?.kind === "call" && parsed.next === tokens.length && permittedItem(parsed.item, new Set(), rules);
 }

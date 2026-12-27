@@ -18,11 +18,15 @@ const measured = (formula: string): [unknown, number] => {
 /** `formula` with its draw replaced by a call answering the script's first value. */
 const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(0.3)");
 
+// Brackets far past the depth permittedValueLet.ts reads.
+const DEEP = 2000;
+
 const LETS = [
   "LET(x,RAND(),x)",
   "LET(x,RAND(),x/0)",
   "LET(x,RAND(),IF(x<2,NA(),1))",
   "LET(x,RAND(),{1;2}*x)",
+  "LET(x,RAND(),y,{1,2},x/0)",
   "LET(x,RAND(),y,x*2,y/0)",
   "LET(x,RAND(),SUM(x,1)/0)",
   "LET(x,RAND(),LOG10(x)/0)",
@@ -83,6 +87,12 @@ describe("a LET read as before", () => {
     ["XLOOKUP(1,LET(x,RAND(),.A2+x),A1,0)&RAND()", "00.6", 3],
     // Main's 0 where the same LET drawing nothing is #VALUE!: a LET of an even argument count is not one it permits.
     ["COUNTIF(LET(x,RAND(),x,x),1)", 0, 0],
+    ["COUNTIF(LET(x,RAND(),y,{1,z,2},IF(x,x/0,z)),1)", 0, 1],
+    // A lookup or reference function may read its argument as a reference.
+    ["COUNTIF(LET(x,RAND(),x#),1)", 0, 1],
+    ["COUNTIF(LET(x,RAND(),TRIMRANGE(1,x/0)),1)", 0, 1],
+    // Brackets nested past the depth the reading permits.
+    [`ISERROR(COUNTIF(LET(x,RAND(),IF(x,x/0,${"ABS(".repeat(DEEP)}1${")".repeat(DEEP)})),1))&RAND()`, "TRUE0.8", 2],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,INDEX({1},1))),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,OFFSET(1,0,0))),1)", 0, 1],
     ["COUNTIF(LET(x,RAND(),IF(x,x/0,#N/A/foo)),1)", 0, 1],
