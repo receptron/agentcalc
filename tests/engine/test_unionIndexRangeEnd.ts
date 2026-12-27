@@ -38,7 +38,10 @@ describe("a range ending at an INDEX over a union or a bracketed reference", () 
     assert.deepEqual(drawnAnswer(`=SUM(${drawnEnd},RAND())`, LOW_FIRST), { answer: 3.9, draws: 2 });
     assert.deepEqual(drawnAnswer(`=SUM(${drawnEnd},RAND())`, HIGH_FIRST), { answer: 10.1, draws: 2 });
     // A draw written before the end leaves it to its turn, answering as before rather than from a draw out of order.
-    [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.equal(drawnAnswer(`=SUM(RAND(),${drawnEnd})`, script).answer, "#VALUE!"));
+    const besideOtherDraws = [`=SUM(RAND(),${drawnEnd})`, `=SUM(${drawnEnd},A1:INDEX(A1:A4,1+INT(3*RAND())))`];
+    besideOtherDraws.forEach((formula) => [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.equal(drawnAnswer(formula, script).answer, "#VALUE!", formula)));
+    const twoEnds = "=SUM(A1:INDEX((A1:A2,A3:A4),1,1,1+INT(2*RAND())),A1:INDEX((A1:A2,A3:A4),1,1,1+INT(2*RAND())))";
+    [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.deepEqual(drawnAnswer(twoEnds, script), { answer: 7, draws: 2 }));
   });
 
   it("reads a constant end as the area it picks", () => {
