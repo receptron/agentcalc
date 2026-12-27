@@ -7,6 +7,8 @@
 import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
+import { withUntoldCaught } from "./untoldCatchScope";
+import { answersAlikeAgain } from "./answeredReferences";
 import { cellMayHoldDecisions } from "./decisionReader";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
@@ -348,11 +350,13 @@ function openSheet(
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
         withCellHolding(cellMayHoldDecisions(resolved, internalLiterals(written), sheetNames), () =>
-          evaluateAnswer(
-            withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-            { row, col },
-            arrayRanges.has(positionKey),
-            resolved === source,
+          withUntoldCaught(answersAlikeAgain(resolved), () =>
+            evaluateAnswer(
+              withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+              { row, col },
+              arrayRanges.has(positionKey),
+              resolved === source,
+            ),
           ),
         ),
       );

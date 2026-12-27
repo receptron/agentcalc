@@ -26,7 +26,8 @@ import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
 import { namesHandedAlone, readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { SAMPLERS } from "./streamSeedSlot";
-import { answersAlikeReadAhead, ownFormula } from "./referenceCalls";
+import { answersAlikeReadAhead } from "./referenceCalls";
+import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
@@ -34,8 +35,7 @@ import { isElementwise } from "./elementwiseFunctions";
 import { answersValueByGrammar } from "./valueGrammar";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts); where `catchesUntold`,
- *  `untoldCaught` as there in a cell whose formula answers alike again: with a draw, held decisions and the lifted
- *  INDEX / MATCH read-ahead still refuse a formula naming a sheet the workbook lacks, so it would be read otherwise. */
+ *  `untoldCaught` as there for a call answering alike again, where the cell catches (untoldCatchScope.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context), catchesUntold = false): string | null {
   const isCellEmpty = context.isCellEmpty;
   if (!isCellEmpty) return null;
@@ -48,22 +48,16 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
     referenceOf,
-    untoldCaught: catchesUntold && alike && cellAnswersAlike(context),
+    untoldCaught: catchesUntold && alike && cellCatchesUntold(),
   });
   // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
   // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
   return cell !== null && !isSpreadsheetErrorValue(outcomeOf(text, context)) ? cell : null;
 }
 
-/** Whether the formula of the cell being calculated is known and answers alike when evaluated again. */
-const cellAnswersAlike = (context: EvaluatorContext): boolean => {
-  const own = ownFormula(context);
-  return own !== "" && answersAlikeAgain(own);
-};
-
 /** Whether `text` answers alike when evaluated again: it draws nothing itself, hands no draw, clock, workbook function
  *  or sampler to a helper by name. */
-const answersAlikeAgain = (text: string): boolean => {
+export const answersAlikeAgain = (text: string): boolean => {
   const blanked = blankedLiterals(text);
   return answersAlikeReadAhead(text, blanked) && !namesHandedAlone(blanked).some((name) => SAMPLERS.has(name.toUpperCase()));
 };

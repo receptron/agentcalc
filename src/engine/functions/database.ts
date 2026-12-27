@@ -3,6 +3,7 @@
  * DVAR and DVARP, each `(database, field, criteria)`. The rules live in database-math.ts.
  */
 
+import { withUntoldCaught } from "../untoldCatchScope";
 import { answersTable, functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isRangeNumber } from "../numericCoercion";
 import { indexToColumn } from "../parser";
@@ -91,7 +92,7 @@ function computedTest(formula: string, cell: CriteriaCell, criteriaArg: string, 
   const sheetPrefix = parseRangeBounds(criteriaArg.trim())?.sheetPrefix ?? "";
   const key = criteriaCellKey(criteriaCellRef(criteriaArg, cell.row, cell.column) ?? "", context);
   const calculate = (index: number): boolean =>
-    computedAnswerPasses(context.evaluateFormula(shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix)));
+    computedAnswerPasses(withUntoldCaught(false, () => context.evaluateFormula(shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix))));
   return (_record, index) => {
     try {
       return unlessReentered(

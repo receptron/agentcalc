@@ -7,7 +7,8 @@ import { blankChosen } from "../../src/engine/blankChoice.ts";
 import { invalidRefError } from "../../src/engine/formulaError.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, SourceCell } from "../../src/engine/types.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 
 /** What A1 of sheet S answers with `formula` in it, C1 holding `c1`, and D1 a formula reading a missing sheet. */
 function answerOf(formula: string, c1: number | null): CellValue {
@@ -62,6 +63,26 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
       "=SUM(CHOOSE(2,B1,IFERROR(Missing!A1,1)))",
     ];
     formulas.forEach((formula) => C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)));
+  });
+});
+
+describe("IFERROR over a missing sheet where the cell's calculation may draw (#847)", () => {
+  const drawnIn = (data: SourceCell[][], at: readonly [number, number], names = [{ name: "MyDraw", refersTo: "=RAND()" }]) =>
+    withScriptedDraws([0.9, 0.1], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names }])[0]?.data[at[0]]?.[at[1]] ?? null);
+
+  it("answers as before through a defined name that draws", () => {
+    assert.deepEqual(drawnIn([[{ v: "=SUM(IFERROR(Missing!A1,1),MyDraw)" }]], [0, 0]), { answer: "#REF!", draws: 0 });
+    assert.deepEqual(drawnIn([[{ v: "=SUM(IFERROR(Missing!A1,7))" }]], [0, 0]), { answer: 7, draws: 0 });
+  });
+
+  it("answers as before in a database call's computed criteria", () => {
+    const data = [
+      [{ v: "amount" }, { v: "test" }],
+      [{ v: 10 }, { v: "=SUM(IFERROR(Missing!$A$1,1),RAND())>1.5" }],
+      [{ v: 20 }],
+      [{ v: "=DSUM(A1:A3,1,B1:B2)" }],
+    ];
+    assert.deepEqual(drawnIn(data, [3, 0]), { answer: 0, draws: 0 });
   });
 });
 

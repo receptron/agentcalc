@@ -16,10 +16,12 @@ those as `#REF!` under the missing-sheet precedence, so they are left as they ar
   of an IFERROR that is the text read, emptiness readers that read a cell whose emptiness cannot be told (a formula
   error) as filled. Such a cell answers its error, never a blank, and IFERROR then answers its fallback as written.
   Below that call (an IFERROR inside `IF`, `LET`, a chosen answer, a fallback) nothing is caught.
-- `answeredReferences.ts`: `argumentsAsReferences` sets `untoldCaught` for an argument that answers alike again, in
-  a cell whose own formula answers alike again. With a draw anywhere in the cell, held decisions and the lifted INDEX /
-  MATCH read-ahead still refuse a formula naming a sheet the workbook lacks, so a catch there would read the draw
-  otherwise; such a cell answers as before. Array operands and the evaluator's range-operator path do not catch.
+- `answeredReferences.ts`: `argumentsAsReferences` sets `untoldCaught` for an argument that answers alike again, where
+  the cell catches. Array operands and the evaluator's range-operator path do not catch.
+- `untoldCatchScope.ts`: whether the cell catches, set where calculator.ts calculates a cell, from its formula with
+  names written in: only where that answers alike again. With a draw, held decisions and the lifted INDEX / MATCH
+  read-ahead still refuse a formula naming a sheet the workbook lacks, so a catch there would read the draw otherwise;
+  such a cell answers as before. A database call's computed criteria never catch.
 
 ## Left out
 
