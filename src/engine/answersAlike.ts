@@ -10,6 +10,8 @@ import { functionRegistry, handedArguments } from "./registry";
 import { takesArgumentCount } from "./functionArity";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { bindingScopes, type BindingScope } from "./bindingScopes";
+import { enclosingCalls, spokenTokens, type EnclosingCall } from "./tokenCallees";
+import { type FormulaToken } from "./formulaTokens";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
@@ -108,21 +110,39 @@ export function callAnswersAnew(blanked: string, name: string, start: number): b
  *  not answer anew, and names none of those that do as a value. */
 export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const blanked = blankedLiterals(text);
-  if (namesDrawAsValue(blanked)) return false;
+  if (namesDrawAsValue(text, blanked)) return false;
   return calledNamesAt(blanked).every(({ name, start }) => isBuiltIn(name.toUpperCase()) && !callAnswersAnew(blanked, name, start));
 }
 
 // After a name, what makes it no value: its call's `(`, or the `!` of a sheet it names.
 const ENDS_VALUE_NAME = /\s*[(!]/y;
 
-/** Whether literal-blanked text writes a function answering anew, or a sampler, as a value rather than a call
- *  (`LET(f,RAND,f())`, `REDUCE(1,{100},(RANDBETWEEN))`): whatever it is handed to may call it. */
-export function namesDrawAsValue(blanked: string): boolean {
+/** Whether `name` draws or reads the clock when called. */
+const drawsWhenCalled = (name: string): boolean => answersAnew(name) || SAMPLERS.has(name.toUpperCase());
+
+/** Whether literal-blanked text writes a drawing name anywhere other than as its call or a sheet's name. */
+function writesDrawingName(blanked: string): boolean {
   return Array.from(blanked.matchAll(NAME_RUN)).some((run) => {
-    const name = run[0].toUpperCase();
     const at = run.index ?? 0;
-    ENDS_VALUE_NAME.lastIndex = at + name.length;
-    const drawing = answersAnew(name) || SAMPLERS.has(name);
-    return drawing && blanked[at - 1] !== "!" && !ENDS_VALUE_NAME.test(blanked);
+    ENDS_VALUE_NAME.lastIndex = at + run[0].length;
+    return drawsWhenCalled(run[0]) && blanked[at - 1] !== "!" && !ENDS_VALUE_NAME.test(blanked);
   });
+}
+
+/** Whether `text` hands on a function that draws or reads the clock as a value something may call: the whole value a
+ *  LET binds (`LET(f,RAND,f())`) or a name in grouping brackets (`REDUCE(1,{100},(RANDBETWEEN))`). A bare name as a
+ *  helper's callback (`REDUCE(1,{100},RANDBETWEEN)`) is left to `handedDrawStarts`, which takes it in written order. */
+function namesDrawAsValue(text: string, blanked: string): boolean {
+  if (!writesDrawingName(blanked)) return false;
+  const tokens = spokenTokens(text);
+  const callees = enclosingCalls(tokens);
+  return tokens.some((token, at) => token.kind === "word" && drawsWhenCalled(token.text) && handsOnValue(tokens, at, callees[at]));
+}
+
+/** Whether the word at `at` is a LET binding's whole value or stands alone in grouping brackets. */
+function handsOnValue(tokens: readonly FormulaToken[], at: number, enclosing: EnclosingCall | undefined): boolean {
+  const [before, after] = [tokens[at - 1]?.text, tokens[at + 1]?.text];
+  const grouped = before === "(" && tokens[at - 2]?.kind !== "word" && after === ")";
+  const boundByLet = enclosing?.callee === "LET" && enclosing.place % 2 === 1 && before === "," && after === ",";
+  return grouped || boundByLet;
 }

@@ -1,35 +1,38 @@
-# fix: a drawing function written as a value counts as a draw (#670)
+# fix: a draw bound whole by LET or in grouping brackets counts as a draw (part of #670)
 
 ## Problem
 
 `answersAlike.ts` `evaluatesAlike` decides whether a text answers alike, so that a read ahead (range settlement in
 `argumentReadAhead.ts` / `rangeArguments.ts`, the reference and blank-choice readers) may calculate it before the call
-holding it. It looked only at names called (`RAND()`). A drawing function written as a value and called through
-something else, bound by `LET` (`LET(ABS,RAND,ABS())`) or handed in brackets (`REDUCE(1,{100},(RANDBETWEEN))`), was
+holding it. It looked only at names called (`RAND()`). A drawing function handed on as a value and called through
+something else, bound by `LET` (`LET(ABS,RAND,ABS())`) or in grouping brackets (`REDUCE(1,{100},(RANDBETWEEN))`), was
 missed: the text was read ahead and then calculated again, drawing twice
 (`=MATCH(ABS(1),LET(ABS,RAND,IF(ABS()>0.4,{1;2},{2;1})),0)&"|"&RAND()` answered from the third draw).
 
 ## Fix
 
-`evaluatesAlike` refuses a text that writes a function answering anew (RAND, RANDBETWEEN, RANDARRAY, NOW, TODAY) or a
-sampler as a value: the whole name, not followed by its call's `(` or a sheet's `!`, not after a `!`, outside literals.
-The rule is stated as what it permits: every draw a text may make is one written as a call. A text the rule refuses is
-calculated where it stands, as on main for a draw written as a call.
+`evaluatesAlike` refuses a text in which a function answering anew (RAND, RANDBETWEEN, RANDARRAY, NOW, TODAY) or a
+sampler is the whole value a LET binds, or stands alone in grouping brackets. A text it refuses is calculated where it
+stands, as on main for a draw written as a call.
 
-## Scope
+A bare name as a helper's callback (`REDUCE(1,{100},RANDBETWEEN)`) is left as on main: `handedDrawStarts`
+(drawnOperands.ts) already takes it in written order, and existing suites pin that order. The bracketed form is not
+one `handedDrawStarts` recognises, so refusing it here handles it once.
 
-The shared check every read-ahead asks. It is conservative: a name bound by `LET` that happens to be spelled `RAND` is
-read as a draw too, which only defers a calculation.
+`enclosingCalls` and the spoken-token reading move from drawnOperands.ts to tokenCallees.ts unchanged, so both
+readers share them.
 
 ## Tests
 
-`tests/engine/test_drawNamedAsValue.ts`: the rule both ways (refused forms; literals, sheet names, longer names
-accepted), and the issue's rows answering and drawing as their LET forms do under scripted draws.
+`tests/engine/test_drawNamedAsValue.ts`: refused forms (LET-bound, bracketed, a clock, a sampler), accepted forms (a
+literal, a sheet's name, a longer name, a call's argument, a LET's name or result), the forms left as on main, and the
+issue's rows answering and drawing as their LET forms do under scripted draws.
 
-## Left open
+## Left open in #670
 
-A differential over generated lookups and conditional sums whose table choice holds such a draw
-(`SUMIF(IF(REDUCE(1,{100},(RANDBETWEEN))>0.4,{1;2},{2;1}),1)`, `XLOOKUP(1,CHOOSE(1+(LET(ABS,RAND,ABS())>0.4),…),…)`)
-finds them drawing fewer times than on main but still more often than the same formula with the draw written as a call:
-the computed range readers (`computedRangeReads.ts`) and a `LET`-bound function's value (`let-lambda.ts`) read it
-again. Those readers are a separate change; this PR is part of #670.
+- A draw reached through a calculation that answers a function (`LET(ABS,IF(TRUE,RAND,ABS),ABS())`) or passed to a
+  LAMBDA call (`LAMBDA(ABS,ABS())(RAND)`): both draw when evaluated and still pass the check.
+- The computed range readers (`computedRangeReads.ts`) and a `LET`-bound function's value (`let-lambda.ts`) read such a
+  table again: a differential over generated lookups and conditional sums
+  (`SUMIF(IF(REDUCE(1,{100},(RANDBETWEEN))>0.4,{1;2},{2;1}),1)`) finds them drawing fewer times than on main but more
+  often than the same formula with the draw written as a call.
