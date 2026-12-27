@@ -28,14 +28,13 @@ read around the call drawing nothing and miscounting no call; and no missing she
 `tests/engine/test_drawnChoiceValueRangeEnd.ts`: generated IF, CHOOSE, IFS and SWITCH choices of written values and
 cells, at either end of a range, under callers drawing nowhere else, each against the same decision bound by `LET` (answer and
 draws); one left in an argument never read draws nothing; forms outside the permitted shape answer and draw as main
-does; a drawing answer is left as before; two choices at both ends answer as their LET form; the permitted shapes in
+does; a drawing answer is left as before; two drawing choices in one formula keep main's reading; the permitted shapes in
 both directions.
 
 ## Left open
 
 - The decision is still drawn ahead of draws written before it, as for a chosen cell
   (`=RAND()+ISERROR(SUM(IF(RAND()<0.5,2,A1):A3))`).
-- A formula whose piece read around the call draws nothing, though the whole formula draws elsewhere, can still take
-  the decision once while main took it several times, in an order neither matches the LET form
-  (`=ISERROR(SUM(IF(RAND()<2,2,A1):A3))+RAND()+SUM(OFFSET(A1,RAND(),1))`: reference calls are resolved ahead, #704).
+- A choice beside another drawing choice in the same formula, either end (`=SUM(IF(RAND()<0.7,A1,2):A3)+SUM(A1:IF(RAND()<2,A3,A2))`),
+  is decided as on main: the text around the call is read as written, where the other choice draws.
 - A choice of a table (`IF(RAND()<0.5,{1,2},2):A3`), or with a drawing answer, is still decided more than once.

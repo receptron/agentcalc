@@ -134,8 +134,10 @@ const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
   context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
- *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand. */
-function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext, inCellFormula: boolean): string {
+ *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
+ *  `cellFormula` is the cell's own formula as written, or null for a piece of it; the text around the call is read
+ *  from it, so a later call already replaced hides no draw. */
+function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext, cellFormula: string | null): string {
   const start = match.index ?? 0;
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + match[0].length - 1);
@@ -143,8 +145,11 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
+  // Calls are replaced last first, so the text before this one is the cell formula's own and the text after it is not.
   const around =
-    inCellFormula && endsBesideOneCell(text, start, close + 1) ? `${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`.replace(/^=/, "") : null;
+    cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
+      ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
+      : null;
   const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]), around);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
@@ -156,7 +161,7 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
   const known: { bracketed?: boolean } = {};
   // Read from the formula as received: a rewrite on another sheet writes brackets of its own.
   const isBracketed = (): boolean => (known.bracketed ??= holdsBracketedRangeOperand(formula));
-  const inCellFormula = isCellFormula(formula, context);
-  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, isBracketed, context, inCellFormula), formula);
+  const cellFormula = isCellFormula(formula, context) ? formula : null;
+  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, isBracketed, context, cellFormula), formula);
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }

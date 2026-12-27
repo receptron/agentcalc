@@ -23,7 +23,7 @@ const measured = (formula: string): [unknown, number] => {
 const letForm = (formula: string): string => `LET(t,${DECIDER},${formula.replace(DECIDER, "t")})`;
 
 // Plain arms only (plainDecision.ts): a calculated arm is read as before.
-const ANSWERS = ["A1", "2", '"x"', "TRUE", "#N/A", "1E308", "#DIV/0!"];
+const ANSWERS = ["A1", "2", '"x"', "TRUE", "#N/A", "1E308", "1E309", "#DIV/0!"];
 const CHOICES = ANSWERS.flatMap((first) =>
   ["A1", "2", "#N/A"].flatMap((second) => [
     `IF(${DECIDER},${first},${second})`,
@@ -88,6 +88,10 @@ describe("a choice read as before", () => {
     ['ERROR.TYPE(SUM(INDIRECT("foo") OFFSET(IF(RAND()<2,2,A2):A3,0,0):A3))', 4, 3],
     ["IFERROR(SUM(IF(RAND()<0.5,2,A1):A3),5)", 5, 2],
     ["SUM(IF(RAND()<2,2,A1):A3)+SUM(IFERROR(RAND(),A1):A3)", "#VALUE!", 5],
+    // A later choice is replaced first: the text around an earlier one is read as written, where it draws.
+    ["SUM(IF(RAND()<0.7,A1,2):A3)+SUM(A1:IF(RAND()<2,A3,A2))", 66, 3],
+    ["SUM(IF(RAND()<0.7,A1,2):IF(RAND()<2,A3,A2))+0", 33, 3],
+    ["SUM(IF(RAND()<0.5,A1,2):IF(RAND()<0.5,A1,2))", 1, 4],
     ["IFERROR(SUM(A1:IF(RAND()<0.5,2,A1)),5)", 1, 2],
     ["NA()+OFFSET(SUM(IF(RAND()<2,2,A1):A3),0,0)", "#VALUE!", 6],
     ["IFNA(SUM(NA() OFFSET(SUM(IF(RAND()<2,2,A1):A3),0,0):A3),42)", 42, 2],
@@ -127,13 +131,6 @@ describe("each listed reader holding the range", () => {
 describe("a choice with a drawing answer", () => {
   it("is left in its turn, as before", () => {
     assert.deepEqual(measured("SUM(IF(NOW()>0,RAND(),A1):IF(NOW()>0,RAND(),A1))"), ["#VALUE!", 1]);
-  });
-});
-
-describe("two drawn choices as both ends", () => {
-  it("decide once each", () => {
-    const both = "SUM(IF(RAND()<0.5,A1,2):IF(RAND()<0.5,A1,2))";
-    assert.deepEqual(measured(both), measured("LET(t,RAND()<0.5,u,RAND()<0.5,SUM(IF(t,A1,2):IF(u,A1,2)))"));
   });
 });
 
