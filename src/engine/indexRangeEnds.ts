@@ -71,6 +71,22 @@ const operandSpan = (operand: RangeOperand, tokens: readonly FormulaToken[], sta
 
 const NAMES_INDEX = /INDEX\(/i;
 
+// Readers whose later arguments are numbers each answer is lifted over (`LARGE(range,{1;2})`): only the first is a range.
+const READS_FIRST_RANGE_ONLY = new Set([
+  "LARGE",
+  "SMALL",
+  "PERCENTILE",
+  "PERCENTILE.INC",
+  "PERCENTILE.EXC",
+  "QUARTILE",
+  "QUARTILE.INC",
+  "QUARTILE.EXC",
+  "TRIMMEAN",
+]);
+
+/** Whether the reader `name` reads argument `at` as a range of values, so an INDEX end there may be read as its pick. */
+export const readsRangeAt = (name: string, at: number): boolean => at === 0 || !READS_FIRST_RANGE_ONLY.has(name);
+
 /** The readers of range values whose arguments ending at INDEX calls are read as the reference they pick, in turn. */
 export const READS_INDEX_ENDS: ReadonlySet<string> = new Set([
   "SUM",
@@ -155,7 +171,6 @@ const SCALAR_CALLS = new Set([
   "OR",
 ]);
 const DRAWS = new Set(["RAND", "RANDBETWEEN"]);
-const WRITTEN_LOGICALS = new Set(["TRUE", "FALSE"]);
 // A run of name characters not inside a number (`1E3`, `2.5`).
 const NAME_RUN = /(?<![\w.])[A-Za-z_][\w.]*/g;
 
@@ -181,7 +196,8 @@ function positionsDrawOnce(call: string): boolean {
     name: run[0].toUpperCase(),
     called: positions[(run.index ?? 0) + run[0].length] === "(",
   }));
-  const permitted = names.every(({ name, called }) => (called ? SCALAR_CALLS.has(name) || DRAWS.has(name) : WRITTEN_LOGICALS.has(name)));
+  // A bare name, a logical literal included, is refused: the evaluator may write it otherwise than the cell does.
+  const permitted = names.every(({ name, called }) => called && (SCALAR_CALLS.has(name) || DRAWS.has(name)));
   return permitted && names.filter(({ name, called }) => called && DRAWS.has(name)).length === 1;
 }
 

@@ -13,7 +13,7 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
 - `indexRangeEnds.ts` (pure): `soleIndexEnd`, whether an argument is one range chain naming no sheet that ends at one
   INDEX call written alone picking from a reference or union written in it, each area bounded, its positions answering
   no table (`picksWrittenReference`), and that call answers alike or its positions call one `RAND` or `RANDBETWEEN`
-  beside scalar functions only, with no reference, array or other name in them, picking from a plain reference (a union
+  beside scalar functions only, with no reference, array or other name (a logical literal included) in them, picking from a plain reference (a union
   or bracketed one is read once already as one cell, drawing there) (so nothing there is evaluated twice). Such a call always names a reference or an error, draws at most once, and no
   other operand of the chain can fail ahead of it. `READS_INDEX_ENDS` lists the readers of range values this applies
   to. `liftsOverPositions` moves here from referenceCalls.ts unchanged; `wholeChainAwaitingCall` is added to
@@ -22,7 +22,7 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
   reader that is the cell's whole formula (`isCellFormula`; a piece may be evaluated once per element of an enclosing
   lift), reads its arguments, none of whose arguments names a missing sheet, and whose arguments left unread call
   only draws and number functions (`standsBesideReadEnds`; a reference call or choice is read otherwise beside a read
-  end), each argument `soleIndexEnd`
+  end), and only an argument the reader reads as a range (`readsRangeAt`: the first for LARGE and its kin), each argument `soleIndexEnd`
   permits, up to the first other argument that may draw, is written as the reference its INDEX call picks
   (`indexCallReference`, joined by `joinedAtRangeOperator`), sheets named and the chain bounded as the evaluator does;
   a failed pick as its error code. The call goes on from there as rewritten (`callReadOn`), its kept values rekeyed
@@ -48,4 +48,5 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
   `A` forms with a formula's "", the error order of `LARGE` and a lifted `LARGE`, each in one draw.
   Red on main.
 - `tests/engine/test_indexRangeEnds.ts`: the predicate in both directions.
-- `test_indexAreaReadOnce.ts` pinned the `#VALUE!` this fixes; it now pins the written form's answer.
+- `test_indexAreaReadOnce.ts` keeps its `#VALUE!` pin for a drawn union area: unions are left as before (the earlier
+  single-cell pass draws for them first).

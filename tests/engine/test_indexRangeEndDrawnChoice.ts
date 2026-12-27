@@ -149,10 +149,18 @@ describe("an INDEX range end left as before (#823)", () => {
       ["=SUM(INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2)):A4)", [LOW, HIGH], "#VALUE!", 1],
       ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())))", [HIGH, LOW, 0.6], "#VALUE!", 3],
       ["=SUM(A1:INDEX((A1:A4),INT(RAND())))", [HIGH, LOW, 0.6], "#VALUE!", 3],
+      ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),TRUE))", [HIGH], "#VALUE!", 1],
+      ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),true))", [HIGH], "#VALUE!", 1],
       ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], "#VALUE!", 2],
       ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], "#VALUE!", 4],
     ];
     cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(answerOf(formula, draws), { answer, draws: count }, formula));
+  });
+
+  it("leaves an INDEX end in a position the reader lifts over as before, spilling as it did", () => {
+    const data = NUMBERS.map((v, row) => [{ v }, { v: row === 0 ? "=LARGE(A1:A4,A1:A2:INDEX(A1:A4,IF(RAND()<1,9,1)))" : null }]);
+    const spilled = withScriptedDraws([HIGH, LOW], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data ?? []);
+    assert.deepEqual([spilled.answer[0]?.[1], spilled.answer[1]?.[1], spilled.draws], ["#REF!", "#REF!", 1]);
   });
 
   it("draws a failing pick as the evaluator draws it", () => {
