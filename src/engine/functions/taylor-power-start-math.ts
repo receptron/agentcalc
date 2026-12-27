@@ -8,7 +8,7 @@
 import { twoProduct } from "./double-double-math";
 import { productPieces, scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedRecurrence, exact, rounded, UNBOUNDED, type Bounded, type ScaledStep } from "./rangeKeptRecurrence";
-import { exactDyadicPowerSeries, type Dyadic } from "./exact-power-series-math";
+import { certifiedPowerSeries, type ScaledCoefficient } from "./exact-power-series-math";
 import { scaledExpOfNegative } from "./scaledNumber";
 import type { Series } from "./taylor-series-math";
 
@@ -121,24 +121,20 @@ export function powerStep(base: Series, m: number, k: number, power: (j: number)
 /** a^m's bounds on the root recovery's route. */
 export const recoveryPowerSeries = (base: Series, m: number): Bounded[] => boundedRecurrence(base.length, (power, k) => powerStep(base, m, k, power));
 
-// A double carries this many significant bits, so an odd integer up to this size is one exactly.
-const DOUBLE_DIGITS = 53;
+// Half the spacing of the doubles in [1, 2): a value rounded once to nearest there, or to 2 from below, is within it.
+const HALF_SPACING = Number.EPSILON / 2;
 
-/** A dyadic as an exact bound where it is a single double within the carried exponents; null otherwise. */
-function singleDouble(dyadic: Dyadic | null): Bounded | null {
-  if (dyadic === null) return null;
-  if (dyadic.integer === 0n) return exact(0);
-  const twos = (dyadic.integer & -dyadic.integer).toString(2).length - 1;
-  const odd = dyadic.integer >> BigInt(twos);
-  const power = dyadic.power + twos;
-  const fits = (odd < 0n ? -odd : odd).toString(2).length <= DOUBLE_DIGITS && Math.abs(power) < LARGEST_START_EXPONENT;
-  return fits ? { value: scaledOf(Number(odd), power), uncertainty: scaledOf(0) } : null;
+/** A coefficient rounded once from exact rationals as a bound: exact, or within half a unit of its last digit. */
+function certifiedBound(coefficient: ScaledCoefficient | null): Bounded | null {
+  if (coefficient === null || Math.abs(coefficient.power) >= LARGEST_START_EXPONENT) return null;
+  const width = coefficient.exact ? 0 : HALF_SPACING;
+  return { value: scaledOf(coefficient.nearest, coefficient.power), uncertainty: scaledOf(width, coefficient.power) };
 }
 
-/** a^m's bounds on the view's route, each coefficient that is exactly a single double (its start an exact dyadic power,
- *  worked in exact rationals) kept exact past the recurrence's own rounding. */
+/** a^m's bounds on the view's route, each coefficient that exact rationals reach (an exact start, or the square of one)
+ *  rounded once from them instead, past the recurrence's own rounding. */
 export function viewPowerSeries(base: Series, m: number): Bounded[] {
   const bounds = boundedRecurrence(base.length, (power, k) => powerStep(base, m, k, power, VIEW_POWER_ROUTE));
-  const exactly = exactDyadicPowerSeries(base, m);
-  return bounds.map((bound, k) => singleDouble(exactly[k] ?? null) ?? bound);
+  const certified = certifiedPowerSeries(base, m);
+  return bounds.map((bound, k) => certifiedBound(certified[k] ?? null) ?? bound);
 }

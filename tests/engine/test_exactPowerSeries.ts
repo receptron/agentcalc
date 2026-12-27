@@ -7,7 +7,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exactDyadicPowerSeries, exactPowerSeries } from "../../src/engine/functions/exact-power-series-math.ts";
+import { certifiedPowerSeries, exactPowerSeries, type ScaledCoefficient } from "../../src/engine/functions/exact-power-series-math.ts";
 import { dividedBy, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -126,18 +126,46 @@ describe("the exact route of a power", () => {
   });
 });
 
-describe("exactDyadicPowerSeries", () => {
-  const valueOf = (dyadic: { integer: bigint; power: number } | null): number | null => (dyadic === null ? null : Number(dyadic.integer) * 2 ** dyadic.power);
+describe("certifiedPowerSeries", () => {
+  const valueOf = (coefficient: ScaledCoefficient | null): number | null => (coefficient === null ? null : coefficient.nearest * 2 ** coefficient.power);
+  const exactness = (a: number[], r: number): (boolean | null)[] => certifiedPowerSeries(a, r).map((coefficient) => coefficient?.exact ?? null);
 
-  it("gives a coefficient that is a dyadic, and null where the division by k!·a₀^k leaves a remainder", () => {
-    assert.deepEqual(exactDyadicPowerSeries([1, 1, 0, 0], 0.5).map(valueOf), [1, 0.5, -0.125, 0.0625]);
-    assert.deepEqual(exactDyadicPowerSeries([9, 1], 0.5).map(valueOf), [3, null]);
+  it("rounds each coefficient once, and says which are exact", () => {
+    assert.deepEqual(certifiedPowerSeries([1, 1, 0, 0], 0.5).map(valueOf), [1, 0.5, -0.125, 0.0625]);
+    assert.deepEqual(exactness([1, 1, 0, 0], 0.5), [true, true, true, true]);
+    assert.deepEqual(exactness([9, 1], 0.5), [true, false]);
+    assert.deepEqual(exactness([3, 1], 0.5), [false, false]);
   });
 
-  it("takes a power of two to a whole power, or an exact root, and nothing else", () => {
-    assert.equal(valueOf(exactDyadicPowerSeries([2 ** -1060, 1], -1)[0] ?? null), 2 ** 1060);
-    assert.equal(valueOf(exactDyadicPowerSeries([9 * 2 ** -700, 1], 1.5)[0] ?? null), 27 * 2 ** -1050);
-    assert.deepEqual(exactDyadicPowerSeries([3, 1], 0.5), [null, null]);
-    assert.deepEqual(exactDyadicPowerSeries([0, 1], 2), [null, null]);
+  it("finds a later coefficient exact past a start that is not, once the start's factors cancel", () => {
+    assert.deepEqual(exactness([3, 9 * 2 ** -1030], -1), [false, true]);
+    assert.equal(valueOf(certifiedPowerSeries([3, 9 * 2 ** -1030], -1)[1] ?? null), -(2 ** -1030));
+  });
+
+  it("keeps the scale of a coefficient beyond the doubles", () => {
+    const [start] = certifiedPowerSeries([2 ** -1060, 1], -1);
+    assert.deepEqual([start?.nearest, start?.power, start?.exact], [1, 1060, true]);
+  });
+
+  it("takes a power of two to a whole power, a whole r, an exact root or a half power, and nothing else", () => {
+    assert.equal(valueOf(certifiedPowerSeries([9 * 2 ** -700, 1], 1.5)[0] ?? null), 27 * 2 ** -1050);
+    assert.deepEqual(certifiedPowerSeries([3, 1], 1 / 3), [null, null]);
+    assert.deepEqual(certifiedPowerSeries([0, 1], 2), [null, null]);
+    assert.deepEqual(certifiedPowerSeries([-4, 1], 0.5), [null, null]);
+    assert.deepEqual(exactness([81, 1], 0.25), [true, false]);
+    assert.deepEqual(certifiedPowerSeries([1.5, 1], 1000).map(valueOf), exactPowerSeries([1.5, 1], 1000));
+  });
+
+  it("agrees with the correctly rounded exactPowerSeries wherever both are within the normal doubles", () => {
+    forTrials(SEED, TRIALS, (random: Random) => {
+      const a = [pick(random, [1, 2, 3, 9, 0.75, 1.5]), pick(random, [1, -0.5, 3, 0.1]), pick(random, [0, 1, -2])];
+      const r = pick(random, [-2, -1, 0.5, 1.5, -0.5, 3, 2.5, 70]);
+      const expected = exactPowerSeries(a, r);
+      certifiedPowerSeries(a, r).forEach((coefficient, k) => {
+        assert.equal(valueOf(coefficient), expected[k], `${a} ^ ${r} at ${k}`);
+        const size = Math.abs(coefficient?.nearest ?? 1);
+        assert.ok(size === 0 || (size >= 1 && size < 2), `${a} ^ ${r} at ${k}: centre ${size} outside [1, 2)`);
+      });
+    });
   });
 });

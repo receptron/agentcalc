@@ -406,11 +406,16 @@ describe("a formula that may name a missing sheet", () => {
     ].forEach((formula) => assert.deepEqual(measured(formula), [MAIN_IN_TURN_SUM, 2], formula));
   });
 
-  it("keeps main's reading by design in a formula writing #REF! or INDIRECT, or nested past Excel's limit", () => {
-    assert.deepEqual(measured("ISBLANK(IF(RAND()<2,A11,A1))+ISERROR(#REF!)"), [1, 1]);
-    const deep = `${"ABS(".repeat(PAST_NESTING_LIMIT)}ISBLANK(IF(RAND()<0.5,A11,A1))${")".repeat(PAST_NESTING_LIMIT)}`;
-    assert.deepEqual(measured(deep), [0, 1]);
-    assert.deepEqual(measured('ISBLANK(IF(RAND()<2,A11,A1))+ISREF(INDIRECT("A1"))'), [1, 1]);
+  it("leaves ISBLANK of a drawn choice to its own commitment where no decision is held, as LET binding the decider", () => {
+    const deep = (body: string): string => `${"ABS(".repeat(PAST_NESTING_LIMIT)}${body}${")".repeat(PAST_NESTING_LIMIT)}`;
+    [
+      ["ISBLANK(IF(RAND()<2,A11,A1))+ISERROR(#REF!)", "LET(d,RAND()<2,ISBLANK(IF(d,A11,A1)))+ISERROR(#REF!)", 2],
+      ['ISBLANK(IF(RAND()<2,A11,A1))+ISREF(INDIRECT("A1"))', 'LET(d,RAND()<2,ISBLANK(IF(d,A11,A1)))+ISREF(INDIRECT("A1"))', 2],
+      [deep("ISBLANK(IF(RAND()<0.5,A11,A1))"), deep("LET(d,RAND()<0.5,ISBLANK(IF(d,A11,A1)))"), 1],
+    ].forEach(([inline, bound, expected]) => {
+      assert.deepEqual(measured(String(inline)), [expected, 1], String(inline));
+      assert.deepEqual(measured(String(inline)), measured(String(bound)), String(inline));
+    });
   });
 });
 
