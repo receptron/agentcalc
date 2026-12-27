@@ -90,11 +90,13 @@ describe("a slice the call is handed as its reference", () => {
     assert.deepEqual(answersOf([["=SUM(TAKE(B1:C1,,-1))", "=A1", 4]])[0], [4, 4, 4]);
   });
 
-  // Answers recorded on main: a slice inside a union is left as main reads it, which differs from the written union.
-  it("stays as written inside a union, whose areas are told apart before the slice is read", () => {
+  it("reads inside a union as the reference it answers, as the written union does (#574)", () => {
     const rows = [[2], [5], [7]];
-    const formulas = ["=SUM((TAKE(A1:A2,1),A3))", "=SUM((A3,DROP(A1:A2,-1)))", "=COUNT((TAKE(A1:A2,1),A3))"];
-    formulas.forEach((formula) => assert.deepEqual(answersOf([...rows, [formula]])[3], MAIN_UNION_ANSWER, formula));
+    [
+      ["=SUM((TAKE(A1:A2,1),A3))", "=SUM((A1,A3))"],
+      ["=SUM((A3,DROP(A1:A2,-1)))", "=SUM((A3,A1))"],
+      ["=COUNT((TAKE(A1:A2,1),A3))", "=COUNT((A1,A3))"],
+    ].forEach(([sliced = "", written = ""]) => assert.deepEqual(answersOf([...rows, [sliced]])[3], answersOf([...rows, [written]])[3], sliced));
   });
 
   it("reads an error the sliced cell stores as that cell's error", () => {
@@ -146,7 +148,6 @@ describe("a slice the call is handed as its reference", () => {
 });
 
 const NESTING_DEPTHS = [1, 2, 4, 8];
-const MAIN_UNION_ANSWER = [0];
 
 describe("slicesWrittenRange", () => {
   const own = { cell: { row: 4, col: 0 }, sheet: "S" };

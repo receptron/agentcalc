@@ -19,20 +19,13 @@ import {
   type RangePlaceReads,
   withComputedRanges,
 } from "./computedRangeReads";
-import {
-  type ReadAhead,
-  emptyArgumentError,
-  errorReadOnce,
-  rangeReadingOf,
-  readAheadFirst,
-  refusesLogicalAhead,
-  resolutionRangeRead,
-  settlingTests,
-} from "./argumentReadAhead";
+import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, readAheadFirst, refusesLogicalAhead, settlingTests } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { liftedOnce } from "./liftedOnce";
-import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
+import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
+import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
+import { noteOwnFormulaRead } from "./ownFormulaRead";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
@@ -97,8 +90,8 @@ import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
 import { READS_INDEX_ENDS, readsRangeAt, soleIndexEnd, standsBesideReadEnds, writesLogical } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
-import { inlineLambdaCalls } from "./nameBinding";
-import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
+import { isBareFunctionName } from "./functionValues";
+import { namedFormRead } from "./namedFormRead";
 import { spreadUnionArguments, type UnionAnswer } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
@@ -122,7 +115,7 @@ import {
 } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
-import { isCellFormula, resolveChoiceRanges } from "./choiceRanges";
+import { isCellFormula } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
@@ -136,15 +129,14 @@ import { evaluatedWithDecisionsHeld, withLetProbesHolding } from "./decisionsHel
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
-import { withIsOmittedAnswered } from "./isOmittedAnswered";
 
 const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
 /** Whether the call `name` is the cell's whole formula `written`, read as written: no reader around it reads it again
  *  or as a range, no reference call was resolved (and drawn) ahead of it, and no unary `+` made a draw whole. */
-function isWholeCellCall(name: string, written: string, resolved: string, context: EvaluatorContext): boolean {
-  const text = written.trim();
+function isWholeCellCall(name: string, { inlined, resolved }: WrittenForms, context: EvaluatorContext): boolean {
+  const text = inlined.trim();
   if (context.rootFormula?.trim() !== text || resolved.trim() !== text || withoutUnaryPlus(text) !== text) return false;
   const [, writtenName, argsStr] = text.match(SIMPLE_CALL) ?? [];
   return writtenName?.toUpperCase() === name && argsStr !== undefined && !closesBeforeEnd(argsStr);
@@ -330,15 +322,6 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
  * @param context - Evaluation context with cell/range accessors
  * @returns Evaluated result (number or string)
  */
-const lambdaCallsInlined = (text: string): string => (/lambda/i.test(text) ? inlineLambdaCalls(text) : text);
-
-/** `text` with its LAMBDA calls inlined and its function values written as the rules in functionValues.ts read them. */
-function withFunctionValuesWritten(text: string): string {
-  const inlined = lambdaCallsInlined(text);
-  const called = calledValuesWritten(inlined, isFunctionValueName);
-  return functionValueUsesWritten(called === inlined ? called : lambdaCallsInlined(called), isFunctionValueName);
-}
-
 export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
   blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
 
@@ -374,39 +357,51 @@ const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: rea
   refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
   takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
 
-function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
-  // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
-  const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
-  // An ISOMITTED argument that can be no omitted parameter is made inert before anything reads ahead in it.
-  const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
+/** The answer `inlined` has before anything reads it, or null when it is read on. */
+function answeredEarly(inlined: string, context: EvaluatorContext): FormulaValue | null {
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // A drawing reference FILTER or XLOOKUP reads only when it finds nothing, or a result calculated from such references,
   // is held unread, and resolved or calculated once if read;
   // a lookup value or mode that draws is decided first, as LET binds it.
   const occurrences = isCellFormula(inlined, context) && writtenAs(ownFormula(context), inlined) ? heldOccurrences(inlined) : [];
-  if (occurrences.length > 0)
-    return withHoldingScope((hold) =>
-      withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
-    );
+  if (occurrences.length === 0) return null;
+  return withHoldingScope((hold) =>
+    withReferenceHoldings((reserve) => evaluateNamed(withOccurrencesHeld(inlined, occurrences, { hold, reserve }, context), context)),
+  );
+}
+
+function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): FormulaValue {
+  const firstRead = namedFormRead(writtenFormula, givenContext);
+  const early = answeredEarly(firstRead, givenContext);
+  if (early !== null) return early;
+  // A union of literal member calls reads as its members' references written in their place, the cell's own formula
+  // too, read on in this frame: a call would hold one more frame per cell a chain of them reads.
+  const unions = unionMembersWrittenIn(firstRead, givenContext);
+  const rewritesRoot = unions !== firstRead && givenContext.rootFormula?.trim() === firstRead.trim();
+  const context = rewritesRoot ? { ...givenContext, rootFormula: unions } : givenContext;
+  const inlined = unions === firstRead ? firstRead : namedFormRead(unions, context);
+  const again = unions === firstRead ? null : answeredEarly(inlined, context);
+  if (again !== null) return again;
+  // A reading nested in the cell looks back at its formula as read here (ownFormulaRead.ts).
+  noteOwnFormulaRead(inlined, context);
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
-  const held = evaluatedWithDecisionsHeld(inlined, context, standingFor(isCellPart(writtenFormula, context), context));
+  const held = evaluatedWithDecisionsHeld(inlined, context, standingFor(isCellPart(writtenFormula, givenContext), context));
   if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
-  const resolved = withRangeChainsBoundedInEvaluatorForm(
-    resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
-  );
+  const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(writtenFormula, context) };
+  const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(writtenFormula, givenContext) };
   return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
 }
 
 const standingFor = cellStanding(evaluateKeepingBlanks);
 
 /** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
-function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isCellPart }: WrittenForms, context: EvaluatorContext): FormulaValue {
+function evaluateReferenced(referenced: string, written: WrittenForms, context: EvaluatorContext): FormulaValue {
+  const { inlined, resolved, ranges, isCellPart } = written;
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
   // Read as the calls are, after the rewrites above.
@@ -505,7 +500,7 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges, isC
           {
             evaluator: context,
             tests: settlingTests(reading),
-            written: isWholeCellCall(normalizedFuncName, inlined, resolved, context) ? handedArgs : undefined,
+            written: isWholeCellCall(normalizedFuncName, written, context) ? handedArgs : undefined,
           },
           earlierError,
           (arg, place) =>
