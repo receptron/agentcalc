@@ -55,8 +55,8 @@ export interface EvaluatorContext {
   /** Whether the referenced cell holds nothing. `getCellValue` reads such a cell as 0, which
    *  is right for arithmetic and wrong for `&`, where a blank cell joins as "". */
   isCellEmpty?: ((ref: string) => boolean) | undefined;
-  /** Whether the referenced cell may hold nothing, told without calculating a table that could spill
-   *  into it; true wherever `isCellEmpty` is. */
+  /** Whether the referenced cell may hold nothing, told from the sheet as written: it calculates nothing and never
+   *  fails (cellEmptiness.ts). */
   mayBeCellEmpty?: ((ref: string) => boolean) | undefined;
   currentCell?: CellCoordinates | undefined;
   currentSheet?: string | undefined;

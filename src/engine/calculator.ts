@@ -4,6 +4,7 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
+import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
 import { cellMayHoldDecisions } from "./decisionReader";
@@ -498,7 +499,7 @@ function openSheet(
     openSheet(targetSheet, processedAllSheets, { ...sheetDateOrder(targetSheet, { preferDDMMYYYY, monthFirstDates }), skipFormatting: true }, calculation);
     return opened.get(name) ?? null;
   };
-  const { getCellValue, isCellEmpty, mayBeCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt } = sheetCellReads({
+  const { getCellValue, isCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt } = sheetCellReads({
     resolveSheetData,
     sheetName,
     sheetNamed,
@@ -536,7 +537,7 @@ function openSheet(
     sourceSheetOf,
     getCellValue,
     isCellEmpty,
-    mayBeCellEmpty,
+    mayBeCellEmpty: mayBeEmptyReader(resolveSheetData, isCellEmpty),
     cellFormula,
     cellFormat,
     writtenCellAt,

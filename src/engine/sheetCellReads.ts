@@ -27,25 +27,14 @@ interface CellReadSources {
   preferDDMMYYYY: boolean;
 }
 
-/** A grid cell a reference names, with its position and its sheet's reader. */
-interface LocatedCell {
-  cell: unknown;
-  position: CellPosition;
-  read: CellReader;
-}
-
-/** Whether a grid cell, `written` as the sheet holds it, is empty: a formula cell never is. */
-const holdsNothing = (cell: unknown, written: unknown): boolean => !isFormulaSource(written) && isBlankCell(cell);
-
 export const formatCodeAt = (cell: unknown): string => (isRecord(cell) && typeof cell["f"] === "string" ? cell["f"] : "");
 
 /** The cell reads of the opened sheet `sources` describes. */
 export function sheetCellReads(sources: CellReadSources) {
   const { resolveSheetData, sheetName, sheetNamed, data, processedAllSheets, spilledCells, formulaAt, preferDDMMYYYY } = sources;
 
-  /** The grid cell a reference names, with its position and its sheet's reader; null outside the grid.
-   *  `settles` calculates first every table that could spill into it, so the cell holds what spilled there. */
-  const locateCell = (ref: string, settles = true): LocatedCell | null => {
+  /** The grid cell a reference names, with its position and its sheet's reader; null outside the grid. */
+  const locateCell = (ref: string): { cell: unknown; position: CellPosition; read: CellReader } | null => {
     const resolved = resolveSheetData(ref);
     if (!resolved) throw invalidRefError(ref); // Sheet not found → #REF!
     const { sheetData, ref: cellRef, read, sheet: owner } = resolved;
@@ -55,7 +44,7 @@ export function sheetCellReads(sources: CellReadSources) {
     if (!coord) return null;
 
     const { row, col } = coord;
-    if (settles) owner.ensureSpillsReaching(row, col);
+    owner.ensureSpillsReaching(row, col);
     const gridRow = row >= 0 ? sheetData[row] : undefined;
     if (!gridRow || col < 0 || col >= gridRow.length) return null;
 
@@ -71,13 +60,12 @@ export function sheetCellReads(sources: CellReadSources) {
   /** Whether a reference names a cell that holds nothing — outside the grid included. A formula
    *  cell is never empty, whatever it answers (`=""` and `=" "` included), as in Excel; it is told
    *  by the sheet as written, which no calculation changes, so the answer does not depend on order. */
-  const isCellEmpty = (ref: string): boolean => isEmptyAt(ref, locateCell(ref));
-
-  /** isCellEmpty calculating no table that could spill into the cell: a spill only fills one, so true wherever isCellEmpty is. */
-  const mayBeCellEmpty = (ref: string): boolean => isEmptyAt(ref, locateCell(ref, false));
-
-  const isEmptyAt = (ref: string, located: LocatedCell | null): boolean =>
-    located === null || holdsNothing(located.cell, sourceSheetOf(ref)?.[located.position.row]?.[located.position.col]);
+  const isCellEmpty = (ref: string): boolean => {
+    const located = locateCell(ref);
+    if (located === null) return true;
+    if (isFormulaSource(sourceSheetOf(ref)?.[located.position.row]?.[located.position.col])) return false;
+    return isBlankCell(located.cell);
+  };
 
   /** The rows of the sheet a reference names, as written. */
   const sourceSheetOf = (ref: string): SourceCell[][] | undefined => {
@@ -126,5 +114,5 @@ export function sheetCellReads(sources: CellReadSources) {
     return displayFormatOf(written, value, showsDate, preferDDMMYYYY);
   };
 
-  return { getCellValue, isCellEmpty, mayBeCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt };
+  return { getCellValue, isCellEmpty, sourceSheetOf, cellFormula, cellFormat, showsDateFor, writtenCellAt, shownFormatAt };
 }

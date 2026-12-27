@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { blankChosen } from "../../src/engine/blankChoice.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 /** What row 1 of sheet S answers with `cells` written across it. */
@@ -57,7 +58,59 @@ describe("the cell a choosing call does take", () => {
   });
 });
 
-/** A reader whose cells `empty` are empty once spills settle and `mayBeEmpty` before, recording each lookup. */
+describe("a choosing call beside a cell a table spills into", () => {
+  it("fails on a missing sheet only in the branch it takes", () => {
+    [null, "=HSTACK(1,5)"].forEach((b1) => {
+      const c1 = b1 === null ? 5 : null;
+      assert.deepEqual(firstRow(["=SUM(IF(TRUE,C1,Missing!A1))", b1, c1, null]), [5, b1 === null ? null : 1, 5, null], String(b1));
+      assert.deepEqual(firstRow(["=SUM(IF(TRUE,D1,Missing!A1))", b1, c1, null])[0], 0, String(b1));
+      assert.deepEqual(firstRow(["=SUM(IF(FALSE,C1,Missing!A1))", b1, c1, null])[0], "#REF!", String(b1));
+    });
+  });
+
+  it("draws in a branch it takes beside a missing sheet in one it does not", () => {
+    ["=HSTACK(1,5)", null].forEach((b1) => {
+      const { answer, draws } = withScriptedDraws([0.2], () => firstRow(["=SUM(IF(FALSE,C1,IF(TRUE,RAND(),Missing!A1)))", b1, b1 === null ? 5 : null])[0]);
+      assert.deepEqual({ answer, draws }, { answer: 0.2, draws: 1 }, String(b1));
+    });
+  });
+
+  it("calls a workbook function a helper is handed by name only as the formula does", () => {
+    ["MAP({1},FOO)", "BYROW({1},FOO)"].forEach((helper) =>
+      [null, "=HSTACK(1,5)"].forEach((b1) => {
+        const { answer, calls } = withCountingFoo(() => firstRow([`=SUM(IFERROR(SUM(${helper}),C1))`, b1, null])[0]);
+        assert.deepEqual({ answer, calls }, { answer: 2, calls: 2 }, `${helper} beside ${String(b1)}`);
+      }),
+    );
+  });
+
+  // Deciding first calculates what the condition reads (D1) before the chosen cell's pending spill (B2), the order the
+  // call reads them in; settling C2 before the decision is the look-up of an unchosen cell this reading no longer makes.
+  it("calculates the condition before the chosen cell's spill", () => {
+    const [[a1, , , d1] = [], [, b2] = []] = grid([
+      ["=SUM(IF(IFERROR(D1,1)>0,C2,7))", null, null, "=VSTACK(1,2)"],
+      [null, "=HSTACK(1,5,3)", null, null],
+    ]);
+    assert.deepEqual([a1, b2, d1], [0, "#SPILL!", 1]);
+  });
+});
+
+/** What sheet S answers with `rows` written in it. */
+function grid(rows: readonly (readonly (string | number | null)[])[]): CellValue[][] {
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: rows.map((row) => row.map((v) => ({ v }))) }]);
+  return (sheet?.data ?? []).map((row) => row.map((cell) => cell ?? null));
+}
+
+/** What `run` answers with a workbook function FOO answering how many times it has been called, and that count. */
+function withCountingFoo<T>(run: () => T): { answer: T; calls: number } {
+  const calls: number[] = [];
+  const foo: FunctionDefinition = { name: "FOO", minArgs: 1, maxArgs: 1, handler: () => (calls.push(1), calls.length) };
+  const answer = functionRegistry.withOverlay(new Map([["FOO", foo]]), run);
+  return { answer, calls: calls.length };
+}
+
+/** A reader whose cells `empty` are empty once spills settle and `mayBeEmpty` as written, recording each settled lookup
+ *  and evaluation. */
 function recordingReader(empty: readonly string[], mayBeEmpty: readonly string[] | undefined) {
   const told: string[] = [];
   const evaluated: string[] = [];
@@ -71,8 +124,8 @@ function recordingReader(empty: readonly string[], mayBeEmpty: readonly string[]
   return { reader, told, evaluated };
 }
 
-describe("the pure reading, with emptiness before spills sketched apart", () => {
-  it("tells the emptiness only of the cell chosen", () => {
+describe("the pure reading, cells not chosen only sketched", () => {
+  it("tells the settled emptiness only of the cell chosen", () => {
     const { reader, told } = recordingReader(["C1", "D1"], ["C1", "D1"]);
     assert.equal(blankChosen("IF(FALSE,C1,D1)", reader), "D1");
     assert.deepEqual(told, ["D1"]);
@@ -90,15 +143,23 @@ describe("the pure reading, with emptiness before spills sketched apart", () => 
     assert.deepEqual({ told, evaluated }, { told: [], evaluated: [] });
   });
 
-  it("answers no empty cell where a spill fills the chosen cell", () => {
+  it("answers no empty cell where the chosen cell is filled once settled", () => {
     const { reader, told } = recordingReader([], ["C1"]);
     assert.equal(blankChosen("IF(TRUE,C1,7)", reader), null);
     assert.deepEqual(told, ["C1"]);
   });
 
-  it("sketches with the settled emptiness where no sketch is given", () => {
+  it("tells emptiness by isCellEmpty where no sketch is given", () => {
     const { reader, told } = recordingReader(["C1"], undefined);
     assert.equal(blankChosen("IF(TRUE,C1,7)", reader), "C1");
     assert.deepEqual(told, ["C1", "C1"]);
+  });
+
+  it("reads no deciding argument ahead that hands a workbook function on by name", () => {
+    const { reader, evaluated } = recordingReader(["C1"], ["C1"]);
+    const isWorkbookFunction = (name: string): boolean => name === "FOO";
+    assert.equal(blankChosen("IFERROR(SUM(MAP({1},FOO)),C1)", { ...reader, isWorkbookFunction }), null);
+    assert.equal(blankChosen("IFERROR(SUM(MAP({1},ABS)),C1)", { ...reader, isWorkbookFunction }), null);
+    assert.deepEqual(evaluated, ["SUM(MAP({1},ABS))"]);
   });
 });

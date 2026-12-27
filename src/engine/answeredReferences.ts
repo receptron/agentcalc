@@ -40,6 +40,7 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,
     mayBeCellEmpty: context.mayBeCellEmpty,
+    isWorkbookFunction: (name) => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name),
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
     referenceOf,
