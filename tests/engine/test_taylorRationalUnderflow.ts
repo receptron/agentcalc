@@ -319,12 +319,23 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
 const QUOTIENT_ANSWERED: [string, number, number[]][] = [
   // (2 − 2)/0.5 at x⁴: the divisor has no odd term to carry the lost x coefficient there.
   ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 0, 2, 0, 0]],
-  // The lost constant is read at even indices only: 1 − 1 at x³ stands.
-  ["(2^(-1030)+x+x^3)/(1+x^2)", 3, [2 ** -1030, 1, -(2 ** -1030), 0]],
   // Main's answer: x³'s plain 0, two roundings below the normal doubles, is checked through the bounds #618 gave it.
   ["(2^-1030+(2^-51+2^-101)*x)/(2+2^-1022*x^2)", 3, [2 ** -1031, 2 ** -52 + 2 ** -102, 0, 0]],
   // The same through a sum, which carries the inner quotient's bound at x as #618 does.
   ["(((2^-1030+(2^-51+5*2^-103)*x)/1)+0)/(2+2^-1022*x^2)", 3, [2 ** -1031, 2 ** -52 + 5 * 2 ** -104, 0, 0]],
+  // The same two with decimal literals, a rational subtree whose narrowed checks are read: main's answers.
+  [
+    "(8.691694759794E-311+(4.440892098500626E-16+3.944304526105059E-31)*x)/(2+2.2250738585072014E-308*x^2)",
+    3,
+    [4.345847379897e-311, 2.220446049250312e-16, 0, 0],
+  ],
+  [
+    "(((8.691694759794E-311+(4.440892098500626E-16+5*9.860761315262648E-32)*x)/1)+0)/(2+2.2250738585072014E-308*x^2)",
+    3,
+    [4.345847379897e-311, 2.2204460492503126e-16, 0, 0],
+  ],
+  // The lost constant, a literal, is read at even indices only, so 1 − 1 at x³ stands.
+  ["(8.691694759794E-311+x+x^3)/(1+x^2)", 3, [2 ** -1030, 1, -(2 ** -1030), 0]],
 ];
 
 // Each body at 0 to its order: a step reading a lost coefficient through a term, or b₀, stays refused.
@@ -333,20 +344,35 @@ const QUOTIENT_REFUSED: [string, number][] = [
   ["(1E-200*1E-200*x)/(1+1E300*x^2)", 3],
   // b₀, 1 plain but 2 in its bound, is read by every step: q₁ is checked though q₀ = 0.
   ["x/(1+2^-550*2^-550*2^1000*2^100)", 1],
+  ["x/(1+2.7133285516175262E-166*2.7133285516175262E-166*1.0715086071862673E+301*1.2676506002282294E+30)", 1],
   // A function of an argument that lost x³ hides that loss from b₃, which 2^1000 lifts to −1 at x³.
   ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+SIN(2^-550*2^-550*x^3)*2^100)", 3],
   // The same past a sum #618 bounds at x² only, which leaves x³ unbounded and so vouches for it neither way.
   ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+SIN(2^-550*2^-550*x^3)*2^100+2^-1030*x^2)", 3],
-  // So a function reading a coefficient it does not trust is checked as #618 checks it: conservative, the series is exact.
+  // Each hides a loss from b₃ through a node other than +, −, ·, / or a power to a written whole number.
+  ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+SIN(SIN(2^-550*2^-550*x^3))*2^100)", 3],
+  ["(1+x+2^-1030*x^2+x^3)/((1+x^3)^IF(2^-550*2^-550,2,1))", 3],
+  ["(1+x+2^-1030*x^2+x^3)/POWER(1+x^3,IF(2^-550*2^-550,2,1))", 3],
+  ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+SIN(2^-550*2^-550*x^3)*(2^-550*2^-550)*2^1000*2^200)", 3],
+  ["(2^1000+x+2^-1030*x^2+x^3)/(1+x^2+(ATAN(2^-400*x)-2^-400*x)*2^200)", 3],
+  // So any other node is checked as #618 checks it: conservative, these series are exact. 2^(−1030) is such a power.
   ["SIN(2^-1023*x+x^2+2*x^4)/(0.5+x^2)", 4],
+  ["(2^(-1030)+x+x^3)/(1+x^2)", 3],
   // b₀ = 1 + 0·(1/(2^−100 − 2^−100)) has no bound: that quotient is no number.
   ["x/(1+x*(1/(2^(-100)-2^(-550)*2^(-550)*2^1000)))", 1],
   // q₀ = 0 does not absorb b₂, whose bound, about e^−1453000, leaves the range the bounds carry: conservative.
   ["x/(1+(x*EXP(-726500+x))^2)", 2],
   // A strict reader sees #618's refusal of the quotient: EXP would lift its lost x coefficient to about 1.5E−27.
   ["EXP(700+(2^-550*2^-550*x+x^2+2*x^4)/(0.5+x^2))", 4],
+  ["EXP(700+(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2))", 4],
   // A consumer reads the quotient through the bounds #618 gave it, as on main: conservative, the plain series is exact.
   ["((2^-1054+(2^-58+2^-94)*x+2^-1046*x^2+(2^-57+2^-94)*x^3+2^-1022*x^4)/(0.5+1*x^2+2^-1013*x^4))/(3+2^-1002*x^3)", 4],
+  [
+    "((5.180654E-318+(3.469446951953614E-18+5.048709793414476E-29)*x+1.32624737E-315*x^2+(6.938893903907228E-18+5.048709793414476E-29)*x^3+2.2250738585072014E-308*x^4)/(0.5+1*x^2+1.1392378155556871E-305*x^4))/(3+2.3331590462580472E-302*x^3)",
+    4,
+  ],
+  // b₃ lost 2^−1100·x³, which 2^100 lifts to 2^−1000 and q₀ = 2^1000 to −1 at x³.
+  ["(1.0715086071862673E+301+x+8.691694759794E-311*x^2+x^3)/(1+x^2+2.7133285516175262E-166*2.7133285516175262E-166*x^3*1.2676506002282294E+30)", 3],
 ];
 
 describe("TAYLOR's quotient reads a loss only through the terms of its steps (#802)", () => {

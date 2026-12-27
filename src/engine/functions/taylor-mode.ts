@@ -218,24 +218,33 @@ interface ViewReading {
   viewOf: (node: Expr) => SeriesView;
 }
 
+/** Whether a node alone is one whose every loss the rational bounds see: an input double, a negation, +, −, ·, / or a
+ *  power to a written whole number. Any other node may lose a term its plain value and bound hide. */
+function seesItsLosses(node: Expr): boolean {
+  const operands = powerOperandsOf(node);
+  if (operands !== null) return operands[1].kind === "number";
+  return node.kind === "number" || node.kind === "variable" || node.kind === "constant" || node.kind === "negate" || node.kind === "arithmetic";
+}
+
 /** One reading of every node's view, its kept views stored in its own map; `readsCalls` takes a call's bounded view. A
- *  node that reads a child not trusted as a plain double vouches for none of its coefficients: it may hide a loss (#802). */
+ *  node vouches for its coefficients (#802) only where every node below it sees its losses: no bound it reads hides one. */
 function viewReading(evaluate: (node: Expr) => Outcome, steady: Predicate, readsCalls: boolean): ViewReading {
   const views = new Map<number, SeriesView>();
-  const hiding = new Map<number, boolean>();
-  const hidesLoss = (node: Expr): boolean => {
-    const known = hiding.get(node.id) ?? strictChildren(node).some((child) => isSeries(evaluate(child)) && viewOf(child).trusted.includes(false));
-    hiding.set(node.id, known);
+  const sound = new Map<number, boolean>();
+  const canVouch = (node: Expr): boolean => {
+    const known = sound.get(node.id) ?? (seesItsLosses(node) && childrenOf(node).every(canVouch));
+    sound.set(node.id, known);
     return known;
   };
-  const viewOf = (node: Expr): SeriesView => {
-    const stored = views.get(node.id);
-    if (stored !== undefined) return stored;
+  const readView = (node: Expr): SeriesView => {
     const plain = evaluate(node);
     const series = isSeries(plain) ? plain : [];
     const called = (): SeriesView | null => (readsCalls ? calledView(node, series, evaluate) : null);
-    const view = derivedView(node, series, viewOf, evaluate, steady) ?? called() ?? plainView(series);
-    return hidesLoss(node) ? { ...view, vouched: series.map(() => false) } : view;
+    return views.get(node.id) ?? derivedView(node, series, viewOf, evaluate, steady) ?? called() ?? plainView(series);
+  };
+  const viewOf = (node: Expr): SeriesView => {
+    const view = readView(node);
+    return canVouch(node) ? view : { ...view, vouched: view.plain.map(() => false) };
   };
   return { views, viewOf };
 }

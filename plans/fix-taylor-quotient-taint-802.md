@@ -28,12 +28,11 @@ coefficients are always a subset of #618's tainted ones, and they are checked ag
 main answered is answered unchanged, and only main's refusals of steps that read no loss become answers. Products and
 powers keep the prefix rule for their own taint, so a product still refuses what reads a checked coefficient after it.
 
-Which coefficients are vouched for, stated as what is permitted: a coefficient read exactly by a sum, product,
-quotient or whole power from vouched operands, or one checked against #618's bound, and carried unchanged through a
-negation or an IF's picked arm. Any other node vouches for none of its coefficients when a child it reads as a plain
-double is not trusted, since that child may have lost a coefficient the node's plain value cannot show (round 2:
-`SIN(2^-550*2^-550*x^3)` in a divisor). A coefficient a sum or product would check but #618 left unbounded is vouched
-for by neither.
+Which coefficients are vouched for, stated as what is permitted (round 3, after three findings on rules that listed
+what to distrust): only a node whose whole subtree is input doubles (numbers, cells, x), negations, `+ − * /` and powers
+to a written whole number, the nodes whose every loss the rational bounds see. Any other subtree vouches for nothing, so
+every node above it checks what #618 checks. Inside the grammar, a coefficient is vouched for where it is read exactly
+by its operation from vouched operands, or checked and exactly its bound.
 
 Codex review round 1 showed why every #618 quantity must stay: carrying exact plain values for unchecked steps lost a
 main answer at a subnormal step (`(2^-1030+(2^-51+2^-101)*x)/(2+2^-1022*x^2)`, also through `+0`), and answering a
