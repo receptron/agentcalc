@@ -7,6 +7,8 @@
 
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
+import { indexToColumn } from "./parser";
+import { quotedSheetName } from "./sheetNameQuoting";
 import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
@@ -27,6 +29,7 @@ import {
   leaveReadAheadArgumentHanding,
   readAheadKey,
   readsArgument,
+  readsInScope,
   takeReadAhead,
 } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
@@ -225,6 +228,76 @@ export function liftedIndexCall(base: string): string | null {
   const args = parseFunctionArgs(text.slice(open + 1, -1));
   const area = (args[INDEX_AREA_ARGUMENT] ?? "").trim();
   return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
+}
+
+// Readers that read a range in a scope; SINGLE still reads a range end twice in its own (#803).
+const KEEPING_READER = /^(?:SUM|COUNTA|SINGLE)\(/i;
+// A TRIMRANGE mode written as a whole number, or left out.
+const PLAIN_MODE = /^\s*\d*\s*$/;
+// An INDEX position written as a number or an array constant of numbers.
+const PLAIN_POSITION = /^\s*(?:-?\d+|\{[\d\s.,;-]*\})\s*$/;
+// An INDEX area drawn by RAND through INT, ROUND and arithmetic on whole numbers, in a spelling the evaluator keeps.
+const DRAWN_AREA_CALLS = /INT\(|ROUND\(|RAND\(\)/gi;
+const DRAWN_AREA_LEFT = /^[\d\s+\-*/(),]*$/;
+const SIGN_OPERAND = /(?:^|[(,+\-*/])\s*[+-]/;
+// INDEX with its reference, row, column and area.
+const LIFTED_INDEX_ARGS = 4;
+
+/** `text` without the call around it whose `(` follows `name` and whose `)` ends it, or null when `text` is not one. */
+function insideCall(text: string, name: RegExp): string | null {
+  const trimmed = text.trim();
+  const opener = name.exec(trimmed);
+  const open = opener === null ? -1 : opener[0].length - 1;
+  return open !== -1 && closingBracket(blankedLiterals(trimmed), open) === trimmed.length - 1 ? trimmed.slice(open + 1, -1) : null;
+}
+
+/** Whether `text` is TRIMRANGE of `call` alone, its modes written plainly or left out. */
+function trimsCallAlone(text: string, call: string): boolean {
+  const inner = insideCall(text, /^TRIMRANGE\(/i);
+  const [range, ...modes] = inner === null ? [] : parseFunctionArgs(inner);
+  return range?.trim() === call && modes.length <= TRIMRANGE_ARGS.max - 1 && modes.every((mode) => PLAIN_MODE.test(mode));
+}
+
+/** Whether `text` is a range of one sheet whose end is `call`. */
+const endsRangeAt = (text: string, call: string): boolean => {
+  const at = text.indexOf(call);
+  return at !== -1 && isSoleRangeReference(`${text.slice(0, at)}A1${text.slice(at + call.length)}`.trim());
+};
+
+/** Whether `area` draws by RAND through INT, ROUND and arithmetic on whole numbers, with no sign operator. */
+const isPlainDrawnArea = (area: string): boolean =>
+  /RAND\(\)/i.test(area) && DRAWN_AREA_LEFT.test(area.replace(DRAWN_AREA_CALLS, "")) && !SIGN_OPERAND.test(area);
+
+/** Whether `call` is INDEX with plain positions and an area drawn plainly (`isPlainDrawnArea`), read once in its scope. */
+function isPlainLiftedIndex(call: string): boolean {
+  const args = parseFunctionArgs(insideCall(call, /^INDEX\(/i) ?? "");
+  const [, row = "", column = "", area = ""] = args;
+  return args.length === LIFTED_INDEX_ARGS && [row, column].every((position) => PLAIN_POSITION.test(position)) && isPlainDrawnArea(area);
+}
+
+/** Whether a cell formula reads `call` again in a scope keeping its draw: TRIMRANGE of it or a range ending at it, alone
+ *  or the one argument of a keeping reader, the call a plainly written INDEX (`isPlainLiftedIndex`). */
+function keepsItsDraw(formula: string, call: string): boolean {
+  const written = formula.trim().replace(/^=/, "");
+  const read = insideCall(written, KEEPING_READER) ?? written;
+  return isPlainLiftedIndex(call) && (trimsCallAlone(read, call) || endsRangeAt(read, call));
+}
+
+/** The formula the cell being calculated holds, as written ("" when unknown). */
+function ownFormula(context: EvaluatorContext): string {
+  const cell = context.currentCell;
+  if (cell === undefined || context.cellFormula === undefined) return "";
+  const sheet = context.currentSheet === undefined ? "" : `${quotedSheetName(context.currentSheet)}!`;
+  return context.cellFormula(`${sheet}${indexToColumn(cell.col)}${cell.row + 1}`) ?? "";
+}
+
+/** Whether `call`, read for a reference outside any reader's scope, is a lifted INDEX (`liftedIndexCall`) that answers
+ *  anew, in a cell whose own formula reads it again in a scope keeping its draw (`keepsItsDraw`): read here its area would be drawn once more, so it is left for that read. Every other
+ *  formula, and a part evaluated apart from its cell's formula, reads it here, as before. */
+function leftForItsScope(call: string, context: EvaluatorContext): boolean {
+  const lifted = liftedIndexCall(call);
+  if (lifted === null || readsInScope(context.currentCell) || answersAlikeAhead(lifted)) return false;
+  return keepsItsDraw(ownFormula(context), call);
 }
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
@@ -541,6 +614,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
+    if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
@@ -614,6 +688,12 @@ interface CallReading {
 /** Whether the call at `start`..`close` of `text` is all of it, spaces aside. */
 const isWholeText = (text: string, start: number, close: number): boolean => text.slice(0, start).trim() === "" && text.slice(close + 1).trim() === "";
 
+/** Whether the call named `name` at `start`..`close` of `text` is a TRIMRANGE whose range is left for its scoped read. */
+const leftTrimRange = (name: string, text: string, start: number, close: number, context: EvaluatorContext): boolean => {
+  const range = parseFunctionArgs(text.slice(text.indexOf("(", start) + 1, close))[0] ?? "";
+  return name.toUpperCase() === "TRIMRANGE" && leftForItsScope(range.trim(), context);
+};
+
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, reading: CallReading): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
@@ -624,7 +704,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
-    if (close === -1) return text;
+    if (close === -1 || leftTrimRange(match[1] ?? "", text, match.index ?? 0, close, context)) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
