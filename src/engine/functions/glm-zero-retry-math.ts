@@ -166,9 +166,12 @@ export function inflationBound(design: readonly (readonly number[])[], etas: rea
  *  by at most the least subnormal, which moves the score by that times its row and the coefficients by the inverse
  *  information times that, e^-top · 2^(entryPower − power) · M⁻¹ · roundedSizes in the scaled units. */
 function roundedMeansHold(information: TwoColumnInformation, certain: number, coefficients: readonly number[]): boolean {
-  const { a, b, c, top, powers, entryPower, roundedSizes } = information;
+  const { a, c, crossSize, rounding, underflow, top, powers, entryPower, roundedSizes } = information;
   const [first = 0, second = 0] = roundedSizes;
-  const reaches = [c * first + Math.abs(b) * second, a * second + Math.abs(b) * first];
+  // The entries' rounding, not only their value: a cross sum that cancels to 0 may still carry the other column's.
+  const [aUpper, cUpper] = [a, c].map((entry) => entry * (1 + rounding) + underflow);
+  const crossUpper = Math.abs(information.b) + rounding * crossSize + underflow;
+  const reaches = [(cUpper ?? 0) * first + crossUpper * second, (aUpper ?? 0) * second + crossUpper * first];
   return reaches.every((reach, column) => {
     const logShift = LOG_MIN_VALUE - top + Math.LN2 * (entryPower - (powers[column] ?? 0)) + Math.log(reach / certain);
     return logShift <= Math.log(ROUNDED_MEAN_SHARE * Math.abs(coefficients[column] ?? 0));

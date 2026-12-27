@@ -370,6 +370,20 @@ describe("retryCertified's rounded means", () => {
     assert.equal(retryCertified(correlated, etas, [1e198, 1e250]), true);
   });
 
+  it("reads the other column's rounding where their cross sum cancels to 0 as computed", () => {
+    // The middle row's 2^-53 is lost beside the first, then the third cancels the first; only the last mean rounds.
+    const cancelling = [
+      [1, 2 ** -53, -1, 0],
+      [1, 1, 1, 2],
+    ];
+    const meanEtas = [-370, -370, -370, -740];
+    [1, 3].forEach((scale) => {
+      const scaled = cancelling.map((column) => column.map((x) => x * scale));
+      assert.equal(retryCertified(scaled, meanEtas, [0, -370 / scale]), false, String(scale));
+      assert.equal(retryCertified(scaled, meanEtas, [1e-180 / scale, -370 / scale]), false, String(scale));
+    });
+  });
+
   it("does not vouch for coefficients that move by more", () => {
     assert.equal(retryCertified(design, etas, [1e185, -1e200]), false);
     assert.equal(retryCertified(design, etas, [1e200, 0]), false);

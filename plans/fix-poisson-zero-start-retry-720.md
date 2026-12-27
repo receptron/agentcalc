@@ -27,7 +27,12 @@ This is the first, bounded part of #720, scoped with Codex in a consult on the i
   of two before their product.
 - A retried fit is answered only where means rounded below the normal doubles move no coefficient by more than a
   small share of itself: each such mean is off by at most the least subnormal, and the inverse information carries
-  that into the coefficients. Review 2 found a normal count whose fit settled off its maximum this way.
+  that into the coefficients. Review 2 found a normal count whose fit settled off its maximum this way. Review 3 found
+  a cross sum that cancels to 0 as computed: the reaches now take each entry's upper bound, rounding included.
+- Not attempted: a verdict at LOGIT's inflation limit that is the same in every unit of x. Rescaling x rounds the
+  inputs, which moves an inflation near the limit by more than any fixed margin, so every cutoff flips for some table
+  built at its edge. Main's own first fit flips there too, for ordinary counts with the usual start (#545 tracks fits
+  that change with a covariate's units). The margin keeps the retry no closer to the limit than main's own check.
 - The log-likelihood of counts far below 1 is 0 on main already (#882); the retried fits inherit it.
 - Left for later parts of #720: more columns, counts not lost beside 1, a solve that keeps small weights' digits,
   and the round-16 example whose small-weight information common scaling loses.
