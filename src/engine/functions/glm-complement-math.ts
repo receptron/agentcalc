@@ -54,8 +54,7 @@ export function failureSide(
   return smallestAbove0(side.failures) < nearestNone ? side : null;
 }
 
-// A fitted mean's rounding is a share of 1 − μ at most this large where its upper tail counts as resolved: half its
-// digits kept, so the standard error and Pearson's χ² built on 1 − μ keep at least as many.
+// A rounding at most this share of 1 − μ (or of μ) leaves it half its digits; it bounds that rounding only.
 const RESOLVED_TAIL_SHARE = Math.sqrt(Number.EPSILON);
 
 /** Whether every fitted mean's upper tail 1 − μ keeps its digits: the mean's rounding, ε, is within
