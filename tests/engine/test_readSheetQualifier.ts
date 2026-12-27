@@ -42,7 +42,7 @@ describe("readSheetQualifier", () => {
   });
 
   it("finds every sheet named plainly: a known sheet's qualifier before a cell or range", () => {
-    ["S!A1+ABS(1)", "SUM('My S'!A1:A2)", "IF(TRUE,1,S!$A$1:A2)", '"S! ABS("&S!A1', "A1", ""].forEach((text) =>
+    ["S!A1+ABS(1)", "SUM('My S'!A1:A2)", "IF(TRUE,1,S!$A$1:A2)", '"S! ABS("&S!A1', "A1", "", "INDEX((A1:A2,A3:A4),1,1,2)"].forEach((text) =>
       assert.equal(namesSheetsPlainly(text, isSheet), true, text),
     );
   });
