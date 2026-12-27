@@ -24,7 +24,7 @@ the slope sech²(400) lies below the doubles, and the lift brings it back.
 
 ## Tests
 
-In `tests/engine/test_taylorFunctionUnderflow.ts`:
+In `tests/engine/test_taylorTanhUnderflow.ts` (the generations in `test_taylorFunctionUnderflow.ts`):
 
 - Codex's refusals: at 0, away from it, at saturation of either sign, and with a slope below the doubles.
 - Keeps: the unlifted call, structural zeros, subnormals the bound holds (up to x³), and an equal-call cancellation.
