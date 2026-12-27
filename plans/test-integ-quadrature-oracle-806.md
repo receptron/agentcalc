@@ -10,11 +10,13 @@ interval. The check failed a correct text because its oracle was wrong.
 ## Fix
 
 - `integralMatches` (tests/engine/symbolicIntegralChecks.ts) still compares F(b) − F(a) with `INTEGRATE` over [a, b]
-  first. Where that misses, it compares again with `INTEGRATE` summed over equal pieces of [a, b], and passes if either
-  agrees. A wrong text has to miss both quadratures by more than the agreement to fail, as before.
+  first. Where that misses, it compares again with `INTEGRATE` summed over equal pieces of [a, b] at two piece counts,
+  and passes only if both sums agree. One count alone is not enough: an odd body's pieces can round alike to a wrong
+  text's slip (found in review), and two counts rarely round alike.
 - The engine is unchanged: `INTEGRATE` keeps scipy parity.
 - A fixed case in test_symbolicIntegralTangentPower.ts pins the seed's body both ways: the right text passes, and the
-  text plus a slip the size of quad's miss fails.
+  text plus a slip the size of quad's miss fails. A second fixed case is a cancelling hyperbolic body whose four-piece
+  sum rounds to a slipped text's value; the slipped text must fail.
 
 ## Checked
 

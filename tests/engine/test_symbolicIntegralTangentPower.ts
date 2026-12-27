@@ -40,12 +40,21 @@ const QUAD_MISSED_BODY = "(1.5)*TANH(1.5*x + 0.5)^6";
 const QUAD_MISSED_ENDS: readonly [number, number] = [2.82, -2.09];
 // A slip the size of quad's miss, which the check must still catch.
 const QUAD_MISS_SIZED_SLIP = "1E-4*x";
+// An odd body whose integral over [−3.89, 3.89] is 0, where INTEGRATE summed over four pieces rounds to this slip's value.
+const CANCELLING_BODY = "(2)*SINH((3*x + 3)/2)^4 + (-2)*SINH((3*x + -3)/2)^4";
+const CANCELLING_END = 3.89;
+const CANCELLING_SLIP = "0.00001*x";
 
 describe("the check of F(b) − F(a) against INTEGRATE", () => {
   it("passes the right text where INTEGRATE over the whole interval misses, and fails a text off by as much", () => {
     const text = String(integralOf(QUAD_MISSED_BODY));
     assert.ok(integralMatches(QUAD_MISSED_BODY, text, ...QUAD_MISSED_ENDS), text);
     assert.ok(!integralMatches(QUAD_MISSED_BODY, `${text} + ${QUAD_MISS_SIZED_SLIP}`, ...QUAD_MISSED_ENDS), text);
+  });
+
+  it("fails a slipped text that one count of pieces rounds alike to", () => {
+    const text = `${String(integralOf(CANCELLING_BODY))} + ${CANCELLING_SLIP}`;
+    assert.ok(!integralMatches(CANCELLING_BODY, text, -CANCELLING_END, CANCELLING_END), text);
   });
 });
 
