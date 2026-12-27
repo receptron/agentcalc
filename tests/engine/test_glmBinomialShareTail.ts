@@ -39,7 +39,7 @@ const relativeGap = (value: number, reference: number): number => Math.abs(value
 describe("GLM's binomial share links a few counts from all successes or all failures", () => {
   it("has a reference for every case and link", () => assert.equal(CASES.length, 14));
 
-  CASES.forEach((reference) =>
+  CASES.forEach((reference) => {
     it(`fits ${reference.name} under ${reference.link} to the reference's coefficients and standard errors`, () => {
       const fit = fitOf(reference);
       const gaps = [
@@ -50,6 +50,6 @@ describe("GLM's binomial share links a few counts from all successes or all fail
         gaps.every((gap) => gap <= RELATIVE_TOLERANCE),
         `${JSON.stringify(fit)} gaps ${gaps.join(", ")}`,
       );
-    }),
-  );
+    });
+  });
 });
