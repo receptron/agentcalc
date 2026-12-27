@@ -77,12 +77,13 @@ import { spreadUnionArguments, type UnionAnswer } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { mayAnswerUnion } from "./unionReach";
-import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls, resolvedCall } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
 import { holdsTable, shapedValueOf, withReferenceHoldings } from "./functions/let-lambda";
 import { filterOccurrences, withSpansWritten, writtenAs } from "./filterOccurrences";
+import { resolvedHeldReference } from "./heldReferenceResolution";
 import type { ReferenceResolver } from "./heldOccurrences";
 import type { Span } from "./heldDecisions";
 import {
@@ -291,10 +292,7 @@ const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: rea
 
 /** `formula` with each reference at `spans` held unread, to be resolved as the reference call it is when first read. */
 function withOccurrencesHeld(formula: string, spans: readonly Span[], reserve: (resolve: ReferenceResolver) => string, context: EvaluatorContext): string {
-  return withSpansWritten(formula, spans, (call) => {
-    const open = call.indexOf("(");
-    return reserve(() => resolvedCall(call.slice(0, open), call.slice(open + 1, -1), context, calledReferenceOf(context)));
-  });
+  return withSpansWritten(formula, spans, (fallback) => reserve(() => resolvedHeldReference(fallback, context)));
 }
 
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
