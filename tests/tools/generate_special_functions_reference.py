@@ -70,6 +70,17 @@ def polygamma_args():
     return [float(rng.randint(0, 8)), uniform(-10, 30) if rng.random() < 0.7 else log_uniform(1e-3, 1e4)]
 
 
+# Negative x close to a half-integer, where the Hurwitz sum's terms about x's poles cancel. Drawn from a stream of
+# their own, after the grid, so every case above keeps its draw.
+near_half_rng = random.Random(SEED + 1)
+NEAR_HALF_CASES = 40
+
+
+def polygamma_near_half_args():
+    offset = near_half_rng.choice([-1, 1]) * 10 ** near_half_rng.uniform(-9, -2)
+    return [float(near_half_rng.randint(1, 8)), -near_half_rng.randint(0, 30) - 0.5 + offset]
+
+
 def beta_args():
     if rng.random() < 0.7:
         return [log_uniform(1e-3, 300), log_uniform(1e-3, 300)]
@@ -192,9 +203,9 @@ def true_value(mp_function, args):
     return float(check)
 
 
-def case(name):
-    draw, scipy_function, mp_function = FUNCTIONS[name]
-    args = draw()
+def case(name, draw=None):
+    grid_draw, scipy_function, mp_function = FUNCTIONS[name]
+    args = (draw or grid_draw)()
     scipy_value = float(scipy_function(*args))
     exact = true_value(mp_function, args)
     entry = {"function": name, "args": args, "expected": written(scipy_value)}
@@ -206,6 +217,7 @@ def case(name):
 
 def main():
     cases = [case(name) for name in FUNCTIONS for _ in range(CASES[name])]
+    cases += [case("POLYGAMMA", polygamma_near_half_args) for _ in range(NEAR_HALF_CASES)]
     lines = ",\n".join(f"  {json.dumps(each)}" for each in cases)
     OUT.write_text(f'{{"scipy": "1.18.1", "mpmath": "1.3.0", "seed": {SEED}, "cases": [\n{lines}\n]}}\n')
 
