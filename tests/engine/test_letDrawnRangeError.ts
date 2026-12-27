@@ -18,6 +18,10 @@ const measured = (formula: string): [unknown, number] => {
 /** `formula` with its draw replaced by a call answering the script's first value. */
 const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(0.3)");
 
+// Enough of the stream to find the draw after a sampler read twice, and that draw on main.
+const STREAM_DRAWS_SEEN = 10;
+const SAMPLED_DRAW_AFTER = 2;
+
 // Brackets far past the depth permittedValueLet.ts reads.
 const DEEP = 2000;
 
@@ -95,6 +99,8 @@ describe("a LET read as before", () => {
     ["COUNTIF(LET(z,1,x,ABS(IF(z,RAND(),0)+0),IF(x>0.5,NA(),0)),1)", 0, 2],
     ["COUNTIF(LET(x,ABS((LET(y,RAND(),y))%),IF(x>0.005,NA(),0)),1)", 0, 2],
     ["COUNTIF(LET(x,AGGREGATE(9,6,ABS(LET(y,RAND(),y))),IF(x>0.5,NA(),0)),1)", 0, 2],
+    ["COUNTIF(LET(z,1,x,ABS(IF(z,RANDARRAY(1,1),0)+0),IF(x>0.5,NA(),0)),1)", 0, 2],
+    ["COUNTIF(LET(z,1,x,ABS(IF(z,RANDBETWEEN(1,100),0)+0),IF(x>50,NA(),0)),1)", 0, 2],
     // An error written before the LET, which blanking would hide.
     ["XLOOKUP(1,#N/A LET(x,RAND(),x),A1,0)&RAND()", "00.6", 3],
     // A name spaced from its bracket is no call.
@@ -126,5 +132,22 @@ describe("a name a LAMBDA binds", () => {
   // A LAMBDA's names are a callback's arguments, so such an argument is read as before.
   it("still reads as a callback", () => {
     assert.deepEqual(measured("COUNTIF(LET(x,RAND(),MAP({1},LAMBDA(v,v/0))),1)"), [0, 1]);
+  });
+});
+
+/** The sheet's first stream draws, as a formula drawing nothing else sees them. */
+const STREAM_DRAWS = String(answer(`=${Array.from({ length: STREAM_DRAWS_SEEN }, () => "RAND()").join('&"|"&')}`)).split("|");
+
+/** What `formula` (no `=`) answers, and the stream draw a RAND() after it takes. */
+function streamMeasured(formula: string): [unknown, number] {
+  const written = String(answer(`=ISERROR(${formula})&"|"&RAND()`));
+  return [answer(`=${formula}`), STREAM_DRAWS.indexOf(written.slice(written.lastIndexOf("|") + 1))];
+}
+
+describe("a LET whose value calls a sampler", () => {
+  // A sampler with its seed left out draws from the stream, which only a whole value of the LET may do; main's answers.
+  it("is read as before", () => {
+    assert.deepEqual(streamMeasured("COUNTIF(LET(z,1,x,ABS(IF(z,LHS(1,1),0)+0),IF(x<0.32,NA(),0)),1)"), [0, SAMPLED_DRAW_AFTER]);
+    assert.deepEqual(streamMeasured('COUNTIF(LET(z,1,x,ABS(IF(z,RANDOM.DRAW("normal",{0,1},1),0)+0),IF(x<1.24,NA(),0)),1)'), [0, SAMPLED_DRAW_AFTER]);
   });
 });

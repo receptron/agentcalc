@@ -20,6 +20,7 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { isFormulaError, propagatedError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
 import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
+import { SAMPLERS } from "./streamSeedSlot";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
 
@@ -214,7 +215,8 @@ const readsReferences = (name: string): boolean => {
 
 const LET_RULES = {
   // A lookup or reference function may read its argument as a reference (ANCHORARRAY, TRIMRANGE), so none is permitted.
-  isPermittedCall: (name: string): boolean => keptCall(name) && name !== DRAWS_A_CHART && !readsReferences(name),
+  // A sampler (SAMPLE, RANDOM.DRAW, LHS) may draw from the stream, which only a whole value of the LET may do.
+  isPermittedCall: (name: string): boolean => keptCall(name) && name !== DRAWS_A_CHART && !readsReferences(name) && !SAMPLERS.has(name),
   isBuiltIn: (name: string): boolean => functionRegistry.isBuiltIn(name),
 };
 
