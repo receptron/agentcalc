@@ -121,13 +121,13 @@ export function powerStep(base: Series, m: number, k: number, power: (j: number)
 /** a^m's bounds on the root recovery's route. */
 export const recoveryPowerSeries = (base: Series, m: number): Bounded[] => boundedRecurrence(base.length, (power, k) => powerStep(base, m, k, power));
 
-// A value rounded once to nearest is within half the spacing above its double, which is |double|·2^-53 at most.
-const HALF_UNIT = Number.EPSILON / 2;
+// Half the spacing of the doubles in [1, 2): a value rounded once to nearest there, or to 2 from below, is within it.
+const HALF_SPACING = Number.EPSILON / 2;
 
 /** A coefficient rounded once from exact rationals as a bound: exact, or within half a unit of its last digit. */
 function certifiedBound(coefficient: ScaledCoefficient | null): Bounded | null {
   if (coefficient === null || Math.abs(coefficient.power) >= LARGEST_START_EXPONENT) return null;
-  const width = coefficient.exact ? 0 : Math.abs(coefficient.nearest) * HALF_UNIT;
+  const width = coefficient.exact ? 0 : HALF_SPACING;
   return { value: scaledOf(coefficient.nearest, coefficient.power), uncertainty: scaledOf(width, coefficient.power) };
 }
 

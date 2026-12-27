@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { functionView, hasBoundedRoute, ROUTE_GENERATIONS } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rational-bounds.ts";
 import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
-import { recoveryPowerSeries, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
+import { recoveryPowerSeries, reducedPowerStart, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
@@ -573,6 +573,18 @@ describe("TAYLOR's power view, certified from exact rationals", () => {
     lifted(bothSpellings("1+2^-29+(1+2^-30)*2^-1029*x", "0.5", "-1023*2^-1040*x"), [1.0000000009313226e300, 8.48798316386109e-14]);
     lifted(bothSpellings("1+(1-2^-30)*2^-1030*x", "(1+2^-30)", "-(2^-1030-2^-1041)*x"), [1e300, 4.243991581930545e-14]);
     lifted(bothSpellings("1+2^-29+(1+2^-30)*2^-1029*x", "0.5", "-(2^-1030-2^-1041)*x"), [1.0000000009313226e300, 4.243991581930545e-14]);
+    const atMantissa = (power: string): string[] => [
+      `2^1000*${power.replace("POWER(", "(").replace(/,(.*)\)$/, ")^$1")}-(1.5*2^-30-17*2^-45)*x`,
+      `2^1000*${power}-(1.5*2^-30-17*2^-45)*x`,
+    ];
+    lifted(atMantissa("POWER(1+1.5*(1-2^-30)*2^-1030*x,(1+2^-30))"), [1.0715086071862673e301, 4.831690603168681e-13]);
+    lifted(atMantissa("POWER(1+2^-29+1.5*(1+2^-30)*2^-1029*x,0.5)"), [1.0715086081841875e301, 4.831690603168681e-13]);
+  });
+
+  it("carries a start of 1 to a huge power without splitting its exponent", () => {
+    const start = reducedPowerStart(1, 2 ** 1000);
+    assert.deepEqual([start.value.mantissa, start.value.exponent], [1, 0]);
+    assert.ok(Number.isFinite(start.uncertainty.mantissa));
     const [, exactDerivative] = viewPowerSeries([2, 3], -1060);
     const [, roundedDerivative] = viewPowerSeries([2, 1 / 3], 3);
     assert.equal(exactDerivative?.uncertainty.mantissa, 0);

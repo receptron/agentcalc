@@ -228,8 +228,8 @@ function powerOfTwoPower(start: Dyadic, r: number): Quotient | null {
   return Math.abs(power) < LARGEST_EXACT_START_POWER ? { numerator: { integer: 1n, power }, denominator: ONE } : null;
 }
 
-/** A coefficient as nearest·2^power, nearest the double nearest to its scaled value, which lies within a factor of two
- *  of 1; exact where nearest·2^power is the coefficient itself. */
+/** A coefficient as nearest·2^power, nearest the double nearest to its scaled value, in [1, 2) in size (or 0); exact
+ *  where nearest·2^power is the coefficient itself. */
 export interface ScaledCoefficient {
   readonly nearest: number;
   readonly power: number;
@@ -242,12 +242,18 @@ const isZeroDifference = (a: Dyadic, b: Dyadic): boolean => plus(a, times(MINUS_
 const sizeOf = (value: Dyadic): number => bitLength(value.integer) + value.power;
 const shifted = (value: Dyadic, power: number): Dyadic => ({ integer: value.integer, power: value.power - power });
 
+/** A rounded value near 1 moved into [1, 2) by a power of two, which keeps it the nearest double at its new size. */
+function normalised(nearestValue: number, power: number, exact: boolean): ScaledCoefficient {
+  const exponent = sizeOf(dyadicOf(nearestValue)) - 1;
+  return { nearest: nearestValue / 2 ** exponent, power: power + exponent, exact };
+}
+
 /** numerator / denominator, rounded once at its own scale. */
 function scaledQuotient(numerator: Dyadic, denominator: Dyadic): ScaledCoefficient {
   if (numerator.integer === 0n) return EXACT_ZERO;
   const power = sizeOf(numerator) - sizeOf(denominator);
   const nearestValue = nearest(shifted(numerator, power), denominator);
-  return { nearest: nearestValue, power, exact: isZeroDifference(times(dyadicOf(nearestValue), denominator), shifted(numerator, power)) };
+  return normalised(nearestValue, power, isZeroDifference(times(dyadicOf(nearestValue), denominator), shifted(numerator, power)));
 }
 
 /** sign(s)·√(s²·numerator / denominator), rounded once at its own scale. */
@@ -257,7 +263,7 @@ function scaledRoot(s: Dyadic, square: Quotient): ScaledCoefficient {
   const scaledS = shifted(s, power);
   const nearestValue = nearestSignedRoot(scaledS, square);
   const nearestSquare = raised(dyadicOf(nearestValue), 2);
-  return { nearest: nearestValue, power, exact: isZeroDifference(times(nearestSquare, square.denominator), times(raised(scaledS, 2), square.numerator)) };
+  return normalised(nearestValue, power, isZeroDifference(times(nearestSquare, square.denominator), times(raised(scaledS, 2), square.numerator)));
 }
 
 /** a^r's coefficients from exact rationals, each rounded once, for a positive a_0 whose power is an exact quotient (a

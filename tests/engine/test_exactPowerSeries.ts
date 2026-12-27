@@ -161,7 +161,11 @@ describe("certifiedPowerSeries", () => {
       const a = [pick(random, [1, 2, 3, 9, 0.75, 1.5]), pick(random, [1, -0.5, 3, 0.1]), pick(random, [0, 1, -2])];
       const r = pick(random, [-2, -1, 0.5, 1.5, -0.5, 3, 2.5, 70]);
       const expected = exactPowerSeries(a, r);
-      certifiedPowerSeries(a, r).forEach((coefficient, k) => assert.equal(valueOf(coefficient), expected[k], `${a} ^ ${r} at ${k}`));
+      certifiedPowerSeries(a, r).forEach((coefficient, k) => {
+        assert.equal(valueOf(coefficient), expected[k], `${a} ^ ${r} at ${k}`);
+        const size = Math.abs(coefficient?.nearest ?? 1);
+        assert.ok(size === 0 || (size >= 1 && size < 2), `${a} ^ ${r} at ${k}: centre ${size} outside [1, 2)`);
+      });
     });
   });
 });
