@@ -32,6 +32,16 @@ function boundedLogarithm(a: Series, base: Series): readonly Bounded[] | null {
 const DEFAULT_LOG_BASE = 10;
 const commonLogarithm = (a: Series): readonly Bounded[] | null => boundedLogarithm(a, constantSeries(DEFAULT_LOG_BASE, a.length));
 
+type QuotientOfPair = (pair: { sine: Bounded[]; cosine: Bounded[] }, one: readonly Bounded[]) => [readonly Bounded[], readonly Bounded[]];
+
+/** TAN, COT, SEC or CSC: a quotient of the circular sine and cosine, worked on their bounds. */
+const circularQuotient = (pick: QuotientOfPair): BoundedRule =>
+  unary((a) => {
+    const pair = boundedSineCosine(a, false);
+    const one = a.map((_, k) => exact(k === 0 ? 1 : 0));
+    return pair === null ? null : boundedQuotientSeries(...pick(pair, one));
+  });
+
 const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   EXP: unary(boundedExpSeries),
   LN: unary(boundedLnSeries),
@@ -41,12 +51,17 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   COSH: unary((a) => boundedSineCosine(a, true)?.cosine ?? null),
   LOG: ([a, base, ...rest]) => (a === undefined || rest.length > 0 ? null : base === undefined ? commonLogarithm(a) : boundedLogarithm(a, base)),
   LOG10: unary(commonLogarithm),
+  TAN: circularQuotient(({ sine, cosine }) => [sine, cosine]),
+  COT: circularQuotient(({ sine, cosine }) => [cosine, sine]),
+  SEC: circularQuotient(({ cosine }, one) => [one, cosine]),
+  CSC: circularQuotient(({ sine }, one) => [one, sine]),
 };
 
 /** The rules with a bounded route, in the order they were given one. A route's bound can vouch for a lift an earlier
  *  route's refused, so each generation (below) is read on its own and every refusal any of them makes stands. */
 const FIRST_ROUTES = ["EXP", "LN", "SIN", "COS", "SINH", "COSH"];
-export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [FIRST_ROUTES, [...FIRST_ROUTES, "LOG", "LOG10"]];
+const SECOND_ROUTES = [...FIRST_ROUTES, "LOG", "LOG10"];
+export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [FIRST_ROUTES, SECOND_ROUTES, [...SECOND_ROUTES, "TAN", "COT", "SEC", "CSC"]];
 
 /** Whether `name`'s rule has a bounded route here. */
 export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_RULES, name);
