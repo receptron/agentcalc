@@ -6,8 +6,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { qualifiesACall, readSheetQualifier } from "../../src/engine/readSheetQualifier.ts";
+import { namesSheetsPlainly, readSheetQualifier } from "../../src/engine/readSheetQualifier.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -28,6 +29,10 @@ describe("readSheetQualifier", () => {
     assert.notEqual(readSheetQualifier("IF(TRUE,1,S!A1)", { ...READING, isSheet: () => false }), null);
   });
 
+  it("keeps the qualifier of a calculation holding an error literal a rewrite may have written for a reference", () => {
+    ["IF(TRUE,1,#VALUE!)", "IF(TRUE,#REF!,S!A1)"].forEach((text) => assert.notEqual(readSheetQualifier(text, READING), null, text));
+  });
+
   it("keeps the qualifier of a calculation that does not calculate alike again", () => {
     ["S!A1+RAND()", "'S'!RAND()", "IF(TRUE,1,S!A1+RAND())"].forEach((text) => assert.notEqual(readSheetQualifier(text, READING), null, text));
   });
@@ -36,13 +41,27 @@ describe("readSheetQualifier", () => {
     ["'S'!RAND()", "1+S!ABS(1)", "S! SUM (A1)"].forEach((text) => assert.notEqual(readSheetQualifier(text, READING), null, text));
   });
 
-  it("finds a qualifier before a call, but not one before a reference or inside a literal", () => {
-    ["'S'!RAND()", "1+S!ABS(1)", "S! SUM (A1)"].forEach((text) => assert.equal(qualifiesACall(text), true, text));
-    ["S!A1+ABS(1)", "SUM('My S'!A1:A2)", '"S!ABS("&A1', "A1", ""].forEach((text) => assert.equal(qualifiesACall(text), false, text));
+  it("finds every sheet named plainly: a known sheet's qualifier before a cell or range", () => {
+    ["S!A1+ABS(1)", "SUM('My S'!A1:A2)", "IF(TRUE,1,S!$A$1:A2)", '"S! ABS("&S!A1', "A1", ""].forEach((text) =>
+      assert.equal(namesSheetsPlainly(text, isSheet), true, text),
+    );
+  });
+
+  it("refuses a qualified call, a spaced qualifier, an error literal, a 3-D span, a sheet-to-sheet range and a union", () => {
+    [
+      "'S'!RAND()",
+      "1+S!ABS(1)",
+      "IF(TRUE,1,S! A1)",
+      "SUM(S:S!A1)",
+      "IF(TRUE,1,S!A1:S!A2)",
+      "IF(TRUE,1,S!A1:'My S'!A2)",
+      "IFERROR((S!A1,S!A2),1)",
+      "IF(TRUE,1,Nope!A1)",
+    ].forEach((text) => assert.equal(namesSheetsPlainly(text, isSheet), false, text));
   });
 
   it("reads a calculation naming only sheets the workbook has, and a text naming no sheet, on the formula's own sheet", () => {
-    ["IF(TRUE,1,S!A1)", "S!A1+ABS(1)", "SUM('My S'!A1:A2)", "IF(TRUE,#REF!,S!A1)", "A1", "IF(TRUE,1,B1)", "", "1"].forEach((text) =>
+    ["IF(TRUE,1,S!A1)", "S!A1+ABS(1)", "SUM('My S'!A1:A2)", "A1", "IF(TRUE,1,B1)", "", "1"].forEach((text) =>
       assert.equal(readSheetQualifier(text, READING), null, text),
     );
   });
@@ -60,6 +79,20 @@ function answers(formulas: readonly string[]): CellValue[] {
   ]);
   assert.ok(sheet, "the sheet is calculated");
   return formulas.map((_, at) => cellAt(sheet.data, CELLS.length + at, 0));
+}
+
+/** How often RAND is called while `formula` is calculated on T. */
+function randCallsOf(formula: string): number {
+  const definition = functionRegistry.get("RAND");
+  assert.ok(definition);
+  const calls = { count: 0 };
+  functionRegistry.register({ ...definition, handler: (args, context) => ((calls.count += 1), definition.handler(args, context)) });
+  try {
+    answers([formula]);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.count;
 }
 
 // Calculations around a cell `@`, and range readers around a calculation `#`.
@@ -85,6 +118,21 @@ describe("the issue's formulas", () => {
 
   it("still answer #REF! where the sheet named is missing", () => {
     assert.deepEqual(answers(["=COUNTIF(IF(TRUE,1,Nope!A1),1)", "=COUNTIF(Nope!A1,1)"]), ["#REF!", "#REF!"]);
+  });
+
+  it("answer #REF! as on main where a sheet is not named plainly, drawing nothing", () => {
+    const formulas = [
+      "=COUNTIF(IF(TRUE,1,S!A1:T!A2),1)",
+      "=COUNTIF(IF(TRUE,1,S!A1:Nope!A2),1)",
+      "=COUNTIF(IF(TRUE,1,S:T!A1),1)",
+      "=COUNTIF(IFERROR((S!A1,T!A2),1/0+RAND()),1)",
+      "=COUNTIF(IF(RAND()<0,1,S! A1),1)",
+    ];
+    assert.deepEqual(
+      answers(formulas),
+      formulas.map(() => "#REF!"),
+    );
+    formulas.forEach((formula) => assert.equal(randCallsOf(formula), 0, formula));
   });
 });
 

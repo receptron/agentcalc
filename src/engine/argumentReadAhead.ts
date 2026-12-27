@@ -18,9 +18,9 @@ import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } 
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation } from "./referenceCalls";
 import { type RangeReading } from "./rangeArguments";
-import { endsAtValueCall, namesOnlyKnownSheets } from "./valueCallRangeEnd";
+import { endsAtValueCall } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
-import { qualifiesACall } from "./readSheetQualifier";
+import { namesSheetsPlainly } from "./readSheetQualifier";
 import { withoutOneValueFolds } from "./oneValueFolds";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -143,7 +143,7 @@ const settlingTests = (reading: RangeReading): SettlingTests => ({
   answersTable: (arg) => answersTable(holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)) ? withoutOneValueFolds(arg) : arg),
   isRangeChain: isRangeWithNonReferenceText,
   namesUnknownSheet: (inner) =>
-    qualifiesACall(inner) || !namesOnlyKnownSheets(inner, (sheet) => reading.sheetNames !== undefined && sheetNameMatching(reading.sheetNames, sheet) !== null),
+    !namesSheetsPlainly(inner, (sheet) => reading.sheetNames !== undefined && sheetNameMatching(reading.sheetNames, sheet) !== null),
 });
 
 /** `read`, a formula error answered as the error it is; any other failure is thrown, for the calculator to report. */
