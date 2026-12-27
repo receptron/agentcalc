@@ -359,39 +359,100 @@ function exactlyReadPower(base: Series, power: Series, n: number): boolean[] {
   return read;
 }
 
+// A 0 a cancellation may have rounded to is no exact 0 among the power's own products; a value no read takes as 0.
+const NOT_EXACT_ZERO = 1;
+const ZERO_READ: Read = { value: 0, lost: false, bounded: true };
+
+/** A series' coefficients as the power's products read them, with its bounded series. */
+interface ReadSeries {
+  plain: Series;
+  reads: readonly Read[];
+  bounds: BoundedSeries;
+}
+
+const readAt = (series: ReadSeries, k: number): Read => series.reads[k] ?? ZERO_READ;
+
+/** u·v as multiplySeries forms it: a coefficient is lost where it lost a term or a term reads a loss, and an exact 0
+ *  only where every term has an exact 0 factor. */
+function readProduct(u: ReadSeries, v: ReadSeries): ReadSeries {
+  const [plain, bounds] = [multiplySeries(u.plain, v.plain), boundedProduct(u.bounds, v.bounds)];
+  const reads = plain.map((value, k): Read => {
+    const terms = indices(k + 1).map((j): [Read, Read] => [readAt(u, j), readAt(v, k - j)]);
+    const lost = termsUnderflow(u.plain, v.plain, k) || terms.some(([x, y]) => termReadsLoss(x, y));
+    const exactZero = terms.every(([x, y]) => isExactZero(x) || isExactZero(y));
+    return { value: value === 0 && !exactZero ? NOT_EXACT_ZERO : value, lost, bounded: !lost || isSupportedFactor(at(bounds, k)) };
+  });
+  return { plain, reads, bounds };
+}
+
+/** base^n's reads along powerSeries' repeated squaring (wholePower), the polynomial every route of a power evaluates. */
+function readPower(base: ReadSeries, n: number): ReadSeries {
+  if (n === 0) {
+    const plain = constantSeries(1, base.plain.length);
+    return { plain, reads: plain.map((value) => ({ value, lost: false, bounded: true })), bounds: exactSeries(plain) };
+  }
+  const half = readPower(base, Math.floor(n / 2));
+  const square = readProduct(half, half);
+  return n % 2 === 0 ? square : readProduct(square, base);
+}
+
+/** Per coefficient of base^n from a nonzero start, whether Miller's step reads a loss: a₀ is not vouched for, or a term
+ *  a_j·p_{k−j} of nonzero weight reads one, an earlier p lost where it read one or is not read exactly. */
+function millerReadsLoss(base: (k: number) => Read, plain: Series, n: number, exactlyRead: readonly boolean[], bounds: () => BoundedSeries): boolean[] {
+  return plain.reduce<boolean[]>((reads, _, k) => {
+    const earlier = (i: number): Read => {
+      const lost = reads[i] === true || exactlyRead[i] !== true;
+      return { value: plainAt(plain, i), lost, bounded: !lost || isSupportedFactor(at(bounds(), i)) };
+    };
+    const weighted = indices(k).filter((i) => shiftedWeight(n, i + 1, k) !== 0);
+    return [...reads, base(0).lost || weighted.some((i) => termReadsLoss(base(i + 1), earlier(k - i - 1)))];
+  }, []);
+}
+
 /** Per coefficient of a^n, whether the plain recurrence's quotient by k·a₀ rounded inexactly below the normal numbers. */
 const quotientsLostBelowNormal = (base: Series, power: Series, n: number): boolean[] =>
   power.map((_, k) => k > 0 && inexactQuotientBelowNormal(powerStepSumOverNonzero(base, power, k, n), k * plainAt(base, 0)));
 
+interface PowerStep {
+  plain: Series;
+  base: SeriesView;
+  n: number;
+  own: readonly boolean[];
+}
+
+/** Per coefficient of base^n, whether `own` marks it, or it reads a loss through the polynomial every route of the
+ *  power evaluates (each product of the repeated squaring, its own underflowed terms included) or, from a nonzero
+ *  start (`exactlyRead` given), through Miller's recurrence. */
+function powerReadsLoss({ plain, base, n, own }: PowerStep, exactlyRead: readonly boolean[] | null, bounds: () => BoundedSeries): boolean[] {
+  const reads = operandReads(base);
+  const polynomial = readPower({ plain: base.plain, reads: base.plain.map((_, k) => reads(k)), bounds: base.bounds() }, n).reads;
+  const miller = exactlyRead === null ? [] : millerReadsLoss(reads, plain, n, exactlyRead, bounds);
+  return plain.map((_, k) => own[k] === true || polynomial[k]?.lost === true || miller[k] === true);
+}
+
 /** base^n for a whole n kept from underflow, read as a recurrence over every base coefficient up to its own and its own
  *  earlier coefficients. A coefficient is lost, with every later one, where a base coefficient up to it is not trusted,
  *  where it or its step's quotient is below the normal doubles, or (from a start of 0) where a product of the repeated
- *  squaring was; it then keeps its plain value only where the bounded power keeps it. From a nonzero start, a 0 that is
- *  not the plain route's own cancellation is read through its bound. Every other coefficient is the plain one, read
- *  exactly. */
+ *  squaring was; it is then bounded, and checked where it lost a value itself or reads a loss (powerReadsLoss), keeping
+ *  its plain value only where the bounded power keeps it. From a nonzero start, a 0 that is not the plain route's own
+ *  cancellation is read through its bound. Every other coefficient is the plain one, read exactly. */
 export function rangeKeptPower(plain: Series, base: SeriesView, n: number): RangeKept {
   const fromZero = plainAt(base.plain, 0) === 0;
   const squaring = fromZero && !squaringStaysNormal(base.plain, n) ? squaringLosses(base.plain, n).lost : [];
   const quotients = fromZero ? [] : quotientsLostBelowNormal(base.plain, plain, n);
-  const lost = plain.map((value, k) => isBelowNormal(value) || squaring[k] === true || quotients[k] === true);
-  const taintedBy = (flags: readonly boolean[]): boolean[] =>
-    anyUpTo(
-      taintedAt(
-        true,
-        intactIn(plain, [base], () => flags),
-        lost,
-      ),
-    );
-  const tainted = taintedBy(base.trusted);
+  const own = plain.map((value, k) => isBelowNormal(value) || quotients[k] === true);
+  const lost = plain.map((_, k) => own[k] === true || squaring[k] === true);
+  const tainted = anyUpTo(
+    taintedAt(
+      true,
+      intactIn(plain, [base], ({ trusted }) => trusted),
+      lost,
+    ),
+  );
   const exactlyRead = fromZero ? [] : exactlyReadPower(base.plain, plain, n);
   const readExactly = plain.map((_, k) => fromZero || exactlyRead[k] === true);
-  const checked = taintedBy(vouchedOf(base));
   if (!tainted.includes(true) && !readExactly.includes(false)) return unchanged(plain);
-  return keptFrom(
-    plain,
-    tainted,
-    once(() => boundedWholePower(base.bounds(), n)),
-    readExactly,
-    checked,
-  );
+  const bounds = once(() => boundedWholePower(base.bounds(), n));
+  const checked = powerReadsLoss({ plain, base, n, own }, fromZero ? null : exactlyRead, bounds);
+  return keptFrom(plain, tainted, bounds, readExactly, checked);
 }
