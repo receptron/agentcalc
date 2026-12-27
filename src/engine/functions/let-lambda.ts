@@ -189,7 +189,7 @@ function drawnChoiceBinding(name: string, written: string, context: FunctionCont
   if (!mayHoldDecisions() || !((writesUnion(written) && answersUnion(written)) || choosesCallables(written, isFunctionValueName))) return null;
   const choice = drawnChoiceParts(written);
   if (choice === null || !choice.rest.every(answersAlikeWhenChosen)) return null;
-  const held = hold(shapedValueOf(choice.decider, context), holdings);
+  const held = hold(shapedValueOf(choice.decider, context), holdings, choice.decider);
   return bindingFor(name, `${choice.name}(${[held, ...choice.rest].join(",")})`, context, holdings);
 }
 

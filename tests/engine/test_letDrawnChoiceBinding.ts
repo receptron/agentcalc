@@ -40,6 +40,8 @@ const CHOICES = [
   "CHOOSE(1+$,ABS,A1)",
   "IF($<0.5,ABS,A1)",
   "IF($<0.5,(A1,B1),ABS)",
+  "IF($<0.5,1,(A1:A3,B1:B2))",
+  "CHOOSE(1+$,SUM,ABS)",
 ];
 const DECIDERS = ["RAND()", "RAND()*RAND()", "1-RAND()"];
 const CALCULATIONS = [
@@ -50,6 +52,8 @@ const CALCULATIONS = [
   'IFERROR(SUM(x),"s")&y',
   "ISBLANK(x)&y",
   "5",
+  'IFERROR(ROWS(x),"r")&y',
+  'IFERROR(ROWS(x(A1:A3)),"c")&y',
 ];
 const GENERATED_FORMULAS = 120;
 const baseSeed = Number(process.env["LET_DRAWN_CHOICE_SEED"] ?? Date.now() % 1_000_000);
@@ -88,5 +92,16 @@ describe("a drawn choice bound by LET outside the permitted shape (#755 review 1
   it("binds a choice of a function written whole as its decider named just before it, its body not run", () => {
     const formula = "LET(fn,IF(RAND()<0.5,ABS,LAMBDA(t,RAND())),y,RAND(),fn(-2)+y)";
     assert.deepEqual(measured(formula), measured("LET(c,RAND(),fn,IF(c<0.5,ABS,LAMBDA(t,RAND())),y,RAND(),fn(-2)+y)"));
+  });
+});
+
+describe("a drawn choice bound by LET answers with the shape its decider named first gives (#755 review 4)", () => {
+  it("does not lift the choice over the answers it did not pick", () => {
+    [
+      ["LET(x,IF(RAND()<0.5,1,(A1:A3,B1:B2)),SUM(x))", "LET(c,RAND()<0.5,x,IF(c,1,(A1:A3,B1:B2)),SUM(x))"],
+      ["LET(x,IF(RAND()/0,1,(A1:A3,B1:B2)),ROWS(x))", "LET(c,RAND()/0,x,IF(c,1,(A1:A3,B1:B2)),ROWS(x))"],
+      ["LET(x,CHOOSE(1+RAND(),SUM,ABS),ROWS(x(A1:A3)))", "LET(c,1+RAND(),x,CHOOSE(c,SUM,ABS),ROWS(x(A1:A3)))"],
+      ["LET(x,IF(RAND()<1,LAMBDA(t,RAND()),LAMBDA(t,SEQUENCE(3))),ROWS(x(1)))", "LET(c,RAND()<1,x,IF(c,LAMBDA(t,RAND()),LAMBDA(t,SEQUENCE(3))),ROWS(x(1)))"],
+    ].forEach(([formula = "", named = ""]) => assert.deepEqual(measured(formula), measured(named), formula));
   });
 });
