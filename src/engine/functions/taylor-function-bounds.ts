@@ -24,6 +24,9 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   COSH: (a) => boundedSineCosine(a, true)?.cosine ?? null,
 };
 
+/** Whether `name`'s rule has a bounded route here. */
+export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_RULES, name);
+
 const SMALLEST_NORMAL_POWER = -1022;
 const SMALLEST_NORMAL = 2 ** SMALLEST_NORMAL_POWER;
 
@@ -36,7 +39,7 @@ const isWhollyBelowNormal = ({ value, uncertainty }: Bounded): boolean =>
   scaledSum([sizeOf(value), sizeOf(uncertainty), [-1, SMALLEST_NORMAL_POWER]]).mantissa < 0;
 const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
   scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
-// A bound that reaches normal sizes and holds 0 is the recurrence's own rounding (a cancellation), not underflow.
+// A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
 const showsLoss = (bound: Bounded): boolean => isBounded(bound) && !isExactZero(bound) && (isWhollyBelowNormal(bound) || excludesZero(bound));
 const standsAsExact = (value: number, bound: Bounded): boolean => !mayHaveLost(value) || !showsLoss(bound);
 

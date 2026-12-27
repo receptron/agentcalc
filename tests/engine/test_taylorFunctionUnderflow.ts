@@ -6,7 +6,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { functionView } from "../../src/engine/functions/taylor-function-bounds.ts";
+import { functionView, hasBoundedRoute } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
@@ -78,16 +78,27 @@ describe("TAYLOR of a function's coefficient below the normal doubles, lifted by
     assert.deepEqual(answerOf("1E300*EXP(-1E6+x)", 2), [0, 0, 0]);
   });
 
+  // e^(−709) is below the normal doubles, so the call's view carries it; the bound keeps the lifted plain answer.
   it("keeps a lift the bound vouches for", () => {
-    const answer = answerOf("1E10*EXP(-700+x)", 1);
+    const answer = answerOf("1E300*EXP(-709+x)", 1);
+    assert.equal(answer.length, 2, JSON.stringify(answer));
     assert.ok(
-      answer.every((value) => isNear(value, 1e10 * Math.exp(-700))),
+      answer.every((value) => isNear(value, 1e300 * Math.exp(-709))),
       JSON.stringify(answer),
     );
   });
+
+  // Main's reading, every call's coefficients taken as exact, refused this product; the function's bound alone would not.
+  it("keeps every refusal the plain reading makes", () => assert.deepEqual(answerOf("EXP(-744.2+x)*(0.65+0.65*x)", 1), NUM));
 });
 
 describe("functionView", () => {
+  // calledView asks this before evaluating a call's arguments, so an IF's left-out arm is never evaluated for a view.
+  it("names the rules with a bounded route, and no other call", () => {
+    assert.deepEqual(["EXP", "LN", "SIN", "COS", "SINH", "COSH"].filter(hasBoundedRoute).length, 6);
+    assert.deepEqual(["IF", "POWER", "TAN", "LOG", "toString", "constructor"].filter(hasBoundedRoute), []);
+  });
+
   it("is null for a rule with no bounded route, a call of another arity or a series with nothing below the normal doubles", () => {
     assert.equal(functionView("TAN", [[0, 1, 0]], [0, 1, 0]), null);
     assert.equal(functionView("EXP", [], [1, 0]), null);

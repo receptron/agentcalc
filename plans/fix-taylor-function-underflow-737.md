@@ -21,6 +21,12 @@ double).
   with Codex settled this rule after the strict one (trust only an exact 0) refused such cancellations.
 - Known limits of the rule: an exact cancellation whose bound lies wholly below the normal doubles is still carried (so
   a large lift of it is refused), and a real underflow hidden inside a normal-sized cancellation bound stands as on main.
+- `rangeGuard` reads every node twice: once as on main (every call's coefficients exact) and once with the call views,
+  each reading keeping its own views downstream. A node either reading refuses is refused, so every answer is main's plain
+  series or #NUM!, and every refusal main made stays.
+- A quotient taints every coefficient from its first tainted operand index on (#618's carriedRecurrence), so a function's
+  lost coefficient can refuse an independent coefficient a normal-sized cancellation formed. That is #618's quotient, left
+  to #802.
 - Every other coefficient stays exact, as before. The view is worked only when a coefficient may have been lost.
 - EXP's view is null where its start is past the exact reduction, so no unsupported start reads as an exact 0.
 
