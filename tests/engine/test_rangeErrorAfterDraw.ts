@@ -49,6 +49,10 @@ describe("a drawing range argument after a scalar draw", () => {
     ["SUMIFS(S!A1,S!A1,RAND(),RAND(),1)", "LET(a,RAND(),b,RAND(),SUMIFS(S!A1,S!A1,a,b,1))"],
     ["COUNTIFS(S!A1,RAND(),IF(RAND()<2,1,2),1)", "LET(a,RAND(),b,IF(RAND()<2,1,2),COUNTIFS(S!A1,a,b,1))"],
     ['COUNTIFS(S!A1,RAND(),IF(RAND()<2,"x",1),"x")', 'LET(a,RAND(),b,IF(RAND()<2,"x",1),COUNTIFS(S!A1,a,b,"x"))'],
+    ["COUNTIFS(S!A1,RAND(),IFERROR(NA()+0,RAND()),1)", "LET(a,RAND(),b,IFERROR(NA()+0,RAND()),COUNTIFS(S!A1,a,b,1))"],
+    // A negative number too small to write plainly in a calculation.
+    ["COUNTIFS(S!A1,RAND(),IF(RAND()<2,0-1E-310,1),1)", "LET(a,RAND(),b,IF(RAND()<2,0-1E-310,1),COUNTIFS(S!A1,a,b,1))"],
+    ["SUMIFS(S!A1,S!A1,RAND(),IF(RAND()<2,0-1E-310,1),1)", "LET(a,RAND(),b,IF(RAND()<2,0-1E-310,1),SUMIFS(S!A1,S!A1,a,b,1))"],
     // Inside a called LAMBDA, beside one-element criteria: each call settles its own range.
     ["LAMBDA(v,COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),v))(1)", "LAMBDA(v,LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,a,b,v)))(1)"],
     ["COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),{1})", "LET(a,RAND(),b,IF(TRUE,1/0,RAND()),COUNTIFS(S!A1,a,b,{1}))"],
@@ -74,6 +78,8 @@ describe("a drawing range argument read as before", () => {
   const AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
     ["COUNTIFS(S!A1,RAND(),S!A1,RAND()+1,IF(TRUE,1/0,RAND()),1)", "#VALUE!", 2],
     ["COUNTIFS(S!A1,RAND(),1/0,1)", "#DIV/0!", 0],
+    ["COUNTIFS(S!A1,RAND(),IFNA(NA()+0,RAND()),1)", "#VALUE!", 1],
+    ["SUMIFS(S!A1,S!A1,RAND(),IFNA(NA()+0,RAND()),1)", "#VALUE!", 1],
     ["COUNTIFS(S!A1,RAND(),IF(TRUE,1/0,RAND()),{1,2})", "#VALUE!", 2],
     ["COUNTIFS({1},RAND(),IF(RAND()<0.5,NA(),RANDARRAY(0)),1,#REF!,1)", "#REF!", 0],
     ["COUNTIF(IF(TRUE,1/0,RAND()),RAND())", "#DIV/0!", 0],
@@ -119,5 +125,14 @@ describe("a criterion drawn before the range", () => {
       measuredOn(drawnSheet, "COUNTIFS(S!A1,RAND(),IF(RAND()<2,TRUE,0),TRUE)"),
       measuredOn(drawnSheet, "LET(a,RAND(),b,IF(RAND()<2,TRUE,0),COUNTIFS(S!A1,a,b,TRUE))"),
     );
+  });
+
+  // S!A1 and S!A2 hold the first and second draws so cut, so the criteria match them only in written order.
+  it("is written back at each earlier place in written order", () => {
+    const drawn = [measured("RAND()")[0], measured("LET(a,RAND(),RAND())")[0]];
+    const drawnSheet = { name: "S", data: drawn.map((draw) => [{ v: Math.trunc(Number(draw) * COMPARED_SCALE) / COMPARED_SCALE }]) };
+    const formula = "COUNTIFS(S!A1,RAND(),S!A2,RAND(),IF(RAND()<2,1,0),1)";
+    assert.deepEqual(measuredOn(drawnSheet, formula), [1, 3]);
+    assert.deepEqual(measuredOn(drawnSheet, formula), measuredOn(drawnSheet, "LET(a,RAND(),b,RAND(),c,IF(RAND()<2,1,0),COUNTIFS(S!A1,a,S!A2,b,c,1))"));
   });
 });

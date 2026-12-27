@@ -13,7 +13,7 @@ the same arguments bound by `LET` give `#DIV/0!`.
 choice among references is resolved, and drawn, ahead of the call): in COUNTIFS or SUMIFS, every argument before the
 range is either a whole `RAND()` at a value place or one the settled path already lets be read after it
 (`settlesAfter`); no argument after the range draws; and the range is written only in numbers, errors, text, logicals and
-a few calls (IF, IFS, CHOOSE, SWITCH, IFERROR, IFNA, NA, RAND, RANDBETWEEN, ABS, AND, OR, NOT), so it settles as an
+a few calls (IF, IFS, CHOOSE, SWITCH, IFERROR, NA, RAND, RANDBETWEEN, ABS, AND, OR, NOT), so it settles as an
 error or one value, never a reference. Where it permits, `settlingRangeError` draws those `RAND()`s in written order,
 writes each into `args` as the number it drew, and settles the range as before. Everything else keeps main's reading.
 

@@ -15,7 +15,7 @@ import { HELD_VALUE } from "./boundNames";
 const WAITING_CALLS: ReadonlySet<string> = new Set(["COUNTIFS", "SUMIFS"]);
 const WHOLE_RAND = /^RAND\(\s*\)$/i;
 // The calls a waiting range may write: choices, draws and plain values, none answering a reference or a table.
-const RANGE_CALLS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA", "NA", "RAND", "RANDBETWEEN", "ABS", "AND", "OR", "NOT"]);
+const RANGE_CALLS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "NA", "RAND", "RANDBETWEEN", "ABS", "AND", "OR", "NOT"]);
 const LOGICALS: ReadonlySet<string> = new Set(["TRUE", "FALSE"]);
 const HELD_CALL = new RegExp(String.raw`(?<![\w.])${HELD_VALUE.replace(".", String.raw`\.`)}\s*\(`, "i");
 // A sheet mark, a range operator, an absolute mark or an array constant outside text.

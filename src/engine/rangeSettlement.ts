@@ -92,10 +92,12 @@ function readsFirst(name: string, args: string[], place: number, context: Settli
 }
 
 /** The text a settled value is written as at a range place: after earlier draws, a one-cell array, as the same value
- *  bound by LET reads there (a written value would be #VALUE!, and the earlier draws can no longer be taken back). */
+ *  bound by LET reads there (a written value would be #VALUE!, and the earlier draws can no longer be taken back); a
+ *  number in it written plainly, as an array constant holds no calculation such as `(0-1e-310)`. */
 function settledValueText(value: CellValue, reading: FirstReading): string | null {
   const text = writtenValue(value);
-  return reading === "after earlier draws" && text !== null ? `{${text}}` : text;
+  if (reading !== "after earlier draws" || text === null) return text;
+  return `{${typeof value === "number" ? String(value) : text}}`;
 }
 
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument

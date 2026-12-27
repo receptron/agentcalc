@@ -42,6 +42,8 @@ describe("earlierScalarDraws", () => {
       ["COUNTIFS", ["S!A1", "RAND()", "IF(RAND()<2,INDEX({1},1),1)", "1"], 2, countifsRanges(4)],
       ["COUNTIFS", ["S!A1", "RAND()", "IF(RAND()<2,{1;2},1)", "1"], 2, countifsRanges(4)],
       ["COUNTIFS", ["S!A1", "RAND()", "RANDARRAY(1)", "1"], 2, countifsRanges(4)],
+      // IFNA, whose first argument's error the choice reader passes on before the fallback is chosen.
+      ["COUNTIFS", ["S!A1", "RAND()", "IFNA(NA()+0,RAND())", "1"], 2, countifsRanges(4)],
     ];
     assert.deepEqual(
       refused.filter(([name, args, place, ranges]) => named(name, args, place, ranges) !== null),
