@@ -338,6 +338,13 @@ const isWholeArgument = (call: string, operand: ArrayOperand): boolean => stripO
 export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
   argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !(isOneCellRange(operand) && isWholeArgument(call, operand)));
 
+/** Whether a choosing function's `call` may answer a table: an array operand stands in an argument, other than a held
+ *  value marked as answering one value deciding it, which decides as its text written in place would (`liftedOperands`). */
+function choiceMayAnswerTable(name: string, call: string): boolean {
+  const oneValueDeciders = new Set(decidingOperands(name, call).flatMap(({ start, text }) => (isOneValueHold(text) ? [start] : [])));
+  return argumentArrayOperands(call, CALL_NAMES).some(({ start }) => !oneValueDeciders.has(start));
+}
+
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
@@ -451,7 +458,7 @@ export const CALL_NAMES: CallNames = {
     if (definition?.answersTableFor) return definition.answersTableFor(call);
     if (definition?.spills === true) return true;
     // A choosing function may answer a table it was given in any argument.
-    return answersChosenArgument(name) ? argumentArrayOperands(call, CALL_NAMES).length > 0 : liftedOperands(name, call).length > 0;
+    return answersChosenArgument(name) ? choiceMayAnswerTable(name, call) : liftedOperands(name, call).length > 0;
   },
 };
 
