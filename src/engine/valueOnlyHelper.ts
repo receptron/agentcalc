@@ -38,10 +38,9 @@ export function isValueOnlyHelper(text: string): boolean {
   const lambda = parseLambda((call.args.at(-1) ?? "").trim());
   if (lambda === null || !takes(inputs.length) || lambda.params.length !== inputs.length) return false;
   if (lambda.params.some((param) => param.optional) || !inputs.every((input) => parseArrayConstant(input.trim()) !== null)) return false;
-  return drawsOnlyNumbers(
-    withParametersAsNumbers(
-      lambda.body,
-      lambda.params.map((param) => param.name),
-    ),
+  const body = withParametersAsNumbers(
+    lambda.body,
+    lambda.params.map((param) => param.name),
   );
+  return body !== null && drawsOnlyNumbers(body);
 }
