@@ -116,6 +116,15 @@ import { withIsOmittedAnswered } from "./isOmittedAnswered";
 const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
+/** Whether the call `name` is the cell's whole formula `written`, read as written: no reader around it reads it again
+ *  or as a range, no reference call was resolved (and drawn) ahead of it, and no unary `+` made a draw whole. */
+function isWholeCellCall(name: string, written: string, resolved: string, context: EvaluatorContext): boolean {
+  const text = written.trim();
+  if (context.rootFormula?.trim() !== text || resolved.trim() !== text || withoutUnaryPlus(text) !== text) return false;
+  const [, writtenName, argsStr] = text.match(SIMPLE_CALL) ?? [];
+  return writtenName?.toUpperCase() === name && argsStr !== undefined && !closesBeforeEnd(argsStr);
+}
+
 /** The deferred reading of the call `name`, written as `written` and `resolved` once its reference calls were: only for
  *  the cell's own formula (a part of it may hold a rewrite of a draw), unchanged by that resolution, drawing in its range
  *  places' drawn tables alone. */
@@ -403,7 +412,8 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
         refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
         throw refusal;
       }
-      const args = argumentsAsReferences(normalizedFuncName, handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func), context);
+      const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
+      const args = argumentsAsReferences(normalizedFuncName, handedArgs, context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {
@@ -419,10 +429,19 @@ function evaluateReferenced(referenced: string, { inlined, resolved, ranges }: W
         normalizedFuncName,
         args,
         earlierError,
-        settlingRangeError(normalizedFuncName, args, { evaluator: context, tests: settlingTests(reading) }, earlierError, (arg, place) =>
-          computedRangeError(arg, reading, () =>
-            readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
-          ),
+        settlingRangeError(
+          normalizedFuncName,
+          args,
+          {
+            evaluator: context,
+            tests: settlingTests(reading),
+            written: isWholeCellCall(normalizedFuncName, inlined, resolved, context) ? handedArgs : undefined,
+          },
+          earlierError,
+          (arg, place) =>
+            computedRangeError(arg, reading, () =>
+              readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
+            ),
         ),
         deferredReadingOf(normalizedFuncName, inlined, resolved, context, reading),
       );

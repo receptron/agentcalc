@@ -108,10 +108,6 @@ function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaV
   }
 }
 
-/** `calculate`'s answer given the texts standing for `values` (as LET writes a name bound to each), released after. */
-export const withValuesHeld = (values: FormulaValue[], calculate: (texts: string[]) => FormulaValue): FormulaValue =>
-  withHoldings((holdings) => calculate(values.map((value) => hold(value, holdings))));
-
 /** `calculate`'s answer given a way to hold a value as the text standing for it, each value held released after. */
 export const withHoldingScope = (calculate: (holdValue: (value: FormulaValue, written?: string) => string) => FormulaValue): FormulaValue =>
   withHoldings((holdings) => calculate((value, written) => hold(value, holdings, written)));
