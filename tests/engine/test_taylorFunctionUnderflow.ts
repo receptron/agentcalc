@@ -331,6 +331,8 @@ describe("TAYLOR of ATAN and ATANH, bounded as the integral of a′/(1 ± a²) (
       ["1E300*ATAN(1+1E-200*x)", 2],
       ["1E300*ATANH(1E-200*x)", 3],
       ["1E300*ATANH(0.5+1E-200*x)", 2],
+      ["1E300*ATANH(1-2^-53+1E-200*x)", 2],
+      ["1E300*ATANH(-1+2^-53+1E-200*x)", 2],
     ].forEach(([body, order]) => assert.deepEqual(answerOf(String(body), Number(order)), NUM, String(body))));
 
   it("keeps structural zeros, a cancellation of equal calls, the unlifted call and a subnormal its bound holds", () => {
@@ -338,6 +340,7 @@ describe("TAYLOR of ATAN and ATANH, bounded as the integral of a′/(1 ± a²) (
     assert.deepEqual(answerOf("1E300*(ATAN(2+x)-ATAN(2+x))", 2), [0, 0, 0]);
     assert.deepEqual(answerOf("ATAN(1+1E-200*x)", 2), [Math.atan(1), 5e-201, 0]);
     assert.deepEqual(answerOf("1*ATAN(1+(1E-160*1E-160)*x)", 1), [Math.atan(1), 5e-321]);
+    assert.deepEqual(answerOf("1*ATAN(1+(1E-160*1E-160)*x^2)", 2), [Math.atan(1), 0, 5e-321]);
     assert.deepEqual(answerOf("1*ATANH(0.5+(1E-160*1E-160)*x)", 1), [Math.atanh(0.5), 1.3335e-320]);
     assert.deepEqual(answerOf("1*ATAN(2^-1060+x)", 1), [2 ** -1060, 1]);
   });

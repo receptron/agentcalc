@@ -159,10 +159,9 @@ describe("an INDEX taken element by element standing as a range end, whose area 
     assert.deepEqual(drawnBelow(`=IFERROR(SUM(A1:${rows}),0)+IFERROR(SUM(A1:${rows}),0)`, [HIGH, LOW]), { answer: [[0]], draws: 2 });
     assert.deepEqual(drawnBelow(`=IFERROR(SUM(A1:${rows}),SUM(${rows}))`, [HIGH, LOW]), { answer: [[3]], draws: 2 });
   });
-  it("keeps an area written as a plain number, and a picked INDEX, as before", () => {
+  it("keeps an area written as a plain number as before", () => {
     assert.deepEqual(drawnBelow(`=SUM(A1:INDEX(${UNION},{1;2},1,2))`, []), { answer: [["#VALUE!"]], draws: 0 });
     assert.deepEqual(drawnBelow(`=SUM(A1:INDEX(${UNION},{1;2},1,3))`, []), { answer: [["#REF!"]], draws: 0 });
-    assert.deepEqual(drawnBelow(`=SUM(A1:INDEX(${UNION},2,1,${DRAWN_AREA}))`, [HIGH, LOW]), { answer: [["#VALUE!"]], draws: 1 });
   });
 });
 

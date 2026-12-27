@@ -92,10 +92,10 @@ const vouchedOf = (view: SeriesView): readonly boolean[] => view.vouched ?? view
 const unchanged = (plain: Series): RangeKept => ({ answer: plain, strictAnswer: plain, view: plainView(plain) });
 const unbounded = (plain: Series): RangeKept => ({ answer: null, strictAnswer: null, view: unboundedView(plain) });
 
-export const boundedSum = (a: BoundedSeries, b: BoundedSeries, sign: number): BoundedSeries =>
+const boundedSum = (a: BoundedSeries, b: BoundedSeries, sign: number): BoundedSeries =>
   a.map((ak, k) => boundedStep({ products: [[ak], [sign > 0 ? at(b, k) : negated(at(b, k))]], divisors: [] }));
 
-export const boundedProduct = (a: BoundedSeries, b: BoundedSeries): BoundedSeries =>
+const boundedProduct = (a: BoundedSeries, b: BoundedSeries): BoundedSeries =>
   a.map((_, k) => boundedStep({ products: indices(k + 1).map((j) => [at(a, j), at(b, k - j)]), divisors: [] }));
 
 /** a^n for a whole n by repeated squaring. */

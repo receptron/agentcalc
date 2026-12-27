@@ -11,7 +11,7 @@ import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedStep, exact, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
 import { recoveryPowerSeries, viewPowerSeries } from "./taylor-power-start-math";
-import { boundedProduct, boundedQuotientSeries, boundedSum, exactSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
+import { boundedQuotientSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 import { arcCosine, arcSine, inverseHyperbolicCosine } from "./trigonometry-math";
 import type { SpreadsheetError } from "../spreadsheet-errors";
@@ -63,12 +63,20 @@ const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bound
 // Math.atan and the worksheet's ATANH are within an ulp or two of the exact value.
 const INVERSE_START_ROUNDING = 4 * Number.EPSILON;
 
+/** constant + sign·a², each coefficient's products exact and its sum rounded once, so a radicand near 0 keeps its digits. */
+const boundedRadicand = (a: Series, constant: number, sign: number): Bounded[] =>
+  a.map((_, k) =>
+    boundedStep({
+      products: [...(k === 0 ? [[exact(constant)]] : []), ...Array.from({ length: k + 1 }, (_, i) => [exact(sign * (a[i] ?? 0)), exact(a[k - i] ?? 0)])],
+      divisors: [],
+    }),
+  );
+
 /** ATAN (sign 1) or ATANH (sign −1): f₀ from the worksheet's start, then f_k = (1/k)·Σ j·a_j·g_{k−j} over the bounded
  *  g = 1/(1 + sign·a²); null where the start is no finite number or g's divisor bound reaches 0. */
 function boundedInverseTangent(a: Series, sign: number, start: number): readonly Bounded[] | null {
-  const exactA = exactSeries(a);
   const one = a.map((_, k) => exact(k === 0 ? 1 : 0));
-  const g = Number.isFinite(start) && a.every(Number.isFinite) ? boundedQuotientSeries(one, boundedSum(one, boundedProduct(exactA, exactA), sign)) : null;
+  const g = Number.isFinite(start) && a.every(Number.isFinite) ? boundedQuotientSeries(one, boundedRadicand(a, 1, sign)) : null;
   if (g === null) return null;
   const tail = (k: number): Bounded =>
     boundedStep({ products: Array.from({ length: k }, (_, i) => [exact(i + 1), exact(a[i + 1] ?? 0), g[k - i - 1] ?? UNBOUNDED]), divisors: [k] });
@@ -91,15 +99,6 @@ function boundedRoot({ value, uncertainty }: Bounded): Bounded | null {
   ]);
   return { value: root, uncertainty: spread };
 }
-
-/** constant + sign·a², each coefficient's products exact and its sum rounded once, so a radicand near 0 keeps its digits. */
-const boundedRadicand = (a: Series, constant: number, sign: number): Bounded[] =>
-  a.map((_, k) =>
-    boundedStep({
-      products: [...(k === 0 ? [[exact(constant)]] : []), ...Array.from({ length: k + 1 }, (_, i) => [exact(sign * (a[i] ?? 0)), exact(a[k - i] ?? 0)])],
-      divisors: [],
-    }),
-  );
 
 /** h = √r from h² = r: h_k = (r_k − Σ_{0<i<k} h_i·h_{k−i})/(2h₀); null where r₀'s bound reaches 0. */
 function boundedRootSeries(r: readonly Bounded[]): Bounded[] | null {
