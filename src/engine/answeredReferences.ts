@@ -24,7 +24,8 @@ import type { PassingReader } from "./passedReference";
 import { withSplicedReferencesOnSheets, type TextSpan } from "./rangeOperandBrackets";
 import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
-import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { namesHandedAlone, readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { SAMPLERS } from "./streamSeedSlot";
 import { answersAlikeReadAhead } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
 import { isHeldValueCall } from "./functions/let-lambda";
@@ -39,6 +40,8 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
   const cell = blankChosen(text, {
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,
+    // A call that may answer anew when evaluated again could decide otherwise once a sketched cell turns out filled.
+    mayBeCellEmpty: answersAlikeAgain(text) ? context.mayBeCellEmpty : undefined,
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
     referenceOf,
@@ -47,6 +50,13 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
   // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
   return cell !== null && !isSpreadsheetErrorValue(outcomeOf(text, context)) ? cell : null;
 }
+
+/** Whether `text` answers alike when evaluated again: it draws nothing itself, hands no draw, clock, workbook function
+ *  or sampler to a helper by name. */
+const answersAlikeAgain = (text: string): boolean => {
+  const blanked = blankedLiterals(text);
+  return answersAlikeReadAhead(text, blanked) && !namesHandedAlone(blanked).some((name) => SAMPLERS.has(name.toUpperCase()));
+};
 
 // What a value a LET binds is written as while only the reference its calculation answers is looked for.
 const STAND_IN = (): FormulaValue => 0;
