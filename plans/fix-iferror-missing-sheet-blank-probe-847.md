@@ -1,25 +1,38 @@
-# fix: a choosing call's empty-cell reading takes a cell on a missing sheet for a filled one (#847)
+# fix: IFERROR read by a reader catches a missing sheet's #REF! in its first argument (#847)
 
 ## Finding
 
 `blankChosen` (blankChoice.ts) reads a choosing call ahead for an empty cell it may answer, so a reader can read that
 cell as empty. `mayAnswerBlank` and `answeredBlank` tell each cell's emptiness through `isCellEmpty` /
-`mayBeCellEmpty`, which throw `#REF!` for a sheet the workbook lacks (sheetCellReads.ts, cellEmptiness.ts). Nothing
-catches that throw, so the whole formula answered `#REF!` before the call decided: `IFERROR` never caught it, and a
-branch not taken failed the formula. Not only a fallback that may answer a cell: `=SUM(IFERROR(Missing!A1,7))` and
-`=SUM(IF(FALSE,Missing!A1,7))` failed alike.
+`mayBeCellEmpty`, which throw `#REF!` for a sheet the workbook lacks (cellEmptiness.ts). Nothing catches that throw, so
+`=SUM(IFERROR(Missing!A1,IF(TRUE,7,C1)))` and `=SUM(IFERROR(Missing!A1,7))` answered `#REF!` before IFERROR decided.
+
+The same throw also fails `IF(FALSE,Missing!A1,7)`, `CHOOSE`, a range end and element-wise calls; existing suites pin
+those as `#REF!` under the missing-sheet precedence, so they are left as they are.
 
 ## Change
 
-- `blankChosen` tells emptiness through `filledWhereUntold`: a cell whose emptiness fails with a formula error is read
-  as filled. Such a cell answers its error, never a blank, so the reading leaves the call to its own evaluation, which
-  catches the error, never reads the cell, or passes `#REF!` on, in turn. Any other failure is thrown as before.
+- `blankChoice.ts`: `caughtAt` gives IFERROR's first argument, where it answers no table and the reader sets
+  `untoldCaught`, emptiness readers that read a cell whose emptiness cannot be told (a formula error) as filled. Such a
+  cell answers its error, never a blank, and IFERROR then answers its fallback as written.
+- `answeredReferences.ts`: `referenceAnsweredBy` (a reader's argument, an array operand) sets `untoldCaught`; the
+  evaluator's range-operator path does not, so a range end over such an IFERROR is `#REF!` as before.
+- `caughtFirstArguments.ts` (pure): IFERROR first arguments answering no table blanked, so the lifted INDEX / MATCH
+  read-ahead (`onKnownSheets` in evaluator.ts) no longer takes a missing sheet caught there for one that fails the call,
+  and reads the area or match type once, as for any other argument.
+
+## Left out
+
+- A missing sheet in a branch not taken, in `CHOOSE`/`IFS`/`SWITCH`, as a range end, under an operator (`&`), or in an
+  IFERROR whose first argument may answer a table: `#REF!` as before.
 
 ## Verification
 
-- `tests/engine/test_blankChoiceMissingSheet.ts`: the issue's rows; `IFNA` and a branch taken still `#REF!`; every call
-  of a generated set of readers × choosing calls × fallbacks × C1 states answers as the same call over a cell holding
-  a missing sheet's `#REF!`; `blankChosen` with a throwing emptiness reader in both directions. Red on main.
-- Differential over a wider generated set (readers, choosing calls, single, range and quoted missing references,
-  fallbacks, C1 states) against main: every answer that changed equals the error-cell oracle's; run with the script
-  in the PR description.
+- `tests/engine/test_blankChoiceMissingSheet.ts`: the issue's rows; a generated set of readers × IFERROR shapes ×
+  fallbacks × C1 states answers as the same call over a cell holding a missing sheet's `#REF!`; the left-out shapes
+  still `#REF!`; `blankChosen` in both directions.
+- `tests/engine/test_caughtFirstArguments.ts`: the blanking in both directions.
+- `test_liftedOperandReadOnce.ts` and `test_indexAreaReadOnce.ts` pinned the `#REF!` for an IFERROR-caught match type,
+  area and position; they now pin the oracle's answers and the single draw.
+- Differential against main over readers × choosing calls × missing references × fallbacks × C1 states: every answer
+  that changed equals the error-cell oracle's.

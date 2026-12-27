@@ -1,11 +1,12 @@
-// A choosing call's empty-cell reading takes a cell on a sheet the workbook lacks for a filled one: that cell answers
-// #REF!, never a blank, so the call is left to its own evaluation, which catches the error or never reads the cell (#847).
+// IFERROR's first argument, answering no table, catches the #REF! of a cell on a sheet the workbook lacks, where a
+// reader reads it for the empty cell it may answer (#847): the call answers as over a cell holding that #REF!.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankChosen } from "../../src/engine/blankChoice.ts";
 import { invalidRefError } from "../../src/engine/formulaError.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 /** What A1 of sheet S answers with `formula` in it, C1 holding `c1`, and D1 a formula reading a missing sheet. */
@@ -16,55 +17,71 @@ function answerOf(formula: string, c1: number | null): CellValue {
 
 const C1_STATES = [5, null] as const;
 
-describe("a choosing call over a cell on a missing sheet (#847)", () => {
+describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () => {
   it("answers the issue's rows", () => {
-    assert.equal(answerOf("=SUM(IFERROR(Missing!A1,IF(TRUE,7,C1)))", 5), 7);
-    assert.equal(answerOf("=SUM(IFERROR(Missing!A1,IF(TRUE,7,C1)))", null), 7);
-  });
-
-  it("still passes the #REF! on where the call reads the cell and does not catch it", () => {
-    ["=SUM(IFNA(Missing!A1,IF(TRUE,7,C1)))", "=SUM(IF(TRUE,Missing!A1,C1))", "=IFNA(Missing!A1,C1)"].forEach((formula) =>
-      C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)),
-    );
+    C1_STATES.forEach((c1) => assert.equal(answerOf("=SUM(IFERROR(Missing!A1,IF(TRUE,7,C1)))", c1), 7));
   });
 
   it("answers as the same call over a cell holding a missing sheet's #REF!", () => {
-    const outers = ["SUM(#)", "#", '#&"!"', "N(#)", "LEN(#)"];
-    const calls = ["IFERROR(@,X)", "IFNA(@,X)", "IF(TRUE,@,X)", "IF(FALSE,@,X)", "CHOOSE(2,@,X)", "IFS(FALSE,@,TRUE,X)", "SWITCH(1,2,@,X)"];
+    const outers = ["SUM(#)", "#", "COUNTA(#)", "ISBLANK(#)", "ROWS(#)", "N(#)", "LEN(#)", "ISREF(#)"];
+    const calls = ["IFERROR(@,X)", "IFERROR(IF(TRUE,@,X),X)", "IFERROR(IF(FALSE,@,X),X)", "IFERROR(@,IFERROR(@,X))"];
     const fallbacks = ["7", "C1", "IF(TRUE,7,C1)", "IF(FALSE,7,C1)", "B1", "NA()"];
     outers.forEach((outer) =>
       calls.forEach((call) =>
         fallbacks.forEach((fallback) =>
           C1_STATES.forEach((c1) => {
-            const written = (cell: string): string => `=${outer.replace("#", call.replace("@", cell).replace("X", fallback))}`;
+            const written = (cell: string): string => `=${outer.replace("#", call.replaceAll("@", cell).replaceAll("X", fallback))}`;
             assert.deepEqual(answerOf(written("Missing!A1"), c1), answerOf(written("D1"), c1), `${written("Missing!A1")} C1=${c1}`);
           }),
         ),
       ),
     );
   });
+
+  it("still answers #REF! where nothing catches it, or the first argument may answer a table", () => {
+    const formulas = [
+      "=SUM(IFNA(Missing!A1,IF(TRUE,7,C1)))",
+      "=SUM(IF(TRUE,Missing!A1,C1))",
+      "=SUM(IF(FALSE,Missing!A1,7))",
+      "=IFNA(Missing!A1,C1)",
+      "=SUM(IFERROR(IF({FALSE,TRUE},Missing!A1,7),11))",
+      "=SUM(B1:IFERROR(Missing!A1,C1))",
+    ];
+    formulas.forEach((formula) => C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)));
+  });
 });
 
 const WRITTEN: Readonly<Record<string, CellValue>> = { TRUE: true, FALSE: false };
 
 describe("blankChosen with a cell whose emptiness cannot be told", () => {
-  const reader = (failure: unknown) => ({
-    evaluate: (text: string) => WRITTEN[text] ?? 0,
+  const reader = (failure: unknown, untoldCaught: boolean, tables: readonly string[] = []) => ({
+    evaluate: (text: string) => (text.includes("Missing!") ? REF_ERROR : (WRITTEN[text] ?? 0)),
     isBuiltIn: () => true,
-    mayAnswerTable: () => false,
+    mayAnswerTable: (text: string) => tables.includes(text),
+    untoldCaught,
     isCellEmpty: (ref: string): boolean => {
       if (ref.startsWith("Missing!")) throw failure;
       return ref === "C1";
     },
   });
+  const missing = invalidRefError("Missing!A1");
 
-  it("reads the cell as filled, so the call answers the empty cell it falls back to, or none", () => {
-    assert.equal(blankChosen("IF(TRUE,7,Missing!A1)", reader(invalidRefError("Missing!A1"))), null);
-    assert.equal(blankChosen("IF(FALSE,Missing!A1,C1)", reader(invalidRefError("Missing!A1"))), "C1");
-    assert.equal(blankChosen("IF(TRUE,Missing!A1,C1)", reader(invalidRefError("Missing!A1"))), null);
+  it("reads the cell as filled in IFERROR's first argument where untoldCaught", () => {
+    assert.equal(blankChosen("IFERROR(Missing!A1,C1)", reader(missing, true)), "C1");
+    assert.equal(blankChosen("IFERROR(Missing!A1,7)", reader(missing, true)), null);
+    assert.equal(blankChosen("IFERROR(IF(TRUE,Missing!A1,7),C1)", reader(missing, true)), "C1");
   });
 
-  it("lets any other failure through", () => {
-    assert.throws(() => blankChosen("IF(TRUE,Missing!A1,C1)", reader(new TypeError("not a formula failure"))), TypeError);
+  it("lets the failure through anywhere else", () => {
+    assert.throws(() => blankChosen("IFERROR(Missing!A1,C1)", reader(missing, false)));
+    assert.throws(() => blankChosen("IFNA(Missing!A1,C1)", reader(missing, true)));
+    assert.throws(() => blankChosen("IF(TRUE,7,Missing!A1)", reader(missing, true)));
+    assert.throws(() => blankChosen("IFERROR(B9,Missing!A1)", reader(missing, true)));
+    assert.throws(() => blankChosen("IFERROR(TBL,Missing!A1)", reader(missing, true, ["TBL"])));
+    assert.throws(() => blankChosen("IFERROR(Missing!A1,C1)", reader(missing, true, ["Missing!A1"])));
+  });
+
+  it("lets any failure other than a formula error through", () => {
+    assert.throws(() => blankChosen("IFERROR(Missing!A1,C1)", reader(new TypeError("not a formula failure"), true)), TypeError);
   });
 });

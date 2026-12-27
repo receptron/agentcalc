@@ -38,6 +38,7 @@ import {
   isFunctionValueName,
   liftedOperands,
   answersChosenArgument,
+  answersTable,
   tooFewArgumentsError,
   type FunctionDefinition,
 } from "./registry";
@@ -106,6 +107,7 @@ import {
   readsFirstAt,
 } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
+import { withCaughtFirstArgumentsBlanked } from "./caughtFirstArguments";
 import { sheetNameMatching } from "./sheetNames";
 import { isCellFormula, resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
@@ -169,7 +171,10 @@ function readAheadOr(funcName: string, args: string[], context: EvaluatorContext
 
 function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
   const onKnownSheets = (text: string): boolean =>
-    namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null);
+    namesOnlyKnownSheets(
+      withCaughtFirstArgumentsBlanked(text, answersTable),
+      (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null,
+    );
   return {
     name: funcName,
     args: parseFunctionArgs(argsStr),

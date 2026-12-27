@@ -28,6 +28,8 @@ interface Cells extends InPlaceWriting {
   isCellEmpty: IsCellEmpty;
   // Telling a cell's emptiness calculates what could spill into it, so a cell the call does not choose is only sketched.
   mayBeCellEmpty?: IsCellEmpty | undefined;
+  // IFERROR's first argument, where it answers no table, reads a cell whose emptiness cannot be told as filled.
+  untoldCaught?: boolean | undefined;
 }
 
 type CallParts = NonNullable<ReturnType<typeof callParts>>;
@@ -71,10 +73,30 @@ function mayAnswerBlank(text: string, cells: Cells): boolean {
   if (cell !== null) return (cells.mayBeCellEmpty ?? cells.isCellEmpty)(cell);
   const call = choosingCall(text);
   if (call === null) return false;
-  if (call.args.some((arg) => mayAnswerBlank(arg, cells))) return true;
+  if (call.args.some((arg, at) => mayAnswerBlank(arg, caughtAt(call, at, cells)))) return true;
   const sketch = call.name === "LET" ? letWrittenInPlace(text, STAND_IN, cells) : null;
   return sketch !== null && mayAnswerBlank(sketch, cells);
 }
+
+/** `cells` for the argument at `at` of `call`: where `untoldCaught`, IFERROR's first argument answering no table
+ *  catches the #REF! of a cell whose emptiness cannot be told (on a sheet the workbook lacks), so there such a cell is
+ *  read as filled, answering its error, never a blank. */
+function caughtAt({ name, args }: CallParts, at: number, cells: Cells): Cells {
+  if (!cells.untoldCaught || name !== "IFERROR" || at !== 0 || cells.mayAnswerTable(args[0] ?? "")) return cells;
+  const { isCellEmpty, mayBeCellEmpty } = cells;
+  return { ...cells, isCellEmpty: filledWhereUntold(isCellEmpty), mayBeCellEmpty: mayBeCellEmpty && filledWhereUntold(mayBeCellEmpty) };
+}
+
+const filledWhereUntold =
+  (isEmpty: IsCellEmpty): IsCellEmpty =>
+  (ref) => {
+    try {
+      return isEmpty(ref);
+    } catch (failure) {
+      if (isFormulaError(failure)) return false;
+      throw failure;
+    }
+  };
 
 // A first value this reading takes as deciding nothing: a table answers one per element, and an empty
 // or non-finite value has always been read here as no error to catch.
@@ -86,7 +108,7 @@ const decidesNothing = (value: CellValue | null | undefined): boolean =>
  *  branches not taken are then never read. */
 function fallbackAnswer({ name, args }: CallParts, evaluate: Evaluate, cells: Cells): string | null {
   if (args.length !== FALLBACK_ARGUMENTS) return null;
-  const blank = answeredBlank(args[0] ?? "", evaluate, cells);
+  const blank = answeredBlank(args[0] ?? "", evaluate, caughtAt({ name, args }, 0, cells));
   if (blank !== null) return blank;
   const value = evaluate(args[0] ?? "");
   if (isCellArray(value) || decidesNothing(value)) return null;
@@ -139,25 +161,7 @@ const readAhead =
  *  reference (`IF(TRUE,D1)` → `D1` when D1 is empty), or null: for any other call, for a filled cell
  *  chosen, and when nothing decides, a deciding argument that may answer differently when evaluated
  *  again included. */
-export function blankChosen(text: string, { evaluate, isBuiltIn, ...written }: BlankChoiceReader): string | null {
-  const cells: Cells = {
-    ...written,
-    isCellEmpty: filledWhereUntold(written.isCellEmpty),
-    mayBeCellEmpty: written.mayBeCellEmpty && filledWhereUntold(written.mayBeCellEmpty),
-  };
+export function blankChosen(text: string, { evaluate, isBuiltIn, ...cells }: BlankChoiceReader): string | null {
   if ((choosingCall(text) === null && !isReferenceCall(text)) || !mayAnswerBlank(text, cells)) return null;
   return answeredBlank(text, readAhead(evaluate, isBuiltIn), cells);
 }
-
-/** `isEmpty`, a cell whose emptiness fails to be told (on a sheet the workbook lacks) read as filled: it answers its
- *  error, never a blank, and the call's own evaluation answers that error where, and only where, it reads the cell. */
-const filledWhereUntold =
-  (isEmpty: IsCellEmpty): IsCellEmpty =>
-  (ref) => {
-    try {
-      return isEmpty(ref);
-    } catch (failure) {
-      if (isFormulaError(failure)) return false;
-      throw failure;
-    }
-  };

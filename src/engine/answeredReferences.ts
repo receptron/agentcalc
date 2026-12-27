@@ -33,8 +33,8 @@ import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
 import { answersValueByGrammar } from "./valueGrammar";
 
-/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
-function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
+/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts); `untoldCaught` as there. */
+function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context), untoldCaught = false): string | null {
   const isCellEmpty = context.isCellEmpty;
   if (!isCellEmpty) return null;
   const cell = blankChosen(text, {
@@ -45,6 +45,7 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
     referenceOf,
+    untoldCaught,
   });
   // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
   // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
@@ -185,7 +186,7 @@ function slicedReferenceBy(text: string, context: EvaluatorContext): string | nu
  *  anything else. Both probes share one `foundOnce` finder. */
 function referenceAnsweredBy(text: string, context: EvaluatorContext): string | null {
   const referenceOf = foundOnce(boundReferenceOf(context));
-  return blankChosenBy(text, context, referenceOf) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
+  return blankChosenBy(text, context, referenceOf, true) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
 }
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
