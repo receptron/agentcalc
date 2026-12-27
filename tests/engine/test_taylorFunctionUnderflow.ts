@@ -299,6 +299,12 @@ describe("functionView", () => {
     assert.deepEqual(functionView("EXP", [[-1e6, 1]], [0, 0])?.trusted, [true, true]);
   });
 
+  it("is null for EXP whose start is past the exact reduction", () => {
+    assert.equal(functionView("EXP", [[-2e6, 1]], [0, 0]), null);
+  });
+});
+
+describe("functionView of LOG and LOG10", () => {
   it("takes LOG of one or two arguments and LOG10 of one only", () => {
     const [a, plain] = [
       [1, 1e-200, 0],
@@ -356,9 +362,5 @@ describe("functionView", () => {
     const SHIFT = 1000;
     const lifted = lost === undefined ? Number.NaN : plainValue({ ...lost.value, exponent: lost.value.exponent + SHIFT });
     assert.ok(isNear(lifted, (-1e-100 / (2 * Math.LN10)) * (1e-300 * 2 ** SHIFT)), String(lifted));
-  });
-
-  it("is null for EXP whose start is past the exact reduction", () => {
-    assert.equal(functionView("EXP", [[-2e6, 1]], [0, 0]), null);
   });
 });
