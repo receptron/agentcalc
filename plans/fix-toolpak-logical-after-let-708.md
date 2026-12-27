@@ -11,10 +11,12 @@ and a bare name in it was taken for a callback the call may invoke, so a LET's o
 ## Fix
 
 The rule names what is permitted (`letNamesAreValues`): a ToolPak function, which takes no callback, with exactly one
-argument that is not a plain value (no draw, call or bare name: literals, references, operators), that argument one
+argument that is not a plain value (no call, a range end's included, and no bare name: literals, references, operators), that argument one
 LET written whole that answers no union. There `keepsDrawnNames` accepts a bare name the LET binds that is spelled as
 no built-in, as `callsOnlyPureFunctions` does; its other checks (calls `keptCall` permits, `keepsOperand`) still apply.
-The argument is then read once ahead, kept for the call, and the scan goes on to the logical. The sibling checks
+Where the scan reaches it in a scalar place (`readsAhead`), the argument is then read once ahead, kept for the call,
+and the scan goes on to the logical; the array-place and early-stop cases keep their reads as on main
+(`WORKDAY({1;2},1,LET(f,RAND(),3))`, `GCD(TRUE,LET(f,RAND(),3))`). The sibling checks
 (`operandKeeper`, `keepsDrawnArgument`) are unchanged. Every other call keeps main's rule; the scan's stopping rule is
 unchanged.
 

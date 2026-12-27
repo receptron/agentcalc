@@ -74,6 +74,8 @@ describe("a whole LET argument of a ToolPak function (#708)", () => {
       "LET(g,1,TRUE)",
       "LET(g,1,REDUCE(1,9,RANDBETWEEN))",
       "ABS(1)",
+      "A1:INDEX(A1:A2,1)",
+      "A1:OFFSET(A1,0,0)",
     ];
     siblings.forEach((sibling) => assert.equal(letKept("COMPLEX", [sibling, drawing]), false, sibling));
     const refusedLets = [

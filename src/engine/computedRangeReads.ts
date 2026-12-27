@@ -12,6 +12,7 @@ import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
+import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
@@ -117,7 +118,7 @@ export const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
 /** Whether `arg` is a plain value: it draws nothing and writes no call or bare name (literals, references, operators). */
-const isPlainValue = (arg: string): boolean => !drawsAnew(arg) && writtenNames(arg).every((written) => written.callOpen === -1 && !isBareName(written));
+const isPlainValue = (arg: string): boolean => callsNothing(arg) && writtenNames(arg).every((written) => written.callOpen === -1 && !isBareName(written));
 
 /** Whether `arg` is one LET written whole that answers no union, whose probing could read it apart from the kept read. */
 const isOwnNamesLet = (arg: string): boolean => isWholeLet(arg) && !mayAnswerUnion(arg, (called) => functionRegistry.isBuiltIn(called));
