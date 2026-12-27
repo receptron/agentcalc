@@ -134,6 +134,10 @@ describe("an INDEX range end left as before (#823)", () => {
       [`=COUNTA(${failed})`, [HIGH], 1, 1],
       [`=IFERROR(SUM(LARGE(${failed},IF(TRUE,{1;2;3},0))),RAND())`, [HIGH, LOW, 0.6, 0.2], 0.2, 4],
       ["=COUNTA(INDEX(A1:A4,9):INDEX(A1:A4,IF(RAND()<0.5,1,3)))+RAND()", [HIGH, LOW], 1.9, 1],
+      [`=COUNTA(${range},S!A1:INDEX(A1:A4,3))`, [HIGH], 2, 1],
+      [`=COUNTA(A1:OFFSET(A1,2,0),${range})`, [HIGH], 2, 1],
+      ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], "#VALUE!", 2],
+      ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], "#VALUE!", 4],
     ];
     cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(answerOf(formula, draws), { answer, draws: count }, formula));
   });

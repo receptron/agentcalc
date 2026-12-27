@@ -12,13 +12,14 @@ takes. The aggregate's reader (`argumentValues`, `countaOf` in functions/statist
 
 - `indexRangeEnds.ts` (pure): `soleIndexEnd`, whether an argument is one range chain naming no sheet that ends at one
   INDEX call written alone picking from a reference or union written in it, each area bounded, its positions answering
-  no table (`picksWrittenReference`), and that call answers alike or calls one built-in draw once with no other
-  reference call, LET or LAMBDA in it. Such a call always names a reference or an error, draws at most once, and no
+  no table (`picksWrittenReference`), and that call answers alike or its positions call one `RAND` or `RANDBETWEEN`
+  beside scalar functions only, with no reference, array or other name in them (so nothing there is evaluated twice). Such a call always names a reference or an error, draws at most once, and no
   other operand of the chain can fail ahead of it. `READS_INDEX_ENDS` lists the readers of range values this applies
   to. `liftsOverPositions` moves here from referenceCalls.ts unchanged; `wholeChainAwaitingCall` is added to
   rangeOperands.ts.
 - `withIndexEndsRead` (evaluator.ts), at the call, before lifting and every read ahead, in one pass: for a listed
-  reader that reads its arguments and none of whose arguments names a missing sheet, each argument `soleIndexEnd`
+  reader that reads its arguments, none of whose arguments names a missing sheet, and with no other argument ending a
+  range at a call that this pass would leave unread, each argument `soleIndexEnd`
   permits, up to the first other argument that may draw, is written as the reference its INDEX call picks
   (`indexCallReference`, joined by `joinedAtRangeOperator`), sheets named and the chain bounded as the evaluator does;
   a failed pick as its error code. The call goes on from there as rewritten (`callReadOn`), its kept values rekeyed

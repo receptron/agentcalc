@@ -88,7 +88,7 @@ import {
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
-import { READS_INDEX_ENDS, soleIndexEnd, type DrawReaders } from "./indexRangeEnds";
+import { READS_INDEX_ENDS, soleIndexEnd } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
@@ -223,15 +223,13 @@ function calledReference(call: string, context: EvaluatorContext): string | null
 /** `arg` with the one INDEX call ending its range (`soleIndexEnd`) written as the reference it picks, read where the
  *  argument is read, and the chain then bounded as the evaluator bounds it; a failed pick as its error code. */
 export function rangeEndsWritten(arg: string, context: EvaluatorContext): string {
-  const end = soleIndexEnd(arg, drawReaders);
+  const end = soleIndexEnd(arg, answersAlikeAgain);
   const pick = end === null ? null : indexCallReference(arg.slice(end.start, end.end), context, "area");
   if (end === null || pick === null) return arg;
   if (isSpreadsheetError(pick)) return pick;
   const written = joinedAtRangeOperator(arg.slice(0, end.start), pick, arg.slice(end.end), context.currentSheet);
   return withRangeChainsBoundedInEvaluatorForm(withSheetsWrittenInEvaluatorForm(written, context.currentSheet ?? null));
 }
-
-const drawReaders: DrawReaders = { answersAlike: (text) => answersAlikeAgain(text), isBuiltIn: (name) => functionRegistry.isBuiltIn(name) };
 
 /** The arguments `argsStr` of a reader of range values (`name`) with each argument ending its range at one INDEX call
  *  (`soleIndexEnd`) written as the reference it picks, left to right, up to the first other argument that may answer
@@ -241,9 +239,12 @@ function withIndexEndsRead(name: string, func: FunctionDefinition, argsStr: stri
   if (!READS_INDEX_ENDS.has(name)) return null;
   const args = parseFunctionArgs(argsStr);
   if (!readsArguments(name, func, args) || args.some((arg) => namesMissingSheet(arg, context.sheetNames))) return null;
-  const endsAt = args.map((arg) => soleIndexEnd(arg, drawReaders) !== null);
+  const endsAt = args.map((arg) => soleIndexEnd(arg, answersAlikeAgain) !== null);
   const barrier = args.findIndex((arg, at) => !endsAt[at] && !answersAlikeAgain(arg));
-  const read = args.map((arg, at) => ((barrier === -1 || at < barrier) && endsAt[at] ? indexEndsRead(arg, context) : arg));
+  const readsAt = (at: number): boolean => (barrier === -1 || at < barrier) && endsAt[at] === true;
+  // A range end left unread beside one read would count its cells otherwise than its sibling's: then neither is read.
+  if (args.some((arg, at) => !readsAt(at) && rangeAwaitsCall(arg))) return null;
+  const read = args.map((arg, at) => (readsAt(at) ? indexEndsRead(arg, context) : arg));
   return read.some((arg, at) => arg !== args[at]) ? read.join(",") : null;
 }
 

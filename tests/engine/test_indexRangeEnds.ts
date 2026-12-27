@@ -76,9 +76,9 @@ describe("picksWrittenReference", () => {
 });
 
 describe("soleIndexEnd", () => {
-  const readers = { answersAlike: (text: string): boolean => !/RAND/i.test(text), isBuiltIn: (name: string): boolean => name !== "MYDRAW" };
+  const answersAlike = (text: string): boolean => !/RAND|MYDRAW|NOW/i.test(text);
   const sole = (text: string): string | null => {
-    const span = soleIndexEnd(text, readers);
+    const span = soleIndexEnd(text, answersAlike);
     return span && text.slice(span.start, span.end);
   };
 
@@ -88,6 +88,8 @@ describe("soleIndexEnd", () => {
       ["A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))", "INDEX(A1:A4,IF(RAND()<0.5,1,3))"],
       ["INDEX(A1:A4,1+INT(2*RAND())):B4", "INDEX(A1:A4,1+INT(2*RAND()))"],
       ["A1:INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2))", "INDEX((A1:A2,A3:A4),1,1,IF(RAND()<0.5,1,2))"],
+      ["A1:INDEX(A1:A4,CHOOSE(RANDBETWEEN(1,2),1,3E0),TRUE)", "INDEX(A1:A4,CHOOSE(RANDBETWEEN(1,2),1,3E0),TRUE)"],
+      ["A1:INDEX(A1:A4,B1+C1)", "INDEX(A1:A4,B1+C1)"],
     ].forEach(([text, end]) => assert.equal(sole(text ?? ""), end, text));
   });
 
@@ -101,6 +103,13 @@ describe("soleIndexEnd", () => {
       "A1:INDEX(A1:A4,ROWS(OFFSET(A1,0,0,1+INT(RAND()*2))))",
       "A1:INDEX(A1:A4,LET(x,RAND(),IF(x<0.5,1,3)))",
       "A1:INDEX(A1:A4,MYDRAW()+RAND())",
+      "A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1)))",
+      "A1:INDEX(A1:A4,IFERROR(1/{0;0},IF(RAND()<0.5,1,2)))",
+      "A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN)))",
+      "A1:INDEX(A1:A4,IF(RAND()<1,3,1)+ROWS(MAKEARRAY(1,1,RANDBETWEEN)))",
+      "A1:INDEX(A1:A4,IF(B1:B2>0,IF(RAND()<0.5,1,2),1))",
+      "A1:INDEX(A1:A4,IF(RAND()<0.5,1,2)+x)",
+      "A1:INDEX(A1:A4,IF(RAND()<0.5,1,2)+NOW())",
       "A1:INDEX(A1:A4,2)+1",
     ].forEach((text) => assert.equal(sole(text), null, text));
   });

@@ -14,7 +14,6 @@ import { answersTable } from "./registry";
 import { isSoleRangeReference } from "./spillCandidate";
 import { referenceBounds } from "./referenceArithmetic";
 import { closingBracket } from "./referenceCalls";
-import { answersAnew, calledNamesAt } from "./answersAlike";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at least and at most.
 export const INDEX_AREA_ARGUMENT = 3;
@@ -132,26 +131,56 @@ function indexRangeEndCalls(text: string): CallSpan[] | null {
 /** The first of `indexRangeEndCalls`, or null. */
 export const indexRangeEnd = (text: string): CallSpan | null => indexRangeEndCalls(text)?.[0] ?? null;
 
-// Calls beside which a drawing INDEX end is left as written: a reference call nested in it reads its own draws in an
-// order of its own, and a LET or LAMBDA may call a draw more than once.
-const NOT_BESIDE_A_DRAW = new Set(["INDEX", "OFFSET", "INDIRECT", "LET", "LAMBDA"]);
+// What a drawing INDEX end's positions may call beside its one draw: functions of scalars that call each argument at
+// most once, so with no reference, array or name beside them nothing in the positions is evaluated twice.
+const SCALAR_CALLS = new Set([
+  "IF",
+  "IFS",
+  "CHOOSE",
+  "SWITCH",
+  "IFERROR",
+  "IFNA",
+  "INT",
+  "ROUND",
+  "ROUNDUP",
+  "ROUNDDOWN",
+  "TRUNC",
+  "ABS",
+  "MOD",
+  "SIGN",
+  "NOT",
+  "AND",
+  "OR",
+]);
+const DRAWS = new Set(["RAND", "RANDBETWEEN"]);
+const WRITTEN_LOGICALS = new Set(["TRUE", "FALSE"]);
+// A run of name characters not inside a number (`1E3`, `2.5`).
+const NAME_RUN = /(?<![\w.])[A-Za-z_][\w.]*/g;
 
-/** What tells an INDEX end's draws: which texts answer alike when read again, and which names are built in. */
-export interface DrawReaders {
-  answersAlike: (text: string) => boolean;
-  isBuiltIn: (name: string) => boolean;
-}
-
-/** The one INDEX call ending the range `arg`, when `arg` names no sheet and the call either answers alike or calls one
- *  built-in draw once, beside built-in calls only and no other reference call, LET or LAMBDA; null for anything else.
- *  Its pick then draws at most once, and no other operand of the chain can fail ahead of it. */
-export function soleIndexEnd(arg: string, { answersAlike, isBuiltIn }: DrawReaders): CallSpan | null {
+/** The spans of the one INDEX call ending the range `arg`, when `arg` names no sheet and the call either answers alike
+ *  or its positions call one `RAND` or `RANDBETWEEN` beside scalar functions only (`SCALAR_CALLS`), with no reference,
+ *  array or other name in them; null for anything else. Its pick then draws once at most, and no other operand of the
+ *  chain can fail ahead of it. */
+export function soleIndexEnd(arg: string, answersAlike: (text: string) => boolean): CallSpan | null {
   const calls = indexRangeEndCalls(arg);
   const [end] = calls ?? [];
   if (calls?.length !== 1 || end === undefined || blankedLiterals(arg).includes("!")) return null;
   const call = arg.slice(end.start, end.end);
-  if (answersAlike(call)) return end;
-  const names = calledNamesAt(blankedLiterals(call)).map(({ name }) => name.toUpperCase());
-  const drawsOnce = names.filter(answersAnew).length === 1 && names.every(isBuiltIn);
-  return drawsOnce && names.filter((name) => NOT_BESIDE_A_DRAW.has(name)).length === 1 ? end : null;
+  return answersAlike(call) || positionsDrawOnce(call) ? end : null;
+}
+
+/** Whether the INDEX call `call`'s positions call one draw beside scalar functions only, naming nothing else. */
+function positionsDrawOnce(call: string): boolean {
+  const positions = blankedLiterals(
+    parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1))
+      .slice(1)
+      .join(","),
+  );
+  if (positions.includes("{")) return false;
+  const names = Array.from(positions.matchAll(NAME_RUN), (run) => ({
+    name: run[0].toUpperCase(),
+    called: positions[(run.index ?? 0) + run[0].length] === "(",
+  }));
+  const permitted = names.every(({ name, called }) => (called ? SCALAR_CALLS.has(name) || DRAWS.has(name) : WRITTEN_LOGICALS.has(name)));
+  return permitted && names.filter(({ name, called }) => called && DRAWS.has(name)).length === 1;
 }
