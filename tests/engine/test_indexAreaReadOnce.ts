@@ -203,6 +203,8 @@ describe("INDEX over a union with an array of positions and an area that does no
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IFERROR(XX!A1,2))`, []), { answer: [[3, 4]], draws: 0 });
     const formula = `=IFERROR(INDEX((A1:A2,A3:A4),IFERROR(XX!A1,1),{1,2},${DRAWN_AREA}),RAND())`;
     assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer: [[3, LOW]], draws: 2 });
+    const underOperator = `=IFERROR(INDEX((A1:A2,A3:A4),IFERROR(XX!A1,1)+0,{1,2},${DRAWN_AREA}),RAND())`;
+    assert.deepEqual(drawnBelow(underOperator, [HIGH, LOW, LOW, HIGH]), { answer: [[LOW, HIGH]], draws: 4 });
   });
   it("a position naming a sheet whose name is a function's still reads the area once", () => {
     const formula = `=INDEX(${UNION},{1,2},DSUM!A1,${DRAWN_AREA})`;

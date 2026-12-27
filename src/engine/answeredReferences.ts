@@ -183,10 +183,10 @@ function slicedReferenceBy(text: string, context: EvaluatorContext): string | nu
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
  *  call, a LET or an INDEX call answers, or a cell or range a choosing call or LET answers; null for
- *  anything else. Both probes share one `foundOnce` finder. */
+ *  anything else. Both probes share one `foundOnce` finder; IFERROR catches a missing sheet only in a call answering alike. */
 function referenceAnsweredBy(text: string, context: EvaluatorContext): string | null {
   const referenceOf = foundOnce(boundReferenceOf(context));
-  return blankChosenBy(text, context, referenceOf, true) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
+  return blankChosenBy(text, context, referenceOf, answersAlikeAgain(text)) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
 }
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)

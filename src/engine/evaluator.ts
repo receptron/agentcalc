@@ -88,7 +88,7 @@ import { spreadUnionArguments, type UnionAnswer } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { mayAnswerUnion } from "./unionReach";
-import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls } from "./referenceCalls";
+import { answersAlikeReadAhead, indexCallReference, joinedAtRangeOperator, liftedIndexCall, ownFormula, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
@@ -108,7 +108,7 @@ import {
   readsFirstAt,
 } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
-import { withCaughtFirstArgumentsBlanked } from "./caughtFirstArguments";
+import { withCaughtFirstArgumentDropped } from "./caughtFirstArguments";
 import { sheetNameMatching } from "./sheetNames";
 import { isCellFormula, resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
@@ -116,7 +116,7 @@ import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { liftedSpreadingDraws, operandsSpreadingDraws, type SpreadScan } from "./drawnOperands";
-import { percentAsDivision } from "./percentOperator";
+import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -173,7 +173,7 @@ function readAheadOr(funcName: string, args: string[], context: EvaluatorContext
 function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
   const onKnownSheets = (text: string): boolean =>
     namesOnlyKnownSheets(
-      withCaughtFirstArgumentsBlanked(text, answersTable),
+      withCaughtFirstArgumentDropped(text, { answersTable, answersAlike: (call) => answersAlikeReadAhead(call, blankedLiterals(call)) }),
       (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null,
     );
   return {

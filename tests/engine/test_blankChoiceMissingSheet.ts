@@ -38,7 +38,7 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
     );
   });
 
-  it("still answers #REF! where nothing catches it, or the first argument may answer a table", () => {
+  it("still answers #REF! where nothing catches it, the first argument may answer a table, or the call may draw", () => {
     const formulas = [
       "=SUM(IFNA(Missing!A1,IF(TRUE,7,C1)))",
       "=SUM(IF(TRUE,Missing!A1,C1))",
@@ -46,6 +46,8 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
       "=IFNA(Missing!A1,C1)",
       "=SUM(IFERROR(IF({FALSE,TRUE},Missing!A1,7),11))",
       "=SUM(B1:IFERROR(Missing!A1,C1))",
+      "=ISBLANK(IFERROR(IF(RAND()<1,Missing!A1,1),B1))",
+      "=ROWS(IFERROR(Missing!A1,IF(RAND()<0.5,1/0,1)))",
     ];
     formulas.forEach((formula) => C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)));
   });

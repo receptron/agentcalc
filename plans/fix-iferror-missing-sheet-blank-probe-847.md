@@ -15,16 +15,18 @@ those as `#REF!` under the missing-sheet precedence, so they are left as they ar
 - `blankChoice.ts`: `caughtAt` gives IFERROR's first argument, where it answers no table and the reader sets
   `untoldCaught`, emptiness readers that read a cell whose emptiness cannot be told (a formula error) as filled. Such a
   cell answers its error, never a blank, and IFERROR then answers its fallback as written.
-- `answeredReferences.ts`: `referenceAnsweredBy` (a reader's argument, an array operand) sets `untoldCaught`; the
-  evaluator's range-operator path does not, so a range end over such an IFERROR is `#REF!` as before.
-- `caughtFirstArguments.ts` (pure): IFERROR first arguments answering no table blanked, so the lifted INDEX / MATCH
-  read-ahead (`onKnownSheets` in evaluator.ts) no longer takes a missing sheet caught there for one that fails the call,
-  and reads the area or match type once, as for any other argument.
+- `answeredReferences.ts`: `referenceAnsweredBy` (a reader's argument, an array operand) sets `untoldCaught` where
+  the argument answers alike again (no draw: the held-decision machinery still vetoes a formula naming a missing
+  sheet, so a drawing call would decide otherwise); the evaluator's range-operator path does not, so a range end over
+  such an IFERROR is `#REF!` as before.
+- `caughtFirstArguments.ts` (pure): an argument that is, whole, such an IFERROR has its first argument dropped before
+  the lifted INDEX / MATCH read-ahead (`onKnownSheets` in evaluator.ts) looks for missing sheets, so the area or match
+  type is read once, as for any other argument. An IFERROR under an operator is left as written.
 
 ## Left out
 
-- A missing sheet in a branch not taken, in `CHOOSE`/`IFS`/`SWITCH`, as a range end, under an operator (`&`), or in an
-  IFERROR whose first argument may answer a table: `#REF!` as before.
+- A missing sheet in a branch not taken, in `CHOOSE`/`IFS`/`SWITCH`, as a range end, under an operator (`&`, `+0`), in
+  an IFERROR whose first argument may answer a table, or in a call that may draw: as before.
 
 ## Verification
 
