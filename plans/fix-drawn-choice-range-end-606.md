@@ -13,8 +13,10 @@ Where the call is IF, IFS, CHOOSE or SWITCH, its first argument draws and its ot
 decision just taken chooses one value written out (`writtenValue.ts`),
 that value is calculated once and the call is replaced by the error the range end then answers (`endErrorCode`, as a
 catcher's calculated first argument already is in passedReference.ts). The decision is then never drawn again, and the
-answer is the one the same decision bound by `LET` gives, but for an unchosen text arm holding an escaped quote, where
-`LET` itself answers otherwise on main too (`=COUNT(IF(RAND()<2,"a""b",A1):A3)`: 0 drawn once, `LET` #VALUE!).
+answer is the one the same decision bound by `LET` gives, with two exceptions where `LET` answers otherwise on main
+too: a text arm holding an escaped quote, in either arm (`=COUNT(IF(RAND()<2,"a""b",A1):A3)`: 0 drawn once, `LET`
+#VALUE!), and a missing sheet outside the choice, which keeps main's error first
+(`=SUM(IF(RAND()<2,2,A1):A3)+Missing!A1`: #REF! drawn once, `LET` #VALUE!).
 
 The rule says what is PERMITTED (`plainDecision.ts`), and anything else is left as before; it deliberately refuses
 some safe forms. Permitted: IF, IFS (in pairs), CHOOSE or SWITCH whose first argument calls only RAND or RANDBETWEEN and
@@ -22,7 +24,8 @@ whose other arguments are each a written value or one cell, with no array consta
 spaced bracket in it; the range's other end one cell touching the operator, the range the whole formula or a whole argument of SUM, ROWS,
 COLUMNS, COUNT, COUNTA, AVERAGE, MIN, MAX or PRODUCT held by no other call, in the cell's own formula as written (a
 piece a reference call or a catcher reads on its own, maybe more than once, is left as before); the text
-read around the call drawing nothing and miscounting no call; and no missing sheet named in the call.
+read around the call drawing nothing and miscounting no call, and holding no call right after a colon (refused even
+when it is counted rightly, `SUM(A1:INDEX(A1,1))`, which keeps main's reading); and no missing sheet named in the call.
 
 ## Tests
 

@@ -1,6 +1,6 @@
 // A choosing call written as a range end, deciding by a draw in its first argument alone, is decided once: where it
 // chooses one value, the range end answers the error that value gives, as the same decision bound by LET does (but for
-// an escaped quote in a text arm, pinned on its own).
+// an escaped quote in a text arm, pinned on its own, and a missing sheet outside the choice, which keeps main's error).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
