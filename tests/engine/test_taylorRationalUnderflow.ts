@@ -321,6 +321,9 @@ const QUOTIENT_ANSWERED: [string, number, number[]][] = [
   ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)", 4, [0, 0, 2, 0, 0]],
   // The same read by a sum, which checks only what its vouched operands taint.
   ["(1E-200*1E-200*x+x^2+2*x^4)/(0.5+x^2)+0", 4, [0, 0, 2, 0, 0]],
+  // q₀ = 0 absorbs the lost b₂ of Q = (x+x²)/(1+x+1E−400·x²), so Q = x to x², read through a product, a power, a
+  // negation and a quotient: (1+x)/(1+x) = 1.
+  ["(1+x)/(1-(-POWER(((x+x^2)/(1+x+1E-200*1E-200*x^2))*1,1)/1))", 2, [1, 0, 0]],
   // Main's answer: x³'s plain 0, two roundings below the normal doubles, is checked through the bounds #618 gave it.
   ["(2^-1030+(2^-51+2^-101)*x)/(2+2^-1022*x^2)", 3, [2 ** -1031, 2 ** -52 + 2 ** -102, 0, 0]],
   // The same through a sum, which carries the inner quotient's bound at x as #618 does.
