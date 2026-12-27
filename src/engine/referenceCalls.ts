@@ -12,7 +12,7 @@ import { quotedSheetName } from "./sheetNameQuoting";
 import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
-import { answersTable, functionRegistry, numberOrError } from "./registry";
+import { functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
 import { answersAnew, evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
@@ -34,9 +34,7 @@ import {
 } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
-// INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
-const INDEX_AREA_ARGUMENT = 3;
-const INDEX_MOST_ARGUMENTS = 4;
+import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, liftsOverPositions } from "./indexRangeEnds";
 import type { CellValue, FormulaValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { trimModeOf, trimmedBounds, type TrimMode } from "./trimRange";
@@ -526,17 +524,6 @@ function indexedReference(args: string[], context: EvaluatorContext, areaRead?: 
 /** Which picks INDEX is followed to a reference for: only one cell (where it ends a range), or any
  *  rectangle (where a function reads the reference itself, `ROW(INDEX(A1:B3,0,2))`). */
 export type IndexPick = "cell" | "area";
-
-/** Whether INDEX's row or column is written with an array (`INDEX(A1:C3,{0},2)`) or a range of several cells
- *  (`INDEX(A1:A4,B1:B2)`): INDEX then answers element by element, values rather than a reference. */
-const liftsOverPositions = (args: string[]): boolean =>
-  args.slice(1, INDEX_AREA_ARGUMENT).some((arg) => answersTable(arg.trim()) || spansSeveralCells(arg.trim()));
-
-/** Whether `text` is one range reference of more than one cell. */
-function spansSeveralCells(text: string): boolean {
-  const bounds = isSoleRangeReference(text) ? referenceBounds(text) : null;
-  return bounds !== null && (bounds.endRow > bounds.startRow || bounds.endCol > bounds.startCol);
-}
 
 /** INDEX lifting over its positions, taken element by element: only the error its area answers, else null. A written
  *  area is calculated again there, so its reading, an error too, is kept for that calculation to take; a plain number is not. */
