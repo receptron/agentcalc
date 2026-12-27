@@ -5,9 +5,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
-import { drawnArgumentKeys, keepsDrawnArgument } from "../../src/engine/computedRangeReads.ts";
+import { drawnArgumentKeys } from "../../src/engine/computedRangeReads.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const SEPARATOR = "|";
+// Draws that take the union probe past its first reading, so a second reading would show in the answer.
+const UNION_PROBE_DRAWS = [0.3, 0.8, 0.6];
 const DRAWS_SEEN = 40;
 const FIRST_DRAWS = String(answer(`=${Array.from({ length: DRAWS_SEEN }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`)).split(SEPARATOR);
 
@@ -59,30 +62,44 @@ describe("a whole LET argument of a ToolPak function (#708)", () => {
     assert.equal(drawnArgumentKeys("EDATE", ["LET(f,RAND(),3)+1", "TRUE"]).size, 0);
   });
 
-  it("keeps it only where its siblings neither draw nor hand a callback (#708 reviews 5 and 6)", () => {
+  it("keeps it only as the one argument beside plain values, its names its own (#708 reviews 5 to 7)", () => {
     const letKept = (name: string, args: readonly string[]): boolean => [...drawnArgumentKeys(name, args).keys()].some((key) => key.includes("LET("));
     const drawing = "LET(f,RAND(),INT(f*100))";
-    ["IF(FALSE,REDUCE(1,2,RANDBETWEEN),3)", "IF(TRUE,REDUCE(1,2,RANDBETWEEN),0)+0", "REDUCE(1,2,RANDBETWEEN)", "RAND()>0", "RAND()*100"].forEach((sibling) => {
-      assert.equal(letKept("COMPLEX", [sibling, drawing]), false, sibling);
-      // A sibling handing no callback lets main's rule keep the argument whole already; only a helper vetoes it.
-      assert.equal(keepsDrawnArgument("EDATE", [drawing, sibling], drawing), !sibling.includes("REDUCE"), sibling);
-    });
-    assert.equal(keepsDrawnArgument("EDATE", [drawing, "LET(g,1,TRUE)"], drawing), true);
-    assert.equal(keepsDrawnArgument("EDATE", [drawing, "LET(g,RAND(),TRUE)"], drawing), false);
-    assert.equal(keepsDrawnArgument("SUM", ["RAND()", "LET(g,1,2)"], "RAND()"), false);
+    assert.equal(letKept("COMPLEX", ["A1", drawing, '"j"']), true);
+    const siblings = [
+      "REDUCE(1,2,RANDBETWEEN)",
+      "IF(TRUE,REDUCE(1,2,RANDBETWEEN),0)+0",
+      "RAND()>0",
+      "RAND()*100",
+      "LET(g,1,TRUE)",
+      "LET(g,1,REDUCE(1,9,RANDBETWEEN))",
+      "ABS(1)",
+    ];
+    siblings.forEach((sibling) => assert.equal(letKept("COMPLEX", [sibling, drawing]), false, sibling));
+    const refusedLets = [
+      "LET(SUM,RAND(),INT(SUM*100))",
+      "LET(f,RAND(),g,RANDBETWEEN,REDUCE(1,9,g))",
+      "LET(f,RAND(),REDUCE(1,9,RANDBETWEEN))",
+      "LET(f,RAND(),IF(FALSE,(A1,B1),INT(f*100)))",
+    ];
+    refusedLets.forEach((own) => assert.equal(letKept("EDATE", [own, "TRUE"]), false, own));
   });
 
-  it("refuses a logical beside a whole LET argument that draws nothing, reading each draw once (#708 review 2)", () => {
+  it("reads the logical as main does beside a LET that may answer a union, or names its own built-in (#708 review 7)", () => {
+    const scripted = (formula: string): unknown => withScriptedDraws(UNION_PROBE_DRAWS, () => answer(`=${formula}`));
+    ["LET(f,RAND(),IF(FALSE,(A1,B1),INT(f*100)))", "LET(SUM,RAND(),INT(SUM*100))"].forEach((own) =>
+      assert.deepEqual(scripted(`EDATE(${own},TRUE)`), scripted(`EDATE(${own},1)`), own),
+    );
+  });
+
+  it("refuses the logical where the LET is the one argument beside plain values", () => {
     const refused = answer("=EDATE(3,TRUE)");
-    const sibling = "COUPNUM(LET(g,1,45000),46000,3,$)";
-    ["IFERROR($c,RAND())", "$c"].forEach((shape) => {
-      const formula = shape.replace("$c", sibling).replace("$", "LET(f,RAND(),3)");
-      const bound = `LET(v_1,LET(f,RAND(),3),${shape.replace("$c", sibling).replace("$", "v_1")})`;
-      assert.deepEqual(measured(formula), measured(bound), formula);
+    assert.deepEqual(measured("COUPNUM(45000,46000,TRUE,LET(f,RAND(),3))"), [answer("=COUPNUM(45000,46000,TRUE,3)"), 1]);
+    assert.deepEqual(measured("WORKDAY(LET(f,RAND(),3),TRUE,2)"), [refused, 1]);
+    ["IFERROR($,RAND())", "$"].forEach((shape) => {
+      const call = shape.replace("$", "COUPNUM(45000,46000,3,LET(f,RAND(),3))");
+      assert.deepEqual(measured(call), measured(`LET(v_1,LET(f,RAND(),3),${shape.replace("$", "COUPNUM(45000,46000,3,v_1)")})`), call);
     });
-    const drawnBeside = "COUPNUM(LET(f,1,3),46000,3,$)";
-    assert.deepEqual(measured(drawnBeside.replace("$", "RANDARRAY(1)+0")), measured(`LET(v_1,RANDARRAY(1)+0,${drawnBeside.replace("$", "v_1")})`));
-    assert.deepEqual(measured("WORKDAY(LET(f,RAND(),3),TRUE,LET(g,1,2))"), [refused, 1]);
   });
 
   it("reads a LET inside a larger argument as before, once (#708 review 1)", () => {
