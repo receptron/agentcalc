@@ -34,11 +34,37 @@ export const countsCarryFailure = (data: Shares, row: number): boolean => {
   return Math.abs(failure - (1 - (data.ys[row] ?? Number.NaN))) > TAIL_LOSS_SHARE * failure;
 };
 
-/** A row's tails for the summary where the fit takes its fitted failure shares from η and the counts carry digits 1 − y
- *  lost; elsewhere undefined, so such a row keeps 1 − y and 1 − μ, which agree to the last bit at an exact fit, where q
- *  from a rounded η would not, and trials past any size would magnify the difference. */
-export const tailsOf = (data: Shares, fitted: FittedFailures, row: number): Tails | undefined =>
-  fitted === null || !countsCarryFailure(data, row) ? undefined : { observed: failureOf(data, row), fitted: fitted[row] ?? Number.NaN };
+/** A row's observed failure share where its counts carry digits 1 − y lost; else undefined, and the row keeps main's
+ *  arithmetic throughout, which at an exact fit agrees to the last bit where q from a rounded η would not. */
+export const gatedFailure = (data: Shares, row: number): number | undefined => (countsCarryFailure(data, row) ? failureOf(data, row) : undefined);
+
+/** Each row's fitted failure share where its counts carry digits 1 − y lost, else undefined. */
+export const gatedFitted = (data: Shares, fitted: FittedFailures): GatedFailures =>
+  fitted === null ? null : data.ys.map((_, row) => (countsCarryFailure(data, row) ? fitted[row] : undefined));
+
+/** Each row's fitted failure share, or undefined where the row keeps 1 − μ; null where the model forms none. */
+export type GatedFailures = readonly (number | undefined)[] | null;
+
+/** Whether 1 − μ misses the fitted failure share q by more than TAIL_LOSS_SHARE of it. */
+const complementLoses = (mean: number, fitted: number): boolean => Math.abs(1 - mean - fitted) > TAIL_LOSS_SHARE * fitted;
+
+/** A row's tails for the summary: both shares where its counts carry digits 1 − y lost; for an all-success row, its
+ *  exact 0 beside q where 1 − μ loses q; elsewhere undefined, main's arithmetic. */
+export function tailsOf(data: Shares, fitted: FittedFailures, row: number, mean: number): Tails | undefined {
+  if (fitted === null) return undefined;
+  const [observed, fittedShare] = [failureOf(data, row), fitted[row] ?? Number.NaN];
+  if (countsCarryFailure(data, row)) return { observed, fitted: fittedShare };
+  return data.failures !== undefined && observed === 0 && complementLoses(mean, fittedShare) ? { observed, fitted: fittedShare } : undefined;
+}
+
+/** The null model's tails for a row, as tailsOf with the null model's mean and failure share. */
+export const nullTailsOf = (data: Shares, row: number, mean: number, failure: number): Tails | undefined =>
+  tailsOf(
+    data,
+    data.ys.map(() => failure),
+    row,
+    mean,
+  );
 
 /** (y − μ)² / (μ(1 − μ)) for one trial, the residual from the failure shares above ½, the variance from both tails. */
 export function tailedPearsonPart(y: number, mean: number, tails: Tails): number {

@@ -76,11 +76,11 @@ const HALF_MEAN = 0.5;
 const binomialLog: ObservedModel = {
   coordinate: (eta) => eta,
   edgeDistance: (eta) => -eta,
-  terms: (y, eta, mean, weight, failure = 1 - y) => {
+  terms: (y, eta, mean, weight, failure) => {
     const fittedFailure = -Math.expm1(eta);
-    const failureOdds = ratio(failure, fittedFailure) * mean;
+    const failureOdds = ratio(failure ?? 1 - y, fittedFailure) * mean;
     // y − f·μ/q is (q − f)/q, which keeps the failure shares' difference where y and f·μ/q both round near 1.
-    const score = mean > HALF_MEAN ? (fittedFailure - failure) / fittedFailure : y - failureOdds;
+    const score = failure !== undefined && mean > HALF_MEAN ? (fittedFailure - failure) / fittedFailure : y - failureOdds;
     return { score: weight * score, curvature: (weight * failureOdds) / fittedFailure };
   },
   // ln(1 − e^η′) − ln(1 − e^η) = ln(1 − e^η·(e^(η′ − η) − 1)/(1 − e^η)).

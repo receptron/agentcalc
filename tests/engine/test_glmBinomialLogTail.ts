@@ -137,6 +137,47 @@ describe("GLM's binomial log-link fit near perfect, where every share is a doubl
   });
 });
 
+// Codex's round-4 rows: an all-success row beside rows with failures, near μ = 1 (successes, x, trials).
+const ALL_SUCCESS_TRIALS = 4.2e15;
+const allSuccessRows = [0, 2, 3].map((failures) => [ALL_SUCCESS_TRIALS - failures, 1, ALL_SUCCESS_TRIALS]);
+// mpmath at 100 digits, q = 5/(3T): an all-success row's failure share stays its exact 0 beside q.
+const ALL_SUCCESS = { logLikelihood: -4.930779, deviance: 4.256006, pearson: 2.8 };
+const ALL_SUCCESS_TOLERANCE = 1e-6;
+const SHARED_SCALE = 2 ** 120;
+
+describe("GLM's binomial log-link fit with an all-success row", () => {
+  it("takes q beside its exact 0 where 1 − μ loses q", () => {
+    const table = spilledBeside('=GLM(A1:A3,B1:B3,"binomial","log",FALSE,,,C1:C3)', allSuccessRows);
+    const value = (label: string): number => Number(table.find((row) => row[0] === label)?.[1]);
+    assert.ok(Math.abs(value("Log-Likelihood") - ALL_SUCCESS.logLikelihood) < ALL_SUCCESS_TOLERANCE);
+    assert.ok(Math.abs(value("Deviance") - ALL_SUCCESS.deviance) < ALL_SUCCESS_TOLERANCE);
+    assert.ok(Math.abs(value("Pearson chi2") - ALL_SUCCESS.pearson) < ALL_SUCCESS_TOLERANCE);
+    assert.ok(Math.abs(value("Pseudo R-squ. (CS)")) < ALL_SUCCESS_TOLERANCE);
+  });
+});
+
+describe("GLM's binomial log-link constant-only fit whose rows share their shares", () => {
+  it("is main's fit bit for bit where no row's counts carry digits 1 − y lost", () => {
+    const table = spilledBeside(
+      '=GLM(A1:A2,B1:B2,"binomial","log",FALSE,,,C1:C2)',
+      [0, 1].map(() => [4 * SHARED_SCALE, 1, 6 * SHARED_SCALE]),
+    );
+    const value = (label: string): unknown => table.find((row) => row[0] === label)?.[1];
+    assert.equal(table[1]?.[1], -0.4054651081081644);
+    assert.equal(table[1]?.[2], 1.770494733737654e-19);
+    assert.equal(value("Log-Likelihood"), -85.30322080605457);
+    assert.ok(value("Deviance") === 0 && value("Pearson chi2") === 0);
+  });
+
+  it("takes the shared pair in its summary where the counts carry them", () => {
+    const rows = [0, 1].map(() => [(1e15 - 3) * SHARED_SCALE, 3, 1e15 * SHARED_SCALE]);
+    const table = spilledBeside('=GLM(A1:A2,B1:B2,"binomial","log",FALSE,,,C1:C2)', rows);
+    const value = (label: string): unknown => table.find((row) => row[0] === label)?.[1];
+    assertNear(value("Log-Likelihood"), -86.11415102227089, "Log-Likelihood");
+    assert.ok(value("Deviance") === 0 && value("Pearson chi2") === 0 && value("Pseudo R-squ. (CS)") === 0);
+  });
+});
+
 describe("GLM's binomial log-link fit where it is perfect: main's summary, each row's shares its own", () => {
   PERFECT_FITS.forEach(({ name, formula, rows, logLikelihood }) => {
     it(name, () => {
