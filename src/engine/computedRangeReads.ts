@@ -199,11 +199,11 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
   if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
   const joined = args.join(ARGUMENT_JOINT);
-  const handsCallback = args.map((arg) => mayHandCallback(arg) && !handsDrawOnly(arg));
-  const callbacks = handsCallback.filter(Boolean).length;
-  // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
   // A ToolPak function hands no callback, so the names a whole LET argument binds are its values.
   const ownNames = isToolPakFunction(name);
+  const handsCallback = args.map((arg) => mayHandCallback(arg) && !handsDrawOnly(arg) && !(ownNames && isWholeLet(arg)));
+  const callbacks = handsCallback.filter(Boolean).length;
+  // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
   const kept = (arg: string, place: number): boolean =>
     drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0), ownNames);
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));

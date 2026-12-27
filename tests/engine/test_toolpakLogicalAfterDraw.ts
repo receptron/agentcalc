@@ -57,6 +57,14 @@ describe("a ToolPak function after a drawing argument", () => {
     assert.equal(drawnArgumentKeys("EDATE", ["LET(f,RAND(),3)+1", "TRUE"]).size, 0);
   });
 
+  it("refuses a logical beside a whole LET argument too (#708 review 2)", () => {
+    const refused = answer("=EDATE(3,TRUE)");
+    assert.deepEqual(measured("EDATE(LET(f,RAND(),3),RAND()>0)"), [refused, 2]);
+    assert.deepEqual(measured("EDATE(RAND()*100,LET(g,1,TRUE))"), [refused, 1]);
+    // WORKDAY reads its first argument twice here, as on main; only the refusal is pinned.
+    assert.equal(measured("WORKDAY(LET(f,RAND(),3),TRUE,LET(g,1,2))")[0], refused);
+  });
+
   it("reads a LET inside a larger argument as before, once (#708 review 1)", () => {
     ["COUPNUM(45000,46000,3,$)", "IFERROR(COUPNUM(45000,46000,3,$),RAND())"].forEach((call) =>
       ["LET(f,RAND(),3)+1", "1/(LET(f,RAND(),f)>0.5)"].forEach((draw) =>
