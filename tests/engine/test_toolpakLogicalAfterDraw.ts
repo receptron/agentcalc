@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
-import { drawnArgumentKeys } from "../../src/engine/computedRangeReads.ts";
+import { drawnArgumentKeys, keepsDrawnArgument } from "../../src/engine/computedRangeReads.ts";
 
 const SEPARATOR = "|";
 const DRAWS_SEEN = 40;
@@ -59,6 +59,22 @@ describe("a whole LET argument of a ToolPak function (#708)", () => {
     assert.equal(drawnArgumentKeys("EDATE", ["LET(f,RAND(),3)+1", "TRUE"]).size, 0);
   });
 
+  it("keeps it only where every sibling check agrees: a draw handed to a helper beside it refuses (#708 review 5)", () => {
+    const handed = ["IF(FALSE,REDUCE(1,2,RANDBETWEEN),3)", "IF(TRUE,REDUCE(1,2,RANDBETWEEN),0)+0"];
+    handed.forEach((sibling) => {
+      const keys = [...drawnArgumentKeys("COMPLEX", [sibling, "LET(f,RAND(),INT(f*100))"]).keys()];
+      assert.equal(
+        keys.some((key) => key.includes("LET(")),
+        false,
+        sibling,
+      );
+    });
+    assert.equal(keepsDrawnArgument("EDATE", ["LET(f,RAND(),3)", "LET(g,1,TRUE)"], "LET(f,RAND(),3)"), true);
+    assert.equal(keepsDrawnArgument("EDATE", ["LET(f,RAND(),3)", handed[0] ?? ""], "LET(f,RAND(),3)"), false);
+    assert.equal(keepsDrawnArgument("SUM", ["RAND()", "LET(g,1,2)"], "RAND()"), false);
+    assert.equal(keepsDrawnArgument("EDATE", ["RAND()", "LET(g,1,2)"], "RAND()"), true);
+  });
+
   it("refuses a logical beside a whole LET argument too (#708 review 2)", () => {
     const refused = answer("=EDATE(3,TRUE)");
     assert.deepEqual(measured("EDATE(LET(f,RAND(),3),RAND()>0)"), [refused, 2]);
@@ -70,10 +86,6 @@ describe("a whole LET argument of a ToolPak function (#708)", () => {
       assert.deepEqual(measured(formula), measured(bound), formula);
     });
     assert.deepEqual(measured("WORKDAY(LET(f,RAND(),3),TRUE,LET(g,1,2))"), [refused, 1]);
-    ["COUPNUM(45000,46000,IF(FALSE,REDUCE(1,2,RANDBETWEEN),3),$)", "EDATE($,IF(TRUE,REDUCE(1,2,RANDBETWEEN),0))"].forEach((call) => {
-      const formula = call.replace("$", "LET(f,RAND(),INT(100*f))");
-      assert.deepEqual(measured(formula), measured(`LET(v_1,LET(f,RAND(),INT(100*f)),${call.replace("$", "v_1")})`), formula);
-    });
   });
 
   it("reads a LET inside a larger argument as before, once (#708 review 1)", () => {

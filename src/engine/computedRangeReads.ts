@@ -115,12 +115,15 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 export const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
-/** Whether `arg` may hand the call `name` a callback, as every sibling check of a ToolPak call asks it: such a function
- *  takes none, so a whole LET argument of one hands its own names as values, and a draw handed to a helper only draws. */
+/** Whether a whole LET argument of the call `name` over `args` hands its own names as values: a ToolPak function takes
+ *  no callback, and no argument hands a draw to a helper, which the call's readings would read apart. */
+const letNamesAreValues = (name: string, args: readonly string[]): boolean => isToolPakFunction(name) && !args.some(handsDrawOnly);
+
+/** Whether `arg` may hand the call `name` over `args` a callback, as every sibling check asks it. */
 const handsCallbackTo =
-  (name: string) =>
+  (name: string, args: readonly string[]) =>
   (arg: string): boolean =>
-    mayHandCallback(arg) && !(isToolPakFunction(name) && (isWholeLet(arg) || handsDrawOnly(arg)));
+    mayHandCallback(arg) && !(letNamesAreValues(name, args) && isWholeLet(arg));
 
 function drawsAnew(arg: string): boolean {
   const blanked = blankedLiterals(arg);
@@ -146,7 +149,7 @@ export const operandKeeper =
     const key = keptKey(text);
     const others = args.filter((arg) => keptKey(arg) !== key);
     const lone = isCellArray(value) ? value[0]?.[0] : value;
-    if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(handsCallbackTo(name))) return;
+    if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(handsCallbackTo(name, args))) return;
     const oneCell = !isCellArray(value) || (value.length === 1 && value[0]?.length === 1);
     if ((oneCell || drawsAnew(text)) && (!isSpreadsheetErrorValue(lone) || drawsAnew(text)) && keepsOperand(text)) values.set(key, value);
   };
@@ -163,7 +166,7 @@ export function keepsDrawnArgument(name: string, args: readonly string[], text: 
   const key = keptKey(text);
   const others = args.filter((arg) => keptKey(arg) !== key);
   if (others.length === args.length || args.length > MAX_CALL_ARGUMENTS || !keptCall(name)) return false;
-  return writtenOnce(args, key) && !others.some(handsCallbackTo(name)) && drawsAnew(text) && keepsOperand(text);
+  return writtenOnce(args, key) && !others.some(handsCallbackTo(name, args)) && drawsAnew(text) && keepsOperand(text);
 }
 
 /** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
@@ -206,9 +209,8 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
   if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
   const joined = args.join(ARGUMENT_JOINT);
-  // A ToolPak function hands no callback, so the names a whole LET argument binds are its values.
-  const ownNames = isToolPakFunction(name);
-  const handsCallback = args.map((arg) => handsCallbackTo(name)(arg) && !handsDrawOnly(arg));
+  const ownNames = letNamesAreValues(name, args);
+  const handsCallback = args.map((arg) => handsCallbackTo(name, args)(arg) && !handsDrawOnly(arg));
   const callbacks = handsCallback.filter(Boolean).length;
   // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
   const kept = (arg: string, place: number): boolean =>

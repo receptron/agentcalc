@@ -14,11 +14,16 @@ For a ToolPak function, where an argument is one LET call written whole, `keepsD
 the LET binds and that is spelled as no built-in, as `callsOnlyPureFunctions` does. A ToolPak function hands no
 callback, so such a name is the LET's own value. The argument is then read once ahead, kept for the call, and the scan
 goes on to the logical. A whole LET argument also hands no callback to its siblings, in every check that asks (`handsCallbackTo`: the
-kept keys, `operandKeeper` and `keepsDrawnArgument`), so a draw beside it is kept, and read, once; a draw handed to a helper is treated alike in all three (`EDATE(LET(f,RAND(),3),RAND()>0)`). A LET inside a larger argument (`LET(f,RAND(),3)+1`) keeps main's rule, since only a whole
+kept keys, `operandKeeper` and `keepsDrawnArgument`), so a draw beside it is kept, and read, once. Where any argument hands a draw to a helper
+(`REDUCE(1,2,RANDBETWEEN)`), the call keeps main's rule entirely (`letNamesAreValues`): the lift reads such a helper
+apart from its argument, so a kept LET beside it could be read again (`EDATE(LET(f,RAND(),3),RAND()>0)`). A LET inside a larger argument (`LET(f,RAND(),3)+1`) keeps main's rule, since only a whole
 argument is kept and a read of the larger one could draw it again. Every other call keeps its rule; the scan's
 stopping rule is unchanged.
 
 ## Left out
+
+A ToolPak call with a draw handed to a helper in any argument reads as on main, LET arguments included
+(`EDATE(LET(f,RAND(),3),IF(TRUE,REDUCE(1,2,RANDBETWEEN),0))`).
 
 `EDATE(TRUE,LET(f,RAND(),3))` draws once before refusing, where `EDATE(TRUE,RAND())` draws nothing; that is the
 early-refusal path and predates this change.
@@ -33,5 +38,6 @@ main.
 
 The change is reached only for a ToolPak call. An old-against-new run over ToolPak and other calls with LET arguments
 in each place differs only where the new answer and draws equal the LET bound outside the call, but for the
-drawing-argument-after-the-logical case above; the generated suite
+drawing-argument-after-the-logical case above, where only the inner call's error agrees (an enclosing IFERROR then
+takes a different next draw); the generated suite
 in `tests/engine/test_toolpakLogicalAfterDraw.ts` now draws LET arguments too.
