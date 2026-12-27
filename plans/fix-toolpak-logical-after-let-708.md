@@ -13,8 +13,8 @@ and a bare name in it was taken for a callback the call may invoke, so a LET's o
 For a ToolPak function, where an argument is one LET call written whole, `keepsDrawnNames` accepts a bare name that
 the LET binds and that is spelled as no built-in, as `callsOnlyPureFunctions` does. A ToolPak function hands no
 callback, so such a name is the LET's own value. The argument is then read once ahead, kept for the call, and the scan
-goes on to the logical. A whole LET argument also hands no callback to its siblings, so a draw beside it is kept
-too (`EDATE(LET(f,RAND(),3),RAND()>0)`). A LET inside a larger argument (`LET(f,RAND(),3)+1`) keeps main's rule, since only a whole
+goes on to the logical. A whole LET argument also hands no callback to its siblings, in every check that asks (`handsCallbackTo`: the
+kept keys, `operandKeeper` and `keepsDrawnArgument`), so a draw beside it is kept, and read, once (`EDATE(LET(f,RAND(),3),RAND()>0)`). A LET inside a larger argument (`LET(f,RAND(),3)+1`) keeps main's rule, since only a whole
 argument is kept and a read of the larger one could draw it again. Every other call keeps its rule; the scan's
 stopping rule is unchanged.
 
