@@ -32,6 +32,7 @@ describe("TAYLOR of TANH, bounded by t′ = a′·sech² from a scaled slope (#7
     assert.deepEqual(answerOf("1E300*TANH(1E-310*x)", 1), [0, 9.999999999999969e-11]);
     assert.deepEqual(answerOf("1E300*TANH(1E-310+x)", 1), [9.999999999999969e-11, 1e300]);
     assert.deepEqual(answerOf("1E300*TANH(400+1E39*x)", 1), [1e300, 1.4671498336710343e-8]);
+    assert.deepEqual(answerOf("1E300*TANH(400+1E39*x^2)", 2), [1e300, 0, 1.4671498336710343e-8]);
     assert.deepEqual(answerOf("1E300*TANH(750+x)", 1), [1e300, 0]);
     assert.deepEqual(answerOf("1E300*(TANH(x)-TANH(x))", 1), [0, 0]);
     assert.deepEqual(answerOf("1*TANH(0.5+1.6E-160*x)", 3), [0.46211715726000974, 1.2583163727454714e-160, -9.303e-321, 0]);
