@@ -166,11 +166,20 @@ const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean): b
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
 function keepsDrawnNames(text: string): boolean {
   const handsDraw = handsDrawOnly(text);
+  const letBound = letBoundNames(text);
   return writtenNames(text).every(
     (written) =>
-      (!isBareName(written) || handsDraw) &&
+      (!isBareName(written) || handsDraw || letBound(written.name.toUpperCase(), written.start)) &&
       (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
   );
+}
+
+/** Whether a name at a place in `text` is one a LET in it binds, spelled as no built-in; none where `text` calls LAMBDA,
+ *  whose names stand for a callback's arguments. */
+function letBoundNames(text: string): (name: string, start: number) => boolean {
+  if (writtenNames(text).some((written) => written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA")) return () => false;
+  const scopes = bindingScopes(text);
+  return (name, start) => isBoundAt(scopes, name, start) && !functionRegistry.isBuiltIn(name);
 }
 
 /** The drawn arguments a call keeps, by key, each saying whether it stands at one of the call's range places. */
