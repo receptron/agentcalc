@@ -9,7 +9,7 @@ GLM's coefficients and standard errors against. Each case's rows are (successes,
 score equations Σ T(s/T − μ)/(μ(1 − μ))·(x, z) = 0, from the start (1/2, 1/10) by Fisher scoring, each step halved
 until every mean is inside (0, 1), then Newton's method, and its standard errors are the square roots of the inverse
 Fisher information Σ T·(x, z)(x, z)ᵀ/(μ(1 − μ)) there.
-Regenerate with:  uv run tests/tools/generate_glm_identity_start_reference.py
+Regenerate with:  uv run tests/tools/generate_glm_identity_start_reference.py, then npx prettier --write on the fixture.
 """
 
 import json
