@@ -34,7 +34,7 @@ import { countScores, type ScaledScores } from "./glm-count-score-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { SMALLEST_NORMAL } from "./survreg-scaling";
 import { countRows, countsSeparate, mergedRows, type MergedRows } from "./glm-rows-math";
-import { failureOf, snappedShares, tailedPearsonPart, type FittedFailures, type Tails, tailsOf } from "./glm-tail-math";
+import { countsCarryFailure, failureOf, tailedPearsonPart, type FittedFailures, type Tails, tailsOf } from "./glm-tail-math";
 import { positiveStart, signedStart } from "./glm-positive-start-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -616,20 +616,6 @@ const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => m
 const equalCountsFit = (data: GlmData, model: GlmModel): number[] | null =>
   model.countRange === true && data.ys.every((y) => y === data.ys[0]) ? constantFit(data, model, data.ys[0] ?? Number.NaN) : null;
 
-/** The means and fitted failure shares the summary takes: where the model takes them from η, a row whose fitted failure
- *  share lies within its predictor's rounding of the observed one takes the observed shares (snappedShares). */
-function fittedShares(model: GlmModel, data: GlmData, coefficients: readonly number[], means: number[]): { means: number[]; fitted: FittedFailures } {
-  const fitted = fittedFailuresAt(model, data.design, coefficients);
-  if (fitted === null) return { means, fitted };
-  const roundings = means.map((_, row) =>
-    predictorRounding(
-      data.design.map((column) => column[row] ?? 0),
-      coefficients,
-    ),
-  );
-  return snappedShares(data, means, fitted, roundings);
-}
-
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const average = averageOf(model, data);
@@ -642,7 +628,7 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   // Equal counts' means are the counts themselves, which e^η of their coefficients is only to a rounding.
   const means = exact === null ? meansOf(model, etasAt(data.design, coefficients)) : [...data.ys];
   if (isSpreadsheetErrorValue(means)) return means;
-  const shares = fittedShares(model, data, coefficients, means);
+  const shares = { means, fitted: fittedFailuresAt(model, data.design, coefficients) };
   const scale = scaleOf(model, data, shares.means, data.ys.length - coefficients.length);
   const covariance = covarianceAt(model, data, shares.means, shares.fitted, scale);
   if (isSpreadsheetErrorValue(covariance)) return covariance;
@@ -660,9 +646,11 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
 /** The constant-only model's log-likelihood, statsmodels' llnull: every mean the weighted mean of
  *  the outcomes, at the fitted model's scale. */
 function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number): number {
-  const average = averageOf(model, data);
+  // With failure shares from the counts, a common outcome is the null mean itself, not a weighted mean rounded off it.
+  const average = data.failures === undefined ? averageOf(model, data) : sharedOrAverage(data);
   const failureAverage = data.failures === undefined ? null : sharedOrAverage({ ...data, ys: data.failures });
-  const tails = (row: number): Tails | undefined => (failureAverage === null ? undefined : { observed: failureOf(data, row), fitted: failureAverage });
+  const tails = (row: number): Tails | undefined =>
+    failureAverage === null || !countsCarryFailure(data, row) ? undefined : { observed: failureOf(data, row), fitted: failureAverage };
   return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale, tails(row))));
 }
 

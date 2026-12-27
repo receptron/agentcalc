@@ -24,9 +24,21 @@ interface Shares {
 /** A row's observed failure share: from the counts where they give it, else 1 − y. */
 export const failureOf = (data: Shares, row: number): number => data.failures?.[row] ?? 1 - (data.ys[row] ?? Number.NaN);
 
-/** A row's tails where the fit takes its fitted failure shares from η, else undefined. */
+// The share of f that 1 − y must miss it by before a row's summary takes its tails: past it 1 − y has lost half of f's
+// digits, and below it a row's tails would only trade one rounding for another, which a row's trials magnify alike.
+const TAIL_LOSS_SHARE = Math.sqrt(Number.EPSILON);
+
+/** Whether a row's failure share from its counts differs from 1 − y by more than TAIL_LOSS_SHARE of itself. */
+export const countsCarryFailure = (data: Shares, row: number): boolean => {
+  const failure = failureOf(data, row);
+  return Math.abs(failure - (1 - (data.ys[row] ?? Number.NaN))) > TAIL_LOSS_SHARE * failure;
+};
+
+/** A row's tails for the summary where the fit takes its fitted failure shares from η and the counts carry digits 1 − y
+ *  lost; elsewhere undefined, so such a row keeps 1 − y and 1 − μ, which agree to the last bit at an exact fit, where q
+ *  from a rounded η would not, and trials past any size would magnify the difference. */
 export const tailsOf = (data: Shares, fitted: FittedFailures, row: number): Tails | undefined =>
-  fitted === null ? undefined : { observed: failureOf(data, row), fitted: fitted[row] ?? Number.NaN };
+  fitted === null || !countsCarryFailure(data, row) ? undefined : { observed: failureOf(data, row), fitted: fitted[row] ?? Number.NaN };
 
 /** (y − μ)² / (μ(1 − μ)) for one trial, the residual from the failure shares above ½, the variance from both tails. */
 export function tailedPearsonPart(y: number, mean: number, tails: Tails): number {
@@ -41,24 +53,4 @@ export function failureShares(successes: readonly number[], trials: readonly num
     const total = trials[row] ?? 1;
     return count >= HALF * total ? (total - count) / total : 1 - count / total;
   });
-}
-
-/** Means and fitted failure shares where each row whose fitted share q lies within its own rounding of the observed
- *  share f takes y and f themselves: q from a rounded predictor misses an exact fit by μ·δη, and a row's trials, past
- *  any size, magnify that miss into a residual the fit does not have. δη is the predictor's rounding. */
-export function snappedShares(
-  data: Shares,
-  means: readonly number[],
-  fitted: readonly number[],
-  roundings: readonly number[],
-): { means: number[]; fitted: number[] } {
-  const snapped = fitted.map((share, row) => {
-    const observed = failureOf(data, row);
-    const room = (means[row] ?? Number.NaN) * (roundings[row] ?? Number.NaN) + Number.EPSILON * share;
-    return Math.abs(share - observed) <= room;
-  });
-  return {
-    means: means.map((mean, row) => (snapped[row] === true ? (data.ys[row] ?? Number.NaN) : mean)),
-    fitted: fitted.map((share, row) => (snapped[row] === true ? failureOf(data, row) : share)),
-  };
 }

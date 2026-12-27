@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { failureShares, snappedShares, tailedPearsonPart } from "../../src/engine/functions/glm-tail-math.ts";
+import { countsCarryFailure, failureShares, tailedPearsonPart } from "../../src/engine/functions/glm-tail-math.ts";
 import { mergedRows } from "../../src/engine/functions/glm-rows-math.ts";
 
 interface ReferenceCase {
@@ -102,6 +102,41 @@ const PERFECT_FITS: { name: string; formula: string; rows: number[][]; logLikeli
   },
 ];
 
+// Codex's round-3 rows, whose shares are all doubles (successes, x, trials): main's summary, bit for bit.
+const NEAR_PERFECT: { name: string; rows: number[][]; deviance: number; pearson: number }[] = [
+  { name: "near-zero means", rows: [0, 2].map((s) => [s, 1, 1e17]), deviance: 2.7725887222397816, pearson: 2.0000000000000027 },
+  {
+    name: "two shares either side of a half",
+    rows: [-1, 1].map((sign) => [PERFECT_TRIALS / 2 + sign * 2 ** 72, 1, PERFECT_TRIALS]),
+    deviance: 4194304,
+    pearson: 4194304,
+  },
+  {
+    name: "a perfect fit at 13/17, whose 1 − y misses f by ulps",
+    rows: [0, 1].map(() => [13 * PERFECT_TRIALS, 1, 17 * PERFECT_TRIALS]),
+    deviance: 0,
+    pearson: 0,
+  },
+  {
+    name: "a near-perfect constant fit",
+    rows: [-1, 1].map((sign) => [ONE_SHARE + sign * 2 ** 72, 1, PERFECT_TRIALS]),
+    deviance: 1099512676353,
+    pearson: 1099512676353,
+  },
+];
+
+describe("GLM's binomial log-link fit near perfect, where every share is a double: main's summary", () => {
+  NEAR_PERFECT.forEach(({ name, rows, deviance, pearson }) => {
+    it(name, () => {
+      const table = spilledBeside('=GLM(A1:A2,B1:B2,"binomial","log",FALSE,,,C1:C2)', rows);
+      const value = (label: string): unknown => table.find((row) => row[0] === label)?.[1];
+      assert.equal(value("Deviance"), deviance);
+      assert.equal(value("Pearson chi2"), pearson);
+      assert.ok(value("Pseudo R-squ. (CS)") === 0);
+    });
+  });
+});
+
 describe("GLM's binomial log-link fit where it is perfect: main's summary, each row's shares its own", () => {
   PERFECT_FITS.forEach(({ name, formula, rows, logLikelihood }) => {
     it(name, () => {
@@ -110,6 +145,7 @@ describe("GLM's binomial log-link fit where it is perfect: main's summary, each 
       assert.equal(value("Deviance"), 0, JSON.stringify(table[0]));
       assert.equal(value("Pearson chi2"), 0);
       assertNear(value("Log-Likelihood"), logLikelihood, "Log-Likelihood");
+      if (!formula.includes("TRUE")) assert.ok(value("Pseudo R-squ. (CS)") === 0, String(value("Pseudo R-squ. (CS)")));
     });
   });
 });
@@ -123,16 +159,13 @@ describe("mergedRows with failure shares", () => {
   });
 });
 
-describe("snappedShares", () => {
-  it("takes y and f where the fitted share is within the row's rounding, and keeps the fit elsewhere", () => {
-    const data = { ys: [1 - 2 ** -20, 0.5], failures: [2 ** -20, 0.5] };
-    const fitted = [2 ** -20 * (1 + Number.EPSILON), 0.25];
-    const snapped = snappedShares(data, [1 - 2 ** -20, 0.75], fitted, [Number.EPSILON, Number.EPSILON]);
-    assert.deepEqual(snapped, { means: [1 - 2 ** -20, 0.75], fitted: [2 ** -20, 0.25] });
-  });
-
-  it("gives empty arrays for no rows", () => {
-    assert.deepEqual(snappedShares({ ys: [] }, [], [], []), { means: [], fitted: [] });
+describe("countsCarryFailure", () => {
+  it("holds only where the counts' failure share differs from 1 − y", () => {
+    assert.equal(countsCarryFailure({ ys: [(1e15 - 1) / 1e15], failures: [1e-15] }, 0), true);
+    assert.equal(countsCarryFailure({ ys: [1 - 2 ** -20], failures: [2 ** -20] }, 0), false);
+    assert.equal(countsCarryFailure({ ys: [0.25] }, 0), false);
+    // 13/17 of 2^125 trials: f and 1 − y differ by a few ulps only.
+    assert.equal(countsCarryFailure({ ys: [13 / 17], failures: [4 / 17] }, 0), false);
   });
 });
 
