@@ -27,7 +27,7 @@ import type { ErrorElements } from "./arrayEvaluation";
 import type { TableShape } from "./arrayExpression";
 import { parseFunctionArgs } from "./expressionText";
 import { stripOuterParens } from "./outerParens";
-import { isOneCellOfOneSheet, parseRangeBounds } from "./formulaRefs";
+import { parseRangeBounds } from "./formulaRefs";
 import { generalNumberText } from "./generalNumberText";
 import { scalarOf } from "./cellArray";
 import { blankElementRead } from "./blankElement";
@@ -321,7 +321,8 @@ function decidingPlaces(name: string, call: string): readonly number[] {
 
 /** Whether `operand` is a range written over one cell of one sheet (`A1:A1`), which names that cell as `A1` does. */
 function isOneCellRange({ kind, text }: ArrayOperand): boolean {
-  return kind === "range" && isOneCellOfOneSheet(parseRangeBounds(text));
+  const bounds = kind === "range" ? parseRangeBounds(text) : null;
+  return bounds !== null && !bounds.sheetPrefix.includes(":") && bounds.startRow === bounds.endRow && bounds.startCol === bounds.endCol;
 }
 
 /** Whether `operand` is the whole of its argument in `call`, brackets around it allowed. */

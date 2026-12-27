@@ -39,7 +39,6 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
   const cell = blankChosen(text, {
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,
-    namesMissingSheet: (ref) => namesMissingSheet(ref, context.sheetNames),
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
     referenceOf,
