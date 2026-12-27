@@ -268,9 +268,9 @@ function oneValueReturned(context: FunctionContext, returnArrayRange: string, ma
   return cells?.[matchIdx] ?? NA_ERROR;
 }
 
-// What a literal is written with, string contents blanked: numbers (signed, bracketed, exponents, percent), quoted
-// text, logicals and array constants. Nothing else is permitted, so no call, name, reference or sheet can hide in it.
-const LITERAL_TEXT = /^(?:[\d.eE+\-%(){},;\s"]|TRUE|FALSE)*$/i;
+// The tokens a literal is written with, string contents blanked: numbers (signed, bracketed, exponents, percent),
+// quoted text, logicals and array constants. Nothing else is permitted, so no call, name, reference or sheet can hide in it.
+const LITERAL_TEXT = /^(?:[\s+\-(){},;]|""|(?:TRUE|FALSE)(?![\w.(])|(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?%?(?![\w.(]))*$/i;
 // Quoted text, its contents blanked.
 const BLANKED_TEXT = /"_*"/g;
 

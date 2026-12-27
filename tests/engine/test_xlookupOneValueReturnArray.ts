@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 
 // A1:A3 hold 1, 2, 3 and A4 is blank; B1:B4 hold 10, 20, 30, 40.
 const STORED_ROWS = [
@@ -118,6 +118,13 @@ describe("a one-value return array a draw settled before the call", () => {
       assert.deepEqual(answersOnS(calls.map((call) => `=${call}`)), [value, value], String(ret));
       calls.forEach((call) => assert.equal(callsOf(String(drawn), `=${call}`), 1, call));
     });
+  });
+
+  it("does not calculate a workbook function spelled like a number's exponent", () => {
+    const calls = { count: 0 };
+    const counted: FunctionDefinition = { name: "E", minArgs: 0, maxArgs: 0, handler: () => (calls.count += 1) };
+    const [answer] = functionRegistry.withOverlay(new Map([["E", counted]]), () => answersOnS(["=XLOOKUP(1,A1,E(),,0*E())"]));
+    assert.deepEqual([answer, calls.count], ["#N/A", 1]);
   });
 
   it("does not calculate a call a sheet qualifier hides in the return array", () => {
