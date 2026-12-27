@@ -7,7 +7,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exactPowerSeries } from "../../src/engine/functions/exact-power-series-math.ts";
+import { certifiedPowerSeries, exactPowerSeries, type ScaledCoefficient } from "../../src/engine/functions/exact-power-series-math.ts";
 import { dividedBy, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -123,5 +123,49 @@ describe("the exact route of a power", () => {
   it("answers a power that is not whole, and a whole one past the exact start's limit, from mpmath's values", () => {
     assert.deepEqual(exactPowerSeries([1e308, 1e308, 5.1e307], 0.001), [2.032357010936222, 0.002032357010936222, 2.13397486148304e-5]);
     assert.deepEqual(exactPowerSeries([1 + 2 ** -40, 1e-300, 1e300], 2000), [1.0000000018189894, 2.0000000036361597e-297, 2.00000000363616e303]);
+  });
+});
+
+describe("certifiedPowerSeries", () => {
+  const valueOf = (coefficient: ScaledCoefficient | null): number | null => (coefficient === null ? null : coefficient.nearest * 2 ** coefficient.power);
+  const exactness = (a: number[], r: number): (boolean | null)[] => certifiedPowerSeries(a, r).map((coefficient) => coefficient?.exact ?? null);
+
+  it("rounds each coefficient once, and says which are exact", () => {
+    assert.deepEqual(certifiedPowerSeries([1, 1, 0, 0], 0.5).map(valueOf), [1, 0.5, -0.125, 0.0625]);
+    assert.deepEqual(exactness([1, 1, 0, 0], 0.5), [true, true, true, true]);
+    assert.deepEqual(exactness([9, 1], 0.5), [true, false]);
+    assert.deepEqual(exactness([3, 1], 0.5), [false, false]);
+  });
+
+  it("finds a later coefficient exact past a start that is not, once the start's factors cancel", () => {
+    assert.deepEqual(exactness([3, 9 * 2 ** -1030], -1), [false, true]);
+    assert.equal(valueOf(certifiedPowerSeries([3, 9 * 2 ** -1030], -1)[1] ?? null), -(2 ** -1030));
+  });
+
+  it("keeps the scale of a coefficient beyond the doubles", () => {
+    const [start] = certifiedPowerSeries([2 ** -1060, 1], -1);
+    assert.deepEqual([start?.nearest, start?.power, start?.exact], [1, 1060, true]);
+  });
+
+  it("takes a power of two to a whole power, a whole r, an exact root or a half power, and nothing else", () => {
+    assert.equal(valueOf(certifiedPowerSeries([9 * 2 ** -700, 1], 1.5)[0] ?? null), 27 * 2 ** -1050);
+    assert.deepEqual(certifiedPowerSeries([3, 1], 1 / 3), [null, null]);
+    assert.deepEqual(certifiedPowerSeries([0, 1], 2), [null, null]);
+    assert.deepEqual(certifiedPowerSeries([-4, 1], 0.5), [null, null]);
+    assert.deepEqual(exactness([81, 1], 0.25), [true, false]);
+    assert.deepEqual(certifiedPowerSeries([1.5, 1], 1000).map(valueOf), exactPowerSeries([1.5, 1], 1000));
+  });
+
+  it("agrees with the correctly rounded exactPowerSeries wherever both are within the normal doubles", () => {
+    forTrials(SEED, TRIALS, (random: Random) => {
+      const a = [pick(random, [1, 2, 3, 9, 0.75, 1.5]), pick(random, [1, -0.5, 3, 0.1]), pick(random, [0, 1, -2])];
+      const r = pick(random, [-2, -1, 0.5, 1.5, -0.5, 3, 2.5, 70]);
+      const expected = exactPowerSeries(a, r);
+      certifiedPowerSeries(a, r).forEach((coefficient, k) => {
+        assert.equal(valueOf(coefficient), expected[k], `${a} ^ ${r} at ${k}`);
+        const size = Math.abs(coefficient?.nearest ?? 1);
+        assert.ok(size === 0 || (size >= 1 && size < 2), `${a} ^ ${r} at ${k}: centre ${size} outside [1, 2)`);
+      });
+    });
   });
 });
