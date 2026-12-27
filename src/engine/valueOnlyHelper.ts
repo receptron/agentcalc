@@ -5,7 +5,7 @@
  */
 
 import { isWrittenArrayConstant } from "./arrayExpression";
-import { formulaTokens, isOther, nextSolidToken, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { exceedsLambdaParameters } from "./lambdaParameters";
 import { drawsOnlyNumbers } from "./drawnChoiceDecider";
 import { wholeCall } from "./heldDecisions";
@@ -25,13 +25,20 @@ const INPUTS: Readonly<Record<string, (count: number) => boolean>> = {
 const joinsNeighbour = (tokens: readonly FormulaToken[], at: number): boolean =>
   [tokens[at - 1], tokens[at + 1]].some((token) => token?.kind === "number" || token?.kind === "word");
 
+/** The index of the first token after `at` that is not whitespace, past the end when there is none. */
+function solidAfter(tokens: readonly FormulaToken[], at: number): number {
+  let index = at + 1;
+  while (index < tokens.length && isWhitespace(tokens[index] ?? { text: "" })) index += 1;
+  return index;
+}
+
 /** `body` with each of `names` written as a number, matched as LAMBDA binds them (whole names, in Excel's case
  *  folding); null where a parameter is called, which would invoke it. */
 function withParametersAsNumbers(body: string, names: readonly string[]): string | null {
   const named = new Set(names.map((name) => name.toUpperCase()));
   const tokens = formulaTokens(body);
   const isParameter = (at: number): boolean => tokens[at]?.kind === "word" && named.has(tokens[at]?.text.toUpperCase() ?? "");
-  if (tokens.some((_, at) => isParameter(at) && (isOther(nextSolidToken(tokens, at), "(") || joinsNeighbour(tokens, at)))) return null;
+  if (tokens.some((_, at) => isParameter(at) && (isOther(tokens[solidAfter(tokens, at)], "(") || joinsNeighbour(tokens, at)))) return null;
   return tokens.map((token, at) => (isParameter(at) ? STAND_IN : token.text)).join("");
 }
 
