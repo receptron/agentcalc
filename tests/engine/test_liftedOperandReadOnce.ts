@@ -217,6 +217,7 @@ describe("MATCH's match type over an array of lookup values", () => {
         writableAsValue: () => writableAsValue,
         onKnownSheets: () => true,
         isPublicBuiltIn: () => true,
+        withinElements: false,
       });
     assert.equal(call("1"), 'MATCH({2},{1;3},"1")');
     assert.equal(call(true), "MATCH({2},{1;3},(true))");
