@@ -80,6 +80,8 @@ describe("a drawn choice bound by LET outside the permitted shape (#755 review 1
       ["LET(x,IF(RAND()<0.5,ABS,RAND()),5)", 5, 0],
       ["LET(x,(IF(RAND()<0.5,ABS,(A1,B1))),x(-2))", "#VALUE!", 2],
       ["LET(x,(CHOOSE(1+RAND(),ABS,(A1,B1))),x(-2))", "#CALC!", 2],
+      ["LET(x,IF(RAND()<1,SUM(MAP({1},{2},(RANDBETWEEN))),(A1,B1)),RAND())", 0.6, 4],
+      ["LET(x,IF(RAND()<1,GROUPBY(A1:A2,B1:B2,LAMBDA(v,RAND())),(A1,B1)),RAND())", 0, 6],
     ].forEach(([formula = "", value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });
 

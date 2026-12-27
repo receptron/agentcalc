@@ -28,9 +28,7 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
-import { drawnChoiceParts } from "../drawnChoiceDecider";
-import { handedDrawStarts } from "../drawnOperands";
-import { evaluatesAlike } from "../answersAlike";
+import { answersAsWritten, drawnChoiceParts } from "../drawnChoiceDecider";
 import { mayAnswerUnion } from "../unionReach";
 import { recursionLimit } from "../recursionLimit";
 import { alikeReferenceOf } from "./chosenArgument";
@@ -170,12 +168,11 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
   return spans.length === 0 ? written : withDecisionHeld(withDecisionsHeld(written, spans, reader, holding), context, holdings);
 }
 
-const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltInName);
 // A function written whole is made, not run, so a draw in its body is not taken where the choice is bound.
-const answersAlikeWhenChosen = (arg: string): boolean => (evaluatedAlike(arg) && handedDrawStarts(arg).size === 0) || parseLambda(arg.trim()) !== null;
+const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, isFunctionValueName) || parseLambda(arg.trim()) !== null;
 
 /** What a name bound to a choice that may answer a union or a function stands for, when it is one `drawnChoiceParts`
- *  permits and every other argument answers alike: its decider held in the binding's turn, as a name bound just before
+ *  permits and every other argument is handed on as written (`answersAsWritten`) or is a LAMBDA: its decider held in the binding's turn, as a name bound just before
  *  it, and the choice bound with it held, so it is decided once and later bindings draw after it. Null otherwise. */
 function drawnChoiceBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
   if (!mayHoldDecisions() || !((writesUnion(written) && answersUnion(written)) || choosesCallables(written, isFunctionValueName))) return null;

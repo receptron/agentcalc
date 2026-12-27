@@ -1,6 +1,7 @@
 // Which choice a LET binding decides in its own turn (#755): an IF or CHOOSE written bare and against its bracket whose
 // first argument draws and reads nothing else, so holding that argument's value is what binding it to a name would hold.
 
+import { unionPieces } from "./referenceAreas";
 import { adjacentCallParts } from "./writtenReferenceChoice";
 
 const DECIDED_BY_FIRST: ReadonlySet<string> = new Set(["IF", "CHOOSE"]);
@@ -22,4 +23,16 @@ export function drawnChoiceParts(text: string): { name: string; decider: string;
   const [decider, ...rest] = call?.args ?? [];
   if (call === null || !DECIDED_BY_FIRST.has(call.name) || decider === undefined || !drawsOnlyNumbers(decider)) return null;
   return { name: call.name, decider, rest };
+}
+
+const NUMBER_LITERAL = /^(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i;
+const TEXT_LITERAL = /^"(?:[^"]|"")*"$/;
+const LOGICAL_LITERAL = /^(?:TRUE|FALSE)$/i;
+
+/** Whether a choice's answer `arg` is one it hands on as written, drawing and calling nothing: a number, text or logical
+ *  literal, a reference or union of references, or a name `isFunctionName` accepts. Anything else is not. */
+export function answersAsWritten(arg: string, isFunctionName: (name: string) => boolean): boolean {
+  const written = arg.trim();
+  const isLiteral = [NUMBER_LITERAL, TEXT_LITERAL, LOGICAL_LITERAL].some((literal) => literal.test(written));
+  return isLiteral || unionPieces(written) !== null || isFunctionName(written);
 }

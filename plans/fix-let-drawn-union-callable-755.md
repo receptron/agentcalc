@@ -18,15 +18,17 @@ The same choices written inline answer as the decider evaluated once, in written
 (`drawnChoiceParts` in `drawnChoiceDecider.ts`, plus the checks beside it): decisions may be held (no missing-sheet
 veto, `mayHoldDecisions`); the text writes a union it may answer, or chooses among functions; it is an IF or CHOOSE
 written bare (no bracket around the call) and against its bracket; its first argument draws and reads nothing else (numbers, operators, brackets and RAND()
-or RANDBETWEEN(…) only); and every other argument answers alike with no draw handed to a helper, or is a LAMBDA written
-whole, which is made and not run. There the decider is evaluated and held in the binding's turn, and the choice with it
+or RANDBETWEEN(…) only); and every other argument is a number, text or logical literal, a reference or union of
+references, a function name (`answersAsWritten`), or a LAMBDA written whole, which is made and not run. There the decider is evaluated and held in the binding's turn, and the choice with it
 held binds as before (union, reference, function or value). The name then answers as `LET(c,decider,x,choice(c,…),…)`.
-Any other text binds as before.
+Any other text binds as before. The rule lists what is permitted, so it also leaves some choices that would bind
+alike (an answer `1+1`, a call that draws nothing) as before. It applies to the text LET binds, after the evaluator
+has dropped a leading unary plus (`+IF(…)` binds as `IF(…)`).
 
 ## Left out
 
 Every binding outside that shape reads as on main: IFS and SWITCH (a later test decides too), a decider reading a cell,
-a name, a workbook function or a draw handed to a helper, a branch that draws (`IF(RAND()<0.5,ABS,RAND())`, which draws
+a name, a workbook function or a draw handed to a helper, an answer that is a call, a helper or a draw (`IF(RAND()<0.5,ABS,RAND())`, which draws
 nothing while unread), a bracketed call (`(IF(…))`, whose bracket decides whether a function is handed on), a spaced call (`IF (…)`, #NAME?), and a formula vetoed for a missing sheet. A choice decided
 by a LET call holding such a choice (`IF(LET(t,IF(RAND()<0.5,1,(A1,B1)),t),ABS,A1)`) has its inner binding decided once,
 but the outer choice still reads its LET decider again (#693).

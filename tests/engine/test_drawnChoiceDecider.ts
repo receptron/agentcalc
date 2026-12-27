@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { drawnChoiceParts, drawsOnlyNumbers } from "../../src/engine/drawnChoiceDecider.ts";
+import { answersAsWritten, drawnChoiceParts, drawsOnlyNumbers } from "../../src/engine/drawnChoiceDecider.ts";
 
 describe("drawsOnlyNumbers", () => {
   it("permits a decider of draws, numbers and operators", () => {
@@ -47,5 +47,34 @@ describe("drawnChoiceParts", () => {
       "SUM(RAND())",
       "",
     ].forEach((text) => assert.equal(drawnChoiceParts(text), null, text));
+  });
+});
+
+describe("answersAsWritten", () => {
+  const isFunctionName = (name: string): boolean => ["ABS", "SUM"].includes(name.toUpperCase());
+
+  it("permits literals, references, unions of references and function names", () => {
+    ["1", " 2.5 ", ".5", "1E3", '"text"', '"a""b"', "TRUE", "false", "A1", "A1:B3", "(A1,B1)", "((A1,B1),C1)", "Sheet1!A1", "ABS", "sum"].forEach((arg) =>
+      assert.equal(answersAsWritten(arg, isFunctionName), true, arg),
+    );
+  });
+
+  it("refuses every other answer: a call, a draw, a helper, an operator, a name, an error or nothing", () => {
+    [
+      "",
+      "RAND()",
+      "SUM(MAP({1},{2},(RANDBETWEEN)))",
+      "MAP({1},{2},RANDBETWEEN)",
+      "GROUPBY(A1:A2,B1:B2,SUM)",
+      "1+1",
+      "-1",
+      "(1)",
+      "{1,2}",
+      "x",
+      "#REF!",
+      "LAMBDA(t,t)",
+      "MYFN",
+      '"open',
+    ].forEach((arg) => assert.equal(answersAsWritten(arg, isFunctionName), false, arg));
   });
 });
