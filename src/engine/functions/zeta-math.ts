@@ -154,7 +154,7 @@ const LARGEST_FINITE_FACTORIAL = 170;
 
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/** n!·xⁿ⁺¹ᐟ²·ζ(n + 1, x)·x⁻⁽ⁿ⁺¹⁾ᐟ² for x > 0: no part underflows where ζ alone would. */
+/** n!·xⁿ⁺¹ᐟ²·ζ(n + 1, x)·x⁻⁽ⁿ⁺¹⁾ᐟ² for x > 0: no premature underflow to zero where the answer is a normal double. */
 function scaledFactorialZeta(n: number, x: number, factorial: number): number {
   const halfPower = Math.pow(x, -(n + 1) / 2);
   return factorial * halfPower * scaledHurwitz(n + 1, x) * halfPower;
