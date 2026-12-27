@@ -75,6 +75,17 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
     assert.deepEqual(drawnIn([[{ v: "=SUM(IFERROR(Missing!A1,7))" }]], [0, 0]), { answer: 7, draws: 0 });
   });
 
+  it("answers as before where a draw follows a literal ending in a backslash", () => {
+    assert.deepEqual(drawnIn([[{ v: '=SUM(IFERROR(Missing!A1,1),LEN("C:\\"),RAND())' }]], [0, 0]), { answer: "#REF!", draws: 0 });
+  });
+
+  it("answers as before beside a database call or a chart", () => {
+    const beside = (formula: string): SourceCell[][] => [[{ v: "amount" }, { v: "test" }], [{ v: 10 }, { v: "=RAND()>0.5" }], [{ v: 20 }], [{ v: formula }]];
+    ["=SUM(IFERROR(Missing!A1,1),DSUM(A1:A3,1,B1:B2))", "=IF(SUM(IFERROR(Missing!A1,1)),SPARKLINE(A2:A3),0)"].forEach((formula) =>
+      assert.deepEqual(drawnIn(beside(formula), [3, 0]), { answer: "#REF!", draws: 1 }, formula),
+    );
+  });
+
   it("answers as before in a database call's computed criteria", () => {
     const data = [
       [{ v: "amount" }, { v: "test" }],

@@ -8,6 +8,7 @@ import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
+import { keepsOperand } from "./computedRangeReads";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace } from "./unionCalls";
@@ -57,7 +58,7 @@ function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: Ref
 
 /** Whether `text` answers alike when evaluated again: it draws nothing itself, hands no draw, clock, workbook function
  *  or sampler to a helper by name. */
-export const answersAlikeAgain = (text: string): boolean => {
+const answersAlikeAgain = (text: string): boolean => {
   const blanked = blankedLiterals(text);
   return answersAlikeReadAhead(text, blanked) && !namesHandedAlone(blanked).some((name) => SAMPLERS.has(name.toUpperCase()));
 };
@@ -243,3 +244,7 @@ function slicedArgument(name: string, place: number, arg: string, context: Evalu
 }
 
 export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };
+
+/** Whether a cell whose formula, names written in and literals in the evaluator's form, is `literalForm` may catch a
+ *  missing sheet (untoldCatchScope.ts): it answers alike again and keeps what it reads, no chart or Database criteria. */
+export const catchesUntoldIn = (literalForm: string): boolean => answersAlikeAgain(literalForm) && keepsOperand(literalForm);

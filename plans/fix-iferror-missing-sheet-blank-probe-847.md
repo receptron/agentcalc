@@ -19,7 +19,7 @@ those as `#REF!` under the missing-sheet precedence, so they are left as they ar
 - `answeredReferences.ts`: `argumentsAsReferences` sets `untoldCaught` for an argument that answers alike again, where
   the cell catches. Array operands and the evaluator's range-operator path do not catch.
 - `untoldCatchScope.ts`: whether the cell catches, set where calculator.ts calculates a cell, from its formula with
-  names written in: only where that answers alike again. With a draw, held decisions and the lifted INDEX / MATCH
+  names written in: only where that answers alike again and keeps what it reads (no chart or Database criteria). With a draw, held decisions and the lifted INDEX / MATCH
   read-ahead still refuse a formula naming a sheet the workbook lacks, so a catch there would read the draw otherwise;
   such a cell answers as before. A database call's computed criteria never catch.
 
