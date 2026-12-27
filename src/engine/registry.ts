@@ -22,10 +22,11 @@ import { formulaTokens } from "./formulaTokens";
 import { isRangeWithNonReference } from "./rangeOperands";
 import { propagatedError } from "./formulaError";
 import { isSoleReference } from "./spillCandidate";
-import { argumentArrayOperands, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
+import { argumentArrayOperands, argumentHolding, arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
 import type { ErrorElements } from "./arrayEvaluation";
 import type { TableShape } from "./arrayExpression";
 import { parseFunctionArgs } from "./expressionText";
+import { stripOuterParens } from "./outerParens";
 import { parseRangeBounds } from "./formulaRefs";
 import { generalNumberText } from "./generalNumberText";
 import { scalarOf } from "./cellArray";
@@ -323,16 +324,8 @@ function isOneCellRange({ kind, text }: ArrayOperand): boolean {
   return bounds !== null && !bounds.sheetPrefix.includes(":") && bounds.startRow === bounds.endRow && bounds.startCol === bounds.endCol;
 }
 
-const countOf = (text: string, char: string): number => text.split(char).length - 1;
-
-/** Whether `operand` is the whole of its argument in `call`: only spaces and brackets around it up to a comma or the call's own brackets. */
-function isWholeArgument(call: string, { start, end }: ArrayOperand): boolean {
-  const before = call.slice(call.indexOf("(") + 1, start);
-  const after = call.slice(end, call.lastIndexOf(")"));
-  const leading = before.slice(before.lastIndexOf(",") + 1);
-  const trailing = after.includes(",") ? after.slice(0, after.indexOf(",")) : after;
-  return /^[\s(]*$/.test(leading) && /^[\s)]*$/.test(trailing) && countOf(leading, "(") === countOf(trailing, ")");
-}
+/** Whether `operand` is the whole of its argument in `call`, brackets around it allowed. */
+const isWholeArgument = (call: string, operand: ArrayOperand): boolean => stripOuterParens(argumentHolding(call, operand.start)) === operand.text;
 
 /** The array operands written in the arguments that decide a choosing function's `call`. A deciding argument that is
  *  a range over one cell is a reference to that cell, decided once on its value as `A1` is; inside an operation

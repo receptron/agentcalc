@@ -74,6 +74,13 @@ describe("a one-cell range inside an operation in a deciding argument", () => {
   });
 });
 
+describe("a one-cell range among the areas of a union in a deciding argument", () => {
+  it("still lifts the choice, as on main", () => {
+    const formulas = ["=COLUMNS(IFNA((B1,A1:A1,B2),{1,2}))", "=COLUMNS(IFNA((B1,(A1:A1),B2),{1,2}))", "=COLUMNS(IFNA((B1,A1:A1,B2)+0,{1,2}))"];
+    assert.deepEqual(answersOnS(formulas), [2, 2, 2]);
+  });
+});
+
 describe("a range over several cells in a deciding argument", () => {
   it("still lifts the choice over its other arguments", () => {
     assert.deepEqual(answersOnS(["=SUM(IFNA(A1:A2,{1,2}))", "=COUNTA(IFNA(A1:B1,{1,2}))", "=SUM(IF(A1:A2=1,{5;6},0))"]), [6, 2, 5]);
