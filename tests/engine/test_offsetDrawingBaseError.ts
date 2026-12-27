@@ -87,6 +87,11 @@ describe("outside the permitted formulas it reads as before", () => {
     ["SUMIF(OFFSET(RAND()/ISOMITTED(1),0,0),1,#REF!)", "#VALUE!", 0],
     ["AVERAGEIF(OFFSET(RAND()/ISOMITTED(1),0,0),1,#REF!)", "#VALUE!", 0],
     [`SUMIF(${O},1,A1:A2 B1:B2)`, "#VALUE!", 0],
+    [` SUMIF(${O},1,#REF!)`, "#VALUE!", 0],
+    [`SUMIF(${O},1,#REF!) `, "#VALUE!", 0],
+    [` AVERAGEIF(${O},1,#REF!)`, "#VALUE!", 0],
+    [`AVERAGEIF(${O},1,#REF!) `, "#VALUE!", 0],
+    ["OFFSET(RAND()/(A1-1),0,0)", "#VALUE!", 0],
   ];
   it("answers and draws as main does", () => {
     const differing = AS_BEFORE.filter(([formula, answered, draws]) => JSON.stringify(measured(formula)) !== JSON.stringify([answered, draws]));
@@ -94,11 +99,19 @@ describe("outside the permitted formulas it reads as before", () => {
   });
 });
 
-describe("a defined name standing for the OFFSET", () => {
+describe("a defined name in the formula", () => {
+  const names = [
+    { name: "MyOffset", refersTo: `=${O}` },
+    { name: "π", refersTo: "=0" },
+    { name: "ZZZ1", refersTo: "=0" },
+  ];
   it("reads it as before, without drawing", () => {
-    const names = [{ name: "MyOffset", refersTo: `=${O}` }];
-    const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answerWithNames("=ROWS(MyOffset)", names));
-    assert.deepEqual([answered, draws], ["#VALUE!", 0]);
+    ["=ROWS(MyOffset)", "=OFFSET(RAND()/π,0,0)", "=SUMIF(OFFSET(RAND()/π,0,0),1,#REF!)", "=OFFSET(RAND()/ZZZ1,0,0)", `=SUMIF(${O},1,ZZZ1)`].forEach(
+      (formula) => {
+        const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answerWithNames(formula, names));
+        assert.deepEqual([answered, draws], ["#VALUE!", 0], formula);
+      },
+    );
   });
 });
 
@@ -108,7 +121,7 @@ describe("isPermittedOffsetFormula", () => {
       O,
       `=${O}`,
       `OFFSET(${O},1,A1)`,
-      "OFFSET(SQRT(0.5-RAND())*$A$1+1E5,0,0)",
+      "OFFSET(SQRT(0.5-RAND())*2+1E5,0,0)",
       "OFFSET(NA()+RAND()+TRUE,0,0)",
       `ROWS(${O})`,
       `ISREF(${O})`,
@@ -145,6 +158,10 @@ describe("isPermittedOffsetFormula", () => {
       "OFFSET(RAND()/ISOMITTED(1),0,0)",
       "OFFSET(RAND()/x,0,0)",
       "OFFSET(RAND()/Sheet2!A1,0,0)",
+      "OFFSET(RAND()/A1,0,0)",
+      "OFFSET(RAND()/π,0,0)",
+      ` ${O}`,
+      `${O} `,
       "OFFSET(RAND()+A1:A2,0,0)",
       "OFFSET(RAND()+{1},0,0)",
       `ROWS(${O},1)`,

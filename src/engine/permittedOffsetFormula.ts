@@ -30,6 +30,7 @@ const PERMITTED_IN_BASE: ReadonlySet<string> = new Set([
 ]);
 const BASE_WORD = /(?<![\w.$])\$?[A-Z_][\w.$]*(?=\s*(\()?)/gi;
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
+const PLAIN_BASE = /^[\w.$(),+\-*/^&<>=%\s"#!?]*$/;
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
 // Each reader's argument counts, the OFFSET call first.
 const READERS: Readonly<Record<string, readonly number[]>> = {
@@ -54,20 +55,19 @@ export function isPermittedOffsetCall(text: string): boolean {
   return moves.every(isPlainOperand) && (isPermittedOffsetCall(base) || isPermittedBase(base));
 }
 
-/** Whether `base` writes no range or array, and every word in it is a cell or a call PERMITTED_IN_BASE lists. */
+/** Whether `base` is written in ASCII with no range, array or sheet, and every word in it is a logical or a call
+ *  PERMITTED_IN_BASE lists: a cell or name in it would let it answer a reference. */
 function isPermittedBase(base: string): boolean {
   const blanked = blankedLiterals(base);
-  if (/[:{]/.test(blanked)) return false;
-  return [...blanked.matchAll(BASE_WORD)].every(([word, opens]) =>
-    opens === undefined ? CELL.test(word) || LOGICAL.test(word) : PERMITTED_IN_BASE.has(word.toUpperCase()),
-  );
+  if (!PLAIN_BASE.test(blanked)) return false;
+  return [...blanked.matchAll(BASE_WORD)].every(([word, opens]) => (opens === undefined ? LOGICAL.test(word) : PERMITTED_IN_BASE.has(word.toUpperCase())));
 }
 
 /** Whether the cell formula `formula`, written with no name standing for other text, is one in which such an OFFSET is
- *  read in its own turn. The whole formula is the call, unbracketed. */
+ *  read in its own turn. The whole formula is the call, unbracketed and unspaced at either end. */
 export function isPermittedOffsetFormula(formula: string): boolean {
-  const text = formula.trim().replace(/^=/, "");
-  if (text.startsWith("(")) return false;
+  const text = formula.replace(/^=/, "");
+  if (text !== text.trim() || text.startsWith("(")) return false;
   if (isPermittedOffsetCall(text)) return true;
   const call = wholeCall(text);
   if (call === null || !(READERS[call.name] ?? []).includes(call.args.length)) return false;

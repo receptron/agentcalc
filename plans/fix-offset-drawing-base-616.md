@@ -11,8 +11,9 @@ there only when it answers alike; a base that draws named no reference, so the c
 The fix is limited, on purpose, to the cell formulas `permittedOffsetFormula.ts` lists, written with no name standing
 for other text: the OFFSET call alone (or nested in OFFSET), or ROWS, COLUMNS, COUNTBLANK, ISREF, COUNTIF, SUMIF or
 AVERAGEIF written as the whole formula, unbracketed, with that call first and every other argument a written value or
-one cell. Its base calls only draws and plain arithmetic (RAND, RANDBETWEEN, RANDARRAY, NA, ABS, SQRT, LN, EXP, INT,
-SIGN, POWER, MOD, ROUND), names only cells, and writes no range or array; its moves are written values or cells. Both
+one cell, the formula unspaced at either end. Its base calls only draws and plain arithmetic (RAND, RANDBETWEEN,
+RANDARRAY, NA, ABS, SQRT, LN, EXP, INT, SIGN, POWER, MOD, ROUND), is written in ASCII, names no cell, sheet or defined
+name (a cell in the base leaves it as before), and writes no range or array; its moves are written values or cells. Both
 the cell's written formula and the formula as evaluated (after names, tables and intersections are rewritten) must be
 permitted. Review found that a wrapper, another draw, a range, a second computed argument, a lookup
 checking its options first or a deciding base each bring a reading order of their own; the list says what is
