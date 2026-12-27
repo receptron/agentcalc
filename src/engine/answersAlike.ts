@@ -4,6 +4,7 @@
  */
 
 import { blankedLiterals } from "./percentOperator";
+import { writesOccurrenceAt } from "./heldOccurrences";
 import { followsNameCharacter, NAME_CHARACTERS } from "./nameCharacters";
 import { refusedCoverage, SAMPLERS, samplesUnseeded, scanBrackets, type BracketScan } from "./streamSeedSlot";
 import { functionRegistry, handedArguments } from "./registry";
@@ -99,9 +100,11 @@ const wholeCalledNames = (blanked: string): { name: string; start: number }[] =>
 
 /** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or a sampler (SAMPLE,
  *  RANDOM.DRAW, LHS) the evaluator dispatches there (a whole name, its `(` right after it, in no call refused for its
- *  argument count), bound by no LET or LAMBDA call around it in this text, whose seed is left out, so it draws it from the stream. */
+ *  argument count), bound by no LET or LAMBDA call around it in this text, whose seed is left out, so it draws it from the stream;
+ *  or a reference held unread. */
 export function callAnswersAnew(blanked: string, name: string, start: number): boolean {
-  if (answersAnew(name)) return true;
+  // A reference held unread (heldOccurrences.ts) may draw when it is read.
+  if (answersAnew(name) || writesOccurrenceAt(blanked, start)) return true;
   const open = start + name.length;
   const upper = name.toUpperCase();
   if (blanked[open] !== "(" || !SAMPLERS.has(upper) || followsNameCharacter(blanked, start)) return false;

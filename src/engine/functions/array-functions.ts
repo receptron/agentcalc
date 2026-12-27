@@ -5,6 +5,7 @@
  * The rules live in array-functions-math.ts.
  */
 
+import { committedReference } from "../heldOccurrences";
 import { answersTable, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { CALC_ERROR, SPILL_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { TableShape } from "../arrayExpression";
@@ -66,7 +67,11 @@ const filterHandler: FunctionHandler = (args, context) => {
   const cut = rowLocalFiltered(args, context);
   const kept = cut === undefined ? filterTable(tableArg(args, context, 0), tableArg(args, context, 1)) : cut;
   if (kept !== null) return kept;
-  return (args[2]?.trim() ?? "") === "" ? CALC_ERROR : ifEmptyAnswer(tableArg(args, context, 2));
+  const fallback = args[2] ?? "";
+  if (fallback.trim() === "") return CALC_ERROR;
+  // A reference held unread (heldOccurrences.ts) is read here, as the reference or error it resolves to, once.
+  const held = committedReference(fallback);
+  return ifEmptyAnswer(tableArg(held === null ? args : [args[0] ?? "", args[1] ?? "", held], context, 2));
 };
 
 /** FILTER over its arguments read row by row past the sheet (rowLocalFilter.ts), array first as the

@@ -1,0 +1,94 @@
+/**
+ * The drawing references a FILTER reads only when it keeps nothing, found in a formula's text without evaluating it,
+ * so each can be held unread (heldOccurrences.ts) and resolved, once, if FILTER reads it. Permitted, and nothing else:
+ * `FILTER(range,range<op>number,OFFSET(cell,rows,cols))`, the range and cell written on the grid of the formula's own
+ * sheet, the include the same range compared with an unsigned number, and the OFFSET's rows and cols each a plain
+ * number or a draw of numbers (`drawsOnlyNumbers`, alone or as `IF(TRUE,…)`), one at least a draw. Pure.
+ */
+
+import { argumentStarts } from "./argumentStarts";
+import { drawsOnlyNumbers } from "./drawnChoiceDecider";
+import { isOnExcelGrid } from "./excelGrid";
+import { followsNameCharacter } from "./nameCharacters";
+import { blankedLiterals } from "./percentOperator";
+import { closingBracket } from "./referenceCalls";
+import { parseFunctionArgs } from "./expressionText";
+import type { Span } from "./heldDecisions";
+
+const FILTER_CALL = /FILTER\(/gi;
+const OFFSET_CALL = /^OFFSET\(/i;
+const LAMBDA_CALL = /(?<![\w.])LAMBDA(?:\.APPLY)?\(/gi;
+const CELL = String.raw`\$?[A-Z]{1,3}\$?\d+`;
+const WRITTEN_CELL = new RegExp(`^${CELL}$`, "i");
+const WRITTEN_RANGE = new RegExp(`^${CELL}:${CELL}$`, "i");
+const PLAIN_NUMBER = /^\d+(?:\.\d+)?$/;
+const COMPARISON = /^(?:<=|>=|<>|[<>=])/;
+const DRAWN_IF = /^IF\(\s*TRUE\s*,(.*)\)$/is;
+const FILTER_ARGUMENTS = 3;
+const OFFSET_ARGUMENTS = 3;
+
+/** Whether `text` is written as a cell, or a range when `range`, on the grid, with no sheet. */
+function isGridReference(text: string, range: boolean): boolean {
+  return (range ? WRITTEN_RANGE : WRITTEN_CELL).test(text) && text.split(":").every((part) => isOnExcelGrid(part.replaceAll("$", "")));
+}
+
+/** Whether `include` is `range` compared with an unsigned number. */
+function comparesRange(include: string, range: string): boolean {
+  if (!include.toUpperCase().startsWith(range.toUpperCase())) return false;
+  const rest = include.slice(range.length).trim();
+  const operator = COMPARISON.exec(rest)?.[0];
+  return operator !== undefined && PLAIN_NUMBER.test(rest.slice(operator.length).trim());
+}
+
+/** Whether an OFFSET's displacement `text` draws numbers only, written alone or as IF(TRUE,…). */
+const drawsDisplacement = (text: string): boolean => drawsOnlyNumbers(DRAWN_IF.exec(text)?.[1] ?? text);
+
+/** Whether `fallback` is OFFSET of a written cell by displacements each a plain number or a draw, one at least a draw. */
+function isDrawingOffset(fallback: string): boolean {
+  const starts = OFFSET_CALL.test(fallback) ? argumentStarts(fallback) : null;
+  if (starts?.length !== OFFSET_ARGUMENTS) return false;
+  const [base = "", ...moves] = argumentsOf(fallback);
+  const draws = moves.filter(drawsDisplacement);
+  return isGridReference(base, false) && draws.length > 0 && moves.every((move) => PLAIN_NUMBER.test(move) || drawsDisplacement(move));
+}
+
+/** The arguments of the call `call`, each without its spaces. */
+const argumentsOf = (call: string): string[] => parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1)).map((arg) => arg.trim());
+
+/** The span of the if_empty of the FILTER call starting at `start` of `formula`, when it is a permitted one; or null. */
+function heldFallback(formula: string, blanked: string, start: number): Span | null {
+  const close = closingBracket(blanked, start + "FILTER".length);
+  const call = close < 0 ? "" : formula.slice(start, close + 1);
+  const starts = argumentStarts(call);
+  if (starts?.length !== FILTER_ARGUMENTS) return null;
+  const [range = "", include = "", fallback = ""] = argumentsOf(call);
+  if (!isGridReference(range, true) || !comparesRange(include, range) || !isDrawingOffset(fallback)) return null;
+  const from = start + (starts[FILTER_ARGUMENTS - 1] ?? 0);
+  return { start: from, end: from + fallback.length };
+}
+
+/** The spans of the LAMBDA calls in literal-blanked text: a body each invocation evaluates afresh. */
+const lambdaSpans = (blanked: string): Span[] =>
+  Array.from(blanked.matchAll(LAMBDA_CALL), (match) => ({ start: match.index, end: closingBracket(blanked, match.index + match[0].length - 1) }));
+
+/** The if_empty arguments of `formula`'s permitted FILTER calls, in the order written: none inside a LAMBDA, whose
+ *  every invocation reads its own. */
+export function filterOccurrences(formula: string): Span[] {
+  const blanked = blankedLiterals(formula);
+  const lambdas = lambdaSpans(blanked);
+  const inLambda = (at: number): boolean => lambdas.some(({ start, end }) => start < at && (end < 0 || at < end));
+  return Array.from(blanked.matchAll(FILTER_CALL), (match) => match.index)
+    .filter((start) => !followsNameCharacter(blanked, start) && !inLambda(start))
+    .flatMap((start) => heldFallback(formula, blanked, start) ?? []);
+}
+
+/** `formula` with each of `spans` (in order, apart) written as what `write` answers for its text. */
+export function withSpansWritten(formula: string, spans: readonly Span[], write: (text: string) => string): string {
+  const pieces: string[] = [];
+  const from = spans.reduce((at, { start, end }) => {
+    pieces.push(formula.slice(at, start), write(formula.slice(start, end)));
+    return end;
+  }, 0);
+  pieces.push(formula.slice(from));
+  return pieces.join("");
+}
