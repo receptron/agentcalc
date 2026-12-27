@@ -151,6 +151,12 @@ describe("an INDEX range end left as before (#823)", () => {
       ["=SUM(A1:INDEX((A1:A4),INT(RAND())))", [HIGH, LOW, 0.6], "#VALUE!", 3],
       ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),TRUE))", [HIGH], "#VALUE!", 1],
       ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),true))", [HIGH], "#VALUE!", 1],
+      [`=COUNTA(${range},A1:INDEX((A1:A2,A3:A4),0))`, [HIGH], 2, 1],
+      [`=COUNTA(A1:INDEX((A1:A2,A3:A4),0),${range})`, [HIGH], 2, 1],
+      [`=COUNTA(${range},A1:INDEX((A1:A4),0))`, [HIGH], 2, 1],
+      [`=SUM(${range},true)`, [HIGH], "#VALUE!", 1],
+      [`=SUM(${range},A1:INDEX(A1:A4,IF(1,3,1),true))`, [HIGH], "#VALUE!", 1],
+      [`=SUM(Missing!A1,${range})`, [HIGH], "#REF!", 0],
       ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], "#VALUE!", 2],
       ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], "#VALUE!", 4],
     ];

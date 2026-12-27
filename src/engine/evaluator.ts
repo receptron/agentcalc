@@ -88,7 +88,7 @@ import {
 import { refusesRangeAnswer } from "./hugeTableAnswer";
 import { firstWrittenErrorAt, loneWrittenError } from "./errorLiterals";
 import { failureAsValue } from "./argumentFailure";
-import { READS_INDEX_ENDS, readsRangeAt, soleIndexEnd, standsBesideReadEnds } from "./indexRangeEnds";
+import { READS_INDEX_ENDS, readsRangeAt, soleIndexEnd, standsBesideReadEnds, writesLogical } from "./indexRangeEnds";
 import { cellErrorCode, isTypedCell } from "./cellError";
 import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
@@ -238,7 +238,7 @@ export function rangeEndsWritten(arg: string, context: EvaluatorContext): string
 function withIndexEndsRead(name: string, func: FunctionDefinition, argsStr: string, context: EvaluatorContext): string | null {
   if (!READS_INDEX_ENDS.has(name)) return null;
   const args = parseFunctionArgs(argsStr);
-  if (!readsArguments(name, func, args) || args.some((arg) => namesMissingSheet(arg, context.sheetNames))) return null;
+  if (!readsArguments(name, func, args) || args.some((arg) => namesMissingSheet(arg, context.sheetNames) || writesLogical(arg))) return null;
   const endsAt = args.map((arg, at) => readsRangeAt(name, at) && soleIndexEnd(arg, answersAlikeAgain) !== null);
   const barrier = args.findIndex((arg, at) => !endsAt[at] && !answersAlikeAgain(arg));
   const readsAt = (at: number): boolean => (barrier === -1 || at < barrier) && endsAt[at] === true;

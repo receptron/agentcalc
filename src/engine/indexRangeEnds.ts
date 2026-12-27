@@ -183,15 +183,16 @@ export function soleIndexEnd(arg: string, answersAlike: (text: string) => boolea
   const [end] = calls ?? [];
   if (calls?.length !== 1 || end === undefined || blankedLiterals(arg).includes("!")) return null;
   const call = arg.slice(end.start, end.end);
-  return answersAlike(call) || positionsDrawOnce(call) ? end : null;
+  const [reference = "", ...positions] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
+  // A union or bracketed reference is read already as one cell (referenceCalls.ts), drawing there.
+  if (!isCellReferenceArgument(reference)) return null;
+  return answersAlike(call) || positionsDrawOnce(positions) ? end : null;
 }
 
-/** Whether the INDEX call `call`'s positions call one draw beside scalar functions only, naming nothing else. */
-function positionsDrawOnce(call: string): boolean {
-  const [reference = "", ...rest] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
-  const positions = blankedLiterals(rest.join(","));
-  // A union or bracketed reference is read once already as one cell (referenceCalls.ts), drawing there.
-  if (positions.includes("{") || !isCellReferenceArgument(reference)) return false;
+/** Whether an INDEX call's positions (`written`) call one draw beside scalar functions only, naming nothing else. */
+function positionsDrawOnce(written: readonly string[]): boolean {
+  const positions = blankedLiterals(written.join(","));
+  if (positions.includes("{")) return false;
   const names = Array.from(positions.matchAll(NAME_RUN), (run) => ({
     name: run[0].toUpperCase(),
     called: positions[(run.index ?? 0) + run[0].length] === "(",
@@ -207,3 +208,9 @@ const BESIDE_READ_ENDS = new Set([...DRAWS, "NA", "INT", "ROUND", "ROUNDUP", "RO
 /** Whether `arg`, left unread beside an argument whose INDEX end is read, calls only what answers numbers
  *  (`BESIDE_READ_ENDS`): a call answering a reference (`TRIMRANGE`, `IF`, `OFFSET`) would be read otherwise beside it. */
 export const standsBesideReadEnds = (arg: string): boolean => calledNames(blankedLiterals(arg)).every((name) => BESIDE_READ_ENDS.has(name.toUpperCase()));
+
+const LOGICAL_LITERAL = /(?<![\p{L}\p{N}_.])(?:TRUE|FALSE)(?![\p{L}\p{N}_.])/iu;
+
+/** Whether `text` writes a logical literal in any spelling: the evaluator writes it in one, so the call would no longer
+ *  read as the cell's whole formula where the cell spells it otherwise. */
+export const writesLogical = (text: string): boolean => LOGICAL_LITERAL.test(blankedLiterals(text));
