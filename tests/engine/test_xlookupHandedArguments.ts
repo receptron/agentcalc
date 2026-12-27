@@ -53,8 +53,8 @@ const EMPTY_CELL_ARRAYS = [
 ];
 
 describe("an aggregate over XLOOKUP whose lookup array answers an empty cell", () => {
-  it("searches the empty cell, as the call alone does, in every match mode", () => {
-    const calls = EMPTY_CELL_ARRAYS.flatMap((array) => ["1", "-1", "0", "2"].map((mode) => `XLOOKUP(1,${array},B4,99,${mode})`));
+  it("searches the empty cell, as the call alone does, in each match mode", () => {
+    const calls = EMPTY_CELL_ARRAYS.flatMap((array) => ["1", "-1", "0", "2", "3"].map((mode) => `XLOOKUP(1,${array},B4,99,${mode})`));
     assertAggregatesAgree(calls);
     assert.deepEqual(answers(["=SUM(XLOOKUP(1,IFNA(A4,0),B4,99,1))", "=SUM(XLOOKUP(1,IF(A1=1,A4),B4,99,-1))"]), [40, 99]);
   });
@@ -66,8 +66,14 @@ describe("an aggregate over XLOOKUP whose lookup array answers an empty cell", (
   });
 
   it("decides a LAMBDA's choice for each value it is called with", () => {
-    const call = "MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,IF(x=1,A4,A1),B4,99,1))))";
-    assert.deepEqual(answers([`=SUM(${call})`, `=INDEX(${call},2)`]), [120, 40]);
+    const call = "MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,IF(x=1,A4,A1),B4,99,0))))";
+    assert.deepEqual(answers([`=SUM(${call})`, `=INDEX(${call},1)`, `=INDEX(${call},2)`]), [179, 99, 40]);
+  });
+
+  it("reads the call as the reference it picks with a trailing empty argument, as without it", () => {
+    ["XLOOKUP(1,IFNA(A4,0),B4,99,1,)", "XLOOKUP(1,IFNA(A4,0),B4,99,1)"].forEach((call) => {
+      assert.deepEqual(answers([`=${call}`, `=ROW(${call})`, `=ISREF(${call})`]), [40, 4, true], call);
+    });
   });
 });
 
@@ -86,12 +92,22 @@ describe("an aggregate over XLOOKUP whose lookup array reaches a missing sheet",
       calls.map(() => "#REF!"),
     );
   });
-
-  it("reads an array of lookup values failing so as the call alone does", () => {
-    const call = "XLOOKUP({1;2},IF(TRUE,A1:A2,Missing!A1),B1:B2)";
-    assert.deepEqual(answers([`=INDEX(${call},2)`, `=ROWS(${call})`, `=COUNTA(${call})`]), ["#REF!", "#REF!", "#REF!"]);
-  });
 });
+
+// SPARKLINE calls, `Q` a choice decided by one: the call alone and under SUM, a lifted lookup value, a return array answering
+// a value, a trailing empty argument, a drawing or LAMBDA-bound fallback, one LAMBDA called three times, an unused fallback.
+const PICKED_COUNTS: readonly (readonly [string, number])[] = [
+  ["=XLOOKUP(1,Q,B1,99)", 2],
+  ["=SUM(XLOOKUP(1,Q,B1,99))", 2],
+  ["=SUM(XLOOKUP(1,IFNA(IF(LEN(SPARKLINE({1,2}))=0,A4),0),B1,99))", 2],
+  ["=SUM(XLOOKUP(1,IF(LEN(SPARKLINE({1,2}))=0,A1:A2,A1),B1,99))", 1],
+  ["=SUM(XLOOKUP({1;2},Q,B1+0,99,1))", 4],
+  ["=SUM(XLOOKUP(1,Q,B1+0,))", 2],
+  ["=SUM(XLOOKUP(1,Q,B1,RAND()))", 2],
+  ['=SUM(MAP({"cat";"dog"},LAMBDA(x,SUM(XLOOKUP(1,Q,B1+0,LEN(x),1)))))', 4],
+  ["=SUM(MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,Q,B1,99,0)))))", 6],
+  ["=SUM(XLOOKUP(1,A1,B1,IF(LEN(SPARKLINE({1,2}))=0,A1,A2)))", 0],
+];
 
 describe("a pick over handed arguments", () => {
   it("keeps a reference picked beside an unused branch naming a missing sheet", () => {
@@ -112,30 +128,35 @@ describe("a pick over handed arguments", () => {
         [formula, null, "=SEQUENCE(2)", 40],
         [null, "=SEQUENCE(1,2,10)", null, null],
       ]);
-    const call = "XLOOKUP(IFNA(B2,0),IFERROR(C1,0),D1,99,1)";
-    const expected = [
-      [99, null, "#SPILL!", 40],
-      [null, 10, 11, null],
-    ];
-    assert.deepEqual(spills(`=${call}`), expected);
-    assert.deepEqual(spills(`=SUM(${call})`), expected);
+    const laidOut = [null, "#SPILL!", 40];
+    ["IFNA(B2,0)", "SEQUENCE(1,1,B2)"].forEach((value) => {
+      const call = `XLOOKUP(${value},IFERROR(C1,0),D1,99,1)`;
+      [`=${call}`, `=SUM(${call})`].forEach((formula) =>
+        assert.deepEqual(
+          spills(formula),
+          [
+            [99, ...laidOut],
+            [null, 10, 11, null],
+          ],
+          formula,
+        ),
+      );
+    });
+    assert.deepEqual(spills("=SUM(XLOOKUP(SEQUENCE(2,1,B2),IFERROR(C1,0),D1,99,1))")[0], [198, ...laidOut]);
   });
 
-  it("decides a choice once whether the pick holds or the call is then evaluated", () => {
+  it("decides a choice as often under an aggregate as alone, and a choice unused on a hit not at all", () => {
     const definition = functionRegistry.get("SPARKLINE");
     assert.ok(definition);
     const calls: number[] = [];
     functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
     const callsFor = (formula: string): number => {
       calls.length = 0;
-      answers([formula]);
+      answers([formula.replaceAll("Q", "IF(LEN(SPARKLINE({1,2}))=0,A4,A1)")]);
       return calls.length;
     };
     try {
-      ["IF(LEN(SPARKLINE({1,2}))=0,A4,A1)", "IFNA(IF(LEN(SPARKLINE({1,2}))=0,A4),0)", "IF(LEN(SPARKLINE({1,2}))=0,A1:A2,A1)"].forEach((array) => {
-        const call = `XLOOKUP(1,${array},B1,99)`;
-        assert.equal(callsFor(`=SUM(${call})`), callsFor(`=${call}`), call);
-      });
+      PICKED_COUNTS.forEach(([formula, expected]) => assert.equal(callsFor(formula), expected, formula));
     } finally {
       functionRegistry.register(definition);
     }

@@ -1,39 +1,43 @@
 /**
- * A call's arguments as the evaluator hands them to its handler, kept for the cell being calculated once a pick
- * (chosenArgument.ts) has handed them: the call evaluated after the pick declines takes that decision rather than
- * deciding again. One frame per cell, as cells nest deep; outside any frame nothing is kept.
+ * An argument as the evaluator hands it to a call's handler, kept once a pick (chosenArgument.ts) has handed it: the
+ * call evaluated after the pick declines takes that decision rather than deciding again. A handing lives in the frame of
+ * the formula evaluation it was made in, so another evaluation of the same text (a LAMBDA called again) decides anew;
+ * outside every frame nothing is kept.
  */
 
-type Hand = () => string[];
+type Hand = () => string;
 
-const frame: { kept: Map<string, readonly string[]> | null } = { kept: null };
+const frames: (Map<string, string> | null)[] = [];
 
-/** `calculate`'s answer with handed arguments kept for this cell only, the enclosing cell's restored after. */
+/** `calculate`'s answer with a frame of its own for the handings made while it runs, dropped after. */
 export function withHandedArgumentsKept<Answer>(calculate: () => Answer): Answer {
-  const enclosing = frame.kept;
-  frame.kept = new Map();
+  frames.push(null);
   try {
     return calculate();
   } finally {
-    frame.kept = enclosing;
+    frames.pop();
   }
 }
 
-/** What `hand` answers for the call keyed `key`, kept for the call's own evaluation; a pick asking again reads it. */
-export function handedForPick(key: string, hand: Hand): string[] {
-  const kept = frame.kept;
-  if (kept === null) return hand();
-  const known = kept.get(key);
-  if (known !== undefined) return [...known];
+/** The frame holding `key`, innermost first. */
+const frameHolding = (key: string): Map<string, string> | undefined => frames.findLast((frame) => frame?.has(key) === true) ?? undefined;
+
+/** What `hand` answers for the argument keyed `key`, kept in the innermost frame for the call's own evaluation. */
+export function handedForPick(key: string, hand: Hand): string {
+  const known = frameHolding(key)?.get(key);
+  if (known !== undefined || frames.length === 0) return known ?? hand();
   const handed = hand();
-  kept.set(key, handed);
-  return [...handed];
+  const innermost = frames.length - 1;
+  const kept = frames[innermost] ?? new Map<string, string>();
+  frames[innermost] = kept.set(key, handed);
+  return handed;
 }
 
-/** What a pick handed for the call keyed `key`, taken once, or `hand`'s answer where no pick handed it. */
-export function handedForCall(key: string, hand: Hand): string[] {
-  const known = frame.kept?.get(key);
+/** What a pick handed for the argument keyed `key`, taken once, or `hand`'s answer where no pick handed it. */
+export function handedForCall(key: string, hand: Hand): string {
+  const frame = frameHolding(key);
+  const known = frame?.get(key);
   if (known === undefined) return hand();
-  frame.kept?.delete(key);
-  return [...known];
+  frame?.delete(key);
+  return known;
 }

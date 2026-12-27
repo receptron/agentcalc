@@ -7,7 +7,6 @@
 import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
-import { withHandedArgumentsKept } from "./handedArgumentsKept";
 import { catchesUntoldIn } from "./answeredReferences";
 import { withDrawnIndexAreaDecided } from "./drawnIndexArea";
 import { cellMayHoldDecisions } from "./decisionReader";
@@ -364,13 +363,11 @@ function openSheet(
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
         withCellHolding(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals), () =>
-          withHandedArgumentsKept(() =>
-            evaluateAnswer(
-              withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-              { row, col },
-              arrayRanges.has(positionKey),
-              resolved === source,
-            ),
+          evaluateAnswer(
+            withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+            { row, col },
+            arrayRanges.has(positionKey),
+            resolved === source,
           ),
         ),
       );

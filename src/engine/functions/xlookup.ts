@@ -5,6 +5,7 @@ import {
   functionRegistry,
   numberArgument,
   answersTable,
+  isPublicBuiltIn,
   isRangeWithNonReferenceText,
   rawRangeReader,
   requiredArg,
@@ -35,6 +36,7 @@ import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
+import { answersValueByGrammar } from "../valueGrammar";
 import {
   blankKeepingLookupValue,
   exactMatchIndex,
@@ -158,15 +160,25 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
  *  its lookup array is, as Excel answers one; or its if_not_found when nothing matches. Null for an array of
  *  lookup values (it answers element by element), a return array that is no reference, and any error the
  *  lookup answers or throws: the call is then evaluated as it always is. */
-export const xlookupChosenArgument = (args: string[], context: FunctionContext): string | null => {
-  const [lookupArg = "", , returnArray = ""] = args;
-  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
+export const xlookupChosenArgument = (written: string[], context: FunctionContext): string | null => {
+  if (!mayPick(written)) return null;
+  // Handed as the call alone is handed them, only once the pick is known not to decline from the text alone.
+  const args = context.argumentsAsHanded?.("XLOOKUP", written) ?? written;
+  const [, , returnArray = ""] = args;
   const returnReference = referenceNamedBy(returnArray, context) ?? returnArray;
   const returnBounds = writesMissingSheet(returnReference, context.sheetNames) ? null : writtenBounds(returnReference);
   if (returnBounds === null) return null;
   const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context.sheetNames));
   return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
 };
+
+/** Whether a call written with `args` may be picked: one lookup value, as a lookup value answering a table is lifted
+ *  before the call is handed anything, and a return array that may answer a reference. */
+function mayPick(args: string[]): boolean {
+  const [lookupArg = "", , returnArray = ""] = args;
+  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return false;
+  return !answersValueByGrammar(returnArray, isPublicBuiltIn);
+}
 
 /** `args` with `lookupArray` searched in place of the one written. */
 const searchedWith = (args: string[], lookupArray: string): string[] => args.map((arg, place) => (place === 1 ? lookupArray : arg));

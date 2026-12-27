@@ -3,14 +3,15 @@
  * rather than its value.
  */
 import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
-import { functionRegistry, answersChosenArgument, answersTable, liftedOperands, type FunctionContext } from "./registry";
+import { functionRegistry, answersChosenArgument, answersTable, handedArguments, isPublicBuiltIn, liftedOperands, type FunctionContext } from "./registry";
+import { emptyArgumentsAsRead } from "./emptyArgumentRefusal";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
 import { keepsOperand } from "./computedRangeReads";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
-import { DEFERRED_CALL, isEngineName } from "./boundNames";
+import { DEFERRED_CALL } from "./boundNames";
 import { handedForCall, handedForPick } from "./handedArgumentsKept";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
@@ -72,29 +73,47 @@ const STAND_IN = (): FormulaValue => 0;
 /** The reference a call a LET binds answers (`INDEX(A1:A5,3)` → `A3`), as LET's handler binds it. */
 const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...handingArguments(context), functionName: "LET" });
 
-/** `context` handing a picking call's arguments to its pick as the evaluator hands them to its handler, kept for the call. */
+/** `context` handing a picking call's arguments to its pick as the evaluator hands them to its handler (`pickedArguments`). */
 const handingArguments = (context: EvaluatorContext): EvaluatorContext & Pick<FunctionContext, "argumentsAsHanded"> => ({
   ...context,
-  argumentsAsHanded: (name, args) => {
-    const hand = (): string[] => argumentsAsReferences(name, args, context);
-    return keepsHanding(args) ? handedForPick(handingKey(name, args, context), hand) : hand();
-  },
+  argumentsAsHanded: (name, args) => pickedArguments(name, args, context),
 });
 
-/** A call's arguments as handed to its handler, taking the handing a pick of the same call in this cell made. */
-const callArgumentsAsReferences = (name: string, args: string[], context: EvaluatorContext): string[] => {
-  const hand = (): string[] => argumentsAsReferences(name, args, context);
-  return keepsHanding(args) ? handedForCall(handingKey(name, args, context), hand) : hand();
-};
+/** A picking call's arguments read as its handler is given them (empty places, a trailing empty one), each handed as the
+ *  evaluator hands it and kept for the call; a place the call reads only when needed is left as written, its decision the
+ *  pick's to take. */
+function pickedArguments(name: string, written: string[], context: EvaluatorContext): string[] {
+  const definition = functionRegistry.get(name);
+  const args = definition === undefined ? written : handedArguments(emptyArgumentsAsRead(name, written), definition);
+  return handedEach(name, args, context, (place, hand) => (readsArgumentWhenNeeded(name, place) ? null : keptBy(handedForPick, hand)));
+}
 
-/** Whether the handing of `args` may be kept: each answers alike again and writes no name the engine binds, as a LAMBDA's
- *  value may stand behind the same text with another value. */
-const keepsHanding = (args: string[]): boolean => args.every((arg) => answersAlikeAgain(arg) && !writesEngineName(blankedLiterals(arg)));
+/** A call's arguments as handed to its handler, each taking the handing a pick of the same call made in this evaluation. */
+const callArgumentsAsReferences = (name: string, args: string[], context: EvaluatorContext): string[] =>
+  handedEach(name, args, context, (_place, hand) => keptBy(handedForCall, hand));
 
-const writesEngineName = (blanked: string): boolean => Array.from(blanked.matchAll(NAME_RUN), ([name]) => name).some(isEngineName);
+interface ArgumentHanding {
+  key: string;
+  arg: string;
+  hand: () => string;
+}
 
-const handingKey = (name: string, args: string[], context: EvaluatorContext): string =>
-  [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, ...args].join(KEY_SEPARATOR);
+/** `hand`'s answer through `keep` where the argument answers alike again; any other argument handed anew. */
+const keptBy = (keep: (key: string, hand: () => string) => string, { key, arg, hand }: ArgumentHanding): string =>
+  answersAlikeAgain(arg) ? keep(key, hand) : hand();
+
+/** `args` as the evaluator hands them, each through `handing` (null leaves the argument as written). */
+function handedEach(name: string, args: string[], context: EvaluatorContext, handing: (place: number, hand: ArgumentHanding) => string | null): string[] {
+  if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
+  return args.map((written, place) => {
+    const arg = withoutGroupingBrackets(written);
+    const hand = (): string => handedArgument(name, place, arg, context);
+    return handing(place, { key: handingKey(name, place, arg, context), arg, hand }) ?? written;
+  });
+}
+
+const handingKey = (name: string, place: number, arg: string, context: EvaluatorContext): string =>
+  [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, place, arg].join(KEY_SEPARATOR);
 
 // No formula text holds this character, so the parts of a key never run together.
 const KEY_SEPARATOR = "\u0000";
@@ -139,9 +158,6 @@ function takesLetArguments(count: number): boolean {
   const definition = functionRegistry.get("LET");
   return definition !== undefined && takesArgumentCount(definition, count);
 }
-
-/** Whether `name` is a built-in function a formula may write, the engine's own internal ones left out. */
-const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
 
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
 const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean }): PassingReader => ({
@@ -264,11 +280,10 @@ const writesList = (formula: string): boolean => {
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
 
-/** A function's arguments, a choosing call that answers a reference handed over as that reference, as
+/** A function's argument, a choosing call that answers a reference handed over as that reference, as
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
-function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
-  if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return args.map(withoutGroupingBrackets).map((arg, place) => referenceAnsweredBy(arg, context, true) ?? slicedArgument(name, place, arg, context) ?? arg);
+function handedArgument(name: string, place: number, arg: string, context: EvaluatorContext): string {
+  return referenceAnsweredBy(arg, context, true) ?? slicedArgument(name, place, arg, context) ?? arg;
 }
 
 /** A slice at `place` handed over as its reference, unless the function reads that place only when it needs it. */
@@ -276,17 +291,7 @@ function slicedArgument(name: string, place: number, arg: string, context: Evalu
   return readsArgumentWhenNeeded(name, place) ? null : slicedReferenceBy(arg, context);
 }
 
-export {
-  argumentsAsReferences,
-  blankAnswerFor,
-  blankChosenBy,
-  boundReferenceOf,
-  calledReferenceOf,
-  callArgumentsAsReferences,
-  handingArguments,
-  passingReader,
-  referencedOperands,
-};
+export { blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, callArgumentsAsReferences, handingArguments, passingReader, referencedOperands };
 
 // Names a catching cell may not write anywhere, called or not: a binding may stand for a built-in whose arguments the
 // alike reading takes as unread, and a draw or sampler may run where an enclosing call is refused only after lifting.

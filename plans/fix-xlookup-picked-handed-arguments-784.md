@@ -15,16 +15,20 @@ order spills were laid out in).
 
 The picker no longer reconstructs the evaluator's decision; it is handed the same one.
 
-- `registry.ts`: `FunctionContext.argumentsAsHanded`, the call's arguments as the evaluator hands them to its handler.
-- `answeredReferences.ts` `handingArguments` gives a context that hands them through `argumentsAsReferences`; the
-  evaluator's function context and the reference probes that reach the picker (`boundReferenceOf`, `calledReferenceOf`,
-  `decisionsHeld.ts`) carry it.
-- `chosenArgument.ts` `pickedArgument` gives the pick the handed arguments. Where the pick leaves a fallback it reads only
-  when needed (`leavesFallback`), that place is handed as written, so its draw stays the pick's.
-- `handedArgumentsKept.ts`: the handing a pick makes is kept for the cell being calculated, and the call evaluated after
-  the pick declines (`callArgumentsAsReferences`) takes it rather than deciding again, so a choice is decided as often
-  under an aggregate as alone. Kept only where each argument answers alike again and writes no name the engine binds
-  (a LAMBDA's value may stand behind the same text). One frame per cell, opened in `calculator.ts`.
+- `registry.ts`: `FunctionContext.argumentsAsHanded`, a call's arguments as the evaluator hands them to its handler.
+- `answeredReferences.ts` `handingArguments` gives a context carrying it; the evaluator's function context and the
+  reference probes that reach the picker (`boundReferenceOf`, `calledReferenceOf`, `decisionsHeld.ts`) carry it.
+  `pickedArguments` first reads the arguments as the handler is given them (`emptyArgumentsAsRead`, a trailing empty
+  one dropped by `handedArguments`), then hands each as `argumentsAsReferences` did (`handedArgument`). A place the
+  call reads only when needed (XLOOKUP's if_not_found) is left as written: its decision is taken only when it is picked.
+- `xlookup.ts` `xlookupChosenArgument` asks for the handed arguments only after `mayPick` has declined, from the text
+  alone, a lookup value answering a table (the call alone is lifted before anything is handed) and a return array
+  that answers a value by its grammar (`answersValueByGrammar`), so neither is decided ahead.
+- `handedArgumentsKept.ts`: each argument a pick hands is kept in the frame of the formula evaluation it was made in
+  (opened in `evaluator.ts` around `evaluateReferenced`), and the call evaluated after a declined pick
+  (`callArgumentsAsReferences`) takes it once rather than deciding again. Kept only for an argument that answers alike
+  again. Another evaluation of the same text (a LAMBDA called again) has its own frame and decides anew; within one
+  evaluation, identical argument text is decided once.
 
 The arguments are handed in the order the call alone hands them, so spills are laid out in that order, and a pick
 naming a missing sheet still declines before anything is handed (`pickedArgument`'s `namesMissingSheet` check).
@@ -44,7 +48,8 @@ handed `A1`, so these now read the reference it picks (`test_xlookupPickedLookup
 
 ## Tests
 
-`tests/engine/test_xlookupHandedArguments.ts`: the #667 and #784 forms in every match mode, alone and under SUM,
+`tests/engine/test_xlookupHandedArguments.ts`: the #667 and #784 forms in match modes 1, -1, 0, 2 and 3, alone and under SUM,
 AVERAGE, MIN and MAX; a calculated lookup value naming an empty cell; a LAMBDA called with different values; #780's
 acceptance cases (a reference picked beside an unused missing-sheet branch, competing spills); #592's missing-sheet
-forms; and a choice decided as often under SUM as alone.
+forms; a trailing empty argument; and SPARKLINE counts alone and under SUM (lifted lookup values, value return arrays,
+drawing and LAMBDA-bound fallbacks, a LAMBDA called again, an unused fallback on a hit).

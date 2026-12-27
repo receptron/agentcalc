@@ -24,6 +24,7 @@ import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { liftedOnce } from "./liftedOnce";
 import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
+import { withHandedArgumentsKept } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
@@ -394,7 +395,9 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
   const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(writtenFormula, givenContext) };
-  return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
+  return withHandedArgumentsKept(() =>
+    withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context)),
+  );
 }
 
 const standingFor = cellStanding(evaluateKeepingBlanks);

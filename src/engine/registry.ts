@@ -478,6 +478,9 @@ export const isCallableName = (name: string): boolean => FUNCTION_NAME.test(name
 export const isFunctionValueName = (name: string): boolean =>
   FUNCTION_NAME.test(name) && functionRegistry.hasFunction(name) && functionRegistry.get(name)?.internal !== true;
 
+/** Whether `name` is a built-in function a formula may write, the engine's own internal ones left out. */
+export const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
+
 /**
  * Lenient numeric coercion for range aggregation: anything unreadable is 0.
  * PINNED behaviour (booleans are 0, not Excel's 1/0) — the string parsing lives

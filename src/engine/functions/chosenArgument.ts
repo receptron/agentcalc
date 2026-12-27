@@ -182,24 +182,8 @@ function pickedArgument(arg: string, context: FunctionContext): string | null {
   const { name, pick, args } = reading.picking;
   // Such a call is evaluated as written, where a missing sheet it always reads decides its error.
   if (args.some((text, place) => !readsArgumentWhenNeeded(name, place) && namesMissingSheet(text, context.sheetNames))) return null;
-  const picked = pick(handedArguments(name, args, context, reading.leavesFallback), {
-    ...context,
-    functionName: name,
-    isBlankReference: context.isBlankReference ?? namesBlankCell(context),
-  });
+  const picked = pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
   return picked === null || !reading.leavesFallback || readAheadAlike(picked) ? picked : null;
-}
-
-/** `args` as the evaluator hands them to the call's handler, so the pick searches what the call alone searches (an empty
- *  cell a catcher or choice answers); a place read only when needed stays as written where its draw is left for the pick. */
-function handedArguments(name: string, args: string[], context: FunctionContext, leavesFallback: boolean): string[] {
-  const handed = context.argumentsAsHanded;
-  if (handed === undefined) return args;
-  const kept = (place: number): boolean => leavesFallback && readsArgumentWhenNeeded(name, place);
-  return handed(
-    name,
-    args.map((arg, place) => (kept(place) ? "" : arg)),
-  ).map((arg, place) => (kept(place) ? (args[place] ?? arg) : arg));
 }
 
 /** Whether `text` may be decided ahead of its own evaluation: it answers alike when evaluated again, or it is a
