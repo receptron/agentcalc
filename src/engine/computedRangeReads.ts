@@ -10,13 +10,12 @@ import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
-import { formulaTokens } from "./formulaTokens";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
 import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
-import { SPREADSHEET_ERRORS, isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { isFormulaError, propagatedError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
 import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
@@ -111,17 +110,6 @@ export const keepsOperand = (text: string): boolean => {
 /** Whether `text` is written exactly once across `args`, inside another argument included. */
 const ARGUMENT_JOINT = "\u0000";
 const writtenOnce = (args: readonly string[], text: string): boolean => args.join(ARGUMENT_JOINT).split(text).length === 2;
-
-/** Whether `text` is written exactly once across `args` where it is calculated: as a run of the formula's own tokens, so
- *  a copy inside a text literal, or one inside a longer name or number (`myDSUM(`, `+10` for `+1`), is not one. */
-export const calculatedOnce = (args: readonly string[], text: string): boolean => {
-  const wanted = tokenTexts(text);
-  if (wanted.length === 0) return false;
-  const written = args.flatMap((arg) => [...tokenTexts(arg), ARGUMENT_JOINT]);
-  return written.filter((_, at) => wanted.every((piece, offset) => written[at + offset] === piece)).length === 1;
-};
-
-const tokenTexts = (text: string): string[] => formulaTokens(text, SPREADSHEET_ERRORS).map((token) => token.text);
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
@@ -242,11 +230,24 @@ const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [
 /** The table `values` kept for an argument read ahead, blank elements kept; undefined where none was kept, or where
  *  its text is written elsewhere among `args` too, as the value kept may then be another place's reading of it. */
 export const keptTableIn =
-  (values: ReadonlyMap<string, FormulaValue>, args: readonly string[], isOnce: typeof writtenOnce = writtenOnce) =>
+  (values: ReadonlyMap<string, FormulaValue>, args: readonly string[]) =>
   (arg: string): CellArray | undefined => {
     const key = keptKey(arg);
-    const value = isOnce(args, key) ? values.get(key) : undefined;
+    const value = writtenOnce(args, key) ? values.get(key) : undefined;
     return value === undefined ? undefined : grid(value);
+  };
+/** Each value a call's range places read ahead anew, by the text read. */
+export type RangePlaceReads = Map<string, FormulaValue[]>;
+
+/** The table read ahead for an argument, blank elements kept: only where that text was read once for the call and no
+ *  other argument of the call is written alike, so the value is that argument's own reading. */
+export const readAheadTableIn =
+  (reads: ReadonlyMap<string, readonly FormulaValue[]>, args: readonly string[]) =>
+  (arg: string): CellArray | undefined => {
+    const key = keptKey(arg);
+    const [value, ...more] = reads.get(key) ?? [];
+    const alone = args.filter((written) => keptKey(written) === key).length === 1;
+    return value === undefined || more.length > 0 || !alone ? undefined : grid(value);
   };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
-import { calculatedOnce } from "../../src/engine/computedRangeReads.ts";
+import { readAheadTableIn } from "../../src/engine/computedRangeReads.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // A1:A3 hold 1, 2, 3 and A4 is blank; B1:B4 hold 10, 20, 30, 40.
@@ -24,18 +24,21 @@ function answersOnS(formulas: readonly string[]): CellValue[] {
   return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
 }
 
-/** What `formula` answers on S and how many times `name` is called while it is calculated. */
-function answerAndCalls(name: string, formula: string): { answer: CellValue; calls: number } {
+/** What `run` answers and how many times `name` is called while it runs. */
+function withCalls<T>(name: string, run: () => T): { answer: T; calls: number } {
   const definition = functionRegistry.get(name);
   assert.ok(definition);
   const calls: number[] = [];
   functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
   try {
-    return { answer: answersOnS([formula])[0] ?? null, calls: calls.length };
+    return { answer: run(), calls: calls.length };
   } finally {
     functionRegistry.register(definition);
   }
 }
+
+/** What `formula` answers on S and how many times `name` is called while it is calculated. */
+const answerAndCalls = (name: string, formula: string) => withCalls(name, () => answersOnS([formula])[0] ?? null);
 
 // What main answers where the lookup array is written again as the return array: each place calculates its own.
 const DUPLICATE_ON_MAIN = { answer: "#N/A", calls: 3 };
@@ -58,53 +61,44 @@ describe("a one-value lookup array that is a Database call or a chart", () => {
   it("answers its error, calculated once", () => {
     assert.deepEqual(answerAndCalls("DSUM", "=XMATCH(2,DSUM(A1:B2,1,A9:A9))"), { answer: "#VALUE!", calls: 1 });
   });
+});
 
+// n, v and a computed criterion over each row; the criterion draws once per row, and C2 once for itself.
+const DRAWING_ROWS = [
+  ["n", "v", "c"],
+  [1, 10, "=RAND()<0.7"],
+  [2, 20, null],
+  [3, 30, null],
+];
+const DRAWN_DSUM = "DSUM(A1:B4,2,C1:C2)";
+// Other!A2 holds 7, for a fallback reading another sheet.
+const OTHER_SHEET = { name: "Other", data: [[{ v: null }], [{ v: 7 }]] };
+
+/** What `formula` in D1 beside the drawing rows answers, how many draws it takes from `script`, and its DSUM calls. */
+function drawnAnswer(formula: string, script: readonly number[]): { answer: CellValue; draws: number; calls: number } {
+  const data = DRAWING_ROWS.map((row, at) => [...row, at === 0 ? formula : null].map((v) => ({ v })));
+  const sheet = () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }, OTHER_SHEET])[0]?.data[0]?.[3] ?? null;
+  const { answer, calls } = withCalls("DSUM", () => withScriptedDraws(script, sheet));
+  return { ...answer, calls };
+}
+
+const DRAWS = [0.5, 0.9, 0.1, 0.2, 0.3, 0.9, 0.9, 0.9, 0.9, 0.9];
+
+describe("a drawing Database call as the lookup array", () => {
   it("draws a criteria cell's draws once, the answer from them, so a later draw is the next one", () => {
-    // n, v and a computed criterion over each row; the criterion draws once per row, and C2 once for itself.
-    const rows = [
-      ["n", "v", "c"],
-      [1, 10, "=RAND()<0.7"],
-      [2, 20, null],
-      [3, 30, null],
-    ];
-    const data = rows.map((row, at) => [...row, at === 0 ? '=XMATCH(50,DSUM(A1:B4,2,C1:C2))&"|"&RAND()' : null].map((v) => ({ v })));
-    const { answer, draws } = withScriptedDraws(
-      [0.5, 0.9, 0.1, 0.2, 0.3],
-      () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[3],
-    );
-    assert.deepEqual({ answer, draws }, { answer: "1|0.3", draws: 5 });
+    assert.deepEqual(drawnAnswer(`=XMATCH(50,${DRAWN_DSUM})&"|"&RAND()`, DRAWS), { answer: "1|0.3", draws: 5, calls: 1 });
   });
 
-  it("draws once beside a fallback whose name ends in the call's", () => {
-    const rows = [
-      ["n", "v", "c"],
-      [1, 10, "=RAND()<0.7"],
-      [2, 20, null],
-      [3, 30, null],
-    ];
-    const fallback = (name: string) => `LET(${name},LAMBDA(db,field,criteria,7),${name}(A1:B4,2,C1:C2))`;
-    const answerFor = (name: string) => {
-      const data = rows.map((row, at) => [...row, at === 0 ? `=XLOOKUP(50,DSUM(A1:B4,2,C1:C2),B4,${fallback(name)})` : null].map((v) => ({ v })));
-      return withScriptedDraws([0.5, 0.9, 0.1, 0.2], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[3]);
-    };
-    assert.deepEqual(answerFor("myDSUM"), answerFor("myTotal"));
-    assert.deepEqual(answerFor("myTotal"), { answer: 30, draws: 4 });
+  it("is calculated once whatever an unused fallback spells, a copy of it included", () => {
+    const once = { answer: 30, draws: 4, calls: 1 };
+    const fallbacks = ['"missing"', `"a""${DRAWN_DSUM}"`, `LET(myDSUM,LAMBDA(db,field,criteria,7),myDSUM(A1:B4,2,C1:C2))`, `${DRAWN_DSUM}+10`];
+    fallbacks.forEach((fallback) => assert.deepEqual(drawnAnswer(`=XLOOKUP(51,${DRAWN_DSUM}+1,B4,${fallback})`, DRAWS), once, fallback));
+    ["Other!A2", "Other!A3"].forEach((cell) => assert.deepEqual(drawnAnswer(`=XLOOKUP(51,A2+${DRAWN_DSUM},B4,${cell}+${DRAWN_DSUM})`, DRAWS), once, cell));
   });
 
-  it("draws once beside a fallback that continues the lookup array's last number", () => {
-    const rows = [
-      ["n", "v", "c"],
-      [1, 10, "=RAND()<0.7"],
-      [2, 20, null],
-      [3, 30, null],
-    ];
-    const answerFor = (fallback: string) => {
-      const formula = `=XLOOKUP(51,DSUM(A1:B4,2,C1:C2)+1,B4,${fallback})`;
-      const data = rows.map((row, at) => [...row, at === 0 ? formula : null].map((v) => ({ v })));
-      return withScriptedDraws([0.5, 0.9, 0.1, 0.2], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[3]);
-    };
-    assert.deepEqual(answerFor("DSUM(A1:B4,2,C1:C2)+10"), { answer: 30, draws: 4 });
-    assert.deepEqual(answerFor("DSUM(A1:B4,2,C1:C2)+9"), { answer: 30, draws: 4 });
+  it("is calculated once more for each other place it is written in, and as on main where written alike as another argument", () => {
+    assert.deepEqual(drawnAnswer(`=XLOOKUP(50,${DRAWN_DSUM},LEN("a""b")+${DRAWN_DSUM},99)`, DRAWS), { answer: "#N/A", draws: 7, calls: 2 });
+    assert.deepEqual(drawnAnswer(`=XLOOKUP(50,${DRAWN_DSUM},${DRAWN_DSUM})`, DRAWS), { answer: "#N/A", draws: 10, calls: 3 });
   });
 });
 
@@ -118,21 +112,15 @@ describe("a one-value lookup array the evaluator keeps", () => {
   });
 });
 
-describe("calculatedOnce", () => {
-  it("counts a copy written outside a text literal", () => {
-    assert.equal(calculatedOnce(["2", "DSUM(A,1)", "B4"], "DSUM(A,1)"), true);
-    assert.equal(calculatedOnce(["2", "DSUM(A,1)", "DSUM(A,1)"], "DSUM(A,1)"), false);
-    assert.equal(calculatedOnce(["2", "DSUM(A,1)", "SUM(DSUM(A,1))"], "DSUM(A,1)"), false);
-    assert.equal(calculatedOnce(['DSUM(A,"x")', 'DSUM(A,"x")'], 'DSUM(A,"x")'), false);
+describe("readAheadTableIn", () => {
+  it("answers a value read once for an argument written once", () => {
+    assert.deepEqual(readAheadTableIn(new Map([["D(1)", [5]]]), ["2", "D(1)", "B4"])("D(1)"), [[5]]);
+    assert.deepEqual(readAheadTableIn(new Map([["D(1)", [[[1, 2]]]]]), ["2", " D(1) "])("D(1)"), [[1, 2]]);
   });
 
-  it("passes over a copy inside a text literal and a call that differs only inside one", () => {
-    assert.equal(calculatedOnce(["DSUM(A,1)", '"DSUM(A,1)"'], "DSUM(A,1)"), true);
-    assert.equal(calculatedOnce(['DSUM(A,"1")', 'DSUM(A,"2")'], 'DSUM(A,"1")'), true);
-    assert.equal(calculatedOnce(["DSUM(A,1)", "myDSUM(A,1)"], "DSUM(A,1)"), true);
-    assert.equal(calculatedOnce(["DSUM(A,1)+1", "DSUM(A,1)+10"], "DSUM(A,1)+1"), true);
-    assert.equal(calculatedOnce(["DSUM(A,1)+1", "2*DSUM(A,1)+1"], "DSUM(A,1)+1"), false);
-    assert.equal(calculatedOnce(["2", "B4"], "DSUM(A,1)"), false);
-    assert.equal(calculatedOnce([], ""), false);
+  it("answers nothing for an argument read twice, written alike twice, or not read", () => {
+    assert.equal(readAheadTableIn(new Map([["D(1)", [5, 6]]]), ["2", "D(1)"])("D(1)"), undefined);
+    assert.equal(readAheadTableIn(new Map([["D(1)", [5]]]), ["D(1)", "(D(1))"])("D(1)"), undefined);
+    assert.equal(readAheadTableIn(new Map(), ["2", "D(1)"])("D(1)"), undefined);
   });
 });

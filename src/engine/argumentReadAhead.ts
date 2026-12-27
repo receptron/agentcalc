@@ -3,7 +3,7 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
-import { callsOnlyPureFunctions, keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
+import { callsOnlyPureFunctions, keptKey, readKeeping, type DrawnKeys, type RangePlaceReads } from "./computedRangeReads";
 import { randomCallsMade } from "./randomCalls";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { answersTable, functionRegistry, isRangeWithNonReferenceText } from "./registry";
@@ -113,13 +113,16 @@ const readAheadFirst =
 const rangeReader = (context: EvaluatorContext): ((text: string) => FormulaValue) =>
   context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
 
-/** `read`, answering a value kept in `values` first and keeping there a value the call may reuse; every value it
- *  answers is noted in `noted` too, kept or not. */
+/** `read`, answering a value kept in `values` first and keeping there a value the call may reuse; each value it reads
+ *  anew is noted in `noted` too, kept or not. */
 const keepingIn =
-  (values: Map<string, FormulaValue>, context: EvaluatorContext, read: (arg: string) => FormulaValue, noted?: Map<string, FormulaValue>) =>
+  (values: Map<string, FormulaValue>, context: EvaluatorContext, read: (arg: string) => FormulaValue, noted?: RangePlaceReads) =>
   (arg: string): FormulaValue => {
-    const value = values.get(keptKey(arg)) ?? readKeeping(arg, read, context.currentCell, (kept) => values.set(keptKey(arg), kept));
-    noted?.set(keptKey(arg), value);
+    const key = keptKey(arg);
+    const kept = values.get(key);
+    if (kept !== undefined) return kept;
+    const value = readKeeping(arg, read, context.currentCell, (keeping) => values.set(key, keeping));
+    noted?.set(key, [...(noted.get(key) ?? []), value]);
     return value;
   };
 
@@ -127,7 +130,7 @@ const keepingIn =
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). A choice handing a draw to a
  *  helper draws as one calling it does, so it is not read ahead either. */
-const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>, noted?: Map<string, FormulaValue>): RangeReading => ({
+const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>, noted?: RangePlaceReads): RangeReading => ({
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) =>
     evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
