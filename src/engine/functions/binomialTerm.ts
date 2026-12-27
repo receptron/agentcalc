@@ -8,6 +8,7 @@
  */
 
 import { log1pmx } from "./log1pmx";
+import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import { logGamma, stirlingCorrection } from "./special-functions";
 
 const HALF = 0.5;
@@ -123,6 +124,34 @@ export function binomialTermOfSides(x: number, rest: number, p: number, q: numbe
   const exponent = saddleExponent(x, rest, x + rest, deviances);
   const [small, big] = x < rest ? [x, rest] : [rest, x];
   return (Math.exp(exponent) * Math.sqrt(1 + small / big)) / (Math.sqrt(small) * SQRT_2PI);
+}
+
+/** ln((y + s)/s) = ln(1 + αy), formed from α so it is kept where s = 1/α passes the largest double; from the logs
+ *  apart where αy does. */
+function logTotalOverSize(y: number, alpha: number): number {
+  const product = alpha * y;
+  return Number.isFinite(product) ? Math.log1p(product) : Math.log(alpha) + Math.log(y);
+}
+
+/** ln(1 + αμ)/α, a zero count's −log mass: μ where αμ is below the normal doubles (the ratio ln(1 + v)/v rounds to 1
+ *  there), and from the logs apart where αμ is past the largest. */
+function zeroCountLoss(mean: number, alpha: number): number {
+  const product = alpha * mean;
+  if (product < SMALLEST_NORMAL) return mean;
+  return Number.isFinite(product) ? Math.log1p(product) / alpha : (Math.log(alpha) + Math.log(mean)) / alpha;
+}
+
+/** ln of the negative binomial's mass at y = 0 or y ≥ 1 with mean μ and α > 0, as R's dnbinom_mu forms it: s/(y + s)
+ *  times b(s; y + s, s/(s + μ)), s = 1/α, whose two deviances sum to the negative binomial's half deviance. That
+ *  deviance is taken from y, μ and α themselves, so no count is rebuilt from a rounded share and nothing cancels. */
+export function negativeBinomialLogTerm(y: number, mean: number, alpha: number): number {
+  if (y === 0) return -zeroCountLoss(mean, alpha);
+  const halfDeviance = negativeBinomialHalfDeviance(y, mean, alpha);
+  const size = 1 / alpha;
+  // δ(y + s) − δ(s) is about −y/(12s²), so y + s rounded, or past the largest double, loses nothing.
+  const exponent = stirlingRemainder(y + size) - stirlingRemainder(size) - stirlingRemainder(y) - halfDeviance;
+  // −½ ln(sy/(y + s)) − ln((y + s)/s) = −½ ln y − ½ ln((y + s)/s).
+  return exponent - HALF * (LN_2PI + Math.log(y) + logTotalOverSize(y, alpha));
 }
 
 /** ln(e^(−mean)·meanˣ / x!) for whole x ≥ 0 and mean > 0, without cancellation when x and mean are large. */
