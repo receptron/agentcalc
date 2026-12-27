@@ -236,7 +236,8 @@ const NO_KEYS: DrawnKeys = new Map();
 
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
  *  first, so a call drawing nothing scans no sibling. A permitted LET is kept only at a range place of a call that is
- *  `isCellCall`, since a call around it may read it again, each read drawing anew. */
+ *  `isCellCall`, since a call around it may read it again, each read drawing anew, and only as the call's first drawing
+ *  argument, since a reader may read its range before an earlier drawing criterion. */
 export const drawnArgumentKeys = (name: string, args: readonly string[], isCellCall: () => boolean = () => false): DrawnKeys => {
   const drawing = args.map(drawsAnew);
   if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
@@ -245,10 +246,17 @@ export const drawnArgumentKeys = (name: string, args: readonly string[], isCellC
   const handsCallback = args.map((arg) => mayHandCallback(arg) && !handsDrawOnly(arg));
   const callbacks = handsCallback.filter(Boolean).length;
   const ownNames = letNamesAreValues(name, args);
+  const firstDrawing = drawing.indexOf(true);
   // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
   const kept = (arg: string, place: number): boolean =>
     drawing[place] === true &&
-    keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0), ownNames, places.has(place) && isWholeLet(arg) && isCellCall());
+    keepsDrawn(
+      arg,
+      joined,
+      callbacks > (handsCallback[place] === true ? 1 : 0),
+      ownNames,
+      place === firstDrawing && places.has(place) && isWholeLet(arg) && isCellCall(),
+    );
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 

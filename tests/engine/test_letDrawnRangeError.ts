@@ -142,6 +142,9 @@ describe("a LET read as before", () => {
     ["SUMIF(XLOOKUP(1,LET(x,RAND(),IF(x>0.5,NA(),0)),A1,0),1)", 0, 4],
     // Beside an argument that may call back into the range, as a bare bound name may.
     ["COUNTIF(LET(x,RAND(),x/0),LET(y,1,y))", 0, 1],
+    // After an earlier drawing argument, which a reader may read after the range.
+    ["SUMIF(A1,1+INT(RAND()*2),LET(x,RAND(),IF(x<0.5,NA(),7)))", 0, 2],
+    ["AVERAGEIF(A1,1+INT(RAND()*2),LET(x,RAND(),IF(x<0.5,NA(),7)))", "#DIV/0!", 2],
     ["COUNTIF(LET(x,E8,y,RAND(),x),1)", 0, 1],
     ["XLOOKUP(1,LET(x,E8,y,RAND(),x),A1)", "#N/A", 2],
     ['XLOOKUP(1,LET(x,INDIRECT("E8"),y,RAND(),x),A1)', "#N/A", 2],
