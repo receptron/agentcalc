@@ -76,6 +76,8 @@ const BOUNDARY_AGREEMENT = 1e-7;
 const BOUNDARY_BUDGET = 2e-8;
 // Outside the agreement scaled by the sums, inside it scaled by the candidate.
 const SELF_SCALED_FOUND = 2.00000019900001;
+const [FIRST_BUDGET, SECOND_BUDGET] = [8e-10, 1.6e-9];
+const OWN_SUM = 9.88e-8;
 // A sum whose agreement scales past the floor of 1, and residuals that put it, with the budget, either side of it.
 const SCALED_SUM = 2.4;
 const SCALED_BUDGET = 4e-8;
@@ -128,6 +130,13 @@ describe("the confirmation of a miss on pieces", () => {
     const selfScaled = { ...agreeing, sum: SELF_SCALED_FOUND };
     assert.ok(!confirmedByPieces(SELF_SCALED_FOUND, [agreeing, selfScaled]));
     assert.ok(!confirmedByPieces(SELF_SCALED_FOUND, [selfScaled, agreeing]));
+    // Each sum is held to its own budget: the second fails with its own, and would pass with the first's.
+    assert.ok(
+      !confirmedByPieces(0, [
+        { sum: 0, errorBudget: FIRST_BUDGET },
+        { sum: OWN_SUM, errorBudget: SECOND_BUDGET },
+      ]),
+    );
     assert.ok(!confirmedByPieces(-agreeing.sum, [agreeing, agreeing]));
     assert.ok(!confirmedByPieces(2, [{ sum: Number.NaN, errorBudget: Number.NaN }]));
     // Off by less than the agreement, but not by less than the agreement less the budget.
