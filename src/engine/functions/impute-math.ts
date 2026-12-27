@@ -153,3 +153,14 @@ export function imputed(
   const refused = fills.find(isSpreadsheetErrorValue);
   return refused ?? filled(rows, width, (_, column) => fills[column] ?? "", hasKnown);
 }
+
+/** `imputed` of a table too large to lay out, from its stored cells in reading order and its columns' stored cells:
+ *  its first error that is not a missing cell, then a method's refusal of a column's known values, else #NUM!, the
+ *  cap's answer, for a filled table it could not lay out. */
+export function storedImputeRefusal(cells: readonly CellValue[], columns: readonly (readonly CellValue[])[], method: ImputeMethod): SpreadsheetError {
+  const failed = cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell) && !isMissing(cell));
+  if (failed) return failed;
+  const known = columns.map(knownIn);
+  if (method === "knn" || method === "iterative") return known.some((cells) => cells.some((cell) => typeof cell !== "number")) ? VALUE_ERROR : NUM_ERROR;
+  return known.map((cells) => (cells.length > 0 ? simpleFill(cells, method) : "")).find(isSpreadsheetErrorValue) ?? NUM_ERROR;
+}
