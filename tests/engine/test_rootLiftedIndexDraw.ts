@@ -83,6 +83,11 @@ describe("a lifted INDEX outside the forms that keep its draw", () => {
       [`=A1:${index("1+INT(3*RAND())")}#`, AREA_TWO_FIRST, { answer: "#REF!", draws: 1 }],
       [`=COUNTA(TRIMRANGE(${index("NOFUNC()")},1,2,3))`, AREA_ONE_FIRST, { answer: 1, draws: 0 }],
       [`=SUM(A1:INDEX((A1:A2,A3:A4),{1;2}+0*Missing!A1,1,1+INT(3*RAND())))`, AREA_ONE_FIRST, { answer: "#REF!", draws: 2 }],
+      [`=SUM(TRIMRANGE(${index("1+INT(300%*RAND())")}))`, [0.1, 0.9, 0.1], { answer: 3, draws: 3 }],
+      [`=SUM(TRIMRANGE(${index("+1+INT(3*RAND())")}))`, [0.1, 0.9, 0.1], { answer: 3, draws: 3 }],
+      [`=TRIMRANGE(${index("INDEX({1;3},1+INT(2*RAND()))")})`, [0.1, 0.9, 0.1], { answer: "#REF!", draws: 2 }],
+      [`=COUNTA(A1:INDEX ((A1:A2,A3:A4),{1;2},1,NOFUNC()))`, AREA_ONE_FIRST, { answer: 1, draws: 0 }],
+      [`=A1:INDEX ((A1:A2,A3:A4),{1;2},1,1+INT(3*RAND()))`, AREA_TWO_FIRST, { answer: "#REF!", draws: 1 }],
     ];
     asOnMain.forEach(([formula, draws, expected]) => assert.deepEqual(drawnAnswer(formula, draws), expected, formula));
   });

@@ -20,8 +20,9 @@ The draw taken there is kept nowhere, so the scoped read draws again. The same a
 (`readsInScope`, new in readAheadValues.ts), a lifted INDEX whose text does not answer alike (`answersAlikeAhead`) is left
 unresolved for the scoped read that keeps its draw only when the cell's own formula (`ownFormula`) passes `keepsItsDraw`:
 TRIMRANGE of the call with at most its two modes, each a whole number or left out, or a sheet range (`isSoleRangeReference`)
-ending at the call, alone or the one argument of SUM, COUNTA or SINGLE, and every position of the INDEX a number or an
-array constant. Every other formula reads it at the root as before. Reviews found an enumeration of bad contexts kept
+ending at the call, alone or the one argument of SUM, COUNTA or SINGLE, its row and column numbers or array constants, and
+its area drawn by RAND through INT, ROUND and arithmetic on whole numbers with no sign operator (`isPlainLiftedIndex`),
+the INDEX and TRIMRANGE written with no space before their brackets. Every other formula reads it at the root as before. Reviews found an enumeration of bad contexts kept
 growing (OFFSET bases and arguments, criteria readers, a later or earlier draw in the formula, range operators, positions
 that read again), so the rule lists the forms it serves and rejects the rest, some safe ones included.
 

@@ -231,11 +231,17 @@ export function liftedIndexCall(base: string): string | null {
 }
 
 // Readers that read a range whole in a scope keeping the draw of a lifted INDEX in it.
-const KEEPING_READER = /^(?:SUM|COUNTA|SINGLE)\s*\(/i;
+const KEEPING_READER = /^(?:SUM|COUNTA|SINGLE)\(/i;
 // A TRIMRANGE mode written as a whole number, or left out.
 const PLAIN_MODE = /^\s*\d*\s*$/;
 // An INDEX position written as a number or an array constant of numbers.
 const PLAIN_POSITION = /^\s*(?:-?\d+|\{[\d\s.,;-]*\})\s*$/;
+// An INDEX area drawn by RAND through INT, ROUND and arithmetic on whole numbers, in a spelling the evaluator keeps.
+const DRAWN_AREA_CALLS = /INT\(|ROUND\(|RAND\(\)/gi;
+const DRAWN_AREA_LEFT = /^[\d\s+\-*/(),]*$/;
+const SIGN_OPERAND = /(?:^|[(,+\-*/])\s*[+-]/;
+// INDEX with its reference, row, column and area.
+const LIFTED_INDEX_ARGS = 4;
 
 /** `text` without the call around it whose `(` follows `name` and whose `)` ends it, or null when `text` is not one. */
 function insideCall(text: string, name: RegExp): string | null {
@@ -247,7 +253,7 @@ function insideCall(text: string, name: RegExp): string | null {
 
 /** Whether `text` is TRIMRANGE of `call` alone, its modes written plainly or left out. */
 function trimsCallAlone(text: string, call: string): boolean {
-  const inner = insideCall(text, /^TRIMRANGE\s*\(/i);
+  const inner = insideCall(text, /^TRIMRANGE\(/i);
   const [range, ...modes] = inner === null ? [] : parseFunctionArgs(inner);
   return range?.trim() === call && modes.length <= TRIMRANGE_ARGS.max - 1 && modes.every((mode) => PLAIN_MODE.test(mode));
 }
@@ -258,13 +264,23 @@ const endsRangeAt = (text: string, call: string): boolean => {
   return at !== -1 && isSoleRangeReference(`${text.slice(0, at)}A1${text.slice(at + call.length)}`.trim());
 };
 
+/** Whether `area` draws by RAND through INT, ROUND and arithmetic on whole numbers, with no sign operator. */
+const isPlainDrawnArea = (area: string): boolean =>
+  /RAND\(\)/i.test(area) && DRAWN_AREA_LEFT.test(area.replace(DRAWN_AREA_CALLS, "")) && !SIGN_OPERAND.test(area);
+
+/** Whether `call` is INDEX with plain positions and an area drawn plainly (`isPlainDrawnArea`), read once in its scope. */
+function isPlainLiftedIndex(call: string): boolean {
+  const args = parseFunctionArgs(insideCall(call, /^INDEX\(/i) ?? "");
+  const [, row = "", column = "", area = ""] = args;
+  return args.length === LIFTED_INDEX_ARGS && [row, column].every((position) => PLAIN_POSITION.test(position)) && isPlainDrawnArea(area);
+}
+
 /** Whether a cell formula reads `call` again in a scope keeping its draw: TRIMRANGE of it or a range ending at it, alone
- *  or the one argument of a keeping reader, the INDEX's positions written plainly. */
+ *  or the one argument of a keeping reader, the call a plainly written INDEX (`isPlainLiftedIndex`). */
 function keepsItsDraw(formula: string, call: string): boolean {
   const written = formula.trim().replace(/^=/, "");
   const read = insideCall(written, KEEPING_READER) ?? written;
-  const positions = parseFunctionArgs(insideCall(call, /^INDEX\s*\(/i) ?? "").slice(1, -1);
-  return positions.every((position) => PLAIN_POSITION.test(position)) && (trimsCallAlone(read, call) || endsRangeAt(read, call));
+  return isPlainLiftedIndex(call) && (trimsCallAlone(read, call) || endsRangeAt(read, call));
 }
 
 /** The formula the cell being calculated holds, as written ("" when unknown). */
