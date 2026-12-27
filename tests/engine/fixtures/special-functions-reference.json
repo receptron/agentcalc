@@ -2779,6 +2779,12 @@
     { "function": "POLYGAMMA", "args": [158.0, -0.5], "expected": -1.859640277332321e252 },
     { "function": "POLYGAMMA", "args": [166.0, -20.5], "expected": -2.7378960184532616e75, "source": "mpmath", "scipy": -3.525172338861526e268 },
     { "function": "POLYGAMMA", "args": [150.0, -3.4999], "expected": 9.852059495255687e306 },
-    { "function": "POLYGAMMA", "args": [101.0, -0.0351779624560461], "expected": "#NUM!" }
+    { "function": "POLYGAMMA", "args": [101.0, -0.0351779624560461], "expected": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [140.0, 201.5], "expected": -3.363036944108046e-84, "source": "mpmath", "scipy": -0.0 },
+    { "function": "POLYGAMMA", "args": [100.0, 2000.0], "expected": -7.547742835794974e-175, "source": "mpmath", "scipy": -0.0 },
+    { "function": "POLYGAMMA", "args": [140.0, -200.5], "expected": -3.363036944108046e-84, "source": "mpmath", "scipy": -1.9963765590406933e216 },
+    { "function": "POLYGAMMA", "args": [60.0, 1000000.0], "expected": -1.3868727908154455e-280, "source": "mpmath", "scipy": -0.0 },
+    { "function": "POLYGAMMA", "args": [170.0, 300.25], "expected": -3.7621216172284174e-117, "source": "mpmath", "scipy": -0.0 },
+    { "function": "POLYGAMMA", "args": [150.0, -250.5], "expected": -4.2000978952713134e-100, "source": "mpmath", "scipy": -1.4693095234403325e236 }
   ]
 }
