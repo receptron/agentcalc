@@ -21,9 +21,13 @@ written; a helper handing a LAMBDA (`mayHandCallback`) never does, so AGGREGATE 
 `drawnPlan` admits such a helper as a value place (its callback is handed only to it), so it is calculated once
 through `shapedValueOf`, its invocations drawing in order. `mayHandCallback` stays as it is for every other text.
 
-Left out: the array form (functions 14 to 19) does not go through `drawnPlan`, and a call with another callback helper
-among its arguments (`AGGREGATE(9,4,MAP({1;2},LAMBDA(v,v)),<helper>)`) is refused whole by its all-arguments check;
-both are read as on main and pinned.
+Only the first such helper is admitted; every other argument still passes `drawnPlan`'s checks, so a second helper,
+another callback, or a sibling they refuse (`LET(x,1,x)`, `SUM(A1:A2)+RAND()`) leaves the whole call as on main. A
+decision held for the formula (heldDecisions.ts) is drawn first, as an outer LET binding it, then the helper.
+
+Left out: the array form (functions 14 to 19) does not go through `drawnPlan`; it and the refused siblings above are
+read as on main and pinned. Parameters standing beside a number or name (`2v`, `2.v`) refuse, as a number in their
+place would merge with it.
 
 ## Checked
 

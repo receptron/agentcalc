@@ -51,10 +51,28 @@ describe("AGGREGATE over a value-only MAP or BYROW", () => {
     assert.deepEqual(measured("AGGREGATE(14,4,MAP({1;2},LAMBDA(v,v*10+RAND())),1)"), [20.8, 2]);
     assert.deepEqual(measured("AGGREGATE(9,4,MAP({1;2},LAMBDA(v,RAND())),RAND())"), measured("LET(m,MAP({1;2},LAMBDA(v,RAND())),r,RAND(),AGGREGATE(9,4,m,r))"));
     assert.deepEqual(measured("AGGREGATE(14,4,A1:A3,2)"), [11, 0]);
+    assert.deepEqual(measured(`AGGREGATE(4,4,A1:A2,${DRAWING})`), [20.8, 2]);
   });
 
-  // Each answer and draw count is origin/main's: the array form (14 to 19) and a call with a callback sibling are left.
-  it("leaves the array form, a sibling helper and other inputs as on main", () => {
+  it("draws a decision held for the formula first, as an outer LET binding it", () => {
+    [
+      [
+        "AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),IF(RAND()<0.5,A1,B1))",
+        "LET(d,RAND()<0.5,m,MAP({1;2},LAMBDA(v,RAND())),AGGREGATE(9,4,A1:A2,m,IF(d,A1,B1)))",
+      ],
+      [
+        "AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),CHOOSE(RANDBETWEEN(1,2),A1,B1))",
+        "LET(d,RANDBETWEEN(1,2),m,MAP({1;2},LAMBDA(v,RAND())),AGGREGATE(9,4,A1:A2,m,CHOOSE(d,A1,B1)))",
+      ],
+    ].forEach(([inline = "", bound = ""]) => {
+      assert.deepEqual(measured(inline), measured(bound), inline);
+      assert.equal(measured(inline)[1], 3, inline);
+    });
+  });
+
+  // Each answer and draw count is origin/main's: the array form (14 to 19), and a call whose other arguments are not all
+  // values written or draws of numbers alone, are left.
+  it("leaves the array form, a call with another kind of argument and other inputs as on main", () => {
     [
       ["AGGREGATE(9,4,A1:A2,MAP({1;2}+{3,4},LAMBDA(v,RAND())))", 12.9, 8],
       ["AGGREGATE(9,4,A1:A2,MAP({1;2,A1},LAMBDA(v,RAND())))", 12.7, 4],
@@ -62,6 +80,10 @@ describe("AGGREGATE over a value-only MAP or BYROW", () => {
       [`AGGREGATE(16,4,${DRAWING},RAND())`, 13.74, 3],
       [`AGGREGATE(14,4,${DRAWING},{1;2})`, 20.8, 4],
       [`AGGREGATE(9,4,MAP({1;2},LAMBDA(v,v)),${DRAWING})`, 33.7, 4],
+      ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),LET(x,1,x))", 13.7, 4],
+      ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),SUM(A1:A2)+RAND())", 25.6, 5],
+      ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),MAP({1;2},LAMBDA(v,RAND())))", 13.6, 6],
+      ["AGGREGATE(9,6,A1:A2,MAP({1;2},LAMBDA(v,2v+RAND())),RAND())", 12.9, 5],
     ].forEach(([formula, expected, draws]) => {
       const [value, taken] = measured(String(formula));
       assert.equal(taken, draws, String(formula));
@@ -106,6 +128,9 @@ describe("isValueOnlyHelper", () => {
       "MAP({1;2}+{3,4},LAMBDA(v,RAND()))",
       "MAP({1;2,A1},LAMBDA(v,RAND()))",
       "MAP({1;2},LAMBDA(税,税税+RAND()))",
+      "MAP({1;2},LAMBDA(v,2v+RAND()))",
+      "MAP({1;2},LAMBDA(v,2.v+RAND()))",
+      "MAP({1;2},LAMBDA(v,v2+RAND()))",
       wideMap(MOST_PARAMETERS + 1),
     ].forEach((text) => assert.equal(isValueOnlyHelper(text), false, text));
   });
