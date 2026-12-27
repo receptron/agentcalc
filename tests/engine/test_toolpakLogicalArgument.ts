@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "../../src/engine/toolpakLogicalRefusal.ts";
 import type { CellValue } from "../../src/engine/index.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { formulaValue, valueBelow } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 import { calculatedAround, hasRecordedFields } from "./recordedExcelCases.ts";
 import { referenceCases } from "./referenceFixture.ts";
 
@@ -91,6 +92,31 @@ describe("a ToolPak function in a formula", () => {
     assert.equal(formulaValue("=GCD({4,8},FALSE)"), "#VALUE!");
     assert.equal(formulaValue("=XIRR({-100,#N/A},{1,400},TRUE)"), "#N/A");
     assert.equal(formulaValue("=GCD({4,8},2)"), 2);
+  });
+
+  it("refuses XIRR's logical guess however the cash flows are written, the flows' error first", () => {
+    const flows = [
+      [-100, 1, true],
+      [110, 400, "-1"],
+    ];
+    ["=XIRR(A1:A2,B1:B2,TRUE)", "=XIRR(A1:A2*1,{1;400},C1)", "=XIRR({-100;110}+RAND()*0,B1:B2,NOT(FALSE))"].forEach((formula) =>
+      assert.equal(valueBelow(flows, formula), "#VALUE!"),
+    );
+    assert.equal(valueBelow(flows, "=XIRR({-100;#N/A}+0,B1:B2,TRUE)"), "#N/A");
+    assert.equal(valueBelow(flows, "=XIRR(A1:A2,B1:B2,C2)"), "#NUM!");
+    assert.equal(typeof valueBelow(flows, "=XIRR(A1:A2,B1:B2)"), "number");
+    assert.equal(valueBelow(flows, "=XIRR(A1:A2,B1:B2,)"), valueBelow(flows, "=XIRR(A1:A2,B1:B2)"));
+  });
+
+  it("reads XIRR's drawing guess once, a number it lands on as the guess", () => {
+    const flows = [
+      [-100, 1],
+      [110, 400],
+    ];
+    const drawn = withScriptedDraws([0.3, 0.7], () => valueBelow(flows, '=XIRR(A1:A2,B1:B2,IF(RAND()<0.5,TRUE,0.1))&"|"&RAND()'));
+    assert.deepEqual(drawn, { answer: "#VALUE!", draws: 1 });
+    const numeric = withScriptedDraws([0.7], () => valueBelow(flows, "=XIRR(A1:A2,B1:B2,IF(RAND()<0.5,TRUE,-1))"));
+    assert.deepEqual(numeric, { answer: "#NUM!", draws: 1 });
   });
 
   it("keeps an earlier error, the logical places and a built-in function's reading of TRUE as 1", () => {
