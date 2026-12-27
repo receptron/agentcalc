@@ -89,6 +89,10 @@ function factsOf(blanked: string): SamplerFacts {
   return lastText.facts ?? { scan: scanBrackets(blanked), bound: new Map(), refused: [] };
 }
 
+/** Whether position `at` of literal-blanked text stands in an argument the evaluator leaves unread (a call refused for
+ *  its argument count). */
+export const standsUnread = (blanked: string, at: number): boolean => (factsOf(blanked).refused[at] ?? 0) > 0;
+
 /** `calledNamesAt`, less any run on from a name character, digit or dot, which the evaluator never calls. */
 const wholeCalledNames = (blanked: string): { name: string; start: number }[] =>
   calledNamesAt(blanked).filter(({ start }) => !followsNameCharacter(blanked, start));
