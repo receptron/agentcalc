@@ -5,6 +5,7 @@
  */
 import { wholeCall } from "./heldDecisions";
 import { loneBoolean } from "./logicalLiterals";
+import { stripOuterParens } from "./outerParens";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 // The arguments of an IF whose decider picks one of two written operands.
@@ -26,7 +27,7 @@ export function isScalarCalculation(operand: string): boolean {
 export function selectedScalarOperand(text: string): string | null {
   const call = wholeCall(text);
   if (call?.name !== "IF" || call.args.length !== DECIDED_IF_ARGUMENTS) return null;
-  const decider = loneBoolean((call.args[0] ?? "").toLowerCase());
+  const decider = loneBoolean(stripOuterParens(call.args[0] ?? "").toLowerCase());
   const operand = decider === null ? null : (call.args[decider ? 1 : 2] ?? "");
   return operand !== null && isScalarCalculation(operand) ? operand : null;
 }

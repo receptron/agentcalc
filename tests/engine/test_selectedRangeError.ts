@@ -30,6 +30,8 @@ describe("a drawing range argument that may answer a table, deciding on a writte
     });
     assert.deepEqual(measured("COUNTBLANK(IF(FALSE,IF(RAND()>0,{1;2},1),NA()))"), ["#N/A", 0]);
     assert.deepEqual(measured("COUNTBLANK(IF(TRUE,-(2^3)/(1-1),IF(RAND()>0,{1;2},1)))"), ["#DIV/0!", 0]);
+    assert.deepEqual(measured("COUNTBLANK(IF(( (TRUE) ),1/0,IF(RAND()>0,{1;2},1)))"), ["#DIV/0!", 0]);
+    assert.deepEqual(measured("COUNTBLANK(IF(( (FALSE) ),IF(RAND()>0,{1;2},1),NA()))"), ["#N/A", 0]);
   });
 
   it("keeps an earlier argument's error first", () => {
@@ -47,6 +49,10 @@ describe("a drawing range argument that may answer a table, deciding on a writte
   it("is read as before where the selected operand is no scalar error", () => {
     const asBefore: readonly (readonly [string, unknown, number])[] = [
       ["COUNTBLANK(IF(TRUE,S!A1:A2,RAND()))", 0, 0],
+      // Blank cells beside the formula's own cell, picked through the drawing IF.
+      ["COUNTBLANK(IF(TRUE,A2:A3,IF(RAND()>0,{1;2},1)))", 2, 0],
+      ["COUNTBLANK(IF(TRUE,TAKE(A2:A3,1),IF(RAND()>0,{1;2},1)))", 1, 0],
+      ["COUNTBLANK(IF(TRUE,XLOOKUP(1,{1;2},A2:A3),IF(RAND()>0,{1;2},1)))", 1, 0],
       ["COUNTBLANK(IF(TRUE,TAKE(S!A1:A2,1),RAND()))", 0, 0],
       ["COUNTBLANK(IF(TRUE,XLOOKUP(1,{1;2},S!A1:A2),RAND()))", 0, 0],
       ["COUNTBLANK(IF(TRUE,SEQUENCE(0),RAND()))", 0, 0],
@@ -67,6 +73,7 @@ describe("selectedScalarOperand", () => {
       ["IF(TRUE,1/0,RAND())", "1/0"],
       ["IF(false,{1},NA())", "NA()"],
       ["(IF((TRUE),#N/A,x))", "#N/A"],
+      ["IF(( (TRUE) ),1/0,x)", "1/0"],
       ["IF(TRUE,-(1.5E3+.5)^2/0%,y)", "-(1.5E3+.5)^2/0%"],
       ["IF(TRUE, #DIV/0! ,y)", "#DIV/0!"],
       ["IF(TRUE,na( ),y)", "na( )"],
