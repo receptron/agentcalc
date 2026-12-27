@@ -51,5 +51,8 @@ The probe and LET then read the held value; the draw is taken where the probe to
   the shapes left out pinned at main's answers, and the pure rules in both directions. Reverting the hook, the probe's
   reading on, the table stop, the stop at a name of an earlier binding, the stop at a LAMBDA, the passed reference or union, the probe of the held LET, the shaped value, the one-value mark, the union
   gate or the missing-sheet veto each turns a test red.
+- An Analysis ToolPak call given such a LET and a logical (`EDATE(LET(f,RAND(),IF(FALSE,(A1,B1),INT(f*100))),TRUE)`)
+  now refuses the logical as with the value written in; #708 had pinned main's reading for it as left out, and that pin
+  is split in `tests/engine/test_toolpakLogicalAfterDraw.ts`.
 - Too many arguments to OFFSET with a drawing LET (`=SUM(OFFSET(A1,0,0,1,1,LET(v,RAND(),IF(TRUE,1,(A1,B1)))))`) now
   reads as it does with the value written in (#VALUE!); main failed (#ERROR!) only where that argument draws.
