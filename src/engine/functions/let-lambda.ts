@@ -53,7 +53,8 @@ import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
-import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
+import { isOneValueHold, markOneValueHold, releaseOneValueHold, withOneValueHoldsWritten } from "../oneValueHolds";
+import { blankedLiterals } from "../percentOperator";
 import { isHeldReference } from "../heldReferenceText";
 import { resolvedHeldReference } from "../heldReferenceResolution";
 import { isWholeOffset, namesDrawOrLet } from "../drawingArgument";
@@ -101,9 +102,14 @@ function reservedNumber(holdings: Holdings): number {
 
 /** The text standing for `value`, which `written` evaluated to when known, while `holdings` are kept. */
 function hold(value: FormulaValue, holdings: Holdings, written?: string): string {
+  return heldText(value, holdings, written !== undefined && writesOneValue(written, value));
+}
+
+/** The text standing for `value` while `holdings` are kept, marked as answering one value where `oneValue`. */
+function heldText(value: FormulaValue, holdings: Holdings, oneValue: boolean): string {
   const number = reservedNumber(holdings);
   heldValues.set(number, value);
-  if (written !== undefined && writesOneValue(written, value)) markOneValueHold(number);
+  if (oneValue) markOneValueHold(number);
   return `${HELD_VALUE}(${number})`;
 }
 
@@ -315,11 +321,12 @@ function rangeSource(range: string): ElementSource | null {
   };
 }
 
-function tableSource(table: CellArray, holdings: Holdings): ElementSource {
+function tableSource(table: CellArray, holdings: Holdings, elementsAsWritten: boolean): ElementSource {
   return {
     rows: table.length,
     columns: table[0]?.length ?? 0,
-    textAt: (row, col) => hold(table[row]?.[col] ?? "", holdings),
+    // An element is one value, as its value written in place would be.
+    textAt: (row, col) => heldText(table[row]?.[col] ?? "", holdings, elementsAsWritten),
     rowText: (row) => hold([table[row] ?? []], holdings),
     columnText: (col) =>
       hold(
@@ -329,13 +336,19 @@ function tableSource(table: CellArray, holdings: Holdings): ElementSource {
   };
 }
 
+const HELD_VALUE_IN_TEXT = /(?<![\w.$])LET\.VALUE\(/i;
+
+/** Whether an argument's elements are each one value as written in place: neither a bare cell, read with its blank as 0,
+ *  nor a held value not known to be one value, which may carry such a cell's element. */
+const elementsReadAsWritten = (arg: string): boolean => !isSoleReference(arg) && !HELD_VALUE_IN_TEXT.test(withOneValueHoldsWritten(blankedLiterals(arg)));
+
 /** The elements an array argument hands a LAMBDA: a range's cells, else its value's; an argument written
  *  empty is one blank element, as LET binds a name written empty. */
 function elementSource(arg: string, context: FunctionContext, holdings: Holdings): ElementSource {
   const range = isSoleRangeReference(arg) ? rangeSource(arg) : null;
   if (range) return range;
   const value = normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context));
-  return tableSource(isCellArray(value) ? value : [[value]], holdings);
+  return tableSource(isCellArray(value) ? value : [[value]], holdings, elementsReadAsWritten(arg));
 }
 
 /** A function argument, called with the texts of its arguments. */
