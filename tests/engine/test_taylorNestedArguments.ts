@@ -28,14 +28,19 @@ describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
     assert.deepEqual(answerOf("1E300*COSH(1E-200*1E-200*x+x^2)", 3), NUM);
   });
 
-  it("keeps an unlifted loss, a structural zero and a normal coefficient the loss does not move", () => {
+  it("keeps an unlifted loss, a structural zero and a cancellation's zero (#796)", () => {
     assert.deepEqual(answerOf(`EXP(${LOST}*x)`, 1), [1, 0]);
     assert.deepEqual(answerOf(`1E300*COS(${LOST}*x)`, 1), [1e300, 0]);
-    assert.deepEqual(answerOf("1*(COSH(1E-300+1E-200*1E-200*x+2*x^2)-COSH(1E-300+1E-200*1E-200*x+2*x^2))", 3), [0, 0, 0, 0]);
+    assert.deepEqual(answerOf(`EXP(${LOST}*x+x^2-0.5*x^4)`, 4), [1, 0, 1, 0, 0]);
   });
 
-  it("refuses a cancellation of equal calls whose lost coefficients carry independent bounds (#796)", () =>
-    assert.deepEqual(answerOf(`2^100*(EXP(${LOST}*x)-EXP(${LOST}*x))`, 1), NUM));
+  it("refuses a cancellation of equal calls whose affected coefficients carry independent bounds (#796)", () => {
+    assert.deepEqual(answerOf(`2^100*(EXP(${LOST}*x)-EXP(${LOST}*x))`, 1), NUM);
+    assert.deepEqual(answerOf("COSH(1E-300+1E-200*1E-200*x+2*x^2)-COSH(1E-300+1E-200*1E-200*x+2*x^2)", 3), NUM);
+  });
+
+  it("refuses a later cancellation that would lift a kept coefficient's width", () =>
+    assert.deepEqual(answerOf(`2^100*(EXP(x+${LOST}*x^2)-(1+x+0.5*x^2))`, 2), NUM));
 
   it("keeps the refusal an earlier generation makes", () => assert.deepEqual(answerOf("2^40*(TANH(2^-370*x)+EXP(2^-555*2^-555/3.2*x^3))", 3), NUM));
 
