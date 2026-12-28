@@ -56,6 +56,9 @@ describe("an aggregate over a call that fails", () => {
 
   it("reads on past the failure, drawing a later argument once", () => {
     assert.deepEqual(drawn("=AVERAGEA(SORT(1/0),RAND())"), { answer: "#DIV/0!", draws: 1 });
+    assert.deepEqual(drawn('=SUM(NA(),SORT(LEN("a!")/0))'), { answer: "#N/A", draws: 0 });
+    assert.deepEqual(drawn('=SUM(SORT(LEN("a!")/0),RAND())'), { answer: "#DIV/0!", draws: 1 });
+    assert.equal(answer("=PERCENTOF(SORT(1/0),1)"), "#DIV/0!");
     assert.deepEqual(drawn("=SUM(SORT(1/0),RAND())"), { answer: "#DIV/0!", draws: 1 });
   });
 
@@ -68,6 +71,7 @@ describe("an aggregate over a call that fails", () => {
     assert.equal(answer("=SUM(NA(),SORT(Nope!A1))"), "#REF!");
     assert.equal(answer("=COUNT(NA(),Nope!A1)"), "#REF!");
     assert.equal(answer("=COUNT(1,FILTER(A1:A2,Nope!A1))"), "#REF!");
+    assert.equal(answer("=SUM(SORT(1/0),SORT(Nope!A1))"), "#REF!");
   });
 
   it("keeps COUNT, a call naming a sheet and a #REF! failure failing the whole call", () => {
