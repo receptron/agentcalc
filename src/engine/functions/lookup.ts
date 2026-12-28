@@ -257,7 +257,8 @@ const indexHandler: FunctionHandler = (args, context) => {
   if (!picked) return positionOutsideError(Math.min(positions.rowNum, positions.colNum), "index");
   const [row] = picked.rows;
   const [col] = picked.colIndexes;
-  if (picked.rows.length === 1 && picked.colIndexes.length === 1 && row !== undefined && col !== undefined) return foundCell(area, table, row, col, context);
+  const isOneCell = picked.rows.length === 1 && picked.colIndexes.length === 1 && row !== undefined && col !== undefined;
+  if (isOneCell) return isSoleReference(area) ? foundCell(area, table, row, col, context) : table.cellAt(row, col);
   return picked.rows.map((pickedRow) => picked.colIndexes.map((pickedCol) => table.cellAt(pickedRow, pickedCol)));
 };
 

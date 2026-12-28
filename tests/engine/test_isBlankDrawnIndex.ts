@@ -13,6 +13,7 @@ const BLANK_PICKS = [
   "INDEX(A11:B12,1+0*RAND(),2)",
   "INDEX(A10:A11,2+0*RAND(),1,1)",
   "INDEX((A10:A11,B10:B11),2+0*RAND(),1,2)",
+  "INDEX(A10:A11,2+0*RAND(),0)",
 ];
 
 const READERS: [string, (pick: string) => string, string | boolean | number][] = [
@@ -34,6 +35,11 @@ describe("an INDEX whose position draws, picking a blank cell", () => {
 
   it("answers as the position bound by LET", () => {
     assert.deepEqual(drawn("=ISBLANK(INDEX(A10:A11,1+1+0*RAND()))"), drawn("=LET(p,1+1+0*RAND(),ISBLANK(INDEX(A10:A11,p)))"));
+  });
+
+  it("reads a value INDEX picks from as that value, whatever A1 holds", () => {
+    assert.deepEqual(drawn("=INDEX(5,1+0*RAND())"), { answer: 5, draws: 1 });
+    assert.deepEqual(drawn("=INDEX(SUM(1,2),1+0*RAND())"), { answer: 3, draws: 1 });
   });
 
   it("reads a filled cell and an array's element as before", () => {
