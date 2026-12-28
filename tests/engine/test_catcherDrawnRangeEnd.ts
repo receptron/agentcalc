@@ -185,7 +185,14 @@ describe("a catcher beside `:` left to its own reading, as on main", () => {
 });
 
 describe("a catcher beside `:` whose first argument folds a draw by REDUCE into one value", () => {
-  it("reads a draw folded by REDUCE into one value as the direct draw, from one calculation, as LET binding it", () => {
+  it("reads a fold failing to one error as the direct draw failing so, the catcher passing its fallback", () => {
+    const rows = [[1], [2], [3]];
+    const withRows = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.3], () => shown(valueBelow(rows, formula)));
+    assert.deepEqual(withRows("=SUM(IFERROR(REDUCE(2,{1},RANDBETWEEN),A2):A3)"), withRows("=SUM(IFERROR(RANDBETWEEN(2,1),A2):A3)"));
+    assert.equal(withRows("=SUM(IFERROR(REDUCE(2,{1},RANDBETWEEN),A2):A3)").answer, 5);
+  });
+
+  it("reads a draw folded by REDUCE into one value as the direct draw, from one calculation, as LET binding it where it answers a value", () => {
     [
       ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "=LET(d,REDUCE(1,{1},RANDBETWEEN),SUM(IFERROR(d/0,A2):A3))"],
       ["=SUM(IFERROR(REDUCE(1,1,RANDBETWEEN)/0,A2):A3)", "=LET(d,REDUCE(1,1,RANDBETWEEN),SUM(IFERROR(d/0,A2):A3))"],

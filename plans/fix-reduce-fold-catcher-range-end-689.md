@@ -11,6 +11,11 @@ table. It asked `liftedOperands`, which counts the REDUCE call as a table. The e
 REDUCE folding RAND or RANDBETWEEN from a literal answers one value (`oneValueFolds.ts`), so the call is not lifted and
 reads the fold once.
 
+The contract is the direct draw's reading (`IFERROR(RANDBETWEEN(1,1)/0,A2):A3`, #715), which equals LET binding the fold
+where the fold answers a value. A fold failing to an error it catches (`REDUCE(2,{1},RANDBETWEEN)`, RANDBETWEEN(2,1))
+passes the fallback reference, as the direct `IFERROR(RANDBETWEEN(2,1),A2):A3` does; LET binding a caught error answers
+`#VALUE!` there, drawing or not (`LET(d,SQRT(-1),…)`), a LET reading left as it is.
+
 ## Change
 
 `answeredReferences.ts` `passingReader`'s `liftsOverTable` asks `liftedOnce`, the evaluator's own lift decision, so a
@@ -25,5 +30,5 @@ catcher the evaluator does not lift is read as it is evaluated: from one calcula
 
 ## Tests
 
-`tests/engine/test_catcherDrawnRangeEnd.ts`: each fold form against the same draw bound by `LET`, answer and draws, and
-the forms left out at main's answer.
+`tests/engine/test_catcherDrawnRangeEnd.ts`: each fold form against the same draw bound by `LET`, answer and draws; a
+failing fold against the direct failing draw; and the forms left out at main's answer.
