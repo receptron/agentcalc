@@ -176,7 +176,7 @@ function tableLookup(args: string[], context: FunctionContext, lookupValue: Look
     : foundCell(tableArg, table, startRow + matchIdx, startCol + offset, context);
 }
 
-/** The cell VLOOKUP or HLOOKUP found: a blank cell of a referenced table as a blank element, as a call's table holds one. */
+/** The cell VLOOKUP, HLOOKUP or INDEX found: a blank cell of a referenced table as a blank element, as a call's table holds one. */
 function foundCell(tableArg: string, table: LookupTable, row: number, col: number, context: FunctionContext): CellValue {
   const answer = table.cellAt(row, col);
   if (answersTable(tableArg)) return answer;
@@ -255,8 +255,11 @@ const indexHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(positions)) return positions;
   const picked = resolveIndexArea(table.bounds, positions.rowNum, positions.colNum);
   if (!picked) return positionOutsideError(Math.min(positions.rowNum, positions.colNum), "index");
-  const cells = picked.rows.map((row) => picked.colIndexes.map((col) => table.cellAt(row, col)));
-  return cells.length === 1 && cells[0]?.length === 1 ? (cells[0][0] ?? "") : cells;
+  const [row] = picked.rows;
+  const [col] = picked.colIndexes;
+  const isOneCell = picked.rows.length === 1 && picked.colIndexes.length === 1 && row !== undefined && col !== undefined;
+  if (isOneCell) return isSoleReference(area) ? foundCell(area, table, row, col, context) : table.cellAt(row, col);
+  return picked.rows.map((pickedRow) => picked.colIndexes.map((pickedCol) => table.cellAt(pickedRow, pickedCol)));
 };
 
 // ROW / COLUMN: of a reference, every row or column it spans, or of the cell calculating the formula
