@@ -5,6 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
@@ -17,6 +18,16 @@ const measured = (formula: string): [CellValue, number] => {
 };
 const expectMeasured = (cases: readonly (readonly [string, CellValue, number])[]): void =>
   cases.forEach(([formula, value, draws]) => assert.deepEqual(measured(formula), [value, draws], formula));
+
+/** What `formula` answers below 4 and 8 in A1:A2, named `Sales2`, and how many draws it takes. */
+const named = (formula: string): [CellValue, number] => {
+  const { answer: value, draws } = withScriptedDraws(SCRIPT, () => {
+    const data = [[{ v: 4 }], [{ v: 8 }], [{ v: `=${formula}` }]];
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names: [{ name: "Sales2", refersTo: "=S!$A$1:$A$2" }] }]);
+    return sheet?.data[2]?.[0] ?? null;
+  });
+  return [value, draws];
+};
 
 describe("a bound or invoked FILTER or XLOOKUP holds its drawing fallback", () => {
   it("leaves an unread fallback undrawn", () => {
@@ -41,7 +52,26 @@ describe("a bound or invoked FILTER or XLOOKUP holds its drawing fallback", () =
     expectMeasured([
       ["LET(x,XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND(),0)),ISREF(x))", true, 1],
       ["LET(x,XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*4,0)),ROW(x))", 2, 1],
+      // A key bound by LET or handed by a helper picks no reference, as on main: the lookup answers the fallback's value.
+      ["LET(k,99,x,XLOOKUP(k,A1:A2,A1:A2,OFFSET(A1,RAND(),0)),ISREF(x))", false, 1],
     ]);
+  });
+
+  it("resolves a held fallback with the sheet's extent and names, as the cell does", () => {
+    const wholeRow = 'INDIRECT("1:"&RANDBETWEEN(2,2))';
+    expectMeasured([
+      [`SUM(XLOOKUP(99,A1:A2,A1:A2,${wholeRow}))`, 102, 1],
+      [`LET(x,SUM(XLOOKUP(99,A1:A2,A1:A2,${wholeRow})),x)`, 102, 1],
+      [`INDEX(MAP({99},LAMBDA(v,SUM(XLOOKUP(99,A1:A2,A1:A2,${wholeRow})))),1,1)`, 102, 1],
+      [`LET(x,FILTER(A1:A2,A1:A2>99,${wholeRow}),SUM(x))`, 102, 1],
+      [`LET(x,SUM(XLOOKUP(1,A1:A2,A1:A2,${wholeRow})),x)`, 1, 0],
+    ]);
+    ["SUM(XLOOKUP(99,A1:A2,A1:A2,@))", "LET(x,SUM(XLOOKUP(99,A1:A2,A1:A2,@)),x)", "INDEX(MAP({99},LAMBDA(v,SUM(XLOOKUP(99,A1:A2,A1:A2,@)))),1,1)"].forEach(
+      (form) => {
+        const formula = form.replace("@", 'INDIRECT("Sales"&RANDBETWEEN(2,2))');
+        assert.deepEqual(named(formula), [12, 1], formula);
+      },
+    );
   });
 
   it("reads as before where nothing is held", () => {

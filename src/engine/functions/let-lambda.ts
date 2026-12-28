@@ -143,7 +143,7 @@ function readWithFallbacksHeld<T>(text: string, context: FunctionContext, read: 
   if (occurrences.length === 0) return null;
   return withHoldings((values) =>
     withReferenceHoldings((reserve) =>
-      read(withOccurrencesHeld(text, occurrences, { hold: (value, written) => hold(value, values, written), reserve }, context)),
+      read(withOccurrencesHeld(text, occurrences, { hold: (value, written) => hold(value, values, written), reserve }, context.evaluatorContext ?? context)),
     ),
   );
 }
@@ -259,7 +259,7 @@ const BOUNDED_REFERENCE = /^(?:(?:'(?:[^']|'')+'|[^!:(),]+)!)?\$?[A-Z]{1,3}\$?\d
 function drawnBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
   const reference = stripOuterParens(written).trim();
   if (!isWholeOffset(reference, EVALUATOR_QUOTES) || !isHeldReference(reference)) return null;
-  const resolved = resolvedHeldReference(reference, context);
+  const resolved = resolvedHeldReference(reference, context.evaluatorContext ?? context);
   if (isSpreadsheetError(resolved) || BOUNDED_REFERENCE.test(resolved)) return { name, text: resolved };
   return { name, text: hold(shapedValueOf(resolved, context), holdings, resolved) };
 }

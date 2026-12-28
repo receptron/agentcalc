@@ -18,6 +18,8 @@ call bound by `LET`, or written as the body of a LAMBDA a helper invokes, drew i
     both read inside the scope, so a fallback is resolved at most once;
   - a LAMBDA body at one invocation by a helper (`readInvocation` in `functionArgument`): each invocation has its own
     scope, so two misses draw twice and a hit draws nothing.
+  - the held references resolve with the evaluator's context the call is read in (`FunctionContext.evaluatorContext`),
+    so a whole row or column is bounded to the sheet and a defined name is read, as the cell's own formula resolves them.
 - `filterOccurrences.ts`: a lookup key may also be written with a held value call (`LET.VALUE(n)`) standing for one
   value that is no error, which is how a helper hands an element and a `LET` a bound scalar. It reads as the number 0
   for `WRITTEN_KEY`, so `v*1+0` is a written key too; the cell's own formula never passes the predicate, so it reads as before.
