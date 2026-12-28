@@ -34,9 +34,9 @@ describe("the bounded EXP and sine–cosine recurrences reading an argument's bo
   });
 });
 
-describe("nestedCallKept: a call checked and carried on its argument's bounds (#737)", () => {
-  const LOST = lost(1, -1100);
+const LOST = lost(1, -1100);
 
+describe("nestedCallKept: a call checked and carried on its argument's bounds (#737)", () => {
   it("refuses an EXP that lifts a lost argument coefficient", () => {
     const a = [700, 0];
     const kept = nestedCallKept("EXP", expSeries(a), argumentView(a, { 1: LOST }), plainView(expSeries(a)));
@@ -64,7 +64,9 @@ describe("nestedCallKept: a call checked and carried on its argument's bounds (#
     assert.deepEqual(kept?.strictAnswer, cosine);
     assert.deepEqual(kept?.view.trusted, [true, true]);
   });
+});
 
+describe("nestedCallKept: what a call carries past the first loss (#737)", () => {
   it("carries a kept normal coefficient the loss moved within its rounding, so a later cancellation and lift refuses", () => {
     const a = [0, 1, 0];
     const plain = expSeries(a);
@@ -111,7 +113,9 @@ describe("nestedCallKept: a call checked and carried on its argument's bounds (#
     assert.deepEqual(kept?.strictAnswer, expSeries(a));
     assert.equal(kept?.view.trusted[1], false);
   });
+});
 
+describe("nestedCallKept: what a call reads as before (#737)", () => {
   it("reads a coefficient before the first loss through the call's own view", () => {
     const a = [0, 1, 0];
     const own: SeriesView = { plain: expSeries(a), trusted: [true, false, true], bounds: () => [exact(1), lost(1, -2000), exact(0.5)] };
@@ -132,6 +136,22 @@ describe("nestedCallKept: a call checked and carried on its argument's bounds (#
     assert.equal(nestedCallKept("EXP", expSeries(a), argumentView(a, { 0: LOST, 1: LOST }), plainView(expSeries(a))), null);
     assert.equal(nestedCallKept("EXP", expSeries(a), argumentView(a, {}), plainView(expSeries(a))), null);
     assert.equal(nestedCallKept("LN", [0, 1], argumentView([1, 0], { 1: LOST }), plainView([0, 1])), null);
+  });
+
+  it("works each function's own recurrence from a start away from 0", () => {
+    const a = [1, 0];
+    const argument = argumentView(a, { 1: LOST });
+    const expected = (hyperbolic: boolean) => boundedSineCosine(a, hyperbolic, argument.bounds());
+    const cases: [string, boolean, "sine" | "cosine"][] = [
+      ["SIN", false, "sine"],
+      ["COS", false, "cosine"],
+      ["SINH", true, "sine"],
+      ["COSH", true, "cosine"],
+    ];
+    cases.forEach(([name, hyperbolic, part]) => {
+      const plain = sineCosine(a, hyperbolic)[part];
+      assert.deepEqual(nestedCallKept(name, plain, argument, plainView(plain))?.view.bounds()[1], expected(hyperbolic)?.[part][1], name);
+    });
   });
 
   it("names its routes apart from any worksheet function", () => {
