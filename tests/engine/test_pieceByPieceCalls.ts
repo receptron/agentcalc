@@ -6,7 +6,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  computedOffsetBases,
   computesAnOffsetBase,
   heldBackPositions,
   namesHandedAlone,
@@ -124,22 +123,6 @@ describe("computesAnOffsetBase", () => {
   });
 });
 
-describe("computedOffsetBases", () => {
-  const basesOf = (text: string): string[] => computedOffsetBases(text).map(({ start, end }) => text.slice(start, end));
-
-  it("finds each OFFSET reference a call computes, inner ones first", () => {
-    assert.deepEqual(basesOf("SUM(OFFSET(IF(TRUE,A3),0,0):A4)"), ["IF(TRUE,A3)"]);
-    assert.deepEqual(basesOf("OFFSET( (INDEX(A1:A4,2)) ,1,0)"), [" (INDEX(A1:A4,2)) "]);
-    assert.deepEqual(basesOf("OFFSET(OFFSET(IF(TRUE,A1),0,0),1,0)+OFFSET(SUM(1))"), ["IF(TRUE,A1)", "OFFSET(IF(TRUE,A1),0,0)", "SUM(1)"]);
-  });
-
-  it("finds none where no call computes an OFFSET's reference", () => {
-    ["OFFSET(A1,IF(TRUE,1),0)", "OFFSET((A1),0,0)", "OFFSET({1,2},0,0)", "NOTOFFSET(SUM(1),0)", "", "OFFSET(", "OFFSET(SUM(1)"].forEach((text) =>
-      assert.deepEqual(basesOf(text), [], text),
-    );
-  });
-});
-
 describe("namesHandedAlone", () => {
   it("finds a name that is a whole argument, grouped or spaced", () => {
     assert.deepEqual(namesHandedAlone("MAP(A1:A2,RAND)"), ["RAND"]);
@@ -228,22 +211,6 @@ function openAt(text: string, at: number): { name: string; argument: number }[] 
 const heldByReading = (text: string, at: number): boolean =>
   openAt(text, at).some(({ name, argument }) => EVERY_ARGUMENT.includes(name) || LAZY_ARGUMENT[name] === argument);
 
-/** Where the bracket open innermost at `at` of `text` opens. */
-const openingOf = (text: string, at: number): number => {
-  const depth = openAt(text, at).length;
-  return [...text.slice(0, at)].findLastIndex((char, index) => (char === "(" || char === "{") && openAt(text, index + 1).length === depth);
-};
-
-/** Each OFFSET's first argument holding a call, read from the text before each position alone, in the order it ends. */
-const offsetBasesByReading = (text: string): { start: number; end: number }[] =>
-  [...text].flatMap((char, end) => {
-    const last = openAt(text, end).at(-1);
-    if (!(char === "," || char === ")" || char === "}") || last?.name !== "OFFSET" || last.argument !== 0) return [];
-    const start = openingOf(text, end) + 1;
-    const holdsCall = [...text.slice(start, end)].some((inner, at) => inner === "(" && CALL_NAME_BEFORE.test(text.slice(0, start + at)));
-    return holdsCall ? [{ start, end }] : [];
-  });
-
 const TRIALS = 400;
 
 describe("generated: heldBackPositions", () => {
@@ -267,13 +234,6 @@ describe("generated: heldBackPositions", () => {
     const random = seededRandom(seed);
     Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) =>
       assert.equal(computesAnOffsetBase(text), computesByReading(text), `seed ${seed}: ${JSON.stringify(text)}`),
-    );
-  });
-
-  it(`lists exactly each OFFSET's first argument holding a call, inner ones first (seed ${seed})`, () => {
-    const random = seededRandom(seed);
-    Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) =>
-      assert.deepEqual(computedOffsetBases(text), offsetBasesByReading(text), `seed ${seed}: ${JSON.stringify(text)}`),
     );
   });
 });

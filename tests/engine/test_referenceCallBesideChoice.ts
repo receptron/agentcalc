@@ -238,7 +238,7 @@ function callsOf(name: string, formula: string): number {
   return calls.count;
 }
 
-describe("an OFFSET whose computed reference offsetBaseReadAhead.ts does not permit (#638)", () => {
+describe("an OFFSET whose computed reference computedOffsetRule.ts does not permit (#638)", () => {
   it("keeps main's #REF! for a reference on a missing sheet", () => {
     expectAnswers([
       ["=AREAS(OFFSET(IF(TRUE,Missing!A1),0,0))", "#REF!"],
@@ -251,15 +251,91 @@ describe("an OFFSET whose computed reference offsetBaseReadAhead.ts does not per
     expectAnswers([["=IF(TRUE,42,SUM(A1:OFFSET(IF(A13,A1,A2),1,0)))", 42]]);
   });
 
+  it("keeps a failed left end's error, reading no cell the right end decides by", () => {
+    expectAnswers([["=SUM(OFFSET(A1,1/0,0):OFFSET(IF(A13,A1,A2),1,0))", "#DIV/0!"]]);
+  });
+
   it("calls a sampler or a chart as often as main", () => {
     const cases: readonly (readonly [string, string, number])[] = [
       ["LHS", "=OFFSET(IF(SUM(REDUCE(1,A1,LHS))>0,A1,A2),0,0)+SUM(REDUCE(1,A1,LHS))", 2],
       ["SAMPLE", "=ABS(OFFSET(IF(SUM(SAMPLE(A1:A2,1)),A1,A2),0,0),1)", 1],
       ["SPARKLINE", '=IF(TRUE,"",OFFSET(IF(SPARKLINE(A1:A2)="",A1,A2),0,0))', 0],
+      ["LHS", "=SUM(OFFSET(A1,1/0,0):OFFSET(IF(TRUE,A1),SUM(REDUCE(1,A1,LHS)),0))", 0],
+      ["SPARKLINE", "=SUM(OFFSET(A1,1/0,0):OFFSET(IF(TRUE,A1),SPARKLINE(A1:A2),0))", 0],
+      ["SAMPLE", "=ABS(SUM(A1:OFFSET(IF(TRUE,A1),SUM(SAMPLE(A1:A2,1)),0)),1)", 0],
     ];
     cases.forEach(([name, formula, count]) => assert.equal(callsOf(name, formula), count, formula));
   });
 });
+
+describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638)", () => {
+  it("reads the formula's own cell (A13) as a reference only, as written out", () => {
+    assert.deepEqual(answer("=ROWS(OFFSET(IF(TRUE,A13),0,0):A13)"), answer("=ROWS(A13:A13)"));
+  });
+
+  it("calls a logical function no more often than main where the range is reached", () => {
+    const twice = "=SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))+SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))";
+    assert.deepEqual(answer(twice), answer("=SUM(A1:A2)+SUM(A1:A2)"));
+    assert.equal(callsOf("NOT", twice), 2);
+    assert.equal(callsOf("NOT", "=OFFSET(IF(NOT(FALSE),A1,A2),0,0)"), 1);
+  });
+
+  it("is not resolved in a call refused for its argument count, which reads no argument", () => {
+    const refused = "=ABS(1,ROWS(A1:OFFSET(IF(NOT(FALSE),A1),1,0)))";
+    assert.deepEqual(answer(refused), "#ERROR!");
+    assert.equal(callsOf("NOT", refused), 0);
+  });
+
+  it(`answers as its reference written out, over generated references (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    Array.from({ length: COMPUTED_OFFSET_TRIALS }).forEach(() => {
+      const [computed, written] = computedOffsetCase(random);
+      assert.deepEqual(answer(computed), answer(written), `seed ${SEED}: ${computed}`);
+    });
+  });
+});
+
+const COMPUTED_OFFSET_TRIALS = 60;
+const COMPUTED_DEPTH = 3;
+const EVEN_CHANCE = 0.5;
+const CELLS = ["A1", "B2", "C3", "A4", "F1", "B5", "$C$2", "D$4"];
+const PLAIN_MOVES = ["0", "1", "2"];
+const PLACES: readonly ((end: string) => string)[] = [
+  (end) => `SUM(${end}:F10)`,
+  (end) => `SUM(A1:${end})`,
+  (end) => `ROWS(${end}:F10)`,
+  (end) => `COUNT(B1:${end})`,
+  (end) => `SUM(${end}:F10)+IF(TRUE,0)`,
+  (end) => `COLUMNS(A1:${end})`,
+];
+// Calculations naming the cell `cell` that decide by written values alone, as computedOffsetRule.ts permits.
+const COMPUTING: readonly ((cell: string) => string)[] = [
+  (cell) => `IF(TRUE,${cell})`,
+  (cell) => `IF(FALSE,A9,${cell})`,
+  (cell) => `CHOOSE(2,A9,${cell})`,
+  (cell) => `SWITCH(2,1,A9,2,${cell})`,
+  (cell) => `IFS(FALSE,A9,NOT(FALSE),${cell})`,
+  (cell) => `LET(x,${cell},x)`,
+  (cell) => `IF(AND(TRUE,1<2),${cell})`,
+  (cell) => `OFFSET(IF(OR(FALSE),A9,${cell}),0,0)`,
+];
+
+/** `cell` computed by up to COMPUTED_DEPTH nested calculations, each answering it. */
+const computedCell = (random: Random, cell: string): string =>
+  Array.from({ length: 1 + Math.trunc(random() * COMPUTED_DEPTH) }).reduce<string>((text) => pick(random, COMPUTING)(text), cell);
+
+/** A move written plainly and as a choice of it. */
+const moveOf = (random: Random): [string, string] => {
+  const move = pick(random, PLAIN_MOVES);
+  return [random() < EVEN_CHANCE ? move : `IF(TRUE,${move})`, move];
+};
+
+/** A formula reading an OFFSET range end whose reference is computed, and the same with that reference written out. */
+function computedOffsetCase(random: Random): [string, string] {
+  const [cell, place] = [pick(random, CELLS), pick(random, PLACES)];
+  const [[rows, plainRows], [cols, plainCols]] = [moveOf(random), moveOf(random)];
+  return [`=${place(`OFFSET(${computedCell(random, cell)},${rows},${cols})`)}`, `=${place(`OFFSET(${cell},${plainRows},${plainCols})`)}`];
+}
 
 describe("a reference call left for the piece holding it, or for its own evaluation", () => {
   it("leaves an OFFSET whose reference a call computes to OFFSET's own evaluation, as on main", () => {

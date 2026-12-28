@@ -16,7 +16,7 @@ import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
-import { answersAnew, evaluatesAlike } from "./answersAlike";
+import { answersAnew, evaluatesAlike, standsUnread } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
@@ -59,8 +59,8 @@ import { isDrawingOffsetBase, isDrawingOffsetCall } from "./drawingOffsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
-import { mayCalculateOffsetBaseAhead } from "./offsetBaseReadAhead";
-import { computedOffsetBases, computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { mayResolveComputedOffset } from "./computedOffsetRule";
+import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -761,25 +761,22 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
 /** Whether a formula naming a choosing call or LET (`blanked` its literal-blanked text) has its reference calls read
  *  ahead at all. Only when it names one, answers alike each time (the engine evaluates rewritten text again, so a draw
  *  read ahead could change which draw each call takes), hands no function that may answer anew to a helper by name,
- *  and every OFFSET reference a call computes answers one reference through `referenceOf` (read ahead, or once a nested
- *  rewrite has taken the formula's choosing call, any other base names no reference where OFFSET's own evaluation
- *  answers the error it gives). */
+ *  and every OFFSET whose reference a call computes is one computedOffsetRule.ts permits, read through `referenceOf`
+ *  (any other such base, read ahead or once a nested rewrite has taken the formula's choosing call, may name no
+ *  reference where OFFSET's own evaluation answers the error it gives). */
 const readsAheadBesideChoice = (formula: string, blanked: string, referenceOf: ReferenceOf | undefined): boolean =>
   (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
   answersAlikeReadAhead(formula, blanked) &&
-  (!computesAnOffsetBase(blanked) || offsetBasesAnswerReferences(formula, blanked, referenceOf));
+  (!computesAnOffsetBase(blanked) || (referenceOf !== undefined && computedOffsetsResolveAhead(formula, blanked)));
 
-/** Whether every OFFSET reference a call computes in `formula` is calculated where it stands, may be calculated ahead
- *  (offsetBaseReadAhead.ts) and answers one reference through `referenceOf`; false without a reader or where none is found. */
-function offsetBasesAnswerReferences(formula: string, blanked: string, referenceOf: ReferenceOf | undefined): boolean {
-  const bases = computedOffsetBases(blanked);
-  if (referenceOf === undefined || bases.length === 0) return false;
-  const held = heldBackPositions(blanked);
-  const mayCalculate = (base: string): boolean => mayCalculateOffsetBaseAhead(base, (name) => functionRegistry.hasFunction(name));
-  // A base held in an argument read only when needed is not calculated ahead: that branch may never be taken.
-  return bases.every(({ start, end }) => {
-    const base = formula.slice(start, end).trim();
-    return held[start] !== true && mayCalculate(base) && isSoleReference(referenceOf(base) ?? "");
+/** Whether every OFFSET in `formula` whose reference a call computes may be resolved ahead (computedOffsetRule.ts) and
+ *  stands where the evaluator reads it: one in a call refused for its argument count is never read. */
+function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
+  const closes = closingBrackets(blanked);
+  return matchesStartingNames(blanked, OFFSET_CALL).every(({ index = 0, 0: opening }) => {
+    const call = formula.slice(index, (closes[index + opening.length - 1] ?? -1) + 1);
+    if (!computesAnOffsetBase(blankedLiterals(call))) return true;
+    return !standsUnread(blanked, index) && mayResolveComputedOffset(call, (name) => functionRegistry.hasFunction(name));
   });
 }
 

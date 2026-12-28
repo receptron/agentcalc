@@ -9,25 +9,33 @@ range read as `#VALUE!`, though `=OFFSET(IF(TRUE,A3),0,0)` alone answers A3.
 
 ## Fix
 
-- `pieceByPieceCalls.ts`: `computedOffsetBases` lists the span of each OFFSET's first argument that a call computes, by
-  the same scan `computesAnOffsetBase` uses.
-- `offsetBaseReadAhead.ts` (pure): `mayCalculateOffsetBaseAhead` states which computed bases may be calculated once more
-  ahead: only choosing, logical and reference calls (IF, IFS, CHOOSE by a written number, SWITCH, IFERROR, IFNA, AND,
-  OR, NOT, LET, INDEX, OFFSET) over cells, logicals, numbers and names that are no function's, with no sheet, text,
-  array or arithmetic. So the extra calculation draws, charts, reads the clock and calls back nothing, and a missing
-  sheet keeps its #REF!.
-- `referenceCalls.ts`: `readsAheadBesideChoice` now permits such a formula where every computed base stands outside an
-  argument read only when needed (`heldBackPositions`: an untaken branch is never calculated), is permitted by
-  `mayCalculateOffsetBaseAhead`, and answers one reference through the resolver's `referenceOf` (the reader the OFFSET
-  resolution itself uses). Otherwise the formula is left as before.
+Stated as what is permitted; any other formula is read as on main.
+
+- `computedOffsetRule.ts` (pure): `mayResolveComputedOffset` permits one OFFSET call whose reference a call computes when
+  it calls nothing but IF, IFS, CHOOSE, SWITCH, LET, INDEX, OFFSET, AND, OR and NOT; every argument those calls decide
+  by (a condition, a CHOOSE index, SWITCH's value and cases, INDEX and OFFSET positions and moves, all of AND/OR/NOT)
+  is written values alone, logicals, numbers and comparisons, with no cell or name; cells and other non-function names
+  stand only where they are answered as references; and it names no sheet and holds no text, array or arithmetic.
+  Such a call reads no cell's value (so no circle closes and no text is coerced against the clock's year), draws
+  nothing, charts nothing and calls nothing back.
+- `referenceCalls.ts`: `readsAheadBesideChoice` reads the formula's reference calls ahead, as it would with no computed
+  base, when a reader (`referenceOf`) is given and every OFFSET whose reference a call computes is permitted and stands
+  where the evaluator reads it (`standsUnread`: not in a call refused for its argument count). Each such OFFSET is then
+  resolved once, where `resolveOffsetAndIndirect` resolves every other reference call; there is no separate probe.
+
+## Accepted
+
+Resolved ahead, a permitted OFFSET's own calls (only those listed above, which have no effect but their answer) may be
+called where main calls none: where an earlier range end fails first, or main's reading skipped the base. Nothing else
+is called more often; no draw, clock read, chart or callback is added.
 
 ## Checked
 
-- Generated OFFSET range ends over bases (IF, CHOOSE, SWITCH, LET, IFERROR, nested OFFSET, INDEX, INDIRECT, a union's
-  INDEX, a cell condition; values, errors, text and a draw), four offset shapes and ten places, old against new: every
-  changed answer equals the formula with the base's reference written out; no row with an error, value or drawn base
-  changed.
-- One pin moved to the reference's answer: `=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))`, as `=ROWS(A1:A2)`. An INDIRECT base
-  (`=SUM(A1:OFFSET(INDIRECT("A1"),IF(TRUE,1),0))`) is not permitted and stays as on main.
-- Review round 1: an untaken branch, a missing sheet and samplers handed by name kept main's answers and call counts;
-  the generated check now compares the whole span list against an independent reading.
+- Generated range ends and other places over computed bases (permitted and not: cells deciding, text cells, catchers,
+  draws, INDIRECT, missing sheets, the formula's own cell), moves including cells, failures and a choice, in places
+  including a failed left end, an arity-refused outer call, untaken and taken branches, an earlier `NA()`, `IFERROR`,
+  `AREAS` and `COUNTBLANK`, on two grids (one with a text date and a cell reading the formula's own cell), old against
+  new: every changed answer equals the formula with the base's reference written out; no draw or clock read is added;
+  where an answer is unchanged, only the permitted calls are called more often.
+- Review round 2's repros keep main's answers and counts: a failed left end, a refused outer call, text cells in
+  positions, and pure handlers where the range is reached.
