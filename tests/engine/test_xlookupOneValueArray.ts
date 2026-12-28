@@ -52,7 +52,10 @@ describe("a one-value lookup array searched by XLOOKUP and XMATCH", () => {
       `XMATCH(2,${choice})`,
     ]);
     const answers = answersOnS(calls.flatMap((call) => [`=${call}`, `=SUM(${call})`]));
-    assert.deepEqual(answers, calls.flatMap((call) => (call.startsWith("XLOOKUP") ? [40, 40] : [1, 1])));
+    assert.deepEqual(
+      answers,
+      calls.flatMap((call) => (call.startsWith("XLOOKUP") ? [40, 40] : [1, 1])),
+    );
     assert.deepEqual(answersOnS(["=XLOOKUP(2,IF(A1=2,2),B4,99)", "=XLOOKUP(FALSE,IF(A1=2,2),B4,99)", "=XMATCH(3,CHOOSE(1,2))"]), [99, 40, "#N/A"]);
   });
 

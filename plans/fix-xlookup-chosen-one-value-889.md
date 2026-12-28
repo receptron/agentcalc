@@ -20,7 +20,7 @@ A choice that draws reads as before.
 
 - A choice the evaluator cannot decide from its text (a chart in its condition) is read twice at its range place by the
   call alone, once for the reference it names and once for its value. Under an aggregate the pick now reads it once, so
-  `test_xlookupPickedLookupArray.ts` asserts the aggregate reads it no more often than the call alone. Filed separately.
+  `test_xlookupPickedLookupArray.ts` asserts the aggregate reads it no more often than the call alone. Filed as #911.
 
 ## Tests
 
