@@ -59,15 +59,32 @@ describe("a nest of lifted calls over an operand that fails", () => {
       ["=LET(d,1,ERROR.TYPE(ABS(ABS(IF(d,1/0,A1:A2)))))", 2],
     ].forEach(([formula, expected]) => assert.deepEqual(answer(String(formula)), expected, String(formula)));
   });
+
+  it("hands the failure to the call's early error checks too", () =>
+    assert.deepEqual(handlerRuns("INT", '=EDATE(INT(LET(x,1,x)&"!"),)'), { answer: "#VALUE!", runs: 1 }));
+});
+
+// Each operand draws through a callback handed a draw by name, so a second reading may answer otherwise: as on main, it
+// is read again, two draws taken, and the second reading answers.
+const DRAWN_BY_CALLBACK = [
+  ['=ABS(INT(LET(x,REDUCE(1,{100},RANDBETWEEN),IF(x<50,"!",7))))', 7],
+  ["=ROUND(INDEX(A1:A2,IF(REDUCE(1,{100},RANDBETWEEN)<50,3,1)),0)", 1],
+  ["=ABS(LET(x,REDUCE(1,{100},RANDBETWEEN),IF(x<50,#N/A,7)))", 7],
+] as const;
+
+describe("an operand whose probe took a draw", () => {
+  it("is read again, failure or error alike, as on main", () =>
+    DRAWN_BY_CALLBACK.forEach(([formula, expected]) => assert.deepEqual(handlerRuns("RANDBETWEEN", formula), { answer: expected, runs: 2 }, formula)));
 });
 
 const ARGS = ["ABS(x)", "A1"];
 
-/** What `operandKeeper` keeps for the call `name` over `args` when the probe hands `text` its `value` and `failure`. */
-function keptBy(name: string, args: readonly string[], text: string, value: FormulaValue, failure?: unknown) {
+/** What `operandKeeper` keeps for the call `name` over `args` when the probe hands `text` its `value`, `failure` and
+ *  whether it `drew`. */
+function keptBy(name: string, args: readonly string[], text: string, value: FormulaValue, failure?: unknown, drew = false) {
   const values = new Map<string, FormulaValue>();
   const failures: KeptFailures = new Map();
-  operandKeeper(name, args, values, failures)(text, value, false, failure);
+  operandKeeper(name, args, values, failures)(text, value, false, { drew, failure });
   return { values: [...values], failures: [...failures] };
 }
 
@@ -82,6 +99,14 @@ describe("the keeper of a failed probe", () => {
 
   it("keeps a drawing operand's error as its value, as before", () =>
     assert.deepEqual(keptBy("ROUND", ["RAND()/0", "A1"], "RAND()/0", DIV_ZERO_ERROR, failure), { values: [["RAND()/0", DIV_ZERO_ERROR]], failures: [] }));
+
+  it("keeps no failure or error where the probe took a draw, or a clock is handed by name", () => {
+    const none = { values: [], failures: [] };
+    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(x)", VALUE_ERROR, failure, true), none);
+    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(x)", VALUE_ERROR, undefined, true), none);
+    const clockByName = "IF(MAP({1},NOW)>1,NA())";
+    assert.deepEqual(keptBy("ROUND", [clockByName, "A1"], clockByName, VALUE_ERROR, failure), none);
+  });
 
   it("keeps nothing where the operand is written twice, beside a callback, in a Database function, or naming a chart", () => {
     const none = { values: [], failures: [] };

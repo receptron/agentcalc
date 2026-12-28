@@ -13,7 +13,8 @@ import { callParts } from "./unionCalls";
 import type { WrittenCall } from "./topLevelCalls";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
-import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
+import { answersAnew, callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
+import type { OperandRead } from "./arrayEvaluation";
 import { blankedLiterals } from "./percentOperator";
 import { blankedWords, holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
@@ -151,25 +152,39 @@ const handsDrawOnly = (arg: string): boolean => holdsChoiceHandingDraw(arg, (nam
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
  *  once in the call (an operand written again, alone or inside another
  *  argument, draws on its own), no other argument may hand a callback, the call is one `keptCall` permits (a Database
- *  function reads criteria formulas through the same readers), and `keepsOperand` permits it. A failure of an operand that
- *  draws nothing is kept in `failures`, to be thrown again; a drawing one's is kept as its error value. */
+ *  function reads criteria formulas through the same readers), and `keepsOperand` permits it. An error or failure is kept
+ *  where the operand draws (as its error value) or `readsAlike` (an error value as it is, a failure in `failures`, to be
+ *  thrown again). */
 export const operandKeeper =
   (name: string, args: readonly string[], values: Map<string, FormulaValue>, failures: KeptFailures = new Map()) =>
-  (text: string, value: FormulaValue, afterFailure = false, failure?: unknown): void => {
+  (text: string, value: FormulaValue, afterFailure = false, read?: OperandRead): void => {
     // Past Excel's argument count a failed probe does not replay its earlier operands, since each keep scans every argument.
     if (afterFailure && args.length > MAX_CALL_ARGUMENTS) return;
     const key = keptKey(text);
     const others = args.filter((arg) => keptKey(arg) !== key);
     if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return;
     if (!keepsOperand(text)) return;
-    // An operand that draws nothing answers alike when read again: its failure is thrown again, its error read again.
+    const failure = read?.failure;
     if (failure !== undefined && !drawsAnew(text)) {
-      failures.set(key, failure);
+      if (readsAlike(text, read)) failures.set(key, failure);
       return;
     }
-    const oneCell = !isCellArray(value) || (value.length === 1 && value[0]?.length === 1);
-    if (oneCell || drawsAnew(text)) values.set(key, value);
+    if (keepsReadValue(text, value, read)) values.set(key, value);
   };
+
+/** Whether the value the probe read for `text` is kept: one cell, or any shape for an operand that draws; an error only
+ *  where the operand draws or `readsAlike`. */
+const keepsReadValue = (text: string, value: FormulaValue, read: OperandRead | undefined): boolean => {
+  const drawn = drawsAnew(text);
+  const oneCell = !isCellArray(value) || (value.length === 1 && value[0]?.length === 1);
+  const lone = isCellArray(value) ? value[0]?.[0] : value;
+  return (oneCell || drawn) && (!isSpreadsheetErrorValue(lone) || drawn || readsAlike(text, read));
+};
+
+/** Whether an operand the probe read fails or errs alike when read again: the probe's reading of it took no draw (a
+ *  callback may take one by name, which the text does not show), and it names no clock or draw, called or bare. */
+const readsAlike = (text: string, read: OperandRead | undefined): boolean =>
+  read !== undefined && !read.drew && !namesBeyondSheets(blankedLiterals(text)).some(answersAnew);
 
 /** The failures of call operands a lift's probe read, by key, each thrown again where the call reads that operand. */
 export type KeptFailures = Map<string, unknown>;

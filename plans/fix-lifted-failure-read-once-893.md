@@ -17,25 +17,29 @@ Every lift decision stays as on main; only how often a probed operand is calcula
   failure again instead of calculating it again.
 - An operand whose probe **answered** an error value, drawing nothing, is kept as that value, as a value that is no
   error already was.
-- Both only where `operandKeeper` already keeps a value: a whole argument written once, no other argument that may
-  hand a callback, a call `keptCall` permits, `keepsOperand` permitting the text. A drawing operand keeps its error as
-  before.
+- Both only where the probe's reading of that operand took no draw (`arrayEvaluation.ts` notes it per operand from
+  `randomCallsMade`: a callback can take a draw by name, as `REDUCE(1,{100},RANDBETWEEN)` does, which the text does not
+  show) and its text names no clock or draw, called or bare; and only where `operandKeeper` already keeps a value: a
+  whole argument written once, no other argument that may hand a callback, a call `keptCall` permits, `keepsOperand`
+  permitting the text. Anything else reads as on main: a drawing operand keeps its error value as before, and one whose
+  probe drew is read again.
 
-An operand drawing nothing answers alike when read again, so handing the call the probe's outcome changes no answer
-and no draw.
+An operand that took no draw and names no clock answers alike when read again, so handing the call the probe's outcome
+changes no answer and no draw.
 
 ## Verification
 
 Differential over generated formulas, main against the branch, comparing the spilled block, the draws taken and the
 handler runs (`rr893` harness in the PR comments): no answer or draw differs; some formulas run fewer handlers, none
 more. Lifted calls nested over a held name, over failing and erring operands of many call shapes, beside arrays,
-ranges and draws.
+ranges and draws, and operands whose draw a callback takes by name or through a held `LAMBDA`.
 
 ## Tests
 
 - `tests/engine/test_liftFailureReadOnce.ts`: each #893 row nested runs its wrapper's handler once a level, as the
-  binding written in place does, and answers alike; catchers and table readings around it answer as before; the
-  keeper keeps a failure, an answered error, and a drawing operand's error as before, and nothing where it kept nothing
-  before; a kept failure is thrown again by every reader and leaves other text read anew.
+  binding written in place does, and answers alike, the early error checks included; catchers and table readings
+  around it answer as before; an operand whose probe took a draw through a callback is read again as on main; the
+  keeper keeps a failure, an answered error, and a drawing operand's error as before, nothing where the probe drew or a
+  clock is handed by name, and nothing where it kept nothing before; a kept failure is thrown again by every reader and leaves other text read anew.
 - `tests/engine/test_liftedOperandReadOnce.ts`, `tests/engine/test_referenceCallReadOnce.ts`: pins of how often a
   failing operand was calculated move to one reading fewer; answers and error messages are unchanged.
