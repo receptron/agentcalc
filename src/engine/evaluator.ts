@@ -10,7 +10,6 @@ import {
   isCellCall,
   isSoleRangeLetCall,
   keepsDrawingArguments,
-  keepsOperand,
   keptTableIn,
   readAheadTableIn,
   operandKeeper,
@@ -51,14 +50,9 @@ import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
-import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
-import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
-import { withOneValueHoldsWritten } from "./oneValueHolds";
-import { indexCallOverArray } from "./arrayIndexArea";
-import { countIfCallOverArray } from "./arrayCountIfRange";
-import { insideElements } from "./elementCalls";
+import { arrayOperands } from "./arrayExpression";
 import { rekeyedCall } from "./rewrittenCallKeys";
-import { carryReadAheadThroughRewrite, enterReadAheadArgument, keepsReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { carryReadAheadThroughRewrite, enterReadAheadArgument, leaveReadAheadArgument } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -72,6 +66,7 @@ import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { readsArguments, spreadScan } from "./callSpreadScan";
+import { overArrayCall } from "./overArrayCalls";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { answeredAheadOfMissingSheet, refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { advancedScan, type ScanPoint } from "./callScan";
@@ -113,8 +108,7 @@ import {
   namesMissingSheet,
   readsFirstAt,
 } from "./rangeArguments";
-import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
-import { sheetNameMatching } from "./sheetNames";
+import { callsNothing } from "./valueCallRangeEnd";
 import { isCellFormula } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -151,48 +145,6 @@ function deferredReadingOf(name: string, written: string, resolved: string, cont
   if (writtenName?.toUpperCase() !== name || argsStr === undefined || closesBeforeEnd(argsStr)) return undefined;
   const drawsOnlyInTables = drawsOnlyInRangeTables(name, parseFunctionArgs(argsStr), drawsOrSamples, isDrawnTableText);
   return drawsOnlyInTables ? drawnTableReading(reading, isDrawnTableText, (inner) => shapedValueOf(inner, { ...context, functionName: name })) : undefined;
-}
-
-// Calls taken element by element with an argument every element reads alike written once as calculated.
-const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = {
-  MATCH: matchCallOverArray,
-  INDEX: indexCallOverArray,
-  COUNTIF: countIfCallOverArray,
-};
-
-/** A call taken element by element with an argument every element reads alike written as calculated (arrayMatchType.ts,
- *  arrayIndexArea.ts, arrayCountIfRange.ts); null for a call written as it is taken. */
-function overArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
-  const rewritten = OVER_ARRAY_CALLS[funcName.toUpperCase()];
-  return rewritten === undefined ? null : rewritten(liftedCall(funcName, argsStr, formula, context));
-}
-
-/** An argument's value as a reading ahead already calculated it for this call (readAheadValues.ts), else calculated. */
-function readAheadOr(funcName: string, args: string[], context: EvaluatorContext): (text: string) => FormulaValue {
-  const calculated = failureAsValue(context.evaluateFormula);
-  return (text) => {
-    // The argument calculated is the last written so (INDEX's area, MATCH's match type), when two are written alike.
-    const at = args.findLastIndex((arg) => arg.trim() === text.trim());
-    const taken = takeReadAhead(context.currentCell, readAheadKey(funcName, args, at));
-    return taken === undefined ? calculated(text) : taken.value;
-  };
-}
-
-function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
-  const onKnownSheets = (text: string): boolean =>
-    namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null);
-  return {
-    name: funcName,
-    args: parseFunctionArgs(argsStr),
-    liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
-    liftsBeyondHeldValuesAt: (place) => argumentArrayOperands(withOneValueHoldsWritten(formula), CALL_NAMES, [place]).length > 0,
-    // Only where a value is kept, so a calculation with none costs no more stack than it did.
-    evaluate: keepsReadAhead(context.currentCell) ? readAheadOr(funcName, parseFunctionArgs(argsStr), context) : failureAsValue(context.evaluateFormula),
-    writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
-    onKnownSheets,
-    isPublicBuiltIn: (name) => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true,
-    withinElements: insideElements(context.currentCell),
-  };
 }
 
 /** The value of the call `fullMatch` written at `at` in `expr`, a blank element read as text where the call
@@ -376,7 +328,11 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   // Entered in this frame, and a LET probe's holding only where one may be held: a chain of cells nests these per cell.
   const evaluation = enterHandedEvaluation();
   try {
-    if (!mayHoldLetProbes(resolved)) return evaluateReferenced(spreadUnionArguments(resolved, probe), written, context);
+    // Not through `evaluateReferenced`: its frame would stay under every call and every cell the formula reads.
+    if (!mayHoldLetProbes(resolved)) {
+      const read = callsEvaluated(spreadUnionArguments(resolved, probe), written, context);
+      return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
+    }
     return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
   } finally {
     leaveHandedEvaluation(evaluation);
@@ -414,10 +370,13 @@ const standingFor = cellStanding(evaluateKeepingBlanks);
 
 /** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
 function evaluateReferenced(referenced: string, written: WrittenForms, context: EvaluatorContext): FormulaValue {
-  // Read up to its references in a call that has returned: a chain of cells each reading the next holds only this frame per cell.
   const read = callsEvaluated(referenced, written, context);
-  if ("answer" in read) return read.answer;
-  let expr = read.expr;
+  return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
+}
+
+/** `expr`, its calls evaluated, with its cell references read: its answer. */
+function referencesEvaluated(evaluated: string, context: EvaluatorContext): FormulaValue {
+  let expr = evaluated;
 
   const decided = decidedRange(expr);
   if (decided !== undefined) throw rangeFailure(expr, decided, context);

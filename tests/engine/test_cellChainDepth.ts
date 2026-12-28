@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { chainedValue, LAST_VALUE, READINGS, type Reading } from "./cellChains.ts";
 
-// The frames one chained cell holds, plainly and through a call; one more per cell shortens the longest chain.
-const PLAIN_CELL_FRAMES = 12;
-const CALLED_CELL_FRAMES = 13;
-// Just short of the longest chain 1.4.1 answers in its shortest reading; a frame more per cell is the frame limits' to catch.
-const CHAIN_CELLS = 350;
+// The frames one chained cell holds in each reading; one more per cell shortens the longest chain.
+const CELL_FRAMES: Readonly<Record<string, number>> = { plainly: 12, "through OFFSET": 13, "through INDIRECT": 13, "through nested calls": 72 };
+// A chain each reading answers in a process of its own: just short of 1.4.1's shortest reading, and nested calls between
+// the longest the code before reached and this code's; a frame more per cell is the frame limits' to catch.
+const CHAIN_CELLS: Readonly<Record<string, number>> = { plainly: 350, "through OFFSET": 350, "through INDIRECT": 350, "through nested calls": 63 };
 const SHORT_CHAIN = 10;
 const LONG_CHAIN = 30;
 const PROBE = "CHAINSTACKPROBE";
@@ -38,13 +38,12 @@ const framesPerCell = (reading: Reading): number => (framesAtEnd(LONG_CHAIN, rea
 describe("a chain of cells each reading the next", () => {
   Object.entries(READINGS).forEach(([name, reading]) => {
     it(`holds no more frames per cell ${name}`, () => {
-      const most = name === "plainly" ? PLAIN_CELL_FRAMES : CALLED_CELL_FRAMES;
       const held = framesPerCell(reading);
-      assert.ok(held <= most, `${held} frames per cell`);
+      assert.ok(held <= (CELL_FRAMES[name] ?? 0), `${held} frames per cell`);
     });
 
     it(`reaches the last cell's value ${name} after another sheet, in a process of its own`, () => {
-      const child = spawnSync(process.execPath, ["--import", "tsx", CHAIN_CHILD, name, String(CHAIN_CELLS)], { encoding: "utf8" });
+      const child = spawnSync(process.execPath, ["--import", "tsx", CHAIN_CHILD, name, String(CHAIN_CELLS[name])], { encoding: "utf8" });
       assert.equal(child.stdout, "true", child.stderr.slice(0, 500));
     });
   });

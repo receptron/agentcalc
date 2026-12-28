@@ -10,6 +10,7 @@ export const READINGS: Readonly<Record<string, Reading>> = {
   plainly: (row) => `=A${row + 2}+0`,
   "through OFFSET": (row) => `=OFFSET(B${row + 1},1,-1)`,
   "through INDIRECT": (row) => `=INDIRECT("A${row + 2}")`,
+  "through nested calls": (row) => `=SUM(SUM(SUM(A${row + 2})+0)+0)+0`,
 };
 
 /** A1's value on a sheet whose first `cells` rows each read the next as `reading` does, the row past them holding `last`. */
