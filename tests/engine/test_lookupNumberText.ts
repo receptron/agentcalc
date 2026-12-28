@@ -59,6 +59,7 @@ const call = (overrides: Partial<LiftedCall>): LiftedCall => ({
   name: "MATCH",
   args: ["A1:A2", "D1:D3", "2"],
   liftsAt: (place) => place === 0,
+  liftsBeyondHeldValuesAt: (place) => place === 0,
   evaluate: (arg) => Number(arg),
   writableAsValue: () => true,
   onKnownSheets: () => true,

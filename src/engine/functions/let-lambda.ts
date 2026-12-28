@@ -88,9 +88,14 @@ function reservedNumber(holdings: Holdings): number {
 
 /** The text standing for `value`, which `written` evaluated to when known, while `holdings` are kept. */
 function hold(value: FormulaValue, holdings: Holdings, written?: string): string {
+  return heldText(value, holdings, written !== undefined && writesOneValue(written, value));
+}
+
+/** The text standing for `value` while `holdings` are kept, marked as answering one value where `oneValue`. */
+function heldText(value: FormulaValue, holdings: Holdings, oneValue: boolean): string {
   const number = reservedNumber(holdings);
   heldValues.set(number, value);
-  if (written !== undefined && writesOneValue(written, value)) markOneValueHold(number);
+  if (oneValue) markOneValueHold(number);
   return `${HELD_VALUE}(${number})`;
 }
 
@@ -263,7 +268,8 @@ function tableSource(table: CellArray, holdings: Holdings): ElementSource {
   return {
     rows: table.length,
     columns: table[0]?.length ?? 0,
-    textAt: (row, col) => hold(table[row]?.[col] ?? "", holdings),
+    // An element is one value, as its value written in place would be.
+    textAt: (row, col) => heldText(table[row]?.[col] ?? "", holdings, true),
     rowText: (row) => hold([table[row] ?? []], holdings),
     columnText: (col) =>
       hold(
