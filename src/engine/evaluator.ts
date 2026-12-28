@@ -13,6 +13,7 @@ import {
   keptTableIn,
   readAheadTableIn,
   operandKeeper,
+  type KeptFailures,
   type RangePlaceReads,
   withComputedRanges,
 } from "./computedRangeReads";
@@ -538,6 +539,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
       if (rewrittenOverArray !== null)
         return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray) };
+      const liftFailures: KeptFailures = new Map();
       const liftedValue =
         lifted.length > 0
           ? evaluateCallOverArrays(
@@ -546,7 +548,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
               context,
               errorElementsFor(normalizedFuncName),
               blankAnswerFor(normalizedFuncName, context),
-              operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges),
+              operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures),
             )
           : null;
       if (liftedValue !== null) return { answer: liftedValue };
@@ -555,7 +557,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
       const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
       // The early error checks read an operand the lift probe drew from its kept value, not from a new draw.
-      const liftKept = withComputedRanges(context, ranges);
+      const liftKept = withComputedRanges(context, ranges, undefined, liftFailures);
       if (refusedEmpty !== undefined) {
         const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), liftKept);
         refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
@@ -600,7 +602,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         throw propagatedError(rangeError);
       }
       const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls), handedArgs);
-      const readers = withComputedRanges(context, ranges, drawnKeys);
+      const readers = withComputedRanges(context, ranges, drawnKeys, liftFailures);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
