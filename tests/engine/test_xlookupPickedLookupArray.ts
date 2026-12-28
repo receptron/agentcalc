@@ -1,6 +1,5 @@
-// An aggregate reading XLOOKUP whole searches a lookup array that brackets, or IF or CHOOSE decided by a written literal,
-// wrap around a reference as that reference, error cells included, as the call alone does. Any other wrapper, and one
-// writing a sheet the workbook does not have, is searched as written, as before.
+// An aggregate reading XLOOKUP whole searches its lookup array as the call alone does: brackets, or a choice, around a
+// reference as that reference, error cells included.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -159,11 +158,11 @@ describe("the literal a lookup array's choice is decided by", () => {
     });
   });
 
-  it("keeps main's reading beside an unused 3-D span over a missing sheet, or another workbook's cell", () => {
+  it("picks what the call alone searches beside an unused 3-D span over a missing sheet, or another workbook's cell", () => {
     ["Missing:S!A1", "S:Missing!A1", "'Missing:S'!A1", "[1]S!A1", "[Book.xlsx]S!A1"].forEach((span) => {
       const call = `XLOOKUP(1,IF(TRUE,A1,${span}),C1,99,1)`;
       const forms = [`=${call}`, `=COUNTBLANK(${call})`, `=ROW(${call})`, `=ISREF(${call})`, `=COUNTA(${call})`];
-      assert.deepEqual(answersOnS(forms), [0, 0, "#VALUE!", false, 1], call);
+      assert.deepEqual(answersOnS(forms), [0, 1, 1, true, 0], call);
     });
   });
 });
