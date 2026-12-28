@@ -28,6 +28,11 @@ describe("INDEX of a value that is no reference, against Excel's recorded answer
 });
 
 describe("INDEX of a value that is no reference", () => {
+  it("picks the value at a drawn position whatever A1 holds", () => {
+    assert.equal(answered("=INDEX(SUM(1,2),1+0*RAND())"), "3");
+    assert.equal(answered("=INDEX(5,1+0*RAND())"), "5");
+  });
+
   it("picks the value at index 1 or 0, and is #REF! past it and #VALUE! below 0", () => {
     assert.equal(answered("=INDEX(SUM(1,2),1)"), "3");
     assert.equal(answered("=INDEX(SUM(1,2),0)"), "3");
