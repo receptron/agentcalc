@@ -81,7 +81,7 @@ const nextNumber = { value: 0 };
 /** Whether `call` stands for a held value that is one cell and no error. */
 const isHeldScalar = (call: string): boolean => {
   const value = heldValues.get(Number(HELD_VALUE_CALL.exec(call)?.[1]));
-  return value !== undefined && !isCellArray(value) && !isSpreadsheetError(value);
+  return value !== undefined && !isCellArray(value) && !isSpreadsheetErrorValue(value);
 };
 
 /** The calls a calculation wrote for its values, released when it is done. */

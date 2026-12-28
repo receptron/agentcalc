@@ -19,15 +19,21 @@ const measured = (formula: string): [CellValue, number] => {
 const expectMeasured = (cases: readonly (readonly [string, CellValue, number])[]): void =>
   cases.forEach(([formula, value, draws]) => assert.deepEqual(measured(formula), [value, draws], formula));
 
-/** What `formula` answers below 4 and 8 in A1:A2, named `Sales2`, and how many draws it takes. */
-const named = (formula: string): [CellValue, number] => {
+/** What `formula` answers in A3 below the two rows `rows`, beside the defined name `Sales2` (S!A1:A2), and how many draws it takes. */
+const belowRows = (rows: readonly (readonly (string | number)[])[], formula: string): [CellValue, number] => {
   const { answer: value, draws } = withScriptedDraws(SCRIPT, () => {
-    const data = [[{ v: 4 }], [{ v: 8 }], [{ v: `=${formula}` }]];
+    const data = [...rows.map((row) => row.map((v) => ({ v }))), [{ v: `=${formula}` }]];
     const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names: [{ name: "Sales2", refersTo: "=S!$A$1:$A$2" }] }]);
     return sheet?.data[2]?.[0] ?? null;
   });
   return [value, draws];
 };
+const named = (formula: string): [CellValue, number] => belowRows([[4], [8]], formula);
+// A1 holds the text "#N/A", which a key may be; NA() is the error, which is no held scalar.
+const ERROR_TEXT_ROWS = [
+  ['="#N/A"', 5],
+  [8, 7],
+];
 
 describe("a bound or invoked FILTER or XLOOKUP holds its drawing fallback", () => {
   it("leaves an unread fallback undrawn", () => {
@@ -57,6 +63,13 @@ describe("a bound or invoked FILTER or XLOOKUP holds its drawing fallback", () =
     ]);
   });
 
+  it("takes a key bound to text spelled as an error code as text", () => {
+    [
+      ['LET(k,"#N/A",x,XLOOKUP(k,A1:A2,B1:B2,OFFSET(A1,RAND(),0)),x+RAND())', 5.3, 1],
+      ['MAP("#N/A",LAMBDA(k,XLOOKUP(k,A1:A2,B1:B2,OFFSET(A1,RAND(),0))))', 5, 0],
+    ].forEach(([formula, value, draws]) => assert.deepEqual(belowRows(ERROR_TEXT_ROWS, String(formula)), [value, draws], String(formula)));
+  });
+
   it("resolves a held fallback with the sheet's extent and names, as the cell does", () => {
     const wholeRow = 'INDIRECT("1:"&RANDBETWEEN(2,2))';
     expectMeasured([
@@ -78,6 +91,7 @@ describe("a bound or invoked FILTER or XLOOKUP holds its drawing fallback", () =
     expectMeasured([
       // A function name a LET rebinds is written out before the binding is read.
       ["LET(OFFSET,LAMBDA(a,b,c,A2),x,FILTER(A1:A2,A1:A2>5,OFFSET(A1,RAND(),0)),x)", 11, 0],
+      ["MAP(NA(),LAMBDA(k,XLOOKUP(k,A1:A2,A1:A2,OFFSET(A1,RAND(),0))))", "#N/A", 1],
       // A key bound to a table, one cell or more, is not a held scalar.
       ["SUM(BYROW({1;2},LAMBDA(r,XLOOKUP(r,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))))", 2, 2],
       ["SUM(BYROW({1,2},LAMBDA(r,XLOOKUP(r,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))))", "#CALC!", 1],
