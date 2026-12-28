@@ -10,6 +10,8 @@ export const READINGS: Readonly<Record<string, Reading>> = {
   plainly: (row) => `=A${row + 2}+0`,
   "through OFFSET": (row) => `=OFFSET(B${row + 1},1,-1)`,
   "through INDIRECT": (row) => `=INDIRECT("A${row + 2}")`,
+  "through SUM": (row) => `=SUM(A${row + 2})`,
+  "through LET": (row) => `=LET(x,A${row + 2},x)`,
   "through nested calls": (row) => `=SUM(SUM(SUM(A${row + 2})+0)+0)+0`,
   "through nested LETs": (row) => `=LET(x,1,LET(y,2,LET(z,3,A${row + 2})))`,
 };

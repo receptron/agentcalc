@@ -5,7 +5,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { isFormulaError, propagatedError, type FormulaError } from "../../src/engine/formulaError.ts";
-import { answeredAheadOfMissingSheet, missingSheetBehindError } from "../../src/engine/missingSheetPrecedence.ts";
+import { missingSheetBehindError, refuseMissingSheetBehind } from "../../src/engine/missingSheetPrecedence.ts";
+import { missingSheetAhead } from "../../src/engine/handedCall.ts";
 import { readsArgumentWhenNeeded } from "../../src/engine/pieceByPieceCalls.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { NA_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -63,10 +64,23 @@ describe("missingSheetBehindError", () => {
   });
 });
 
-describe("answeredAheadOfMissingSheet", () => {
+/** A call's answer as the evaluator settles it around its handler: `missingSheetAhead` for a failure, the refusal for an answer. */
+function settledCall(args: string[], answer: () => FormulaValue): FormulaValue {
+  const call = { name: "SUM", args, failsWhole: isMissing };
+  let value: FormulaValue;
+  try {
+    value = answer();
+  } catch (failure) {
+    throw missingSheetAhead(call, failure);
+  }
+  refuseMissingSheetBehind(call.name, args, value, isMissing);
+  return value;
+}
+
+describe("missingSheetAhead", () => {
   const refOf = (answer: () => FormulaValue, args = ["NA()", "Missing!B1"]): unknown => {
     try {
-      return answeredAheadOfMissingSheet("SUM", args, isMissing, answer);
+      return settledCall(args, answer);
     } catch (failure) {
       return isFormulaError(failure) ? failure.display : failure;
     }

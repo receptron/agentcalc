@@ -86,7 +86,7 @@ const isHeldScalar = (call: string): boolean => {
 };
 
 /** The calls a calculation wrote for its values, released when it is done. */
-type Holdings = number[];
+export type Holdings = number[];
 
 /** Whether `written`, which evaluated to `value`, answers one value where it is written (oneValueHolds.ts): a held value
  *  standing in it alone must be one so marked. */
@@ -119,17 +119,28 @@ function withHoldings<T>(calculate: (holdings: Holdings) => T): T {
   try {
     return calculate(holdings);
   } finally {
-    holdings.forEach((number) => {
-      heldValues.delete(number);
-      releaseOneValueHold(number);
-      releaseOccurrence(number);
-    });
+    releaseHoldings(holdings);
   }
 }
 
+/** Releases the values held in `holdings`. */
+export function releaseHoldings(holdings: Holdings): void {
+  holdings.forEach((number) => {
+    heldValues.delete(number);
+    releaseOneValueHold(number);
+    releaseOccurrence(number);
+  });
+}
+
+/** A way to hold a value as `withHoldingScope` gives one, its values kept in `holdings` until `releaseHoldings`. */
+export const holderIn =
+  (holdings: Holdings) =>
+  (value: FormulaValue, written?: string): string =>
+    hold(value, holdings, written);
+
 /** `calculate`'s answer given a way to hold a value as the text standing for it, each value held released after. */
 export const withHoldingScope = (calculate: (holdValue: (value: FormulaValue, written?: string) => string) => FormulaValue): FormulaValue =>
-  withHoldings((holdings) => calculate((value, written) => hold(value, holdings, written)));
+  withHoldings((holdings) => calculate(holderIn(holdings)));
 
 /** `calculate`'s answer given a way to hold a reference unread (heldOccurrences.ts), each released after. */
 export const withReferenceHoldings = <T>(calculate: (reserve: (resolve: ReferenceResolver) => string) => T): T =>
