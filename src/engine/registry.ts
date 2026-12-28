@@ -37,6 +37,7 @@ import { isElementwise } from "./elementwiseFunctions";
 import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArgumentNumber";
 import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
+import type { EvaluatorContext } from "./evaluatorContext";
 import { isOneValueHold } from "./oneValueHolds";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
@@ -107,6 +108,8 @@ export interface FunctionContext {
   monthFirstDates?: boolean | undefined;
   /** Whether this call is the cell's whole formula as written: no caller in the cell reads what it answers. */
   isCellFormula?: boolean | undefined;
+  /** The evaluator's context the call is read in, whose names and sheet extents a held reference resolves with. */
+  evaluatorContext?: EvaluatorContext | undefined;
   /** The cell whose formula is being calculated, 0-based; absent outside a sheet (`ROW()`). */
   currentCell?: CellCoordinates | undefined;
   /** The name of the sheet that cell is on. */
