@@ -5,6 +5,7 @@
  * allowing modular organization and easy extension of formula capabilities.
  */
 
+import { emptyArgumentsAsRead } from "./emptyArgumentRefusal";
 import type { DateOrder } from "./timeText";
 
 import { FUNCTION_NAME_SOURCE } from "./functionName";
@@ -36,6 +37,7 @@ import { isElementwise } from "./elementwiseFunctions";
 import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArgumentNumber";
 import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
+import type { EvaluatorContext } from "./evaluatorContext";
 import { isOneValueHold } from "./oneValueHolds";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
@@ -74,6 +76,10 @@ export interface FunctionContext {
   evaluateKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
   /** The table a call answers as `getRangeGrid` reads it, its blank elements kept (one value as a 1×1 table). */
   getCalledTableKeepingBlanks?: ((call: string) => CellValue[][]) | undefined;
+  /** The table the evaluator read ahead and kept for an argument, blank elements kept; undefined where it kept none. */
+  keptTableOf?: ((arg: string) => CellValue[][] | undefined) | undefined;
+  /** The table the evaluator read for an argument at a range place, for its error, kept or not; undefined where it read none. */
+  readAheadTableOf?: ((arg: string) => CellValue[][] | undefined) | undefined;
   /** A range's numbers as `getRangeValues` reads them, or a call's table's numbers with its blank elements
    *  left out rather than read as 0 (COUNT). */
   getRangeNumbersKeepingBlanks?: ((range: string) => CellValue[]) | undefined;
@@ -94,10 +100,16 @@ export interface FunctionContext {
   isCellEmpty?: ((ref: string) => boolean) | undefined;
   /** Whether an argument is nothing but a reference to a blank cell, which evaluating reads as 0. */
   isBlankReference?: ((arg: string) => boolean) | undefined;
+  /** A call's arguments as the evaluator hands them to its handler (answeredReferences.ts `pickedArguments`, as `callArgumentsAsReferences` hands the call). */
+  argumentsAsHanded?: ((name: string, args: string[]) => string[]) | undefined;
   /** Read an ambiguous `01/02/2020` as day-first, as the sheet's own dates are. */
   preferDDMMYYYY?: boolean | undefined;
   /** Read formula date text month first, as en-US Excel does (timeText.ts `DateOrderFlags`). */
   monthFirstDates?: boolean | undefined;
+  /** Whether this call is the cell's whole formula as written: no caller in the cell reads what it answers. */
+  isCellFormula?: boolean | undefined;
+  /** The evaluator's context the call is read in, whose names and sheet extents a held reference resolves with. */
+  evaluatorContext?: EvaluatorContext | undefined;
   /** The cell whose formula is being calculated, 0-based; absent outside a sheet (`ROW()`). */
   currentCell?: CellCoordinates | undefined;
   /** The name of the sheet that cell is on. */
@@ -334,6 +346,10 @@ const isWholeArgument = (call: string, operand: ArrayOperand): boolean => stripO
 export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
   argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !(isOneCellRange(operand) && isWholeArgument(call, operand)));
 
+/** Whether a choosing function's `call` may answer a table: an array operand stands in an argument, other than a held
+ *  value marked as answering one value, which answers no table as its text written in place would not. */
+const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(({ text }) => !isOneValueHold(text));
+
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
@@ -447,7 +463,7 @@ export const CALL_NAMES: CallNames = {
     if (definition?.answersTableFor) return definition.answersTableFor(call);
     if (definition?.spills === true) return true;
     // A choosing function may answer a table it was given in any argument.
-    return answersChosenArgument(name) ? argumentArrayOperands(call, CALL_NAMES).length > 0 : liftedOperands(name, call).length > 0;
+    return answersChosenArgument(name) ? choiceMayAnswerTable(call) : liftedOperands(name, call).length > 0;
   },
 };
 
@@ -471,6 +487,16 @@ export const isCallableName = (name: string): boolean => FUNCTION_NAME.test(name
  *  without a call, it is that function as a value. */
 export const isFunctionValueName = (name: string): boolean =>
   FUNCTION_NAME.test(name) && functionRegistry.hasFunction(name) && functionRegistry.get(name)?.internal !== true;
+
+/** The arguments the handler of the function named `name` is given for `written`: empty places read as it reads them
+ *  (`emptyArgumentsAsRead`), a trailing empty one dropped as `handedArguments` drops it; as written for no function. */
+export function argumentsAsRead(name: string, written: string[]): string[] {
+  const definition = functionRegistry.get(name);
+  return definition === undefined ? written : handedArguments(emptyArgumentsAsRead(name, written), definition);
+}
+
+/** Whether `name` is a built-in function a formula may write, the engine's own internal ones left out. */
+export const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
 
 /**
  * Lenient numeric coercion for range aggregation: anything unreadable is 0.

@@ -5,8 +5,12 @@
  */
 
 import { cellFormulaDepth, leaveCellFormulas } from "./drawingOffsetBase";
+import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { withCellHolding } from "./heldDecisionVeto";
+import { withCellHandings } from "./handedArgumentsKept";
+import { catchesUntoldIn } from "./answeredReferences";
+import { withDrawnIndexAreaDecided } from "./drawnIndexArea";
 import { cellMayHoldDecisions } from "./decisionReader";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
@@ -41,7 +45,7 @@ import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
 import { withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
 import { errorMessage } from "./guards";
-import { classifyThrownError, refusedSyntaxError } from "./formulaError";
+import { classifyThrownError, isFormulaError, refusedSyntaxError } from "./formulaError";
 import { isSpreadsheetErrorValue, REF_ERROR, SPREADSHEET_ERRORS, spreadsheetError } from "./spreadsheet-errors";
 import type { CellPosition, OpenSheet, OpenSheets, ResolvedSheetRef } from "./openSheetTypes";
 import { preprocessWrittenText } from "./sheetPreparation";
@@ -318,6 +322,16 @@ function openSheet(
     return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined, (name) => functionRegistry.hasFunction(name));
   };
 
+  /** A drawn INDEX area's value as the cell's formula would read it, a failure as its error. */
+  const drawnAreaValue = (area: string, cell: CellCoordinates): FormulaValue => {
+    try {
+      return evaluateAnswer(internalLiterals(area), cell).value;
+    } catch (failure) {
+      if (!isFormulaError(failure)) throw failure;
+      return spreadsheetError(classifyThrownError(failure).display);
+    }
+  };
+
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
   // error value in the cell — never a swallowed bare string/number (#2359).
@@ -345,15 +359,20 @@ function openSheet(
       const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
       const source = lineBreaksAsSpaces(formulaText.substring(1));
       const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
-      const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+      const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+      // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
+      const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
+      const writtenLiterals = internalLiterals(written);
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
-        withCellHolding(cellMayHoldDecisions(resolved, internalLiterals(written), sheetNames), () =>
-          evaluateAnswer(
-            withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-            { row, col },
-            arrayRanges.has(positionKey),
-            resolved === source ? source : null,
+        withCellHolding(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals), () =>
+          withCellHandings(() =>
+            evaluateAnswer(
+              withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+              { row, col },
+              arrayRanges.has(positionKey),
+              resolved === source ? source : null,
+            ),
           ),
         ),
       );
@@ -539,6 +558,7 @@ function openSheet(
     sourceSheetOf,
     getCellValue,
     isCellEmpty,
+    mayBeCellEmpty: mayBeEmptyReader({ resolveSheetData, sourceSheetOf, isCellEmpty }),
     cellFormula,
     cellFormat,
     writtenCellAt,

@@ -13,6 +13,7 @@ export interface MergedRows {
   weights: number[];
   design: number[][];
   counts: number[];
+  failures?: number[];
 }
 
 /** The rows of each distinct design row, in the order each first appears. */
@@ -74,9 +75,9 @@ function meanRepresents(ys: readonly number[], weights: readonly number[], group
 
 /** A group kept whole where its summed weight is a double and its mean represents its rows, else split into its
  *  rows: a merged row whose total passes the doubles would lose a fit its rows answer apart. */
-const mergeableGroups = (ys: readonly number[], weights: readonly number[], groups: readonly number[][]): number[][] =>
+const mergeableGroups = (ys: readonly number[], weights: readonly number[], groups: readonly number[][], failures?: readonly number[]): number[][] =>
   groups.flatMap((group) => {
-    const representable = meanRepresents(ys, weights, group);
+    const representable = meanRepresents(ys, weights, group) && (failures === undefined || meanRepresents(failures, weights, group));
     return representable ? [group] : group.map((row) => [row]);
   });
 
@@ -139,11 +140,18 @@ function isExactTotal(weights: readonly number[], group: readonly number[]): boo
   return Number.isFinite(total) && exactSum([total, ...groupWeights.map((weight) => -weight)]) === 0;
 }
 
-/** The data with each repeated design row merged into its first. */
-export function mergedRows(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[]): MergedRows {
-  const groups = mergeableGroups(ys, weights, rowGroups(design, ys.length));
+/** The data with each repeated design row merged into its first; failure shares, where given, merged in the same
+ *  groups, a group kept apart unless both its outcomes and its failure shares merge. */
+export function mergedRows(
+  ys: readonly number[],
+  weights: readonly number[],
+  design: readonly (readonly number[])[],
+  failures?: readonly number[],
+): MergedRows {
+  const groups = mergeableGroups(ys, weights, rowGroups(design, ys.length), failures);
   const firsts = groups.map((group) => group[0] ?? 0);
   return {
+    ...(failures === undefined ? {} : { failures: groups.map((group) => groupOutcome(failures, weights, group)) }),
     ys: groups.map((group) => groupOutcome(ys, weights, group)),
     weights: groups.map((group) => (group.length === 1 ? (weights[group[0] ?? 0] ?? 1) : exactSum(group.map((row) => weights[row] ?? 1)))),
     design: design.map((column) => firsts.map((row) => column[row] ?? 0)),

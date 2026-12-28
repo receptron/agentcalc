@@ -30,13 +30,15 @@ import {
 } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { worksheetSampleStdev, worksheetSampleVariance } from "./worksheet-spread-math";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf, followsToHandingChoice, handsDecidingOperands, writtenInPlace } from "./chosenArgument";
+import { chosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
+import { isFormulaError } from "../formulaError";
+import { blankedLiterals } from "../percentOperator";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
 import { stripOuterParens } from "../outerParens";
@@ -45,6 +47,8 @@ import { orderedCount, orderedSum, readCriteriaCells, rowsMatching, sparseOf, ty
 import { cellAt, countMeetingAll, placesMatchingWithValues } from "../sparseCells";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
 import { isCellReferenceArgument } from "../cellReferenceArgument";
+import { withOneValueHoldsWritten } from "../oneValueHolds";
+import { isHeldValueCall } from "./let-lambda";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -57,7 +61,13 @@ export interface ArgumentValue {
   value: CellValue;
   isScalar: boolean;
   fromArrayConstant?: boolean;
+  /** Set where `value` is the error a call's calculation failed with, rather than a value it answered. */
+  failed?: boolean;
 }
+
+/** Whether an aggregate reads `arg` as a table: a held value written alone stays one, while one inside a calculation
+ *  marked as answering one value answers a table only where its text written in place would (`ISNUMBER(d)`). */
+const readsAsTable = (arg: string): boolean => answersTable(isHeldValueCall(stripOuterParens(arg)) ? arg : withOneValueHoldsWritten(arg));
 
 /** The values one argument contributes. A choosing call one value decides is read as Excel reads it:
  *  its chosen argument as if written in its place, or its one value (`SUM(CHOOSE(2,B1:B3,TRUE))` counts the TRUE). */
@@ -67,11 +77,32 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
     return followsToHandingChoice(arg, chosen.text) ? choiceArgumentValues(chosen.text, context, readRange) : argumentValues(chosen.text, context, readRange);
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
-  if (chosen || isCellReferenceArgument(arg) || answersTable(arg)) {
-    const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
-    return readRange(arg).map((value) => ({ value, isScalar: false, fromArrayConstant }));
-  }
+  if (chosen || isCellReferenceArgument(arg)) return rangeArgumentValues(arg, readRange(arg));
+  if (readsAsTable(arg)) return rangeArgumentValues(arg, calledCellsOrFailure(arg, context, readRange));
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
+}
+
+/** The cells read for `arg`, as a range's; a failure read in their place as a value written there. */
+function rangeArgumentValues(arg: string, cells: CellValue[] | SpreadsheetError): ArgumentValue[] {
+  if (!Array.isArray(cells)) return [{ value: cells, isScalar: true, failed: true }];
+  const fromArrayConstant = parseArrayConstant(stripOuterParens(arg)) !== null;
+  return cells.map((value) => ({ value, isScalar: false, fromArrayConstant }));
+}
+
+// COUNT passes over an error written as its argument, so no earlier error can answer ahead of a failing call's.
+const READS_FAILURE_WHOLE = new Set(["COUNT"]);
+
+/** The cells of the call `arg`, or the error its calculation fails with, so an earlier argument's error still answers
+ *  first (`SUM(NA(),SORT(1/0))` is #N/A, as with LET). Only a call naming no sheet (no `!` outside its texts) failing with
+ *  other than #REF! is read so: a missing sheet, however named (`INDIRECT("XX!A1")`, `@XX!A1`), fails the whole call. */
+function calledCellsOrFailure(arg: string, context: FunctionContext, readRange: RangeGetter): CellValue[] | SpreadsheetError {
+  if (READS_FAILURE_WHOLE.has(context.functionName ?? "") || blankedLiterals(arg).includes("!")) return readRange(arg);
+  try {
+    return readRange(arg);
+  } catch (failure) {
+    if (isFormulaError(failure) && failure.display !== REF_ERROR.code) return spreadsheetError(failure.display);
+    throw failure;
+  }
 }
 
 /** `argumentValues` of a choice whose decision may hand its tables on, its deciding and calculating sharing one scope
@@ -264,12 +295,20 @@ function choiceCountaOf(arg: string, context: FunctionContext): number {
   }
 }
 
-const countaHandler: FunctionHandler = (args, context) =>
-  args.reduce((count, rawArg) => {
-    const arg = rawArg?.trim();
-    if (!arg) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
-    return count + (handsDecidingOperands(arg) ? choiceCountaOf(arg, context) : countaOf(arg, context));
-  }, 0);
+/** COUNTA, each argument read in place of a choice literals decide (`readerArgument`) where `readsChosen`. */
+const countaReader =
+  (readsChosen: boolean): FunctionHandler =>
+  (args, context) =>
+    args.reduce((count, rawArg) => {
+      const written = rawArg?.trim();
+      if (!written) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
+      const arg = readsChosen ? readerArgument(written) : written;
+      return count + (handsDecidingOperands(arg) ? choiceCountaOf(arg, context) : countaOf(arg, context));
+    }, 0);
+
+const countaHandler = countaReader(true);
+/** COUNTA reading each argument as written, as AGGREGATE's function 3 reads its references. */
+export const countaAsWritten = countaReader(false);
 
 const countifHandler: FunctionHandler = (args, context) => {
   const range = readCriteriaCells(context, requiredArg(context, args, 0));

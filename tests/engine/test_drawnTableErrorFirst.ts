@@ -8,6 +8,9 @@ import { answer } from "./passedReferenceSheet.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { randomCallsMade } from "../../src/engine/randomCalls.ts";
+import { isDrawnTable } from "../../src/engine/drawnTable.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
@@ -92,9 +95,6 @@ const AS_ON_MAIN: readonly (readonly [string, readonly [unknown, number]])[] = [
   ["SUMIF(IFERROR(RANDARRAY(1)/0,1),1,#REF!)", ["#REF!", 0]],
   ["XLOOKUP(1,IFNA(RANDARRAY(1),1),#REF!)", ["#REF!", 0]],
   ["SUMIFS(NOW()/0,RANDARRAY(0),1,#REF!,1)", ["#REF!", 0]],
-  ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),LHS(1,2),1,#REF!,1)", ["#REF!", 0]],
-  ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),SAMPLE({1;2},1),1,#REF!,1)", ["#REF!", 0]],
-  ['SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),RANDOM.DRAW("normal",{0,1},2),1,#REF!,1)', ["#REF!", 0]],
   ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),LHS(1,2,7),1,#REF!,1)", ["#REF!", 0]],
   ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),REDUCE(1,{1},SAMPLE),1,#REF!,1)", ["#REF!", 0]],
   ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),REDUCE(1,{2},LHS),1,#REF!,1)", ["#REF!", 0]],
@@ -189,5 +189,93 @@ describe("seeded draws are tables decided ahead, as on main, and take nothing fr
   });
   it("the stream check sees a draw taken before it", () => {
     assert.notDeepEqual(measured(`IFERROR(SAMPLE(A1:A3,4),0)${LATER_IN_STREAM}`), untouched);
+  });
+});
+
+const SAMPLERS = ["SAMPLE", "LHS", "RANDOM.DRAW"];
+
+/** `measured`, with how many draws the samplers took from the cell's stream themselves: every function is wrapped, and
+ *  each call's own draws are its stream advance less its nested calls', so an argument's draws are not the sampler's. */
+function measuredWithSamples(formula: string): [unknown, number, number] {
+  const originals = functionRegistry.getAllFunctions();
+  const sampled = { count: 0 };
+  const nested: number[] = [];
+  const counted = (definition: FunctionDefinition): FunctionDefinition => ({
+    ...definition,
+    handler: (args, context) => {
+      const before = randomCallsMade(context.currentCell);
+      nested.push(0);
+      try {
+        return definition.handler(args, context);
+      } finally {
+        const advance = randomCallsMade(context.currentCell) - before;
+        const own = advance - (nested.pop() ?? 0);
+        if (SAMPLERS.includes(definition.name)) sampled.count += own;
+        if (nested.length > 0) nested[nested.length - 1] = (nested.at(-1) ?? 0) + advance;
+      }
+    },
+  });
+  originals.forEach((definition) => functionRegistry.register(counted(definition)));
+  try {
+    return [...measured(formula), sampled.count];
+  } finally {
+    originals.forEach((definition) => functionRegistry.register(definition));
+  }
+}
+
+describe("an unseeded sampler's table before a later range error answers as bound by LET", () => {
+  const cases: readonly (readonly [string, readonly [unknown, number, number]])[] = [
+    ["IF(FALSE,LHS(1,3),SEQUENCE(-1))", ["#VALUE!", 0, 0]],
+    ["IF(FALSE,SAMPLE({1;2;3},2),SEQUENCE(-1))", ["#VALUE!", 0, 0]],
+    ['IF(FALSE,RANDOM.DRAW("normal",{0,1},3),SEQUENCE(-1))', ["#VALUE!", 0, 0]],
+    ["SAMPLE({1;2;3},4)", ["#NUM!", 0, 1]],
+    ["SAMPLE({1;2;3},4)/0", ["#NUM!", 0, 1]],
+    ["LHS(1,3)", ["#REF!", 0, 1]],
+    ["LHS(1,3,)", ["#REF!", 0, 1]],
+    ['RANDOM.DRAW("normal",{0,1},0)', ["#NUM!", 0, 0]],
+    ["SAMPLE({1;2;3},2)+RANDARRAY(2)", ["#REF!", 1, 1]],
+    ["IF(RAND()<0.5,NA(),LHS(1,2))", ["#N/A", 1, 0]],
+    ["SAMPLE(LHS(1,2),1)", ["#REF!", 0, 2]],
+    ["LHS(1,RANDBETWEEN(0,0))", ["#NUM!", 1, 0]],
+    ["SAMPLE(RANDARRAY(2),1)", ["#REF!", 1, 1]],
+  ];
+  cases.forEach(([table, expected]) => {
+    it(`SUMIF(${table},1,#REF!) and XLOOKUP(1,${table},#REF!)`, () => {
+      assert.deepEqual(measuredWithSamples(`SUMIF(${table},1,#REF!)`), expected);
+      assert.deepEqual(measuredWithSamples(`LET(d,${table},SUMIF(d,1,#REF!))`), expected);
+      assert.deepEqual(measuredWithSamples(`XLOOKUP(1,${table},#REF!)`), expected);
+      assert.deepEqual(measuredWithSamples(`LET(d,${table},XLOOKUP(1,d,#REF!))`), expected);
+    });
+  });
+  it("a sampler after an earlier table's error is not read, as a later drawn table is not", () => {
+    ["LHS(1,2)", "SAMPLE({1;2},1)", 'RANDOM.DRAW("normal",{0,1},2)'].forEach((sampler) =>
+      assert.deepEqual(measuredWithSamples(`SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),${sampler},1,#REF!,1)`), ["#CALC!", 2, 0]),
+    );
+  });
+  it("a seeded sampler, or one a LET in the table binds, is still left to the call", () => {
+    assert.deepEqual(measuredWithSamples("SUMIF(LHS(1,3,7),1,#REF!)"), ["#REF!", 0, 0]);
+    assert.deepEqual(measuredWithSamples("SUMIF(LHS(1,2)+SAMPLE({1;2},3,7),1,#REF!)"), ["#REF!", 0, 0]);
+    assert.deepEqual(measuredWithSamples("SUMIF(LET(SAMPLE,1,LHS(1,2)),1,#REF!)"), ["#REF!", 0, 0]);
+  });
+});
+
+describe("isDrawnTable over samplers", () => {
+  const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+  it("admits a sampler drawing from the stream unseeded where it is written", () => {
+    ["LHS(1,3)", "LHS(1,3,)", "SAMPLE({1;2;3},2)", 'RANDOM.DRAW("normal",{0,1},3)', "IF(FALSE,LHS(1,3),SEQUENCE(-1))", "RANDARRAY(2)+LHS(1,2)"].forEach(
+      (text) => assert.equal(isDrawnTable(text, isBuiltIn), true, text),
+    );
+  });
+  it("refuses a seeded sampler, one a LET binds, one in a call refused for its count, and a sampler handed by name", () => {
+    [
+      "LHS(1,3,7)",
+      "RANDARRAY(2)+SAMPLE({1;2},1,7)",
+      "LHS(1,2)+SAMPLE({1;2},3,7)",
+      "SAMPLE({1;2},3,7)+LHS(1,2)",
+      "LET(SAMPLE,1,LHS(1,2))",
+      "LHS(1,2,3,4,5,6)",
+      "REDUCE(1,{2},LHS)",
+      "SAMPLE(A1:A3,2)",
+    ].forEach((text) => assert.equal(isDrawnTable(text, isBuiltIn), false, text));
   });
 });

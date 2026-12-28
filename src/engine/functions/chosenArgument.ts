@@ -9,6 +9,7 @@ import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
 import { holdsChoiceHandingDraw } from "../drawnChoiceText";
+import { writesOccurrence } from "../heldOccurrences";
 import { mayHoldDecisions } from "../heldDecisionVeto";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
@@ -18,6 +19,8 @@ import { namesMissingSheet } from "../rangeArguments";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
+import { literallyChosenArgument } from "./literalChoice";
+import { withoutGroupingBrackets } from "../bracketedReference";
 import { isUnion } from "../referenceAreas";
 import { adjacentCallParts, answersWrittenReference } from "../writtenReferenceChoice";
 import { randomCallsMade } from "../randomCalls";
@@ -163,7 +166,8 @@ function alikePickingCall(text: string): { picking: PickingCall; leavesFallback:
   const call = stripOuterParens(text.trim());
   const whole = evaluatedAlike(call) && !holdsDrawnChoice(call) ? pickingCall(text, CALLED_NAME) : null;
   if (whole !== null) return { picking: whole, leavesFallback: false };
-  if (!mayHoldDecisions()) return null;
+  // A held fallback (heldOccurrences.ts) is resolved only by a pick that reads it, so its formula may be decided ahead.
+  if (!mayHoldDecisions() && !writesOccurrence(call)) return null;
   const picking = pickingCall(text, ADJACENT_CALLED_NAME);
   if (picking === null || !isBuiltIn(picking.name)) return null;
   const readsAlike = picking.args.every((arg, place) => readsArgumentWhenNeeded(picking.name, place) || readAheadAlike(arg));
@@ -226,6 +230,18 @@ export function handsDecidingOperands(arg: string): boolean {
 export function followsToHandingChoice(choice: string, chosen: string): boolean {
   const name = CALL_NAME.exec(choice)?.[1];
   return name !== undefined && answersChosenArgument(name) && callParts(choice) !== null && handsDecidingOperands(chosen);
+}
+
+/** What a reader of one whole argument reads in place of `arg`: the choice whose decision may hand its tables on that
+ *  IF or CHOOSE decided by a written literal choose (`IF(TRUE,IF(RANDARRAY(1,2)<0.2,1,2),0)`), so the reader reads and
+ *  calculates that occurrence alone; `arg` itself where the chain ends anywhere else. */
+export const readerArgument = (arg: string): string => handingChoiceThrough(arg) ?? arg;
+
+function handingChoiceThrough(arg: string): string | null {
+  const picked = literallyChosenArgument(arg, takesArgumentCount);
+  if (picked === null) return null;
+  const chosen = withoutGroupingBrackets(picked.trim());
+  return handsDecidingOperands(chosen) ? chosen : handingChoiceThrough(chosen);
 }
 
 /** `chosenOf` of the choice `choice`, whose calls in deciding places are noted as the decision calculates them. Undecided

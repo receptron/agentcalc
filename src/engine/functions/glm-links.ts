@@ -23,15 +23,28 @@ export interface Link {
   /** 1 − μ formed from η without subtracting from 1, for a share's link: near μ = 1 the rounded μ fixes η only to
    *  ε/(1 − μ), which IRLS's step would otherwise read as a move. */
   upperTail?: (eta: number) => number;
+  /** A share's dμ/dη and dμ/dη/(μ(1 − μ)) from η, with 1 − μ its upper tail, which the rounded mean would lose. */
+  shareTerms?: (eta: number) => ShareTerms;
 }
+
+/** A share link's derivatives at η: the binomial's Fisher base is their product and its score's g′(μ) the first's
+ *  reciprocal. */
+export interface ShareTerms {
+  meanSlope: number;
+  scorePerTrial: number;
+}
+
+const logitMean = (eta: number): number => (eta >= 0 ? 1 / (1 + Math.exp(-eta)) : Math.exp(eta) / (1 + Math.exp(eta)));
+const logitUpperTail = (eta: number): number => (eta >= 0 ? Math.exp(-eta) / (1 + Math.exp(-eta)) : 1 / (1 + Math.exp(eta)));
 
 const logit: Link = {
   link: (mean) => Math.log(mean / (1 - mean)),
-  mean: (eta) => (eta >= 0 ? 1 / (1 + Math.exp(-eta)) : Math.exp(eta) / (1 + Math.exp(eta))),
+  mean: logitMean,
   slope: (mean) => 1 / (mean * (1 - mean)),
   carriesUnits: false,
   reachesZeroMean: false,
-  upperTail: (eta) => (eta >= 0 ? Math.exp(-eta) / (1 + Math.exp(-eta)) : 1 / (1 + Math.exp(eta))),
+  upperTail: logitUpperTail,
+  shareTerms: (eta) => ({ meanSlope: logitMean(eta) * logitUpperTail(eta), scorePerTrial: 1 }),
 };
 
 const probit: Link = {
@@ -41,6 +54,10 @@ const probit: Link = {
   carriesUnits: false,
   reachesZeroMean: false,
   upperTail: (eta) => normalCdf(-eta),
+  shareTerms: (eta) => {
+    const density = normalDensity(eta);
+    return { meanSlope: density, scorePerTrial: density / (normalCdf(eta) * normalCdf(-eta)) };
+  },
 };
 
 const cloglog: Link = {
@@ -50,6 +67,10 @@ const cloglog: Link = {
   carriesUnits: false,
   reachesZeroMean: false,
   upperTail: (eta) => Math.exp(-Math.exp(eta)),
+  shareTerms: (eta) => {
+    const rate = Math.exp(eta);
+    return { meanSlope: rate * Math.exp(-rate), scorePerTrial: rate / -Math.expm1(-rate) };
+  },
 };
 
 export const LINKS: Record<LinkName, Link> = {

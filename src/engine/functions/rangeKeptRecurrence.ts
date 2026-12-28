@@ -57,6 +57,21 @@ const ONE: Piece = [1, 0];
 /** `value` known exactly. */
 export const exact = (value: number): Bounded => ({ value: scaledOf(value), uncertainty: ZERO });
 
+/** Whether a bound is exactly 0, its value and its uncertainty both. */
+export const isExactZero = ({ value, uncertainty }: Bounded): boolean => value.mantissa === 0 && uncertainty.mantissa === 0;
+
+// A route bounds nothing only past its exponent range, far below any value a lift by doubles brings back.
+export const isBounded = ({ uncertainty }: Bounded): boolean => Number.isFinite(uncertainty.mantissa);
+const sizeOf = ({ mantissa, exponent }: ScaledNumber): Piece => [Math.abs(mantissa), exponent];
+const isWhollyBelow = ({ value, uncertainty }: Bounded, power: number): boolean => scaledSum([sizeOf(value), sizeOf(uncertainty), [-1, power]]).mantissa < 0;
+/** Whether every value a bound allows is away from 0. */
+export const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
+  scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
+const SMALLEST_NORMAL_POWER = -1022;
+// A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
+export const showsLoss = (bound: Bounded): boolean =>
+  isBounded(bound) && !isExactZero(bound) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));
+
 /** `scaled` with its mantissa brought exactly near 1, so a product of mantissas keeps its digits. */
 const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.mantissa, scaled.exponent);
 
@@ -66,7 +81,7 @@ const isSupported = ({ mantissa, exponent }: ScaledNumber): boolean =>
   Number.isFinite(mantissa) && Number.isInteger(exponent) && Math.abs(exponent) <= SUPPORTED_EXPONENT;
 
 /** A factor in the form the helpers work in: both parts supported, and an uncertainty that is no negative radius. */
-const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty) && uncertainty.mantissa >= 0;
+export const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty) && uncertainty.mantissa >= 0;
 
 /** Whether a rounding allowance is a positive power of two, so its product with a value's size is exact. */
 const isExactAllowance = (rounding: number): boolean => Number.isFinite(rounding) && rounding > 0 && scaledOf(rounding).mantissa === 1;
@@ -138,7 +153,7 @@ export function withinLimit(given: Bounded): boolean {
 }
 
 /** Every coefficient worked scaled, each with its bound. */
-function boundedRecurrence(length: number, terms: ScaledTerms): Bounded[] {
+export function boundedRecurrence(length: number, terms: ScaledTerms): Bounded[] {
   return Array.from({ length }).reduce<Bounded[]>((built, _, k) => {
     built.push(boundedStep(terms((j) => built[j] ?? exact(0), k)));
     return built;

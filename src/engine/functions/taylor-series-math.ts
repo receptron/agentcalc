@@ -12,6 +12,7 @@ import { exactPowerSeries, startPowerIsExact } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import {
+  boundedRecurrence,
   exact,
   lossKeptRecurrence,
   rangeKeptParts,
@@ -53,6 +54,16 @@ function recurrence(length: number, next: (built: number[], k: number) => number
 }
 
 const exactAt = (series: Series, k: number): Bounded => exact(at(series, k));
+
+/** An argument's coefficient a_k as a recurrence's factor reads it. */
+type ArgumentTail = (k: number) => Bounded;
+const exactTail =
+  (a: Series): ArgumentTail =>
+  (k) =>
+    exactAt(a, k);
+/** The argument's bounded coefficients where given, its plain ones taken as exact otherwise. */
+const boundedTail = (a: Series, argument: readonly Bounded[] | undefined): ArgumentTail =>
+  argument === undefined ? exactTail(a) : (k) => argument[k] ?? exactAt(a, k);
 // Math.exp(−r) is within an ulp, and the reduction, whose q·LN2_LOW part rounds, adds less than another.
 const EXP_ROUNDING = 4 * Number.EPSILON;
 
@@ -92,11 +103,11 @@ const expStep =
   (e: number[], k: number): number =>
     k === 0 ? Math.exp(at(a, 0)) : sum(1, k, (j) => j * at(a, j) * at(e, k - j)) / k;
 const expTerms =
-  (a: Series): ScaledTerms =>
+  (a: Series, tail: ArgumentTail = exactTail(a)): ScaledTerms =>
   (e, k) =>
     k === 0
       ? { products: [[rounded(scaledExpOfNegative(-at(a, 0)), EXP_ROUNDING)]], divisors: [] }
-      : { products: indices(k).map((i) => [exact(i + 1), exactAt(a, i + 1), e(k - i - 1)]), divisors: [k] };
+      : { products: indices(k).map((i) => [exact(i + 1), tail(i + 1), e(k - i - 1)]), divisors: [k] };
 
 /** exp(a): e_k = (1/k) Σ_{j=1}^{k} j a_j e_{k−j}. */
 export const expSeries = (a: Series): Series =>
@@ -111,6 +122,13 @@ export function underflowedExpSeries(a: Series): Series | null {
   const isBelowNormal = Math.exp(a0) < SMALLEST_NORMAL && a.every(Number.isFinite);
   if (!isBelowNormal || scaledExpOfNegative(-a0).mantissa === 0) return null;
   return scaledRecurrence(a.length, expTerms(a));
+}
+
+/** exp(a)'s coefficients worked scaled with their bounds, a₁, a₂, … read from `argument` where given (a₀ stays a's own);
+ *  null where an input is no finite number or the start is past what the exact reduction holds, which would read as an exact 0. */
+export function boundedExpSeries(a: Series, argument?: readonly Bounded[]): Bounded[] | null {
+  const isSupported = a.every(Number.isFinite) && scaledExpOfNegative(-at(a, 0)).mantissa !== 0;
+  return isSupported ? boundedRecurrence(a.length, expTerms(a, boundedTail(a, argument))) : null;
 }
 
 const lnStep =
@@ -147,6 +165,9 @@ export function lnSeries(a: Series): Series | null {
   const firstLost = indices(firstOff < 0 ? a.length : firstOff + 1).findIndex((k) => k > 0 && lnStepLoses(a, plain, k));
   return lossKeptRecurrence(plain, lnTerms(a), firstLost < 0 ? a.length : firstLost);
 }
+
+/** ln(a)'s coefficients worked scaled with their bounds; null where LN is not defined or an input is no finite number. */
+export const boundedLnSeries = (a: Series): Bounded[] | null => (at(a, 0) > 0 && a.every(Number.isFinite) ? boundedRecurrence(a.length, lnTerms(a)) : null);
 
 /** ln(a) wholly on the scaled route, each coefficient rounded once and one below the normal numbers kept
  *  (scaledRecurrence), where the route vouches for every coefficient; null otherwise. Only for TAYLOR's answer: a later
@@ -430,18 +451,26 @@ export function recoveredSineCosine(a: Series, hyperbolic: boolean): SineCosine 
   return { sine: positions(0).map((m) => at(kept, m)), cosine: positions(1).map((m) => at(kept, m)) };
 }
 
+/** sin(a) and cos(a), or their hyperbolic pair, worked scaled with their bounds, a₁, a₂, … read from `argument` where
+ *  given; null where an input is no finite number. */
+export function boundedSineCosine(a: Series, hyperbolic: boolean, argument?: readonly Bounded[]): { sine: Bounded[]; cosine: Bounded[] } | null {
+  if (!a.every(Number.isFinite)) return null;
+  const interleaved = boundedRecurrence(2 * a.length, sineCosineTerms(a, hyperbolic, boundedTail(a, argument)));
+  return { sine: interleaved.filter((_, m) => m % 2 === 0), cosine: interleaved.filter((_, m) => m % 2 === 1) };
+}
+
 // Math.sin, Math.cos, Math.sinh and Math.cosh are within an ulp or two of the exact value.
 const SINE_COSINE_ROUNDING = 4 * Number.EPSILON;
 
 /** Step m of the interleaved recurrence: s_k at m = 2k, c_k at m = 2k + 1. */
 const sineCosineTerms =
-  (a: Series, hyperbolic: boolean): ScaledTerms =>
+  (a: Series, hyperbolic: boolean, tail: ArgumentTail = exactTail(a)): ScaledTerms =>
   (coefficient, m) => {
     const [k, isCosine] = [Math.floor(m / 2), m % 2 === 1];
     if (k === 0) return { products: [[rounded(scaledOf(startOf(at(a, 0), hyperbolic, isCosine)), SINE_COSINE_ROUNDING)]], divisors: [] };
     const sign = isCosine && !hyperbolic ? -1 : 1;
     const partner = isCosine ? 0 : 1;
-    return { products: indices(k).map((i) => [exact(sign * (i + 1)), exactAt(a, i + 1), coefficient(2 * (k - i - 1) + partner)]), divisors: [k] };
+    return { products: indices(k).map((i) => [exact(sign * (i + 1)), tail(i + 1), coefficient(2 * (k - i - 1) + partner)]), divisors: [k] };
   };
 
 function startOf(a0: number, hyperbolic: boolean, isCosine: boolean): number {

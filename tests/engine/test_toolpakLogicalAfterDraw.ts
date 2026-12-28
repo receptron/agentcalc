@@ -87,11 +87,18 @@ describe("a whole LET argument of a ToolPak function (#708)", () => {
     refusedLets.forEach((own) => assert.equal(letKept("EDATE", [own, "TRUE"]), false, own));
   });
 
-  it("reads the logical as main does beside a LET that may answer a union, or names its own built-in (#708 review 7)", () => {
+  it("reads the logical as main does beside a LET that names its own built-in (#708 review 7)", () => {
     const scripted = (formula: string): unknown => withScriptedDraws(UNION_PROBE_DRAWS, () => answer(`=${formula}`));
-    ["LET(f,RAND(),IF(FALSE,(A1,B1),INT(f*100)))", "LET(SUM,RAND(),INT(SUM*100))"].forEach((own) =>
-      assert.deepEqual(scripted(`EDATE(${own},TRUE)`), scripted(`EDATE(${own},1)`), own),
-    );
+    const own = "LET(SUM,RAND(),INT(SUM*100))";
+    assert.deepEqual(scripted(`EDATE(${own},TRUE)`), scripted(`EDATE(${own},1)`));
+  });
+
+  it("refuses the logical beside a LET that may answer a union, its draw held from the union probe (#695)", () => {
+    const own = "LET(f,RAND(),IF(FALSE,(A1,B1),INT(f*100)))";
+    const scripted = (formula: string): unknown => withScriptedDraws(UNION_PROBE_DRAWS, () => answer(`=${formula}`));
+    const held = `LET(f,${UNION_PROBE_DRAWS[0]},INT(f*100))`;
+    assert.deepEqual(scripted(`EDATE(${own},TRUE)`), { answer: answer(`=EDATE(${held},TRUE)`), draws: 1 });
+    assert.deepEqual(scripted(`EDATE(${own},1)`), { answer: answer(`=EDATE(${held},1)`), draws: 1 });
   });
 
   it("refuses the logical where the LET is the one argument beside plain values", () => {

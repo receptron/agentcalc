@@ -30,7 +30,7 @@ import type { FormulaValue } from "./types";
 const PAIR = 2;
 
 /** Whether a deciding call of `count` arguments may answer with the one at `place`, past its first. */
-const ANSWERS_AT: Readonly<Record<string, (place: number, count: number) => boolean>> = {
+export const ANSWERS_AT: Readonly<Record<string, (place: number, count: number) => boolean>> = {
   IF: (place) => place <= PAIR,
   IFS: (place) => place % PAIR === 1,
   CHOOSE: () => true,
@@ -45,7 +45,7 @@ const LOGICAL = /^(?:TRUE|FALSE)$/i;
 
 /** Whether `text` is a reference written on the grid (`A1`, `A1:B3`, `Sheet2!A1`): not a name that only looks like a
  *  cell past it (`XFE1`), which a LET may bind. */
-function isWrittenReference(text: string): boolean {
+export function isWrittenReference(text: string): boolean {
   const inner = stripOuterParens(text.trim()).trim();
   const cells = splitSheetReference(inner)?.ref ?? inner;
   return isSoleReference(inner) && cells.split(":").every(isOnExcelGrid);
@@ -63,7 +63,7 @@ function isWrittenIndexReference(text: string): boolean {
 }
 
 /** Whether `text` is written as one value: a number, a text literal, a logical, or one cell. */
-function isWrittenScalar(text: string): boolean {
+export function isWrittenScalar(text: string): boolean {
   const inner = stripOuterParens(text.trim()).trim();
   return NUMBER.test(inner) || isLoneLiteral(inner) || LOGICAL.test(inner) || soleCell(inner) !== null;
 }
@@ -147,7 +147,8 @@ const CALL_NAME_START = /[^\s(]/;
 const readsTheClock = (answer: string): boolean => answer.trim() === "" || isGridValue(answer) || isClockCall(answer);
 
 /** Whether `text` is written as one value, a cell on the grid (not a name spelled as one past it, `XFE1`). */
-const isGridValue = (text: string): boolean => isWrittenScalar(text) && (soleCell(stripOuterParens(text.trim()).trim()) === null || isWrittenReference(text));
+export const isGridValue = (text: string): boolean =>
+  isWrittenScalar(text) && (soleCell(stripOuterParens(text.trim()).trim()) === null || isWrittenReference(text));
 
 /** Whether `text` is NOW() or TODAY(). */
 function isClockCall(text: string): boolean {
@@ -265,6 +266,9 @@ const drawsNothing = (text: string, reader: DecisionReader): boolean =>
 
 const NAMES_SAMPLER = new RegExp(String.raw`(?<![\w.])(?:${[...SAMPLERS.keys()].map((name) => name.replace(".", String.raw`\.`)).join("|")})(?![\w.])`, "i");
 
+/** Whether `text` names a sampler anywhere outside quoted text, called or not (a helper handed it, a LET name hiding it). */
+export const namesSampler = (text: string): boolean => NAMES_SAMPLER.test(blankedLiterals(text));
+
 const OPEN = /\(/g;
 
 /** Whether `blanked` (literals blanked) has a bracket that is no call's holding a comma outside its inner brackets and
@@ -292,7 +296,7 @@ const LEADING_MARKS = /[\s(+-]*/y;
 
 /** Whether `text` is a call of RAND, RANDBETWEEN or RANDARRAY whose arguments draw nothing, its value bound as LET
  *  binds a draw. */
-function isDirectDraw(text: string, reader: DecisionReader): boolean {
+export function isDirectDraw(text: string, reader: DecisionReader): boolean {
   const call = wholeCall(text);
   return call !== null && DIRECT_DRAWS.has(call.name) && reader.takesArguments(call.name, call.args.length) && drawsNothing(call.args.join(","), reader);
 }

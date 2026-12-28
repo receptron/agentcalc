@@ -4,7 +4,8 @@
  * operator's operand, the formula's own value, an argument taking a value) it is #REF!. Kept a reference, a function
  * Microsoft lists for 3-D references reads it; IF's and CHOOSE's chosen arguments, a LET binding and a LAMBDA
  * argument pass it on, to where the call stands or to every use of the name; anything else answers #VALUE!, as does
- * a span passed on that is read as a value. In brackets that are no call's own it is no reference (#NAME?). Pure.
+ * a span passed on that is read as a value. In brackets that are no call's own it is no reference (#NAME?), unless it
+ * or the brackets holding it alone are an intersection operand, which stays a reference. Pure.
  */
 
 import { isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
@@ -212,14 +213,43 @@ function argumentEnd(walk: Walk, open: number, node: Extent, passed: boolean): S
 const intersects = (before: FormulaToken | undefined, after: FormulaToken | undefined): boolean =>
   (before !== undefined && (before.kind !== "other" || isOther(before, ")"))) || (after !== undefined && (after.kind !== "other" || isOther(after, "(")));
 
+const isCallBracket = (tokens: readonly FormulaToken[], open: number): boolean => tokens[open - 1]?.kind === "word" || isOther(tokens[open - 1], ")");
+
+/** The index of the first token from `at`, stepping by `step`, that is no space; past either end when none is. */
+function solidAt(tokens: readonly FormulaToken[], at: number, step: 1 | -1): number {
+  let index = at;
+  while (index >= 0 && index < tokens.length && isWhitespace(tokens[index] ?? { text: "" })) index += step;
+  return index;
+}
+
+/** `node` widened through each bracket that is no call's own and holds it alone, one pair per step: the brackets
+ *  beside a balanced extent with only spaces between are a matched pair. */
+function groupedExtent(tokens: readonly FormulaToken[], node: Extent): Extent {
+  const extent = { ...node };
+  for (;;) {
+    const [open, close] = [solidAt(tokens, extent.first - 1, -1), solidAt(tokens, extent.last + 1, 1)];
+    if (!isOther(tokens[open], "(") || !isOther(tokens[close], ")") || isCallBracket(tokens, open)) return extent;
+    Object.assign(extent, { first: open, last: close });
+  }
+}
+
+/** A span in brackets that are no call's own: a reference where it, or the brackets holding it alone, is an intersection
+ *  operand and no range end, as the same span written without them is; otherwise no reference. */
+function bracketedEnd(tokens: readonly FormulaToken[], node: Extent): SpanEnd {
+  const extent = groupedExtent(tokens, node);
+  const [before, after] = [tokens[solidAt(tokens, extent.first - 1, -1)], tokens[solidAt(tokens, extent.last + 1, 1)]];
+  if (isOther(before, ":") || isOther(after, ":")) return "brackets";
+  return intersects(before, after) ? "reference" : "brackets";
+}
+
 /** Where the expression at `node` ends; `passed` once a span has been kept a reference on its way out. */
 function reachOf(walk: Walk, node: Extent, passed: boolean): SpanEnd {
   const { tokens } = walk;
   const open = enclosingOpen(tokens, node.first);
   const [before, after] = [solidFrom(tokens, node.first - 1, -1), solidFrom(tokens, node.last + 1, 1)];
-  const isCall = open !== -1 && (tokens[open - 1]?.kind === "word" || isOther(tokens[open - 1], ")"));
+  const isCall = open !== -1 && isCallBracket(tokens, open);
   if (open !== -1 && !isCall) {
-    if (!passed) return "brackets";
+    if (!passed) return bracketedEnd(tokens, node);
     const alone = isOther(before, "(") && isOther(after, ")");
     return alone ? reachOf(walk, { first: open, last: matchingClose(tokens, open) }, true) : "reference";
   }

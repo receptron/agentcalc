@@ -6,8 +6,10 @@
  */
 
 import { twoProduct } from "./double-double-math";
-import { scaledOf } from "./exact-residual-math";
-import { exact, rounded, UNBOUNDED, type Bounded, type ScaledStep } from "./rangeKeptRecurrence";
+import { productPieces, scaledOf, scaledSum, type Piece } from "./exact-residual-math";
+import { boundedRecurrence, exact, rounded, UNBOUNDED, type Bounded, type ScaledStep } from "./rangeKeptRecurrence";
+import { certifiedPowerSeries, type ScaledCoefficient } from "./exact-power-series-math";
+import { scaledExpOfNegative } from "./scaledNumber";
 import type { Series } from "./taylor-series-math";
 
 // The exponent the start's power of two may reach, as far as the bounded route carries exponents.
@@ -16,6 +18,14 @@ const LARGEST_START_EXPONENT = 2 ** 20;
 // unit of |m| and a few more.
 const ROUNDINGS_PER_POWER = 2;
 const ROUNDINGS = 4;
+// Taking whole multiples of ln 2 from t: the split's low product and the last subtraction.
+const REDUCTION_ROUNDINGS = 2;
+// Math.log's ulp carried by m and the product (|m·ln(mantissa)| ≤ |t| + ln 2/2), and t's sum: a power of two stays tight.
+const ROUNDINGS_PER_ARGUMENT = 2;
+// Past twice the carried exponents the split's whole part alone puts a normalised start out of range (|t| ≤ |m|·ln √2).
+const LARGEST_VIEW_SPLIT = 2 * LARGEST_START_EXPONENT;
+// A weight's residual is rounded once to 53 bits, and its scaling once more.
+const RESIDUAL_SLACK = 1 + 4 * Number.EPSILON;
 // Below this a whole m's weights (m + 1)·j − k are exact for every order TAYLOR takes.
 const EXACT_WHOLE_POWER = 2 ** 40;
 const WEIGHT_ROUNDINGS = 2;
@@ -30,18 +40,49 @@ function powerOfTwoAbove(value: number): number {
   return candidate < value ? 2 * candidate : candidate;
 }
 
-/** f₀^m as 2^n · e^(m·ln(mantissa) + frac·ln 2), where f₀ = mantissa · 2^e and e·m = n + frac exactly (e·m split by
- *  TwoProduct); unbounded where n passes what the bounded route carries, or where the computed exponential, whose
- *  argument is at most (|m| + 0.501)·ln 2 in size, is no normal double, whose rounding the bound does not cover. */
-export function boundedPowerStart(f0: number, m: number): Bounded {
+/** f₀^m = 2^n · e^t, t = m·ln(mantissa) + frac·ln 2, where f₀ = mantissa · 2^e and e·m = n + frac exactly (e·m split by
+ *  TwoProduct); null where n passes what the bounded route carries. t is at most (|m| + 0.501)·ln 2 in size. */
+function startParts(f0: number, m: number): { whole: number; argument: number } | null {
   const { mantissa, exponent } = scaledOf(f0);
   const [high, low] = twoProduct(exponent, m);
   const whole = Math.round(high);
-  if (!(f0 > 0) || !Number.isFinite(m) || !(Math.abs(whole) < LARGEST_START_EXPONENT)) return UNBOUNDED;
-  const fraction = high - whole + low;
-  const exponential = Math.exp(m * Math.log(mantissa) + fraction * Math.LN2);
-  if (!(exponential >= SMALLEST_NORMAL && exponential <= Number.MAX_VALUE)) return UNBOUNDED;
-  return rounded({ mantissa: exponential, exponent: whole }, powerOfTwoAbove((ROUNDINGS_PER_POWER * Math.abs(m) + ROUNDINGS) * Number.EPSILON));
+  if (!(f0 > 0) || !Number.isFinite(m) || !(Math.abs(whole) < LARGEST_START_EXPONENT)) return null;
+  return { whole, argument: m * Math.log(mantissa) + (high - whole + low) * Math.LN2 };
+}
+
+const startRounding = (m: number, roundings: number): number => powerOfTwoAbove((ROUNDINGS_PER_POWER * Math.abs(m) + roundings) * Number.EPSILON);
+
+/** f₀^m from startParts; unbounded where n passes what the bounded route carries, or where the computed exponential
+ *  is no normal double, whose rounding the bound does not cover. */
+export function boundedPowerStart(f0: number, m: number): Bounded {
+  const parts = startParts(f0, m);
+  const exponential = parts === null ? Number.NaN : Math.exp(parts.argument);
+  if (parts === null || !(exponential >= SMALLEST_NORMAL && exponential <= Number.MAX_VALUE)) return UNBOUNDED;
+  return rounded({ mantissa: exponential, exponent: parts.whole }, startRounding(m, ROUNDINGS));
+}
+
+/** startParts with the mantissa in [√½, √2), so a base near 1 puts its size in t rather than in n: null where n alone
+ *  puts f₀^m past the carried exponents. */
+function viewStartParts(f0: number, m: number): { whole: number; argument: number } | null {
+  const scaled = scaledOf(f0);
+  const [mantissa, exponent] = scaled.mantissa > Math.SQRT2 ? [scaled.mantissa / 2, scaled.exponent + 1] : [scaled.mantissa, scaled.exponent];
+  // TwoProduct splits m by scaling it up, which overflows for a huge m; e = 0 needs no split.
+  const [high, low] = exponent === 0 ? [0, 0] : twoProduct(exponent, m);
+  const whole = Math.round(high);
+  if (!(f0 > 0) || !Number.isFinite(m) || !(Math.abs(whole) < LARGEST_VIEW_SPLIT)) return null;
+  return { whole, argument: m * Math.log(mantissa) + (high - whole + low) * Math.LN2 };
+}
+
+/** f₀^m with e^t carried scaled (t less whole multiples of ln 2, split as fdlibm does) and its rounding by |t|, so a
+ *  large |m| keeps a bound; unbounded only where n plus e^t's own power of two passes the carried exponents. */
+export function reducedPowerStart(f0: number, m: number): Bounded {
+  const parts = viewStartParts(f0, m);
+  if (parts === null || !(Math.abs(parts.argument) < LARGEST_START_EXPONENT * Math.LN2)) return UNBOUNDED;
+  const exponential = scaledExpOfNegative(-parts.argument);
+  const whole = parts.whole + exponential.exponent;
+  if (!(Math.abs(whole) < LARGEST_START_EXPONENT)) return UNBOUNDED;
+  const rounding = (ROUNDINGS_PER_ARGUMENT * (Math.abs(parts.argument) + Math.LN2) + ROUNDINGS + REDUCTION_ROUNDINGS) * Number.EPSILON;
+  return rounded({ mantissa: exponential.mantissa, exponent: whole }, powerOfTwoAbove(rounding));
 }
 
 /** (m + 1)·j − k, exact for a whole m below EXACT_WHOLE_POWER, and otherwise within a few roundings of the terms it is
@@ -53,9 +94,47 @@ function weight(m: number, j: number, k: number): Bounded {
   return { value: scaledOf(value), uncertainty: scaledOf(spread) };
 }
 
-/** Coefficient k of f^m: the bounded start at k = 0, then Miller's step over the coefficients before it (`power`). */
-export function powerStep(base: Series, m: number, k: number, power: (j: number) => Bounded): ScaledStep {
-  if (k === 0) return { products: [[boundedPowerStart(at(base, 0), m)]], divisors: [] };
-  const products = indices(k).map((i) => [weight(m, i + 1, k), exact(at(base, i + 1)), power(k - i - 1)]);
+/** (m + 1)·j − k as m·j + (j − k) summed exactly and rounded once, scaled, with its residual as the width: so a weight
+ *  as small as m keeps a width its own size, an exact one has none, and a huge m does not overflow. */
+function carriedWeight(m: number, j: number, k: number): Bounded {
+  const pieces: Piece[] = [...productPieces(scaledOf(m), scaledOf(j)), [j - k, 0]];
+  const value = scaledSum(pieces);
+  const residual = scaledSum([...pieces, [-value.mantissa, value.exponent]]);
+  return { value, uncertainty: { mantissa: Math.abs(residual.mantissa) * RESIDUAL_SLACK, exponent: residual.exponent } };
+}
+
+/** How a power's start and weights are bounded: the root recovery's, or the function view's, tighter where |m| is large or small. */
+interface PowerRoute {
+  readonly start: (f0: number, m: number) => Bounded;
+  readonly weight: (m: number, j: number, k: number) => Bounded;
+}
+const RECOVERY_POWER_ROUTE: PowerRoute = { start: boundedPowerStart, weight };
+const VIEW_POWER_ROUTE: PowerRoute = { start: reducedPowerStart, weight: carriedWeight };
+
+/** Coefficient k of f^m: the route's bounded start at k = 0, then Miller's step over the coefficients before it (`power`). */
+export function powerStep(base: Series, m: number, k: number, power: (j: number) => Bounded, route = RECOVERY_POWER_ROUTE): ScaledStep {
+  if (k === 0) return { products: [[route.start(at(base, 0), m)]], divisors: [] };
+  const products = indices(k).map((i) => [route.weight(m, i + 1, k), exact(at(base, i + 1)), power(k - i - 1)]);
   return { products, divisors: [k, at(base, 0)] };
+}
+
+/** a^m's bounds on the root recovery's route. */
+export const recoveryPowerSeries = (base: Series, m: number): Bounded[] => boundedRecurrence(base.length, (power, k) => powerStep(base, m, k, power));
+
+// Half the spacing of the doubles in [1, 2): a value rounded once to nearest there, or to 2 from below, is within it.
+const HALF_SPACING = Number.EPSILON / 2;
+
+/** A coefficient rounded once from exact rationals as a bound: exact, or within half a unit of its last digit. */
+function certifiedBound(coefficient: ScaledCoefficient | null): Bounded | null {
+  if (coefficient === null || Math.abs(coefficient.power) >= LARGEST_START_EXPONENT) return null;
+  const width = coefficient.exact ? 0 : HALF_SPACING;
+  return { value: scaledOf(coefficient.nearest, coefficient.power), uncertainty: scaledOf(width, coefficient.power) };
+}
+
+/** a^m's bounds on the view's route, each coefficient that exact rationals reach (an exact start, or the square of one)
+ *  rounded once from them instead, past the recurrence's own rounding. */
+export function viewPowerSeries(base: Series, m: number): Bounded[] {
+  const bounds = boundedRecurrence(base.length, (power, k) => powerStep(base, m, k, power, VIEW_POWER_ROUTE));
+  const certified = certifiedPowerSeries(base, m);
+  return bounds.map((bound, k) => certifiedBound(certified[k] ?? null) ?? bound);
 }

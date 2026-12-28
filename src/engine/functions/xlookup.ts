@@ -1,13 +1,27 @@
 /**
  * XLOOKUP and XMATCH: their match and search modes, the search, and what XLOOKUP answers.
  */
-import { functionRegistry, numberArgument, answersTable, rawRangeReader, requiredArg, toString, type FunctionHandler, type FunctionContext } from "../registry";
+import {
+  functionRegistry,
+  numberArgument,
+  answersTable,
+  argumentsAsRead,
+  liftedOperands,
+  isPublicBuiltIn,
+  isRangeWithNonReferenceText,
+  rawRangeReader,
+  requiredArg,
+  toString,
+  type FunctionHandler,
+  type FunctionContext,
+} from "../registry";
 import { binarySearchIndex, firstMatchingText, isNearerOnSide, isSameLookupCell, type LookupCell } from "./lookup-math";
 import { compiledPattern, regexTest } from "./regex-math";
 import type { CellValue, FormulaValue } from "../types";
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { referenceBounds } from "./reference-math";
 import { isUnion } from "../referenceAreas";
+import { blankedLiterals } from "../percentOperator";
 import { isSoleReference } from "../spillCandidate";
 import { xlookupShapeError, type ArrayShape } from "./xlookupShape";
 import { lookedUpBounds, lookupDirection } from "../lookedUpReference";
@@ -19,10 +33,12 @@ import { readingOnce } from "./readingOnce";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
+import { committedReference } from "../heldOccurrences";
 import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
+import { answersValueByGrammar } from "../valueGrammar";
 import {
   blankKeepingLookupValue,
   exactMatchIndex,
@@ -146,15 +162,32 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
  *  its lookup array is, as Excel answers one; or its if_not_found when nothing matches. Null for an array of
  *  lookup values (it answers element by element), a return array that is no reference, and any error the
  *  lookup answers or throws: the call is then evaluated as it always is. */
-export const xlookupChosenArgument = (args: string[], context: FunctionContext): string | null => {
-  const [lookupArg = "", , returnArray = ""] = args;
-  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
+export const xlookupChosenArgument = (written: string[], context: FunctionContext): string | null => {
+  if (!mayPick(argumentsAsRead("XLOOKUP", written))) return null;
+  // Handed as the call alone is handed them, only once the pick is known not to decline from the text alone; a handing
+  // that fails declines, so the call's own reading meets that failure as its reader reads it.
+  return pickedOrNone(() => pickedFromHanded(context.argumentsAsHanded?.("XLOOKUP", written) ?? written, context));
+};
+
+/** What XLOOKUP picks from the arguments the evaluator hands it, `args`: null where its return array is no reference. */
+function pickedFromHanded(args: string[], context: FunctionContext): string | null {
+  const [, , returnArray = ""] = args;
   const returnReference = referenceNamedBy(returnArray, context) ?? returnArray;
   const returnBounds = writesMissingSheet(returnReference, context.sheetNames) ? null : writtenBounds(returnReference);
   if (returnBounds === null) return null;
   const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context.sheetNames));
-  return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
-};
+  const picked = pickedArgument(searched, readingOnce(context), returnBounds);
+  // A fallback naming a missing sheet is the call's own to read: its reader reads the #REF! it answers.
+  return picked !== null && writesMissingSheet(picked, context.sheetNames) ? null : picked;
+}
+
+/** Whether a call written with `args` may be picked: the evaluator lifts it over no lookup value (a range or a table),
+ *  as a lifted call is handed nothing before it is lifted, and its return array may answer a reference. */
+function mayPick(args: string[]): boolean {
+  const [, , returnArray = ""] = args;
+  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max) return false;
+  return liftedOperands("XLOOKUP", `XLOOKUP(${args.join(",")})`).length === 0 && !answersValueByGrammar(returnArray, isPublicBuiltIn);
+}
 
 /** `args` with `lookupArray` searched in place of the one written. */
 const searchedWith = (args: string[], lookupArray: string): string[] => args.map((arg, place) => (place === 1 ? lookupArray : arg));
@@ -189,7 +222,8 @@ function pickedArgument(args: string[], once: FunctionContext, returnBounds: Ran
   const matchIdx = xlookupSearch(args, once);
   const fallback = args[3]?.trim() ?? "";
   if (isSpreadsheetErrorValue(matchIdx) || (matchIdx === -1 && fallback === "") || calculatesToError(lookupArray, once)) return null;
-  if (matchIdx === -1) return fallback;
+  // A reference held unread (heldOccurrences.ts) is picked as the reference or error it resolves to, once.
+  if (matchIdx === -1) return committedReference(fallback) ?? fallback;
   const lookupBounds = lookupArrayBounds(lookupArray, once);
   const found = lookupBounds === undefined ? null : lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
   return found === null ? null : referenceText(found);
@@ -240,9 +274,36 @@ function returnedAt(context: FunctionContext, lookupArrayRange: string, returnAr
     return matchedLine(returnTable, isRowRange(lookupBounds), matchIdx);
   }
   const returnArray = context.valueOnlyRange?.(returnArrayRange)?.values ?? rawRangeReader(context)(returnArrayRange);
+  if (returnArray.length === 0) return oneValueReturned(context, returnArrayRange, matchIdx);
   const answer = returnArray[matchIdx];
   if (answer === undefined) return NA_ERROR;
   return isBlankReturnedCell(context, returnArrayRange, matchIdx) ? BLANK_ELEMENT : answer;
+}
+
+/** A return array the range reader finds no cells in, read as the one cell its value is (`5`, `SUM(B1)`, `IF(A1=1,5)`),
+ *  as `{5}` is, where reading it calculates nothing: a value the evaluator read ahead and kept, or one written as a
+ *  literal (a draw the evaluator settled before the call reaches here as its value). #N/A past that cell, and for
+ *  anything else: a value not kept, one left out, or one written as a reference. */
+function oneValueReturned(context: FunctionContext, returnArrayRange: string, matchIdx: number): FormulaValue {
+  if (!isWrittenValue(returnArrayRange)) return NA_ERROR;
+  const literal = isWrittenLiteral(returnArrayRange) ? context.getCalledTableKeepingBlanks?.(returnArrayRange) : undefined;
+  const cells = (literal ?? context.keptTableOf?.(returnArrayRange))?.flat();
+  return cells?.[matchIdx] ?? NA_ERROR;
+}
+
+// The tokens a literal is written with, string contents blanked: numbers (signed, bracketed, exponents, percent),
+// quoted text, logicals and array constants. Nothing else is permitted, so no call, name, reference or sheet can hide in it.
+const LITERAL_TEXT = /^(?:[\s+\-(){},;]|""|(?:TRUE|FALSE)(?![\w.(])|(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?%?(?![\w.(]))*$/i;
+// Quoted text, its contents blanked.
+const BLANKED_TEXT = /"_*"/g;
+
+/** Whether `arg` is written as a literal (`LITERAL_TEXT`), so reading it calculates nothing. */
+const isWrittenLiteral = (arg: string): boolean => LITERAL_TEXT.test(blankedLiterals(arg).replace(BLANKED_TEXT, '""'));
+
+/** Whether an argument is written as a value: not left out, and no reference, union or range chain. */
+function isWrittenValue(arg: string): boolean {
+  const inner = arg.trim();
+  return inner !== "" && !isUnion(inner) && !isSoleReference(inner) && !isRangeWithNonReferenceText(inner);
 }
 
 /** Whether the return array holds a blank at `matchIdx`: a blank element of a call's table, or a blank cell

@@ -37,6 +37,7 @@ import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup"
 import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { tableReadInPlace } from "./drawnArgumentOrder";
+import { readerArgument } from "./chosenArgument";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -175,7 +176,7 @@ function tableLookup(args: string[], context: FunctionContext, lookupValue: Look
     : foundCell(tableArg, table, startRow + matchIdx, startCol + offset, context);
 }
 
-/** The cell VLOOKUP or HLOOKUP found: a blank cell of a referenced table as a blank element, as a call's table holds one. */
+/** The cell VLOOKUP, HLOOKUP or INDEX found: a blank cell of a referenced table as a blank element, as a call's table holds one. */
 function foundCell(tableArg: string, table: LookupTable, row: number, col: number, context: FunctionContext): CellValue {
   const answer = table.cellAt(row, col);
   if (answersTable(tableArg)) return answer;
@@ -254,8 +255,11 @@ const indexHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(positions)) return positions;
   const picked = resolveIndexArea(table.bounds, positions.rowNum, positions.colNum);
   if (!picked) return positionOutsideError(Math.min(positions.rowNum, positions.colNum), "index");
-  const cells = picked.rows.map((row) => picked.colIndexes.map((col) => table.cellAt(row, col)));
-  return cells.length === 1 && cells[0]?.length === 1 ? (cells[0][0] ?? "") : cells;
+  const [row] = picked.rows;
+  const [col] = picked.colIndexes;
+  const isOneCell = picked.rows.length === 1 && picked.colIndexes.length === 1 && row !== undefined && col !== undefined;
+  if (isOneCell) return isSoleReference(area) ? foundCell(area, table, row, col, context) : table.cellAt(row, col);
+  return picked.rows.map((pickedRow) => picked.colIndexes.map((pickedCol) => table.cellAt(pickedRow, pickedCol)));
 };
 
 // ROW / COLUMN: of a reference, every row or column it spans, or of the cell calculating the formula
@@ -268,7 +272,7 @@ const positionHandler =
       if (!cell) return VALUE_ERROR;
       return axis === "row" ? cell.row + 1 : cell.col + 1;
     }
-    const written = requiredArg(context, args, 0);
+    const written = readerArgument(requiredArg(context, args, 0));
     enterReadAheadArgument(context.currentCell, written);
     try {
       const reference = namedReference(written, context);
@@ -308,7 +312,7 @@ function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
-    const written = requiredArg(context, args, 0);
+    const written = readerArgument(requiredArg(context, args, 0));
     enterReadAheadArgument(context.currentCell, written);
     try {
       const arg = namedReference(written, context);

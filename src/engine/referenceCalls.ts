@@ -6,6 +6,7 @@
  * dependency graph, so a reference worked out here is read fresh, its circular reads guarded as any.
  */
 
+import { ownFormulaRead } from "./ownFormulaRead";
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { indexToColumn } from "./parser";
@@ -13,7 +14,7 @@ import { quotedSheetName } from "./sheetNameQuoting";
 import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
-import { answersTable, functionRegistry, numberOrError } from "./registry";
+import { functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
 import { answersAnew, evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
@@ -35,13 +36,11 @@ import {
 } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
-// INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
-const INDEX_AREA_ARGUMENT = 3;
-const INDEX_MOST_ARGUMENTS = 4;
+import { INDEX_AREA_ARGUMENT, INDEX_MOST_ARGUMENTS, liftsOverPositions, positionsDrawOnce } from "./indexRangeEnds";
 import type { CellValue, FormulaValue } from "./types";
 import { indirectBounds, indirectWholeText, offsetBounds, referenceBounds, referenceText } from "./referenceArithmetic";
 import { trimModeOf, trimmedBounds, type TrimMode } from "./trimRange";
-import { positionOutsideError, resolveIndexArea, tableShape, type IndexArea, type RangeBounds } from "./formulaRefs";
+import { positionOutsideError, resolveIndexSpan, tableShape, type RangeBounds } from "./formulaRefs";
 import { indexPositions } from "./indexPositions";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
@@ -249,16 +248,39 @@ function unnamedBaseAnswer(base: string, context: EvaluatorContext, leavesDraws:
  *  plain number, whose area its reading keeps (`liftedIndexReference`): OFFSET reads it in a scope of its own
  *  (readAheadValues.ts), so the area its error check reads is the one it resolves. Null for anything else. */
 export function liftedIndexCall(base: string): string | null {
+  const call = drawnAreaIndexCall(base);
+  return call !== null && call.args.length >= 2 && liftsOverPositions(call.args) ? call.text : null;
+}
+
+/** `base` without its brackets when it is one INDEX call not lifting over its positions, with its area written other than a
+ *  plain number; null for anything else. */
+const plainDrawnAreaIndexCall = (base: string): string | null => (liftedIndexCall(base) === null ? (drawnAreaIndexCall(base)?.text ?? null) : null);
+
+/** `base` without its brackets, and its arguments, when it is one INDEX call with its area written other than a plain number. */
+function drawnAreaIndexCall(base: string): { text: string; args: string[] } | null {
   const text = stripOuterParens(base).trim();
   const open = text.indexOf("(");
   if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
   const args = parseFunctionArgs(text.slice(open + 1, -1));
   const area = (args[INDEX_AREA_ARGUMENT] ?? "").trim();
-  return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
+  return area !== "" && !PLAIN_NUMBER.test(area) ? { text, args } : null;
 }
 
 // Readers that read a range in a scope; SINGLE still reads a range end twice in its own (#803).
 const KEEPING_READER = /^(?:SUM|COUNTA|SINGLE)\(/i;
+// Readers that read TRIMRANGE of an INDEX not lifting in a scope; SINGLE reads its area again in its own.
+const PLAIN_INDEX_KEEPING_READER = /^(?:SUM|COUNTA)\(/i;
+
+/** Which INDEX calls a scoped read keeps the draw of, and the readers around that read that keep it. */
+interface DrawnIndexReading {
+  readonly indexCall: (call: string) => string | null;
+  readonly readers: RegExp;
+}
+
+// An INDEX lifting over its positions, alone, as a range end or under TRIMRANGE.
+const LIFTED_INDEX_READING: DrawnIndexReading = { indexCall: liftedIndexCall, readers: KEEPING_READER };
+// An INDEX not lifting, its area written other than a plain number, under TRIMRANGE.
+const PLAIN_INDEX_READING: DrawnIndexReading = { indexCall: plainDrawnAreaIndexCall, readers: PLAIN_INDEX_KEEPING_READER };
 // A TRIMRANGE mode written as a whole number, or left out.
 const PLAIN_MODE = /^\s*\d*\s*$/;
 // An INDEX position written as a number or an array constant of numbers.
@@ -304,27 +326,29 @@ function isPlainLiftedIndex(call: string): boolean {
 
 /** Whether a cell formula reads `call` again in a scope keeping its draw: TRIMRANGE of it or a range ending at it, alone
  *  or the one argument of a keeping reader, the call a plainly written INDEX (`isPlainLiftedIndex`). */
-function keepsItsDraw(formula: string, call: string): boolean {
+function keepsItsDraw(formula: string, call: string, readers: RegExp): boolean {
   const written = formula.trim().replace(/^=/, "");
-  const read = insideCall(written, KEEPING_READER) ?? written;
+  const read = insideCall(written, readers) ?? written;
   return isPlainLiftedIndex(call) && (trimsCallAlone(read, call) || endsRangeAt(read, call));
 }
 
 /** The formula the cell being calculated holds, as written ("" when unknown). */
-function ownFormula(context: EvaluatorContext): string {
+export function ownFormula(context: EvaluatorContext): string {
   const cell = context.currentCell;
   if (cell === undefined || context.cellFormula === undefined) return "";
   const sheet = context.currentSheet === undefined ? "" : `${quotedSheetName(context.currentSheet)}!`;
   return context.cellFormula(`${sheet}${indexToColumn(cell.col)}${cell.row + 1}`) ?? "";
 }
 
-/** Whether `call`, read for a reference outside any reader's scope, is a lifted INDEX (`liftedIndexCall`) that answers
- *  anew, in a cell whose own formula reads it again in a scope keeping its draw (`keepsItsDraw`): read here its area would be drawn once more, so it is left for that read. Every other
+/** Whether `call`, read for a reference outside any reader's scope, is an INDEX `reading` takes (a lifted one,
+ *  `liftedIndexCall`, unless told otherwise) that answers anew, in a cell whose own formula reads it again in a scope
+ *  keeping its draw (`keepsItsDraw`, through `reading`'s readers): read here its area would be drawn once more, so it is left for that read. Every other
  *  formula, and a part evaluated apart from its cell's formula, reads it here, as before. */
-function leftForItsScope(call: string, context: EvaluatorContext): boolean {
-  const lifted = liftedIndexCall(call);
+function leftForItsScope(call: string, context: EvaluatorContext, reading: DrawnIndexReading = LIFTED_INDEX_READING): boolean {
+  const lifted = reading.indexCall(call);
   if (lifted === null || readsInScope(context.currentCell) || answersAlikeAhead(lifted)) return false;
-  return keepsItsDraw(ownFormula(context), call);
+  // The cell's own formula as the evaluator reads it, its literal unions written, where it was read so.
+  return keepsItsDraw(ownFormulaRead(context) ?? ownFormula(context), call, reading.readers);
 }
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
@@ -543,17 +567,6 @@ function indexedReference(args: string[], context: EvaluatorContext, areaRead?: 
  *  rectangle (where a function reads the reference itself, `ROW(INDEX(A1:B3,0,2))`). */
 export type IndexPick = "cell" | "area";
 
-/** Whether INDEX's row or column is written with an array (`INDEX(A1:C3,{0},2)`) or a range of several cells
- *  (`INDEX(A1:A4,B1:B2)`): INDEX then answers element by element, values rather than a reference. */
-const liftsOverPositions = (args: string[]): boolean =>
-  args.slice(1, INDEX_AREA_ARGUMENT).some((arg) => answersTable(arg.trim()) || spansSeveralCells(arg.trim()));
-
-/** Whether `text` is one range reference of more than one cell. */
-function spansSeveralCells(text: string): boolean {
-  const bounds = isSoleRangeReference(text) ? referenceBounds(text) : null;
-  return bounds !== null && (bounds.endRow > bounds.startRow || bounds.endCol > bounds.startCol);
-}
-
 /** INDEX lifting over its positions, taken element by element: only the error its area answers, else null. A written
  *  area is calculated again there, so its reading, an error too, is kept for that calculation to take; a plain number is not. */
 function liftedIndexReference(args: string[], context: EvaluatorContext): SpreadsheetError | null {
@@ -592,17 +605,16 @@ function pickedIndexReference(args: string[], context: EvaluatorContext, pick: I
   if (error) return error;
   const column = second === undefined ? undefined : snappedToWhole(Number(second));
   const { rowNum, colNum } = indexPositions(tableShape(bounds), snappedToWhole(Number(first)), column);
-  const area = resolveIndexArea(bounds, rowNum, colNum);
-  if (!area) return positionOutsideError(Math.min(rowNum, colNum), "index");
-  return pickedReference(bounds.sheetPrefix, area, pick);
+  const span = resolveIndexSpan(bounds, rowNum, colNum);
+  if (!span) return positionOutsideError(Math.min(rowNum, colNum), "index");
+  return pickedReference({ sheetPrefix: bounds.sheetPrefix, ...span }, pick);
 }
 
 /** The reference of the rectangle INDEX picked, or null when it is more than one cell and only one is followed. */
-function pickedReference(sheetPrefix: string, area: IndexArea, pick: IndexPick): string | null {
-  const [startRow, endRow, startCol, endCol] = [area.rows[0], area.rows.at(-1), area.colIndexes[0], area.colIndexes.at(-1)];
-  if (startRow === undefined || endRow === undefined || startCol === undefined || endCol === undefined) return null;
-  if (pick === "cell" && (startRow !== endRow || startCol !== endCol)) return null;
-  return referenceText({ sheetPrefix, startRow, endRow, startCol, endCol });
+function pickedReference(span: RangeBounds, pick: IndexPick): string | null {
+  if (span.endRow < span.startRow || span.endCol < span.startCol) return null;
+  if (pick === "cell" && (span.startRow !== span.endRow || span.startCol !== span.endCol)) return null;
+  return referenceText(span);
 }
 
 const WHOLE_INDEX_CALL = /^INDEX\s*\(/i;
@@ -641,6 +653,35 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
   return joinedOnSheets(head, reference, tail, own ?? null) ?? head + reference + tail;
 }
 
+/** How a pass reads the cell: its whole formula as written, a piece of a cell that draws nothing, or a piece of one
+ *  that draws, whose draws a rewrite may already have taken out of the text. */
+type CellReading = "whole" | "piece of drawless" | "piece of drawing";
+
+const cellReading = (formula: string, context: EvaluatorContext): CellReading => {
+  const written = context.rootFormula?.replace(/^=/, "").trim();
+  if (written === formula.replace(/^=/, "").trim()) return "whole";
+  return written !== undefined && answersAlikeAhead(written) ? "piece of drawless" : "piece of drawing";
+};
+
+/** Whether an INDEX range end over a bracketed reference or union on this sheet (its arguments `args`) is read ahead as
+ *  the area it picks rather than one cell: when its picks draw nothing and no draw can have been rewritten away, or call
+ *  one draw among number functions where the cell's whole formula draws nothing else (`around` it). */
+function picksAreaAtRangeEnd(args: readonly string[], around: string, reading: CellReading): boolean {
+  const [base = "", ...picks] = args;
+  if (unionPieces(base) === null || base.includes("!") || picks.some((pick) => pick.includes("{"))) return false;
+  if (picks.every(answersAlikeAhead)) return reading !== "piece of drawing";
+  return reading === "whole" && positionsDrawOnce(picks) && answersAlikeAhead(around);
+}
+
+/** Whether the INDEX range end whose bracket opens at `open` (its name at `start`) is read ahead as an area: judged on
+ *  the arguments as written in `formula` (its bracket closes `writtenCloses`), not as a nested rewrite left them. */
+function readsAreaAsWritten(formula: string, writtenCloses: readonly number[], start: number, open: number, context: EvaluatorContext): boolean {
+  const close = writtenCloses[open] ?? -1;
+  if (close === -1) return false;
+  const around = formula.slice(0, start) + formula.slice(close + 1);
+  return picksAreaAtRangeEnd(parseFunctionArgs(formula.slice(open + 1, close)), around, cellReading(formula, context));
+}
+
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
  *  by the reference it picks: there INDEX answers a reference, as in Excel, not that cell's value. From a
  *  whole row or column only one cell is followed, which would otherwise be built cell by cell; an INDEX
@@ -649,6 +690,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
   const starts = matchesStartingNames(blankedLiterals(formula), INDEX_CALL);
   const isHeld = heldForItsPiece(formula, namesChoice);
   const scanned = scannedText();
+  const writtenCloses = closingBrackets(blankedLiterals(formula));
   const resolved = starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
@@ -656,7 +698,11 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
-    const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
+    const reference = indexReference(
+      args,
+      context,
+      isCellReferenceArgument(args[0] ?? "") || readsAreaAsWritten(formula, writtenCloses, match.index ?? 0, open, context) ? "area" : "cell",
+    );
     if (reference === null) return text;
     return joinedAtRangeOperator(
       text.slice(0, match.index),
@@ -732,7 +778,8 @@ const isWholeText = (text: string, start: number, close: number): boolean => tex
 /** Whether the call named `name` at `start`..`close` of `text` is a TRIMRANGE whose range is left for its scoped read. */
 const leftTrimRange = (name: string, text: string, start: number, close: number, context: EvaluatorContext): boolean => {
   const range = parseFunctionArgs(text.slice(text.indexOf("(", start) + 1, close))[0] ?? "";
-  return name.toUpperCase() === "TRIMRANGE" && leftForItsScope(range.trim(), context);
+  const trimmed = range.trim();
+  return name.toUpperCase() === "TRIMRANGE" && (leftForItsScope(trimmed, context) || leftForItsScope(trimmed, context, PLAIN_INDEX_READING));
 };
 
 /** `formula` with each OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, but one left as written. */

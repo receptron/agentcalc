@@ -207,7 +207,7 @@ describe("MATCH's match type over an array of lookup values", () => {
     });
   });
 
-  it("keeps a match type that is no number, text or logical value as written", () => {
+  it("keeps a match type that is no number, text or logical value, or an error it may read through a reference, as written", () => {
     const call = (value: FormulaValue, matchType = "F1", writableAsValue = true): string | null =>
       matchCallOverArray({
         name: "MATCH",
@@ -216,12 +216,16 @@ describe("MATCH's match type over an array of lookup values", () => {
         evaluate: () => value,
         writableAsValue: () => writableAsValue,
         onKnownSheets: () => true,
+        isPublicBuiltIn: () => true,
+        withinElements: false,
       });
     assert.equal(call("1"), 'MATCH({2},{1;3},"1")');
     assert.equal(call(true), "MATCH({2},{1;3},(true))");
     assert.equal(call("1", '"1"'), null);
     assert.equal(call(true, "(true)"), null);
     assert.equal(call(DIV_ZERO_ERROR), null);
+    assert.equal(call(DIV_ZERO_ERROR, "1/0"), "MATCH({2},{1;3},#DIV/0!)");
+    assert.equal(call(DIV_ZERO_ERROR, "#DIV/0!"), null);
     assert.equal(call([[1]]), null);
     assert.equal(call(Number.NaN), null);
     assert.equal(call("1", "F1", false), null);
@@ -236,22 +240,17 @@ describe("MATCH's match type over an array of lookup values", () => {
 });
 
 describe("a MATCH match type over an array left to the call", () => {
-  it("leaves a text or logical match type naming a missing sheet to the call, which answers and reports as on main", () => {
-    const reported = [["Invalid reference: Missing!A1", "invalid_ref"]];
+  it("reads a text or logical match type whose missing sheet IFERROR catches as its fallback, reporting nothing (#847)", () => {
     ['IFERROR(Missing!A1,"1")', "IFERROR(Missing!A1,TRUE)"].forEach((matchType) => {
       (
         [
-          ["{2}", [["#REF!"]], reported],
-          ["{2;3}", [["#REF!"], ["#REF!"]], []],
+          ["{2}", [[1]]],
+          ["{2;3}", [[1], [2]]],
         ] as const
-      ).forEach(([lookup, cells, errors]) => {
+      ).forEach(([lookup, cells]) => {
         const { answer } = countedIn(`=MATCH(${lookup},{1;3},${matchType})`);
         assert.deepEqual(answer.cells, cells, matchType);
-        assert.deepEqual(
-          answer.errors.map(({ error, type }) => [error, type]),
-          errors,
-          matchType,
-        );
+        assert.deepEqual(answer.errors, [], matchType);
       });
     });
   });

@@ -1,5 +1,6 @@
 // Which arguments AGGREGATE's reference form (functions 1–13) takes as LET would bind them: calculated once, in written
-// order, ahead of the call. Each may answer anew and can answer only a value.
+// order, ahead of the call. Each may answer anew and can answer only a value, or is a drawn choice of a callable whose
+// decider alone is bound.
 
 import { blankedLiterals } from "./percentOperator";
 import { DRAWS_A_CHART, keptCall, mayHandCallback } from "./computedRangeReads";
@@ -16,6 +17,10 @@ import { functionRegistry, handedArguments, isFunctionValueName } from "./regist
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { letBoundParts } from "./letBoundParts";
 import { writesUnion } from "./unionArguments";
+import { drawnChoiceParts, isPlainLiteral, type DrawnChoice } from "./drawnChoiceDecider";
+import { mayHoldDecisions } from "./heldDecisionVeto";
+import { parseLambda } from "./nameBinding";
+import { isValueOnlyHelper } from "./valueOnlyHelper";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -191,13 +196,45 @@ function drawingDrawsOnlyAsWritten(arg: string): boolean {
   return parts === null ? drawsOnlyAsWritten(arg) : parts.every(drawsOnlyAsWritten);
 }
 
-/** The places of AGGREGATE's arguments (from `first`) that LET would bind as values answering anew, in written order;
- *  none when any argument may draw other than through a call it writes (`drawsOnlyAsWritten`) or any argument that may
- *  answer anew is not one (`isDrawnValue`), so the call reads them all as before. */
-export function drawnPlaces(args: readonly string[], first: number): number[] {
-  const drawing = args.flatMap((arg, index) => (index >= first && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) ? [index] : []));
+/** The argument (from `first`) that is a helper calculated once as LET binds it (`isValueOnlyHelper`), where it is the
+ *  only text in the call that may hand a callback and no answer is a callable choice; -1 for any other call. */
+function soleCallbackHelperAt(args: readonly string[], first: number, choices: readonly (DrawnChoice | null)[]): number {
+  const isHelper = (arg: string, index: number): boolean =>
+    index >= first && deepestBracket(blankedLiterals(arg)) <= MAX_BRACKET_DEPTH && isValueOnlyHelper(arg);
+  const at = choices.some((choice) => choice !== null) ? -1 : args.findIndex(isHelper);
+  return at >= 0 && args.every((arg, index) => index === at || !mayHandCallback(arg)) ? at : -1;
+}
+
+/** A drawn IF or CHOOSE (`drawnChoiceParts`) written with a count it takes, whose answers are each a plain literal or a
+ *  whole LAMBDA, one at least a LAMBDA: LET binds it by holding its decider in its turn (#755), the answers as written.
+ *  Null for any other text. */
+function callableChoiceOf(arg: string): DrawnChoice | null {
+  const choice = drawnChoiceParts(arg);
+  const isLambda = (answer: string): boolean => parseLambda(answer.trim()) !== null;
+  const definition = choice === null ? undefined : functionRegistry.get(choice.name);
+  if (choice === null || definition === undefined || !takesArgumentCount(definition, choice.rest.length + 1)) return null;
+  if (!choice.rest.every((answer) => isPlainLiteral(answer) || isLambda(answer))) return null;
+  return choice.rest.some(isLambda) ? choice : null;
+}
+
+/** An AGGREGATE argument LET would bind ahead of the call, at `index`: its value, or a choice whose decider alone is. */
+export interface DrawnPlace {
+  index: number;
+  choice: DrawnChoice | null;
+}
+
+/** The places of AGGREGATE's arguments (from `first`) that LET would bind ahead of the call, in written order: values
+ *  answering anew, and drawn choices of a callable (`callableChoiceOf`) where decisions may be held. None when any other
+ *  argument may draw other than through a call it writes (`drawsOnlyAsWritten`) or any that may answer anew is not a
+ *  value (`isDrawnValue`), so the call reads them all as before. */
+export function drawnPlan(args: readonly string[], first: number): DrawnPlace[] {
+  const choices = args.map((arg, index) => (index >= first && mayHoldDecisions() ? callableChoiceOf(arg) : null));
+  const isValuePlace = (arg: string, index: number): boolean =>
+    index >= first && choices[index] === null && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name));
+  const drawing = args.flatMap((arg, index) => (isValuePlace(arg, index) ? [index] : []));
+  const helperAt = soleCallbackHelperAt(args, first, choices);
   const readsAsWritten = (arg: string, index: number): boolean =>
-    index < first || (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
-  if (!args.every(readsAsWritten)) return [];
-  return drawing.every((index) => isDrawnValue(args[index] ?? "")) ? drawing : [];
+    index < first || choices[index] !== null || index === helperAt || (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
+  if (!args.every(readsAsWritten) || !drawing.every((index) => index === helperAt || isDrawnValue(args[index] ?? ""))) return [];
+  return args.flatMap((_, index) => (drawing.includes(index) || choices[index] !== null ? [{ index, choice: choices[index] ?? null }] : []));
 }

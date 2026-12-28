@@ -43,6 +43,7 @@ interface EvaluationSources {
   sourceSheetOf: (ref: string) => SourceCell[][] | undefined;
   getCellValue: (ref: string) => CellValue;
   isCellEmpty: (ref: string) => boolean;
+  mayBeCellEmpty: (ref: string) => boolean;
   cellFormula: (ref: string) => string | null;
   cellFormat: (ref: string) => string | null;
   writtenCellAt: (ref: string) => WrittenCell | null;
@@ -74,6 +75,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sourceSheetOf,
     getCellValue,
     isCellEmpty,
+    mayBeCellEmpty,
     cellFormula,
     cellFormat,
     writtenCellAt,
@@ -141,6 +143,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     preferDDMMYYYY,
     monthFirstDates,
     isCellEmpty,
+    mayBeCellEmpty,
     currentCell: cellsBeingCalculated.at(-1),
     currentSheet: sheetName,
     cellFormula,

@@ -2787,6 +2787,17 @@
     { "function": "POLYGAMMA", "args": [170.0, 300.25], "expected": -3.7621216172284174e-117, "source": "mpmath", "scipy": -0.0 },
     { "function": "POLYGAMMA", "args": [150.0, -250.5], "expected": -4.2000978952713134e-100, "source": "mpmath", "scipy": -1.4693095234403325e236 },
     { "function": "POLYGAMMA", "args": [40.0, 100000001.0], "expected": -2.0397878001621306e-274, "source": "mpmath", "scipy": -2.0558901279850433e-274 },
-    { "function": "POLYGAMMA", "args": [39.0, 70426013.34300704], "expected": 4.5386794187784624e-262, "source": "mpmath", "scipy": 4.538679419307888e-262 }
+    { "function": "POLYGAMMA", "args": [39.0, 70426013.34300704], "expected": 4.5386794187784624e-262, "source": "mpmath", "scipy": 4.538679419307888e-262 },
+    { "function": "POLYGAMMA", "args": [171.0, 1000.0], "expected": 7.895703658426907e-207, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [200.0, 1000.0], "expected": -4.3508192705971016e-228, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [200.0, -150.5], "expected": -5.875597063425202e-64, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [171.0, 50.0], "expected": 7.68463533073426e16, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [172.0, -10.5], "expected": -6.738766481807786e127, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [171.0, -10.5], "expected": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [10000.0, 3700.0], "expected": -7.924398567527088e-27, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [1000000.0, 367879.5], "expected": -0.0062170283657799, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [171.0, 3000.0], "expected": 1.9291531555025483e-288, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [754.0, 108.14124484136171], "expected": -1.797693134862315e308, "source": "mpmath", "scipy": "#NUM!" },
+    { "function": "POLYGAMMA", "args": [567.0, 59.65269695118805], "expected": "#NUM!" }
   ]
 }

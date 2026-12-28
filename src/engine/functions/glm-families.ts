@@ -5,12 +5,14 @@
  * family has a weight of 1. Gaussian and Gamma estimate their scale; the rest have a scale of 1.
  */
 
-import { binomialLogTerm, deviance as bd0, negativeBinomialLogTerm, poissonLogTerm } from "./binomialTerm";
+import { binomialLogTerm, binomialLogTermOfDeviances, deviance as bd0, negativeBinomialLogTerm, poissonLogTerm, smallCountLogTerm } from "./binomialTerm";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import { negativeBinomialFractionLogTerm } from "./nb-fraction-log-term-math";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
+import { SMALL_SHAPE } from "./small-shape-past-turn-math";
 import { logGamma } from "./special-functions";
+import { tailedHalfDeviances, type Tails } from "./glm-tail-math";
 
 export type FamilyName = "gaussian" | "binomial" | "poisson" | "gamma" | "negativebinomial";
 export const FAMILY_NAMES: readonly FamilyName[] = ["gaussian", "binomial", "poisson", "gamma", "negativebinomial"];
@@ -28,9 +30,10 @@ export interface Family {
   validOutcomes: (ys: readonly number[], weights: readonly number[]) => boolean;
   validMean: (mean: number) => boolean;
   start: (y: number, average: number) => number;
-  /** The observation's share of the deviance, twice its unit deviance times its weight. */
-  deviance: (y: number, mean: number, weight: number) => number;
-  logLikelihood: (y: number, mean: number, weight: number, scale: number) => number;
+  /** The observation's share of the deviance, twice its unit deviance times its weight; a binomial's from its tails
+   *  where given. */
+  deviance: (y: number, mean: number, weight: number, tails?: Tails) => number;
+  logLikelihood: (y: number, mean: number, weight: number, scale: number, tails?: Tails) => number;
 }
 
 /** x ln(x / m) + m − x, 0 ln 0 read as 0. */
@@ -84,10 +87,27 @@ const binomial: Family = {
   validOutcomes: (ys, weights) => ys.every((y, row) => y >= 0 && y <= 1 && (weights[row] ?? 0) > 0 && Number.isFinite(weights[row] ?? 0)),
   validMean: (mean) => mean > 0 && mean < 1,
   start: (y) => halfwayToAverage(y, EVEN_ODDS),
-  deviance: (y, mean, weight) => 2 * (halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (1 - y), weight * (1 - mean))),
+  deviance: (y, mean, weight, tails) => 2 * binomialHalfDeviances(y, mean, weight, tails),
   // ln C(n, ny) μ^(ny) (1 − μ)^(n − ny) by the saddle point: ln Γ of n would cancel away past a million trials.
-  logLikelihood: (y, mean, weight) => binomialLogTerm(weight * y, weight, mean, 1 - mean),
+  logLikelihood: binomialLogLikelihood,
 };
+
+/** A share's two half deviances: from the residual q − f where the tails carry it, so the rounded mean is not read;
+ *  else from each side's counts and fitted counts. */
+function binomialHalfDeviances(y: number, mean: number, weight: number, tails: Tails | undefined): number {
+  if (tails?.residual !== undefined) return tailedHalfDeviances(y, mean, weight, tails, tails.residual);
+  return halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (tails?.observed ?? 1 - y), weight * (tails?.fitted ?? 1 - mean));
+}
+
+/** A share's log-likelihood; where the tails carry the residual q − f and both counts are positive, from the half
+ *  deviances it gives. */
+function binomialLogLikelihood(y: number, mean: number, weight: number, _scale: number, tails?: Tails): number {
+  if (tails === undefined) return binomialLogTerm(weight * y, weight, mean, 1 - mean);
+  const [successes, failures] = [weight * y, weight * tails.observed];
+  if (tails.residual === undefined || failures <= 0 || successes <= 0) return binomialLogTerm(successes, weight, mean, tails.fitted, failures);
+  if (Math.min(successes, failures) <= SMALL_SHAPE) return smallCountLogTerm(successes, failures, mean, tails.fitted);
+  return binomialLogTermOfDeviances(successes, failures, weight, tailedHalfDeviances(y, mean, weight, tails, tails.residual));
+}
 
 /** The negative binomial family with variance μ + αμ², α fixed. */
 function negativeBinomial(alpha: number): Family {
