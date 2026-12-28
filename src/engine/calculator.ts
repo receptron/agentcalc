@@ -61,7 +61,7 @@ import { sheetSpills } from "./sheetSpills";
 import { arrayFormulaRanges } from "./arrayFormulaRanges";
 import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
-import { sheetEvaluation } from "./sheetEvaluation";
+import { sheetEvaluation, type CellAnswer } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
 import { tableSetOf } from "./tables";
 import { withStructuredReferences } from "./structuredReferences";
@@ -365,17 +365,20 @@ function openSheet(
       const writtenLiterals = internalLiterals(written);
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const missing = missingSheetOperand(source, sheetNames);
-      // The cell's scope is entered in this frame: a chain of cells each reading the next nests one of these per cell.
-      const cellAnswer = (): ReturnType<typeof evaluateAnswer> => {
-        const enclosing = enterCellScope(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals));
-        try {
-          const formula = withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
-          return evaluateAnswer(formula, { row, col }, arrayRanges.has(positionKey), resolved === source);
-        } finally {
-          leaveCellScope(enclosing);
-        }
-      };
-      const { value, refusal } = missing === undefined ? cellAnswer() : answeredAheadOfMissingOperand(missing, cellAnswer);
+      const formula = (): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
+      const cellAnswer = (): CellAnswer => evaluateAnswer(formula(), { row, col }, arrayRanges.has(positionKey), resolved === source);
+      // Entered and answered in this frame, not a closure's: a chain of cells each reading the next nests one of these per cell.
+      const enclosing = enterCellScope(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals));
+      let answered: CellAnswer;
+      try {
+        answered =
+          missing === undefined
+            ? evaluateAnswer(formula(), { row, col }, arrayRanges.has(positionKey), resolved === source)
+            : answeredAheadOfMissingOperand(missing, cellAnswer);
+      } finally {
+        leaveCellScope(enclosing);
+      }
+      const { value, refusal } = answered;
       const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;
       return result;

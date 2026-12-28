@@ -325,8 +325,11 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
  * @param context - Evaluation context with cell/range accessors
  * @returns Evaluated result (number or string)
  */
-export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
-  blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
+export function evaluateFormula(writtenFormula: string, context: EvaluatorContext): FormulaValue {
+  // Not through `evaluateKeepingBlanks`: a chain of cells each reading the next would hold its frame once per cell.
+  const named = definedNamesWrittenIn(writtenFormula, context);
+  return blankElementsAsZero(named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context)));
+}
 
 // Named LAMBDA calls written out one level per evaluation: past the recursion limit, #NUM!.
 const oneLevelDeeper = recursionLimit();
@@ -334,11 +337,16 @@ const oneLevelDeeper = recursionLimit();
 /** A formula's value as `evaluateFormula` answers it, an array's blank elements kept (blankElement.ts):
  *  only for the readers that tell one from a 0. */
 export function evaluateKeepingBlanks(writtenFormula: string, context: EvaluatorContext): FormulaValue {
+  const named = definedNamesWrittenIn(writtenFormula, context);
+  return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
+}
+
+/** `writtenFormula` with its defined names written in, or itself when none is. */
+function definedNamesWrittenIn(writtenFormula: string, context: EvaluatorContext): string {
   // A defined name still standing is a named LAMBDA's call of itself: written out now, one recursion level deeper. A call
   // in brackets is evaluated again without them, where it is written out, so that one call counts one level.
   const expands = context.definedNames !== undefined && callInBrackets(writtenFormula.trim()) === null;
-  const named = expands && context.definedNames !== undefined ? withDefinedNames(writtenFormula, context.definedNames) : writtenFormula;
-  return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
+  return expands && context.definedNames !== undefined ? withDefinedNames(writtenFormula, context.definedNames) : writtenFormula;
 }
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */

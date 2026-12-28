@@ -9,8 +9,8 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { chainedValue, LAST_VALUE, READINGS, type Reading } from "./cellChains.ts";
 
 // The frames one chained cell holds, plainly and through a call; one more per cell shortens the longest chain.
-const PLAIN_CELL_FRAMES = 14;
-const CALLED_CELL_FRAMES = 15;
+const PLAIN_CELL_FRAMES = 12;
+const CALLED_CELL_FRAMES = 13;
 // Past the longest chain answered with every per-cell scope wrapped, within this code's; one added frame is the frame limits' to catch.
 const CHAIN_CELLS = 270;
 const SHORT_CHAIN = 10;
