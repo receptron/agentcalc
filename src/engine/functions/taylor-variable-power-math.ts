@@ -9,9 +9,21 @@
  * vouched for. f and g are taken as exact: the caller admits only exact polynomials at 0. Pure.
  */
 
-import { rangeKeptParts, rounded, exact, scaledPart, type Bounded, type ScaledStep, type ScaledTerms } from "./rangeKeptRecurrence";
+import {
+  boundedRecurrence,
+  boundedStep,
+  exact,
+  isExactZero,
+  rangeKeptParts,
+  rounded,
+  scaledPart,
+  UNBOUNDED,
+  type Bounded,
+  type ScaledStep,
+  type ScaledTerms,
+} from "./rangeKeptRecurrence";
 import { scaledOf } from "./exact-residual-math";
-import { powerStep } from "./taylor-power-start-math";
+import { powerStep, viewPowerSeries } from "./taylor-power-start-math";
 import type { Series } from "./taylor-series-math";
 
 // Up to f² the base power is a product of exact coefficients; past it, Miller's recurrence rounds and can cancel.
@@ -115,4 +127,20 @@ export function underflowedVariablePower(base: Series, exponent: Series): Series
   const inputs = powerInputs(base, exponent, Number.isFinite);
   if (inputs === null || !(at(base, 0) ** inputs.startPower < SMALLEST_NORMAL)) return null;
   return scaledPart(SERIES_COUNT * base.length, factoredTerms(inputs), answerPositions(base.length));
+}
+
+/** f^g's bounds for a view, for a base starting above 0 and an exponent that varies: Q = EXP((g − m)·LN f) on the bounded
+ *  route, times f^m's view bounds (viewPowerSeries); null where the route does not apply. */
+export function boundedVariablePower(base: Series, exponent: Series): Bounded[] | null {
+  const inputs = powerInputs(base, exponent, Number.isFinite);
+  if (inputs === null) return null;
+  const steps = boundedRecurrence(SERIES_COUNT * base.length, factoredTerms(inputs));
+  const exponential = indices(base.length).map((k) => steps[SERIES_COUNT * k + EXPONENTIAL] ?? UNBOUNDED);
+  return unitProduct(viewPowerSeries(base, inputs.startPower), exponential);
+}
+
+/** p·q for q₀ = 1 (EXP of an exact 0): p's own coefficient where q has no other yet, so an exact one stays exact. */
+function unitProduct(p: readonly Bounded[], q: readonly Bounded[]): Bounded[] {
+  const term = (k: number, j: number): Bounded[] => [p[j] ?? UNBOUNDED, q[k - j] ?? UNBOUNDED];
+  return p.map((pk, k) => (q.slice(1, k + 1).every(isExactZero) ? pk : boundedStep({ products: indices(k + 1).map((j) => term(k, j)), divisors: [] })));
 }

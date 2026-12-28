@@ -9,7 +9,8 @@
 
 import { log1pmx } from "./log1pmx";
 import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
-import { logGamma, stirlingCorrection } from "./special-functions";
+import { logGamma, stirlingCorrection, stirlingCorrectionRiseOverB } from "./special-functions";
+import { logGammaOnePlusOverB, logGammaRiseOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
 
 const HALF = 0.5;
 const LN_2PI = Math.log(2 * Math.PI);
@@ -106,9 +107,26 @@ export function binomialLogTerm(x: number, n: number, p: number, q: number, fail
   if (x === n && !(failures !== undefined && failures > 0)) return logEdgePower(n, p, q);
   if (p === 0 || q === 0) return Number.NEGATIVE_INFINITY;
   const rest = failures ?? n - x;
-  const deviances = deviance(x, n * p) + deviance(rest, n * q);
-  return saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
+  return binomialLogTermOfDeviances(x, rest, n, deviance(x, n * p) + deviance(rest, n * q));
 }
+
+/** ln(C(n, x) pˣ qⁿ⁻ˣ) for 0 < x < n with `rest` failures, from D(x; np) + D(rest; nq) where the caller has them more
+ *  accurately than from np and nq. */
+export const binomialLogTermOfDeviances = (x: number, rest: number, n: number, deviances: number): number =>
+  saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
+
+/** ln C(a + b, b) for the smaller count b ≤ SMALL_SHAPE, as b·((ln Γ(1 + a + b) − ln Γ(1 + a))/b − ln Γ(1 + b)/b): no
+ *  log-gammas at nearly equal arguments are subtracted. */
+function smallLogChoose(x: number, rest: number): number {
+  const [small, large] = x < rest ? [x, rest] : [rest, x];
+  return small * (logGammaRiseOverB(1 + large, small, stirlingCorrectionRiseOverB) - logGammaOnePlusOverB(small));
+}
+
+/** ln(C(x + rest, x) pˣ q^rest) where the smaller of x and rest is at most SMALL_SHAPE, from the log-binomial
+ *  coefficient and the two weighted log probabilities: there the saddle point's Stirling remainders grow like
+ *  −½ ln of that count and cancel to the term's size. */
+export const smallCountLogTerm = (x: number, rest: number, p: number, q: number): number =>
+  smallLogChoose(x, rest) + logEdgePower(x, p, q) + logEdgePower(rest, q, p);
 
 /** C(n, x) pˣ qⁿ⁻ˣ, as binomialLogTerm. */
 export const binomialTerm = (x: number, n: number, p: number, q: number): number => Math.exp(binomialLogTerm(x, n, p, q));
@@ -155,11 +173,21 @@ export function negativeBinomialLogTerm(y: number, mean: number, alpha: number):
   return exponent - HALF * (LN_2PI + Math.log(y) + logTotalOverSize(y, alpha));
 }
 
-/** ln(e^(−mean)·meanˣ / x!) for whole x ≥ 0 and mean > 0, without cancellation when x and mean are large. */
+/** ln Γ(1 + y)/y for y > 0, through its series where y is small, so a tiny count keeps its digits. */
+const logGammaOnePlusOverY = (y: number): number => (y <= SMALL_SHAPE ? logGammaOnePlusOverB(y) : logGamma(1 + y) / y);
+
+/** ln(e^(−μ)·μʸ / Γ(1 + y)) for y > 0 from ln μ, as y·(ln μ − ln Γ(1 + y)/y) − μ: where y is below 1 the saddle
+ *  point's Stirling remainder grows like −½ ln y and cancels to the term's size, and where μ is below the normal
+ *  doubles only ln μ keeps its digits. */
+export const poissonLogTermOfLogMean = (y: number, logMean: number, mean: number): number => y * (logMean - logGammaOnePlusOverY(y)) - mean;
+
+/** ln(e^(−mean)·meanˣ / Γ(1 + x)) for x ≥ 0 and mean > 0, without cancellation when x and mean are large or x is a
+ *  fraction below 1. */
 export function poissonLogTerm(x: number, mean: number): number {
   if (x < 0) return Number.NEGATIVE_INFINITY;
   if (mean === 0) return x === 0 ? 0 : Number.NEGATIVE_INFINITY;
   if (x === 0) return -mean;
+  if (x < 1) return poissonLogTermOfLogMean(x, Math.log(mean), mean);
   return -stirlingRemainder(x) - deviance(x, mean) - HALF * (LN_2PI + Math.log(x));
 }
 

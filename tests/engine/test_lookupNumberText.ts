@@ -63,6 +63,7 @@ const call = (overrides: Partial<LiftedCall>): LiftedCall => ({
   writableAsValue: () => true,
   onKnownSheets: () => true,
   isPublicBuiltIn: () => true,
+  withinElements: false,
   ...overrides,
 });
 

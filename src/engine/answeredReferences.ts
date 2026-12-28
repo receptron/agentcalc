@@ -3,13 +3,15 @@
  * rather than its value.
  */
 import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
-import { functionRegistry, answersChosenArgument, answersTable, liftedOperands } from "./registry";
+import { functionRegistry, answersChosenArgument, answersTable, argumentsAsRead, isPublicBuiltIn, liftedOperands, type FunctionContext } from "./registry";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
+import { keepsOperand } from "./computedRangeReads";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
+import { handedForCall, handedForPick } from "./handedArgumentsKept";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
 import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
@@ -24,42 +26,108 @@ import type { PassingReader } from "./passedReference";
 import { withSplicedReferencesOnSheets, type TextSpan } from "./rangeOperandBrackets";
 import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
-import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { namesHandedAlone, readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { SAMPLERS } from "./streamSeedSlot";
 import { answersAlikeReadAhead } from "./referenceCalls";
+import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
+import { answersAnew } from "./answersAlike";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
+import { liftedOnce } from "./liftedOnce";
 import { answersValueByGrammar } from "./valueGrammar";
+import { writesOccurrence } from "./heldOccurrences";
 import { mayWriteLetInPlace } from "./writtenLetEnd";
 
-/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
-function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
+/** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts); where `catchesUntold`,
+ *  `untoldCaught` as there for a call answering alike again, where the cell catches (untoldCatchScope.ts). */
+function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context), catchesUntold = false): string | null {
   const isCellEmpty = context.isCellEmpty;
   if (!isCellEmpty) return null;
+  const alike = answersAlikeAgain(text);
   const cell = blankChosen(text, {
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,
+    // A call that may answer anew when evaluated again could decide otherwise once a sketched cell turns out filled.
+    mayBeCellEmpty: alike ? context.mayBeCellEmpty : undefined,
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
     referenceOf,
+    untoldCaught: catchesUntold && alike && cellCatchesUntold(),
   });
   // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
   // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
   return cell !== null && !isSpreadsheetErrorValue(outcomeOf(text, context)) ? cell : null;
 }
 
+/** Whether `text` answers alike when evaluated again: it draws nothing itself, hands no draw, clock, workbook function
+ *  or sampler to a helper by name. */
+const answersAlikeAgain = (text: string): boolean => {
+  const blanked = blankedLiterals(text);
+  return answersAlikeReadAhead(text, blanked) && !namesHandedAlone(blanked).some((name) => SAMPLERS.has(name.toUpperCase()));
+};
+
 // What a value a LET binds is written as while only the reference its calculation answers is looked for.
 const STAND_IN = (): FormulaValue => 0;
 
 /** The reference a call a LET binds answers (`INDEX(A1:A5,3)` → `A3`), as LET's handler binds it. */
-const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...context, functionName: "LET" });
+const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...handingArguments(context), functionName: "LET" });
+
+/** `context` handing a picking call's arguments to its pick as the evaluator hands them to its handler (`pickedArguments`). */
+const handingArguments = (context: EvaluatorContext): EvaluatorContext & Pick<FunctionContext, "argumentsAsHanded"> => ({
+  ...context,
+  argumentsAsHanded: (name, args) => pickedArguments(name, args, context),
+});
+
+/** A picking call's arguments read as its handler is given them (empty places, a trailing empty one), each handed as the
+ *  evaluator hands it and kept for the call; a place read only when needed is handed only where it answers alike again,
+ *  as a draw there is the call's to take in its turn. */
+function pickedArguments(name: string, written: string[], context: EvaluatorContext): string[] {
+  return handedEach(name, argumentsAsRead(name, written), context, (place, hand) =>
+    readsArgumentWhenNeeded(name, place) && !answersAlikeAgain(hand.arg) ? null : keptBy(handedForPick, hand),
+  );
+}
+
+/** A call's arguments as handed to its handler, a picking call's each taking the handing a pick of the same call made in
+ *  this evaluation. */
+function callArgumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
+  const picks = functionRegistry.get(name)?.chosenArgument !== undefined;
+  return handedEach(name, args, context, (_place, handing) => (picks ? keptBy(handedForCall, handing) : handing.hand()));
+}
+
+interface ArgumentHanding {
+  /** Built only when the handing is kept, so a call no pick reads costs nothing more. */
+  key: () => string;
+  arg: string;
+  hand: () => string;
+}
+
+/** `hand`'s answer through `keep` where the argument answers alike again; any other argument handed anew. */
+const keptBy = (keep: (key: string, hand: () => string) => string, { key, arg, hand }: ArgumentHanding): string =>
+  answersAlikeAgain(arg) ? keep(key(), hand) : hand();
+
+/** `args` as the evaluator hands them, each through `handing` (null leaves the argument as written). */
+function handedEach(name: string, args: string[], context: EvaluatorContext, handing: (place: number, hand: ArgumentHanding) => string | null): string[] {
+  if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
+  const call = { key: "" };
+  const callKey = (): string =>
+    (call.key ||= [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, ...args].join(KEY_SEPARATOR));
+  return args.map((written, place) => {
+    const arg = withoutGroupingBrackets(written);
+    const hand = (): string => handedArgument(name, place, arg, context);
+    return handing(place, { key: () => `${callKey()}${KEY_SEPARATOR}${place}`, arg, hand }) ?? written;
+  });
+}
+
+// No formula text holds this character, so the parts of a key never run together.
+const KEY_SEPARATOR = "\u0000";
 
 /** The reference a call answers where a formula reads the reference itself (OFFSET's), followed as ISREF follows it. */
 const calledReferenceOf =
   (context: EvaluatorContext): ReferenceOf =>
   (text) =>
-    referenceNamedBy(text, { ...context, functionName: "OFFSET" });
+    referenceNamedBy(text, { ...handingArguments(context), functionName: "OFFSET" });
 
 /** How a LET's answer is looked for: its values written in by `evaluate`, its calls answering a reference by
  *  `referenceOf`, and the written answer it accepts. */
@@ -118,9 +186,6 @@ function takesLetArguments(count: number): boolean {
   return definition !== undefined && takesArgumentCount(definition, count);
 }
 
-/** Whether `name` is a built-in function a formula may write, the engine's own internal ones left out. */
-const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
-
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
 const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean; lets: boolean }): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
@@ -132,7 +197,7 @@ const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value:
   readsAnewAhead: ahead.anew,
   readsValueAhead: ahead.value,
   liftsOverTable: (text, heldValuesAside) =>
-    liftedOperands(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
+    liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
 });
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,
@@ -196,10 +261,10 @@ function slicedReferenceBy(text: string, context: EvaluatorContext): string | nu
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
  *  call, a LET or an INDEX call answers, or a cell or range a choosing call or LET answers; null for
- *  anything else. Both probes share one `foundOnce` finder. */
-function referenceAnsweredBy(text: string, context: EvaluatorContext): string | null {
+ *  anything else. Both probes share one `foundOnce` finder; an argument's IFERROR catches a missing sheet (`blankChosenBy`). */
+function referenceAnsweredBy(text: string, context: EvaluatorContext, catchesUntold = false): string | null {
   const referenceOf = foundOnce(boundReferenceOf(context));
-  return blankChosenBy(text, context, referenceOf) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
+  return blankChosenBy(text, context, referenceOf, catchesUntold) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
 }
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
@@ -209,13 +274,16 @@ function referenceAnsweredBy(text: string, context: EvaluatorContext): string | 
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
   // A union's areas are told apart before its operands are read, so a slice in one stays as written there.
   const inList = writesList(formula);
-  // Probed right to left, as each probe may call a workbook function whose answers follow the order of calls.
-  const answered = operands.toReversed().flatMap(({ kind, start, end }) => {
+  // Probed right to left, as each probe may call a workbook function whose answers follow the order of calls; a held
+  // reference (heldOccurrences.ts) is resolved by its probe, so a formula holding one is probed in the order written.
+  const probed = writesOccurrence(formula) ? operands : operands.toReversed();
+  const answered = probed.flatMap(({ kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
     const operand = formula.slice(start, end);
     const reference = kind !== "call" || whole ? null : (referenceAnsweredBy(operand, context) ?? (inList ? null : slicedReferenceBy(operand, context)));
     return reference === null ? [] : [{ start, end, reference }];
   });
+  answered.sort((first, second) => second.start - first.start);
   const pieces: string[] = [];
   const spliced: TextSpan[] = [];
   const written = { from: 0, length: 0 };
@@ -240,11 +308,10 @@ const writesList = (formula: string): boolean => {
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
 
-/** A function's arguments, a choosing call that answers a reference handed over as that reference, as
+/** A function's argument, a choosing call that answers a reference handed over as that reference, as
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
-function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
-  if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return args.map(withoutGroupingBrackets).map((arg, place) => referenceAnsweredBy(arg, context) ?? slicedArgument(name, place, arg, context) ?? arg);
+function handedArgument(name: string, place: number, arg: string, context: EvaluatorContext): string {
+  return referenceAnsweredBy(arg, context, true) ?? slicedArgument(name, place, arg, context) ?? arg;
 }
 
 /** A slice at `place` handed over as its reference, unless the function reads that place only when it needs it. */
@@ -252,4 +319,18 @@ function slicedArgument(name: string, place: number, arg: string, context: Evalu
   return readsArgumentWhenNeeded(name, place) ? null : slicedReferenceBy(arg, context);
 }
 
-export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };
+export { blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, callArgumentsAsReferences, handingArguments, passingReader, referencedOperands };
+
+// Names a catching cell may not write anywhere, called or not: a binding may stand for a built-in whose arguments the
+// alike reading takes as unread, and a draw or sampler may run where an enclosing call is refused only after lifting.
+const REFUSED_BESIDE_A_CATCH = new Set(["LET", "LAMBDA", ...SAMPLERS.keys()]);
+const NAME_RUN = /[\p{L}_][\p{L}\p{N}_.]*/gu;
+
+/** Whether a cell whose formula, names written in and literals in the evaluator's form, is `literalForm` may catch a
+ *  missing sheet (untoldCatchScope.ts): it answers alike again, keeps what it reads (no chart or Database criteria) and
+ *  writes no draw, sampler or binding (`REFUSED_BESIDE_A_CATCH`). */
+export const catchesUntoldIn = (literalForm: string): boolean =>
+  answersAlikeAgain(literalForm) && keepsOperand(literalForm) && !writesRefusedName(blankedLiterals(literalForm));
+
+const writesRefusedName = (blanked: string): boolean =>
+  Array.from(blanked.matchAll(NAME_RUN), ([name]) => name.toUpperCase()).some((name) => REFUSED_BESIDE_A_CATCH.has(name) || answersAnew(name));

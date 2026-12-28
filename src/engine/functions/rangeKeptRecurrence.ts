@@ -57,6 +57,9 @@ const ONE: Piece = [1, 0];
 /** `value` known exactly. */
 export const exact = (value: number): Bounded => ({ value: scaledOf(value), uncertainty: ZERO });
 
+/** Whether a bound is exactly 0, its value and its uncertainty both. */
+export const isExactZero = ({ value, uncertainty }: Bounded): boolean => value.mantissa === 0 && uncertainty.mantissa === 0;
+
 /** `scaled` with its mantissa brought exactly near 1, so a product of mantissas keeps its digits. */
 const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.mantissa, scaled.exponent);
 
@@ -66,7 +69,7 @@ const isSupported = ({ mantissa, exponent }: ScaledNumber): boolean =>
   Number.isFinite(mantissa) && Number.isInteger(exponent) && Math.abs(exponent) <= SUPPORTED_EXPONENT;
 
 /** A factor in the form the helpers work in: both parts supported, and an uncertainty that is no negative radius. */
-const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty) && uncertainty.mantissa >= 0;
+export const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty) && uncertainty.mantissa >= 0;
 
 /** Whether a rounding allowance is a positive power of two, so its product with a value's size is exact. */
 const isExactAllowance = (rounding: number): boolean => Number.isFinite(rounding) && rounding > 0 && scaledOf(rounding).mantissa === 1;

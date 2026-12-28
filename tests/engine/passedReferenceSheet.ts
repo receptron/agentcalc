@@ -17,15 +17,25 @@ const SHEET2 = [
   [{ v: 7 }, { v: 8 }],
 ];
 
-/** What `formula` answers on sheet S below a grid of numbers in A1:F10, A11:F12 blank, beside a Sheet2. */
-export function answer(formula: string): CellValue {
+/** Sheet S calculated with `formula` in A13, below a grid of numbers in A1:F10, A11:F12 blank, beside a Sheet2. */
+function calculatedSheet(formula: string): CellValue[][] {
   const data = [...GRID.map((row) => [...row]), [{ v: formula }]];
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([
     { name: "S", data },
     { name: "Sheet2", data: SHEET2 },
   ]);
   assert.ok(sheet, "the sheet is calculated");
-  return cellAt(sheet.data, ROWS, 0);
+  return sheet.data;
+}
+
+/** What `formula` answers on sheet S below a grid of numbers in A1:F10, A11:F12 blank, beside a Sheet2. */
+export const answer = (formula: string): CellValue => cellAt(calculatedSheet(formula), ROWS, 0);
+
+/** The `rows` by `cols` block from A13 where `formula` is written, as `answer` calculates it: a spill's cells, and null
+ *  where the sheet holds no cell. */
+export function spilledAnswer(formula: string, rows: number, cols: number): (CellValue | null)[][] {
+  const data = calculatedSheet(formula);
+  return Array.from({ length: rows }, (_, row) => Array.from({ length: cols }, (_cell, col) => data[ROWS + row]?.[col] ?? null));
 }
 
 export const expectAnswers = (cases: readonly (readonly [string, CellValue])[]): void =>
