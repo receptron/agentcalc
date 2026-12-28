@@ -58,9 +58,13 @@ describeReference(
 );
 
 describe("TAYLOR's correction of a variable power, and where it stops", () => {
-  it("keeps the plain coefficients where a later step reads the power", () => {
-    const answer = spilledColumnBeside("=TAYLOR(LAMBDA(x,0.5*(1E-100+x)^(2+x)),0,3)", [[0]]);
-    assert.deepEqual(answer, [4.99999999999989e-201, 9.99999999999978e-101, 0.49999999999998895, 0]);
+  // The plain x³ is 0 where the factored route's is about −228.76: a later step that reads it is refused (#737).
+  it("keeps the plain coefficients where a later step reads the power, and refuses one its bound shows lost", () => {
+    assert.deepEqual(
+      spilledColumnBeside("=TAYLOR(LAMBDA(x,0.5*(1E-100+x)^(2+x)),0,2)", [[0]]),
+      [4.99999999999989e-201, 9.99999999999978e-101, 0.49999999999998895],
+    );
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,0.5*(1E-100+x)^(2+x)),0,3)", [[0]]), ["#NUM!"]);
   });
 
   it("keeps the plain coefficients bit for bit where the factored route agrees with them", () => {
