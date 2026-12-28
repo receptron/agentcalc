@@ -6,8 +6,7 @@
 
 import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
-import { withCellHolding } from "./heldDecisionVeto";
-import { withCellHandings } from "./handedArgumentsKept";
+import { enterCellScope, leaveCellScope } from "./heldDecisionVeto";
 import { catchesUntoldIn } from "./answeredReferences";
 import { withDrawnIndexAreaDecided } from "./drawnIndexArea";
 import { cellMayHoldDecisions } from "./decisionReader";
@@ -365,18 +364,18 @@ function openSheet(
       const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
       const writtenLiterals = internalLiterals(written);
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
-        withCellHolding(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals), () =>
-          withCellHandings(() =>
-            evaluateAnswer(
-              withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-              { row, col },
-              arrayRanges.has(positionKey),
-              resolved === source,
-            ),
-          ),
-        ),
-      );
+      const missing = missingSheetOperand(source, sheetNames);
+      // The cell's scope is entered in this frame: a chain of cells each reading the next nests one of these per cell.
+      const cellAnswer = (): ReturnType<typeof evaluateAnswer> => {
+        const enclosing = enterCellScope(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals));
+        try {
+          const formula = withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
+          return evaluateAnswer(formula, { row, col }, arrayRanges.has(positionKey), resolved === source);
+        } finally {
+          leaveCellScope(enclosing);
+        }
+      };
+      const { value, refusal } = missing === undefined ? cellAnswer() : answeredAheadOfMissingOperand(missing, cellAnswer);
       const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;
       return result;
