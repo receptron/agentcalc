@@ -81,16 +81,23 @@ export const githubAnchor = (heading: string): string =>
     .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, "")
     .replace(/\s/g, "-");
 
-// An entry starts at an unindented list item or heading; any other line, a lazy continuation or a quote, stays with the entry above.
-const ENTRY_START = /^(?:[-*+]|\d{1,9}[.)]|#{1,6})(?:[ \t]|$)/;
+// A cut may follow only an unindented bullet item or ATX heading whose other lines are blank or indented: nothing else is sure to end there.
+const ENTRY_START = /^(?:[-*+]|#{1,6}) \S/;
+const CONTINUATION = /^(?:\s*$| {2})/;
 // A line that may open a block running on past a cut: a fence marker anywhere in it, or an HTML block or comment.
 const BLOCK_OPENER = /`{3}|~{3}|^\s*</;
 
-/** The line index after each entry of the leading run of entries none of whose lines may open a block: the only places a cut cannot leave one open. */
+/** Whether the lines from `start` to `end` form an entry a cut may follow. */
+const isPlainEntry = (lines: string[], start: number, end: number): boolean =>
+  ENTRY_START.test(lines[start] ?? "") &&
+  lines.slice(start + 1, end).every((line) => CONTINUATION.test(line)) &&
+  lines.slice(start, end).every((line) => !BLOCK_OPENER.test(line));
+
+/** The line index after each entry of the section's leading run of plain entries: the only places a cut is permitted. */
 const cutPoints = (lines: string[]): number[] => {
   const starts = [0, ...lines.flatMap((line, index) => (index > 0 && ENTRY_START.test(line) ? [index] : []))];
   const ends = [...starts.slice(1), lines.length];
-  const firstUnplain = starts.findIndex((start, entry) => lines.slice(start, ends[entry]).some((line) => BLOCK_OPENER.test(line)));
+  const firstUnplain = starts.findIndex((start, entry) => !isPlainEntry(lines, start, ends[entry] ?? lines.length));
   return firstUnplain === -1 ? ends : ends.slice(0, firstUnplain);
 };
 
@@ -107,7 +114,8 @@ const lastAccepted = (count: number, accepted: (index: number) => boolean): numb
 
 /** The longest run of whole entries from the top that `fits` accepts, or "" when not even the first does; `fits` must accept any shorter run. */
 export const leadingEntries = (section: string, fits: (body: string) => boolean): string => {
-  const lines = section.split(/\r?\n/);
+  // Markdown ends a line at a bare CR too.
+  const lines = section.split(/\r\n?|\n/);
   const ends = cutPoints(lines);
   // Built per probe rather than all at once: every prefix of a long section together runs to gigabytes.
   const bodyTo = (index: number): string => lines.slice(0, ends[index]).join("\n").trimEnd();

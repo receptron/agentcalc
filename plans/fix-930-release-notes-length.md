@@ -9,10 +9,11 @@ than GitHub's release-body limit.
   (`RELEASE_NOTES_BUDGET`). Notes within the budget stay exactly as before (`fullReleaseNotes`). Past it, the notes
   are a pointer to the full section in `docs/ChangeLog.md` at the tag, the entries from the top that fit
   (`leadingEntries`), and the npm link.
-- Where a cut is permitted, stated as what is allowed rather than what is refused: an entry starts at an unindented
-  list item or ATX heading, and a cut may fall only after an entry in the leading run of entries none of whose lines
-  holds a fence marker or opens an HTML block. The first other entry ends the run, so a cut never leaves a fence, an
-  HTML block or a comment open around the npm link. This rejects some cuts that would be safe, by choice.
+- Where a cut is permitted, stated as what is allowed rather than what is refused: only after an entry in the
+  section's leading run of plain entries. A plain entry is an unindented bullet item or ATX heading whose other lines
+  are blank or indented, and none of whose lines holds a fence marker or opens an HTML block. A bare CR ends a line, as
+  in Markdown. The first other entry ends the run, so a cut never leaves a block open around the npm link or joins it
+  to a paragraph. This rejects some cuts that would be safe, by choice.
 - `leadingEntries` binary-searches the cut points, building one prefix per probe.
 - `taggedReleaseNotes` builds the ChangeLog link at the tag (`githubAnchor` for the anchor) and says whether the
   notes were shortened; `scripts/writeReleaseNotes.ts` prints the notes and says so on stderr, still exiting 0.

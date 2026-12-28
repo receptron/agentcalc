@@ -110,7 +110,7 @@ const ENTRIES = [
   "- First entry.",
   "  continued.",
   "- Second.",
-  "> quoted",
+  "  indented.",
   `- Third ${"x".repeat(LONG_ENTRY_LENGTH)}.`,
   "  ```",
   "  code",
@@ -179,12 +179,40 @@ describe("leadingEntries", () => {
       "",
     );
   });
-  it("keeps a lazy continuation, a quote and a quoted fence with the entry above them", () => {
-    const upTo = (limit: number) => (body: string) => body.length <= limit;
-    assert.equal(leadingEntries("- one\ncontinued\n- two", upTo("- one\ncontinued".length)), "- one\ncontinued");
-    assert.equal(leadingEntries("- one\ncontinued\n- two", upTo("- one\ncontinued".length - 1)), "");
-    assert.equal(leadingEntries("> quote\n> - inner\n- next", upTo("> quote\n> - inner".length)), "> quote\n> - inner");
-    assert.equal(leadingEntries("- a\n> quoted\n\n1. b\n## H\n* c", upTo("- a\n> quoted\n\n1. b".length)), "- a\n> quoted\n\n1. b");
+});
+
+describe("leadingEntries: where a cut is permitted", () => {
+  it("cuts after bullet items and ATX headings whose other lines are blank or indented", () => {
+    const section = "- a\n\n  more\n* b\n+ c\n## H\n- d";
+    const cuts = new Set(Array.from({ length: section.length + 1 }, (_, length) => leadingEntries(section, (body) => body.length <= length)));
+    assert.deepEqual([...cuts], ["", "- a\n\n  more", "- a\n\n  more\n* b", "- a\n\n  more\n* b\n+ c", "- a\n\n  more\n* b\n+ c\n## H", section]);
+  });
+  it("never cuts after a paragraph, an ordered item, a lazy, Setext or quoted line, or past one", () => {
+    for (const section of [
+      "Intro\n2. next",
+      "Summary\n-\n  more",
+      "1. one\n- two",
+      "- one\ncontinued\n- two",
+      "- one\n> quoted\n- two",
+      "- one\n===\n- two",
+      "-\tone\n- two",
+    ]) {
+      assert.equal(
+        leadingEntries(section, () => true),
+        "",
+        section,
+      );
+    }
+  });
+  it("reads a bare CR as a line end, so an HTML comment after one still stops the run", () => {
+    assert.equal(
+      leadingEntries("- one\r<!--\n- hidden\n-->", () => true),
+      "",
+    );
+    assert.equal(
+      leadingEntries("- one\r- two\r\n<!--\n-->", () => true),
+      "- one",
+    );
   });
   it("finds the cut in a section of very many short entries", () => {
     const lines = Array.from({ length: DENSE_ENTRIES }, () => "- a");
