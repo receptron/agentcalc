@@ -66,7 +66,7 @@ describe("mayResolveComputedOffset", () => {
 });
 
 describe("mayResolveComputedOffset over names", () => {
-  it("refuses a name no LET binds, a LET name a cell could be read in, and any name run on with a cell", () => {
+  it("refuses a name no LET binds, a LET name a cell could be read in, a name run on with a cell, and any space", () => {
     [
       "OFFSET(LET(x,A13foo,A1),0,0)",
       "OFFSET(LET(x,_A13,A1),0,0)",
@@ -78,6 +78,10 @@ describe("mayResolveComputedOffset over names", () => {
       "OFFSET(LET(x1,A1,x1),0,0)",
       "OFFSET(LET(x,A1,y),0,0)",
       "OFFSET(LET(x,y,A1,y,A2,x),0,0)",
+      "OFFSET(LET(x,IF (FALSE,A13),A1),0,0)",
+      "OFFSET(LET(x,INDEX (A13:A14,1),A1),0,0)",
+      "OFFSET(IF(TRUE (),A1),0,0)",
+      "OFFSET(IF(TRUE,A1), 0,0)",
     ].forEach((text) => assert.equal(mayResolveComputedOffset(text), false, text));
   });
 });

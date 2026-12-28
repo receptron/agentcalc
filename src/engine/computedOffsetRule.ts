@@ -28,8 +28,9 @@ const DECIDING_ARGUMENTS: Readonly<Record<string, DecidesAt>> = {
   OR: () => true,
   NOT: () => true,
 };
-// A sheet, text, an array, arithmetic or joining, and any character outside printable ASCII.
-const REFUSED_CHARACTERS = /[!"{+\-*/^%&]|[^\x20-\x7e]/;
+// A sheet, text, an array, arithmetic or joining, a space (which can part a call's name from its bracket) and any
+// character outside printable ASCII.
+const REFUSED_CHARACTERS = /[!"{+\-*/^%&\s]|[^\x20-\x7e]/;
 // One piece of a written decision: spaces, a number, a logical, a call's name with its `(` (captured), a bracket, a
 // comma or a comparison. A decision is read whole as these, so nothing else (a cell run on from a digit or dot) hides.
 const DECISION_PIECE = /\s+|\d+(?:\.\d+)?(?![\w.$])|(?:TRUE|FALSE)(?![\w.$(])|([A-Za-z_][\w.]*)\s*\(|[(),<>=]/iy;

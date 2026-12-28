@@ -16,7 +16,10 @@ import type { ReferenceOf } from "./referenceOf";
 import { isSoleReference } from "./spillCandidate";
 
 const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
-const OFFSET_RUN_ON = /[\w.$\\]OFFSET\s*\(/i;
+const ANY_OFFSET_CALL = /OFFSET\s*\(/gi;
+// What may stand before an OFFSET call: the formula's start, a bracket, comma, colon, space or operator. Anything else (a
+// sheet, a digit of any script, a name) makes it a part this resolver cannot read, so the formula is read as before.
+const OPENS_A_CALL = /[\s(,:=<>+\-*/^&;]/;
 
 /** The OFFSET calls in `formula` whose reference a call computes, each with where it starts and ends. */
 function computedOffsetCalls(formula: string, blanked: string): { start: number; end: number; call: string }[] {
@@ -33,14 +36,17 @@ function outermostComputedOffsets(formula: string, blanked: string): { start: nu
   return calls.filter(({ start, end }) => !calls.some((other) => other.start < start && end <= other.end));
 }
 
+/** Whether every OFFSET in `blanked` stands as a call of its own (OPENS_A_CALL). */
+const standsAsCalls = (blanked: string): boolean =>
+  [...blanked.matchAll(ANY_OFFSET_CALL)].every(({ index = 0 }) => index === 0 || OPENS_A_CALL.test(blanked[index - 1] ?? ""));
+
 /** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead
  *  (computedOffsetRule.ts, which judges those inside it) and is read where it stands: not in an argument read only when
- *  needed, nor in a call refused for its argument count. An OFFSET run on from another name is never one of them, so its
- *  formula is refused. */
+ *  needed, nor in a call refused for its argument count; and every OFFSET stands as a call of its own. */
 export function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
   const held = heldBackPositions(blanked);
   return (
-    !OFFSET_RUN_ON.test(blanked) &&
+    standsAsCalls(blanked) &&
     outermostComputedOffsets(formula, blanked).every(({ start, call }) => {
       const readsHere = held[start] !== true && !standsUnread(blanked, start);
       return readsHere && mayResolveComputedOffset(call);

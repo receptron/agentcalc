@@ -306,13 +306,20 @@ describe("an OFFSET failing over a computed reference, run on from a name, or bo
       ["=SUM(A1:INDEX(A1:A4,2),OFFSET(OFFSET(IF(TRUE,A1),0,0),0,0,0))", "#VALUE!"],
       ["=SUM(A1:INDEX(A1:A4,2),IF(TRUE,1,$OFFSET(IFS(FALSE,A1),0,0)))", "#VALUE!"],
       ["=SUM(A1:INDEX(A1:A4,2),IF(TRUE,1,.OFFSET(IFS(FALSE,A1),0,0)),OFFSET(IF(TRUE,A1),0,0))", "#VALUE!"],
+      ["=SUM(A1:INDEX(A1:A4,2),IF(TRUE,1,２OFFSET(IFS(FALSE,A1),0,0)),OFFSET(IF(TRUE,A1),0,0))", "#VALUE!"],
+      ["=SUM(Sheet2!OFFSET(IF(TRUE,A1),0,0):A2)", "#VALUE!"],
+      ["=SUM('My S'!OFFSET(IF(TRUE,A1),0,0):A2)", "#VALUE!"],
     ]);
     assert.equal(callsOf("SPARKLINE", "=SUM(OFFSET(OFFSET(IF(TRUE,A1),0,0),0,0,0):OFFSET(A1,SPARKLINE(A1:A2),0))"), 0);
     assert.equal(callsOf("SUM", "=SUM(OFFSET(OFFSET(IF(TRUE,A1),0,0),0,0,0):OFFSET(A1,A13,0))"), 1);
   });
 
-  it("keeps a failed left end's error past a LET binding to a name no LET binds, taken or not", () => {
-    ["=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,A13foo,A1),0,0))", "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,IF(TRUE,foo.A13),A1),0,0))"].forEach((formula) => {
+  it("keeps a failed left end's error past a LET binding to a name no LET binds or a spaced call, taken or not", () => {
+    [
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,A13foo,A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,IF(TRUE,foo.A13),A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,IF (FALSE,A13),A1),0,0))",
+    ].forEach((formula) => {
       assert.deepEqual(answer(formula), "#DIV/0!", formula);
       assert.equal(callsOf("SUM", formula), 1, formula);
     });
