@@ -84,8 +84,8 @@ export const githubAnchor = (heading: string): string =>
 // A cut may follow only an unindented bullet item or ATX heading whose other lines are blank or indented: nothing else is sure to end there.
 const ENTRY_START = /^(?:[-*+]|#{1,6}) \S/;
 const CONTINUATION = /^(?:\s*$| {2})/;
-// A line that may open a block running on past a cut: a fence marker anywhere in it, or an HTML block or comment.
-const BLOCK_OPENER = /`{3}|~{3}|^\s*</;
+// A line that may leave something open past a cut: a fence marker, or what may be raw HTML (a tag or comment), anywhere in it.
+const BLOCK_OPENER = /`{3}|~{3}|<[A-Za-z/!?]/;
 
 /** Whether the lines from `start` to `end` form an entry a cut may follow. */
 const isPlainEntry = (lines: string[], start: number, end: number): boolean =>

@@ -221,6 +221,9 @@ describe("leadingEntries: where a cut is permitted", () => {
       lines.slice(0, DENSE_ENTRIES / 4).join("\n"),
     );
   });
+});
+
+describe("leadingEntries: fences and raw HTML", () => {
   it("never cuts after an entry with a fence marker or an HTML block, nested, quoted or inline", () => {
     for (const section of [
       "- first\n\n    ~~~\n    code\n  ~~~\n\n~~~\n- inside\n~~~\n- last",
@@ -228,6 +231,11 @@ describe("leadingEntries: where a cut is permitted", () => {
       "- a ``` b\n\n```\n- inside\n```\n- last",
       "```\n- inside\n```\n- last",
       "<details>\n\n- inside\n\n</details>\n- last",
+      "- <!--\n- <div> -->\n  text",
+      "- <table>\n- next",
+      "- item\n  > <!--\n- next",
+      "- a <b>bold\n- next",
+      "- see <https://example.com>\n- next",
     ]) {
       assert.equal(
         leadingEntries(section, () => true),

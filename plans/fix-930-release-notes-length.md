@@ -11,7 +11,7 @@ than GitHub's release-body limit.
   (`leadingEntries`), and the npm link.
 - Where a cut is permitted, stated as what is allowed rather than what is refused: only after an entry in the
   section's leading run of plain entries. A plain entry is an unindented bullet item or ATX heading whose other lines
-  are blank or indented, and none of whose lines holds a fence marker or opens an HTML block. A bare CR ends a line, as
+  are blank or indented, and none of whose lines holds a fence marker or what may be raw HTML (a tag or comment). A bare CR ends a line, as
   in Markdown. The first other entry ends the run, so a cut never leaves a block open around the npm link or joins it
   to a paragraph. This rejects some cuts that would be safe, by choice.
 - `leadingEntries` binary-searches the cut points, building one prefix per probe.
