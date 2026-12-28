@@ -6,11 +6,17 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { LOCATION_TOLERANCE, NO_ROWS, scale } from "./minimizeConstraintsShared.ts";
 import { isUnresolvedStep } from "../../src/engine/functions/slsqp-unresolved-step-math.ts";
+import { differencedGradient } from "../../src/engine/functions/forward-difference-math.ts";
 import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-program-math.ts";
 import { constrainedMinimum } from "../../src/engine/functions/slsqp-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 const EVALUATIONS = 100000;
+// MINIMIZE's own budget of f's evaluations.
+const PUBLIC_EVALUATIONS = 2000;
+const CURVED_SCALE = 1e9;
+const CURVED_SLOPE = 1e4;
+const CURVED_TARGET = 1e-7;
 const FREE = { lower: -Infinity, upper: Infinity };
 
 // Trial 30 of test_minimizeConstraints.ts's scaled programs at MINIMIZE_SLSQP_SEED=934845: x = D·y, f scaled by s.
@@ -57,6 +63,19 @@ describe("MINIMIZE's SLSQP across a step the differenced gradient cannot resolve
     const near = found.x.every((entry, at) => Math.abs(entry - (optimum[at] ?? 0)) <= LOCATION_TOLERANCE * scale(optimum[at] ?? 0));
     assert.ok(found.converged && near, JSON.stringify({ found, optimum }));
   });
+
+  // Kraft's length test settles where B never learned from rounding, at its first budget, as before.
+  it("still stops a strongly curved search on its equality at once", () => {
+    const found = constrainedMinimum({
+      objective: ([x = 0]) => CURVED_SCALE * x * x + CURVED_SLOPE * x + CURVED_SCALE,
+      start: [0],
+      box: [FREE],
+      constraints: { linearInequalities: NO_ROWS, linearEqualities: { coefficients: [[1]], rhs: [CURVED_TARGET] } },
+      evaluations: PUBLIC_EVALUATIONS,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify(found));
+    assert.equal(found.x[0], CURVED_TARGET);
+  });
 });
 
 // √ε, the difference step scipy's SLSQP takes; f near 1.6e5 rounds by about 2.4e-3 over it.
@@ -101,5 +120,26 @@ describe("whether a step's y is the differenced gradients' rounding alone", () =
   it("leaves a slope change that is not a number to the update, and reads any change over an unbounded f as rounding", () => {
     assert.equal(isUnresolvedStep(SHORT, [Number.NaN, 0], ends(LARGE_F)), false);
     assert.equal(isUnresolvedStep(SHORT, [0, 0], ends(Number.POSITIVE_INFINITY)), true);
+  });
+});
+
+describe("the width a differenced slope was taken over", () => {
+  const BEHIND = 1e-12;
+  const MOVE = 1.4e-13;
+  // f is not finite ahead of z, so its slope is taken back to the box's bound, far nearer than √ε.
+  const affine = ([x = 0, z = 0]: number[]): number => (z > BEHIND ? Infinity : 1 + (x + z));
+  const box = [FREE, { lower: 0, upper: Infinity }];
+
+  it("is the width that landed, so rounding over a step behind reads as rounding", () => {
+    const from = differencedGradient(affine, [0, BEHIND], affine([0, BEHIND]), box);
+    const to = differencedGradient(affine, [MOVE, BEHIND], affine([MOVE, BEHIND]), box);
+    assert.ok(!isSpreadsheetErrorValue(from) && !isSpreadsheetErrorValue(to));
+    assert.equal(from.widths[1], -BEHIND);
+    const y = to.slopes.map((slope, k) => slope - (from.slopes[k] ?? 0));
+    const ends = [
+      { value: affine([0, BEHIND]), steps: from.widths },
+      { value: affine([MOVE, BEHIND]), steps: to.widths },
+    ];
+    assert.equal(isUnresolvedStep([MOVE, 0], y, ends), true);
   });
 });

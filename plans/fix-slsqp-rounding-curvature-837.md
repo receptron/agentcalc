@@ -2,9 +2,10 @@
 
 ## Cause
 
-On linear rows, a scaled program whose f is large and curved has B = I underestimate the curvature badly. The
-multiplier, and so Powell's penalty, comes out too small, the merit test rejects every trial along d, and Kraft's
-search takes its last trial whatever it does: a step far shorter than the gradient's difference step √ε. Across such
+On linear rows, a scaled program whose f is large and curved can leave B underestimating the curvature badly after
+its first step (the identity's search succeeds; the next one, from an infeasible point, does not). The multiplier, and
+so Powell's penalty, comes out too small, the merit test rejects every trial along d, and Kraft's search takes its
+last trial whatever it does: a step far shorter than the gradient's difference step √ε. Across such
 a step the two differenced gradients differ only by f's rounding over √ε, so BFGS learns a curvature from noise, often
 orders of magnitude too large. A later step that this B chooses can then fall below Kraft's accuracy in length while f
 is still far above the minimum, and the step-length test answers converged there (seed 934845, trial 30: on the row,
@@ -17,12 +18,16 @@ programs that converge correctly today, and a seed sweep turned them into unconv
 ## Fix
 
 `isUnresolvedStep` (`slsqp-unresolved-step-math.ts`, pure) says when a step's y is rounding alone: the step is shorter
-than √ε and every slope change is within a few units of f's rounding over each end's difference step. On linear rows
-the state records that B has learned from such a step since it last started afresh. A step shorter than Kraft's
-accuracy chosen by such a B is not taken as settled; B starts afresh from the new point instead. A stop on |Δf| below
-the accuracy is unchanged, and the constraint-LAMBDA path, which reproduces slsqp.c's arithmetic, is untouched.
+than √ε and every slope change is within a few units of f's rounding over the width each end's slope was actually
+differenced over (`differencedGradient` now reports those widths, fallback probes included). On linear rows the state
+records that B has learned from such a step since it last started afresh; a B that starts afresh, including where BFGS
+itself resets it, has not. A step shorter than Kraft's accuracy that such a B chose is marked. Where Kraft's tests
+would then stop at a feasible point only because of that mark, B starts afresh from that point instead; a stop that
+also holds on |Δf|, or on the first-order test, is unchanged, and so is every iteration at an infeasible point. The
+constraint-LAMBDA path, which reproduces slsqp.c's arithmetic, is untouched.
 
 ## Tests
 
-`test_minimizeUnresolvedStep.ts` pins the failing program (MINIMIZE now answers QUADPROG's optimum) and covers
+`test_minimizeUnresolvedStep.ts` pins the failing program (MINIMIZE now answers QUADPROG's optimum), a strongly curved
+equality search that must still stop at once within MINIMIZE's budget, the width of a fallback probe, and covers
 `isUnresolvedStep` both ways. A seeded sweep of the generated-program properties, main against this branch, is in the PR.
