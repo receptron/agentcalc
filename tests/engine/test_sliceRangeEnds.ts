@@ -42,6 +42,9 @@ describe("withSliceRangeEndsWritten", () => {
       "=SUM(A1:A2 TAKE(A1:A2,1):A3)",
       "=SUM (TAKE(A1:A2,1)):A3",
       "=SUM TAKE(A1:A2,1):A3",
+      "=ROWS((TAKE(A1:A2,1):A3) A1:A2)",
+      "=COUNT(1:2:TAKE(A1:A2,1))",
+      "=COUNT(TAKE(A1:A2,1):B:B)",
       "",
     ].forEach((formula) => assert.equal(withSliceRangeEndsWritten(formula, READING), formula, formula));
   });
@@ -112,6 +115,8 @@ describe("a range ending at a slice in a sheet", () => {
       ["SUM(TAKE(A1:A2,1):A3 A1:A2)", "#VALUE!"],
       ["SUM(A1:A2 TAKE(A1,1):A3)", "#VALUE!"],
       ["SUM (TAKE(A1:A2,1)):A3", "#VALUE!"],
+      ["ROWS((TAKE(A1:A2,1):A3) A1:A2)", "#VALUE!"],
+      ["SUM(1:2:TAKE(A1:A2,1))", "#VALUE!"],
     ].forEach(([formula = "", expected]) => assert.equal(answer(formula), expected, formula));
     assert.equal(answer('IF(TRUE,"z""A1:A3 A1:A2",SUM(TAKE(A1,1):A3))'), 'z"A1:A3 A1:A2');
   });

@@ -7,10 +7,11 @@ same, at either end. An `INDEX` there already reads as its reference, and #874 g
 
 ## Change
 
-- New pure `src/engine/sliceRangeEnds.ts`: in a range chain (`rangeOperands.ts` `rangeChains`) whose every operand is
-  on the formula's own sheet, written bare, and beside which no space stands next to another operand, each operand
-  that is a `TAKE` or `DROP` of one written reference at literal positions (`unionSliceMembers.ts`
-  `isLiteralMemberCall`, the rule the union members follow) and answers a bare reference is written as that reference
+- New pure `src/engine/sliceRangeEnds.ts`: in a formula with no space between two operands, in a range chain
+  (`rangeOperands.ts` `rangeChains`) whose every operand is on the formula's own sheet, written bare, a written end
+  being a cell, each operand that is a `TAKE` or `DROP` of one written reference at literal positions
+  (`unionSliceMembers.ts` `isLiteralMemberCall`, the rule the union members follow) and answers bare cells is written
+  as that reference
   (`TAKE(A1:A2,1):A3` → `A1:A3`). This is stated as what is permitted: such a chain, once written, needs nothing more
   than bounding to read as the range written out. A formula binding either name is left as written.
 - `unionMemberReading.ts` `unionMembersWrittenIn` writes such range ends before the unions, bounding the chains they make
@@ -26,8 +27,9 @@ Each keeps main's answer:
   (`choiceRanges.ts`) follows only a written cell or an INDEX, OFFSET or INDIRECT call: #897.
 - A chain with an operand on another sheet or naming one (`T!A1:TAKE(A2:A3,1)`, `TAKE(T!A1:A2,1):A3`): written out, its
   ends would need the sheet reading a typed formula gets before the evaluator.
-- A chain beside a space next to another operand (`TAKE(A1,1):A3 A1:A2`, `SUM (TAKE(A1:A2,1)):A3`): the grammar decides
-  whether the space intersects or brackets a call.
+- A chain with a whole row or column end (`1:2:TAKE(A1:A2,1)`): written out, it would need expanding as well as bounding.
+- A formula with a space between two operands (`TAKE(A1,1):A3 A1:A2`, `(TAKE(A1,1):A3) A1:A2`,
+  `SUM (TAKE(A1:A2,1)):A3`): the grammar decides whether the space intersects or brackets a call.
 - A slice ending a range nested inside the right-hand end of another range (`A1:INDEX(TAKE(A1,1):A3,2)`): `rangeChains`
   skips that end's interior.
 

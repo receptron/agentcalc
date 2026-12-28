@@ -4,15 +4,16 @@
  * reference before the formula is read. Any other operand stays as written. Pure: the evaluator supplies the reference a
  * call answers and the formula's own cell.
  */
-import { formulaTokens, isWhitespace, lastSolidIndex, nextSolidToken, type FormulaToken } from "./formulaTokens";
-import { wholeCall, isWrittenReference } from "./heldDecisions";
+import { formulaTokens, isWhitespace, type FormulaToken } from "./formulaTokens";
+import { wholeCall } from "./heldDecisions";
 import { blankedLiterals } from "./percentOperator";
 import { rangeChains, type RangeChain, type RangeOperand } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { isLiteralMemberCall, MEMBER_NAME_BOUND, type MemberReading } from "./unionSliceMembers";
 
 const SLICE_CALLS = new Set(["TAKE", "DROP"]);
-const SHEET_MARK = "!";
+// A cell or a range of cells written bare, on the formula's own sheet.
+const CELLS = /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/i;
 // What may end or start an operand across a space, which the space then intersects with or brackets as a call.
 const OPERAND_END = /[\p{L}\p{N}_.$)}"'#!]$/u;
 const OPERAND_START = /^[\p{L}\p{N}_.$({"'#]/u;
@@ -37,21 +38,21 @@ function sliceRewrite(formula: string, start: number, end: number, reading: Memb
   const name = wholeCall(call)?.name ?? "";
   if (!SLICE_CALLS.has(name) || !isLiteralMemberCall(call, reading.reachesOwnCell)) return null;
   const reference = reading.referenceOf(call.trim());
-  return reference !== null && isWrittenReference(reference) && !reference.includes(SHEET_MARK) ? { start, end, reference } : null;
+  return reference !== null && CELLS.test(reference) ? { start, end, reference } : null;
 }
 
 /** Whether `chain`'s slices may be written as references and read as the range the chain then writes, needing nothing
- *  more than bounding: each operand is on the formula's own sheet, written bare, and no space stands beside the chain,
- *  where the grammar decides whether it intersects (`A1:A2 TAKE(A1,1):A3`) or brackets a call (`SUM (TAKE(…)):A3`). */
-function writesSlicesIn(chain: RangeChain, tokens: readonly FormulaToken[]): boolean {
-  const first = chain.operands[0]?.first ?? 0;
-  const last = chain.operands.at(-1)?.last ?? 0;
-  const spacedBefore = isSpace(tokens[first - 1]) && OPERAND_END.test(tokens[lastSolidIndex(tokens, first)]?.text ?? "");
-  const spacedAfter = isSpace(tokens[last + 1]) && OPERAND_START.test(nextSolidToken(tokens, last)?.text ?? "");
-  return !spacedBefore && !spacedAfter && chain.operands.every(({ namesSheet, spansSheets }) => !namesSheet && !spansSheets);
-}
+ *  more than bounding: each operand is on the formula's own sheet, written bare, a written end being a cell. */
+const writesSlicesIn = (chain: RangeChain): boolean =>
+  chain.operands.every(({ namesSheet, spansSheets, kind, end }) => !namesSheet && !spansSheets && (kind !== "reference" || end === "cell"));
 
-const isSpace = (token: FormulaToken | undefined): boolean => token !== undefined && isWhitespace(token);
+/** Whether a space in `tokens` stands between two operands, where the grammar decides whether it intersects them
+ *  (`(TAKE(A1,1):A3) A1:A2`) or brackets a call (`SUM (TAKE(…)):A3`); read once, left to right. */
+function spacesOperands(tokens: readonly FormulaToken[]): boolean {
+  const spacedAt = (at: number): boolean => tokens[at - 1] !== undefined && isWhitespace(tokens[at - 1] ?? { text: "" });
+  const solid = tokens.flatMap((token, at) => (isWhitespace(token) ? [] : [{ text: token.text, spaced: spacedAt(at) }]));
+  return solid.some(({ text, spaced }, at) => spaced && OPERAND_START.test(text) && OPERAND_END.test(solid[at - 1]?.text ?? ""));
+}
 
 /** `formula` with each operand of a chain `writesSlicesIn` permits that is a literal TAKE or DROP call written as the
  *  reference it answers; a formula binding either name is left as written. Only the operands of a chain standing in no
@@ -66,7 +67,8 @@ export function withSliceRangeEndsWritten(formula: string, reading: MemberReadin
     const rewrite = sliceRewrite(formula, starts[first] ?? 0, starts[last + 1] ?? 0, reading);
     return rewrite === null ? [] : [rewrite];
   };
-  const chains = rangeChains(tokens).filter((chain) => writesSlicesIn(chain, tokens));
+  if (spacesOperands(tokens)) return formula;
+  const chains = rangeChains(tokens).filter(writesSlicesIn);
   return splicedIn(
     formula,
     chains.flatMap((chain) => chain.operands.flatMap(operandRewrite)),
