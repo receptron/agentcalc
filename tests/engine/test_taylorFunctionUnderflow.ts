@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { functionView, hasBoundedRoute, ROUTE_GENERATIONS, VARYING_POWER } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rational-bounds.ts";
+import { nestedRouteName } from "../../src/engine/functions/taylor-nested-bounds.ts";
 import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { recoveryPowerSeries, reducedPowerStart, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
@@ -19,6 +20,7 @@ import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
 import { taylorCoefficients } from "../../src/engine/functions/taylor-mode.ts";
 
 const LIMIT = 2 ** -40;
+const NESTED = ["EXP", "SIN", "COS", "SINH", "COSH"].map(nestedRouteName);
 const NUM = ["#NUM!"];
 const LARGE = 1e300;
 
@@ -392,7 +394,10 @@ describe("hasBoundedRoute", () => {
   // Every generation is a reading of its own: dropping one would drop the refusals only it makes.
   it("reads each generation of routes on its own, each extending the one before by the next family", () => {
     ROUTE_GENERATIONS.forEach((routes, g) => {
-      assert.deepEqual(routes.filter(hasBoundedRoute), routes);
+      assert.deepEqual(
+        routes.filter((route) => hasBoundedRoute(route) || NESTED.includes(route)),
+        routes,
+      );
       assert.deepEqual(routes.slice(0, ROUTE_GENERATIONS[g - 1]?.length ?? 0), ROUTE_GENERATIONS[g - 1] ?? []);
     });
     const added = ROUTE_GENERATIONS.map((routes, g) => routes.slice(ROUTE_GENERATIONS[g - 1]?.length ?? 0));
@@ -406,6 +411,7 @@ describe("hasBoundedRoute", () => {
       ["ASIN", "ACOS", "ASINH", "ACOSH"],
       ["TANH"],
       [VARYING_POWER],
+      NESTED,
     ]);
   });
 

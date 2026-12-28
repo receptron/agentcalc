@@ -1,0 +1,47 @@
+/**
+ * TAYLOR of EXP, SIN, COS, SINH and COSH whose argument lost a coefficient below the normal doubles (#737, nested
+ * arguments): the call is read on its argument's bounds, so it answers #NUM! where it, or a later factor, lifts that loss,
+ * and keeps main's answer where the loss stays below the doubles or the coefficient is a structural zero.
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledColumnBeside } from "./formulaAnswers.ts";
+
+const NUM = ["#NUM!"];
+const answerOf = (body: string, order: number): unknown[] => spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]);
+const LOST = "2^-550*2^-550";
+
+describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
+  it("refuses a call that lifts the lost coefficient itself", () => {
+    assert.deepEqual(answerOf(`EXP(700+${LOST}*x)`, 1), NUM);
+    assert.deepEqual(answerOf(`EXP(700+(${LOST}*x+x^2+2*x^4)/(0.5+x^2))`, 2), NUM);
+    assert.deepEqual(answerOf(`EXP(700+IF(1,${LOST}*x,0))`, 1), NUM);
+    assert.deepEqual(answerOf(`EXP(700+SIN(${LOST}*x))`, 1), NUM);
+  });
+
+  it("refuses a normal coefficient the lost argument moved", () => assert.deepEqual(answerOf("EXP(700+2^-537*(1.5*2^-538)*x)", 1), NUM));
+
+  it("refuses a later factor's lift, from the same index or a later one", () => {
+    assert.deepEqual(answerOf(`1E300*EXP(${LOST}*x)`, 1), NUM);
+    assert.deepEqual(answerOf(`1E300*SINH(${LOST}*x)`, 1), NUM);
+    assert.deepEqual(answerOf("1E300*COS(1E-200*1E-200*x+x^2)", 3), NUM);
+    assert.deepEqual(answerOf("1E300*COSH(1E-200*1E-200*x+x^2)", 3), NUM);
+  });
+
+  it("keeps an unlifted loss, a structural zero and a normal coefficient the loss does not move", () => {
+    assert.deepEqual(answerOf(`EXP(${LOST}*x)`, 1), [1, 0]);
+    assert.deepEqual(answerOf(`1E300*COS(${LOST}*x)`, 1), [1e300, 0]);
+    assert.deepEqual(answerOf("1*(COSH(1E-300+1E-200*1E-200*x+2*x^2)-COSH(1E-300+1E-200*1E-200*x+2*x^2))", 3), [0, 0, 0, 0]);
+  });
+
+  it("refuses a cancellation of equal calls whose lost coefficients carry independent bounds (#796)", () =>
+    assert.deepEqual(answerOf(`2^100*(EXP(${LOST}*x)-EXP(${LOST}*x))`, 1), NUM));
+
+  it("keeps the refusal an earlier generation makes", () => assert.deepEqual(answerOf("2^40*(TANH(2^-370*x)+EXP(2^-555*2^-555/3.2*x^3))", 3), NUM));
+
+  it("leaves a lost start, LOG and EXP's own subnormal start as they were", () => {
+    assert.deepEqual(answerOf(`1E300*SIN(${LOST}+x)`, 1), [0, 1e300]);
+    assert.deepEqual(answerOf(`1E300*LOG(2,2+${LOST}*x)`, 1), [1e300, 0]);
+    assert.deepEqual(answerOf("1*EXP(-745+1E300*x)", 1), [5e-324, 4.940656458412466e-24]);
+  });
+});
