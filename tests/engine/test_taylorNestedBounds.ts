@@ -89,7 +89,7 @@ describe("nestedCallKept: a call checked and carried on its argument's bounds (#
 
   it("has no route where the argument's start is lost, nothing is, or the function has no nested route", () => {
     const a = [0, 0];
-    assert.equal(nestedCallKept("EXP", expSeries(a), argumentView(a, { 0: LOST }), plainView(expSeries(a))), null);
+    assert.equal(nestedCallKept("EXP", expSeries(a), argumentView(a, { 0: LOST, 1: LOST }), plainView(expSeries(a))), null);
     assert.equal(nestedCallKept("EXP", expSeries(a), argumentView(a, {}), plainView(expSeries(a))), null);
     assert.equal(nestedCallKept("LN", [0, 1], argumentView([1, 0], { 1: LOST }), plainView([0, 1])), null);
   });
