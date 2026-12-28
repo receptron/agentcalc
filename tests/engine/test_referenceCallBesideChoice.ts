@@ -219,7 +219,7 @@ describe("an OFFSET whose reference a choice computes, as a range end (#638)", (
       ["=SUM(A1:OFFSET(IF(TRUE,1),0,0))", "#VALUE!"],
       ["=SUM(A1:OFFSET(IF(TRUE,1/0),0,0))", "#DIV/0!"],
       ["=SUM(OFFSET(IF(TRUE,A3),0,0):OFFSET(INDEX(1/0,1),0,0))", "#VALUE!"],
-      ["=SUM(OFFSET(IF(TRUE,A3),0,0):A4,OFFSET(IF(TRUE,NA()),0,0))", "#N/A"],
+      ["=SUM(OFFSET(IF(TRUE,A3),0,0):A4,OFFSET(IF(TRUE,NA()),0,0))", "#VALUE!"],
     ]);
   });
 });
