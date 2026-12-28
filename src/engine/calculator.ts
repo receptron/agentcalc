@@ -4,6 +4,7 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
+import { cellFormulaDepth, leaveCellFormulas } from "./drawingOffsetBase";
 import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { enterCellScope, leaveCellScope } from "./heldDecisionVeto";
@@ -139,12 +140,12 @@ function calculatedAsIs(sheet: SheetData, allSheets: SheetData[] | undefined, op
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
 }
 
-/** A formula cell's text as its answer reads it (`body`), whether it is read as written, the scope its answer is
+/** A formula cell's text as its answer reads it (`body`), its written source when it is read as written, the scope its answer is
  *  entered in, and the operand it names on a missing sheet. */
 interface CellForms {
   readonly body: string;
   readonly missing: string | undefined;
-  readonly asWritten: boolean;
+  readonly writtenSource: string | null;
   readonly holds: boolean;
   readonly catches: boolean;
 }
@@ -356,7 +357,7 @@ function openSheet(
     const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
     const missing = missingSheetOperand(source, sheetNames);
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
-    return { body, missing, asWritten: resolved === source, holds, catches: catchesUntoldIn(writtenLiterals) };
+    return { body, missing, writtenSource: resolved === source ? source : null, holds, catches: catchesUntoldIn(writtenLiterals) };
   };
   const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
 
@@ -381,6 +382,7 @@ function openSheet(
     journal.note(() => evaluated.delete(positionKey));
     cellsBeingCalculated.push({ row, col });
     if (tracedKey !== null) trace.stack.push(tracedKey);
+    const formulaDepth = cellFormulaDepth();
     try {
       // Read in a call that has returned, then entered and answered in this frame, not a closure's: a chain of cells each
       // reading the next holds only this frame's few values per cell.
@@ -390,9 +392,9 @@ function openSheet(
       try {
         answered =
           forms.missing === undefined
-            ? evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.asWritten)
+            ? evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.writtenSource)
             : answeredAheadOfMissingOperand(forms.missing, () =>
-                evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.asWritten),
+                evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.writtenSource),
               );
       } finally {
         leaveCellScope(enclosing);
@@ -412,6 +414,7 @@ function openSheet(
       cells[col] = result;
       return result;
     } finally {
+      leaveCellFormulas(formulaDepth);
       if (tracedKey !== null) trace.stack.pop();
       cellsBeingCalculated.pop();
       calculating.delete(positionKey);

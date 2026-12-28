@@ -2,6 +2,8 @@
  * How a formula of one opened sheet is evaluated: the context the evaluator reads cells and ranges through,
  * and a cell formula's answer with why its table cannot spill.
  */
+import { enterCellFormula } from "./drawingOffsetBase";
+import { isPermittedOffsetFormula } from "./permittedOffsetFormula";
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
 import type { CellValue, FormulaValue, RowHiding, SourceCell, SpreadsheetCell } from "./types";
 import { scalarOf } from "./cellArray";
@@ -182,7 +184,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
    *  fitted to its range, so its own shape is never refused. */
-  const evaluateAnswer = (formula: string, anchor: CellCoordinates, fitsRange = false, asWritten = false): CellAnswer => {
+  const evaluateAnswer = (formula: string, anchor: CellCoordinates, fitsRange = false, writtenSource: string | null = null): CellAnswer => {
     const found: { refusal: string | null } = { refusal: null };
     const refusesTable = (shape: TableShape): boolean => {
       if (fitsRange) return false;
@@ -192,11 +194,14 @@ export function sheetEvaluation(sources: EvaluationSources) {
       return found.refusal !== null;
     };
     const standing = withUnreadFallbacksAsBase(formula, cellReading, "standing alone");
+    // Both the written source and the formula as evaluated must permit it, so no rewrite ahead changes what was permitted;
+    // the cell's calculation ends it (cellFormulaDepth).
+    enterCellFormula(writtenSource !== null && isPermittedOffsetFormula(writtenSource) && isPermittedOffsetFormula(standing));
     const value = evaluateFormulaFn(standing, {
       ...evaluationContext(),
       refusesTable,
       rootEvaluation: evaluateAtRoot,
-      rootFormula: asWritten ? standing : undefined,
+      rootFormula: writtenSource === null ? undefined : standing,
     });
     return { value, refusal: found.refusal };
   };

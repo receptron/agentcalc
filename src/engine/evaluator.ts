@@ -95,6 +95,7 @@ import { answersAlikeReadAhead, indexCallReference, joinedAtRangeOperator, lifte
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
+import { isDrawingOffsetCall } from "./drawingOffsetBase";
 import { releaseHoldings, shapedValueOf, withHoldingScope, withReferenceHoldings, type Holdings } from "./functions/let-lambda";
 import { heldOccurrences, writtenAs } from "./filterOccurrences";
 import { withOccurrencesHeld } from "./occurrencesHeld";
@@ -124,7 +125,7 @@ import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 
-const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
+const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called)) || isDrawingOffsetCall(inner);
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
 /** Whether the call `name` is the cell's whole formula `written`, read as written: no reader around it reads it again

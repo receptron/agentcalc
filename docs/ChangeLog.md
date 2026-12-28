@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: `OFFSET` whose base is a calculation that draws and can name no reference, such as `=OFFSET(RAND()/0,0,0)`, answered #VALUE! without drawing, where the same base drawing nothing answers its error (#DIV/0!). Where the formula is that OFFSET alone, or `ROWS`, `COLUMNS`, `COUNTBLANK`, `ISREF`, `COUNTIF`, `SUMIF` or `AVERAGEIF` with that OFFSET first and only written values or single cells beside it, its base only draws and plain arithmetic over written values (a cell in the base leaves it as before) and its moves written values or cells (see `plans/fix-offset-drawing-base-616.md`), its base is now drawn once and its error answered (#VALUE! for a value), read first at a range place before a later error. Any other formula reads such an OFFSET as before (part of [#616](https://github.com/receptron/agentcalc/issues/616)).
+
 ## 1.5.0
 
 - Fixed: a chain of cells each reading the next through a function call or a LET (`=SUM(A2)`, `=LET(x,A2,x)`, `=SUM(SUM(SUM(A2)+0)+0)+0`, `=LET(x,1,LET(y,2,LET(z,3,A2)))`) still overflowed the stack at chain lengths 1.4.1 answered, after #924: every call's handler ran under a wrapper that turns its error into a missing sheet's `#REF!` and under the evaluator's call reading, and every formula with a LET under the wrapper holding its probes' draws. The handler is now called, and the probes' holdings opened, in the frame 1.4.1 called the handler from, so these chains hold no more frames per cell than in 1.4.1 and reach at least as far ([#926](https://github.com/receptron/agentcalc/issues/926)).
