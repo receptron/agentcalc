@@ -7,9 +7,19 @@
  * nothing. Consumers keep their plain answer only within a carried bound. Every other coefficient is taken as exact. Pure.
  */
 
-import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
-import { boundedStep, exact, isExactZero, isSupportedFactor, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
-import type { ScaledNumber } from "./scaledNumber";
+import { scaledOf, scaledSum } from "./exact-residual-math";
+import {
+  boundedStep,
+  exact,
+  excludesZero,
+  isBounded,
+  isExactZero,
+  isSupportedFactor,
+  rounded,
+  showsLoss,
+  UNBOUNDED,
+  type Bounded,
+} from "./rangeKeptRecurrence";
 import { recoveryPowerSeries, viewPowerSeries } from "./taylor-power-start-math";
 import { boundedVariablePower } from "./taylor-variable-power-math";
 import { boundedQuotientSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
@@ -223,18 +233,9 @@ export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_
 export const viewRuleName = (name: string, args: readonly Series[], routes: readonly string[]): string =>
   name === "POWER" && routes.includes(VARYING_POWER) && !isConstant(args[1] ?? []) ? VARYING_POWER : name;
 
-const SMALLEST_NORMAL_POWER = -1022;
-const SMALLEST_NORMAL = 2 ** SMALLEST_NORMAL_POWER;
+const SMALLEST_NORMAL = 2 ** -1022;
 
 const mayHaveLost = (value: number): boolean => Math.abs(value) < SMALLEST_NORMAL;
-// The route bounds nothing only past its exponent range, far below any value a lift by doubles brings back.
-const isBounded = ({ uncertainty }: Bounded): boolean => Number.isFinite(uncertainty.mantissa);
-const sizeOf = ({ mantissa, exponent }: ScaledNumber): Piece => [Math.abs(mantissa), exponent];
-const isWhollyBelow = ({ value, uncertainty }: Bounded, power: number): boolean => scaledSum([sizeOf(value), sizeOf(uncertainty), [-1, power]]).mantissa < 0;
-const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
-  scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
-// A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
-const showsLoss = (bound: Bounded): boolean => isBounded(bound) && !isExactZero(bound) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));
 // A bound proving a coefficient exactly 0 vouches for a plain 0 only: a nonzero plain value there is a rounding residue.
 const contradictsZero = (value: number, bound: Bounded): boolean => value !== 0 && isExactZero(bound);
 // A coefficient may stand without a bound only where the rule's own range says so; a fail-closed rule needs a finite one.

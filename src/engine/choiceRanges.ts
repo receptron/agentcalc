@@ -34,7 +34,10 @@ import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
-import { calledReferenceOf, passingReader } from "./answeredReferences";
+import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredReferences";
+import { reachesOwnCell } from "./ownCellReach";
+import { namesMissingSheet } from "./rangeArguments";
+import { isLiteralMemberCall } from "./unionSliceMembers";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
@@ -72,11 +75,20 @@ function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext,
   const answer = passedThrough(text, reader, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
-  const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
+  const cell = indexCallReference(chosen, context, "area") ?? called ?? sliceReference(chosen, context) ?? chosen;
   if (isSpreadsheetError(cell) || isSoleReference(cell)) return cell;
   const settled =
     around !== null && reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
   return settled ? decidedValueEnd(text, chosen, reader) : null;
+}
+
+/** The reference a TAKE or DROP of a written reference at literal positions answers (`TAKE(A1:A2,1)` → `A1`), as a
+ *  union member or a range end written so reads it; null for any other text, and for one on a missing sheet. */
+function sliceReference(chosen: string, context: EvaluatorContext): string | null {
+  const ownCell = { cell: context.currentCell, sheet: context.currentSheet };
+  if (!isLiteralMemberCall(chosen, (reference) => reachesOwnCell(reference, ownCell))) return null;
+  const reference = boundReferenceOf(context)(chosen);
+  return reference === null || namesMissingSheet(reference, context.sheetNames) ? null : reference;
 }
 
 /** For a plain decision (`isPlainDecision`) already decided, whose chosen argument is one value: the error the range

@@ -60,7 +60,8 @@ describe("an XLOOKUP outside the held formulas reads as on main", () => {
     [
       [`ROW(XLOOKUP(1,${LOOKUP},OFFSET(A1,RAND(),0):A3))${TRAILING}`, "1|0.8", 2],
       [`IF(TRUE,XLOOKUP(1,${LOOKUP},OFFSET(A1,RAND(),0):A3))${TRAILING}`, "1|0.8", 2],
-      [`SUM(MAP({1,2},LAMBDA(v,XLOOKUP(v,${LOOKUP},OFFSET(A1,RAND(),0)))))`, 2, 2],
+      // A helper's body held alone is test_boundFallbackHeld.ts's; one calculating with the lookup reads as before.
+      [`REDUCE(0,{1,2},LAMBDA(a,v,a+XLOOKUP(v,${LOOKUP},OFFSET(A1,RAND(),0))))`, 2, 2],
       [`COUNTBLANK(XLOOKUP(99,${LOOKUP},OFFSET(A1,RAND()-2,0)))`, "#REF!", 1],
     ].forEach(([formula, value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });

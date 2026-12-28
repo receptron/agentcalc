@@ -31,6 +31,8 @@ const NEAREST_ONE = 1 - 1e-12;
 const HALF = 0.5;
 // P(Binomial(1e16, 5.872e-14) ≤ 568) at 60 digits, an exact sum of positive terms.
 const ISSUE_EXAMPLE = 0.22096593760326894;
+// ln B for two shapes from 10 against mpmath's: a few ulps of ln B itself, not of the ln Γ(p) its terms once cancelled from.
+const LOG_BETA_ULPS = 4;
 
 interface AnswerCase {
   logX: number;
@@ -38,6 +40,12 @@ interface AnswerCase {
   a: number;
   b: number;
   expected: number;
+}
+
+interface LogBetaCase {
+  a: number;
+  b: number;
+  value: number;
 }
 
 interface FrontCase {
@@ -50,6 +58,8 @@ interface FrontCase {
 
 const isAnswerCase = (value: unknown): value is AnswerCase =>
   typeof value === "object" && value !== null && ["logX", "logComplement", "a", "b", "expected"].every((key) => typeof Reflect.get(value, key) === "number");
+const isLogBetaCase = (value: unknown): value is LogBetaCase =>
+  typeof value === "object" && value !== null && ["a", "b", "value"].every((key) => typeof Reflect.get(value, key) === "number");
 const isFrontCase = (value: unknown): value is FrontCase =>
   typeof value === "object" && value !== null && ["logX", "logComplement", "a", "b", "logFront"].every((key) => typeof Reflect.get(value, key) === "number");
 
@@ -83,6 +93,15 @@ describe("takesStirlingFront", () => {
     assert.equal(takesStirlingFront(HALF, HALF), false);
     assert.equal(takesStirlingFront(Number.NaN, 20), false);
     assert.equal(takesStirlingFront(20, Number.NaN), false);
+  });
+});
+
+describe("logBeta with two shapes from 10 (fixtures/log-beta-large-shapes-reference.json)", () => {
+  it("is mpmath's ln B to a few ulps of itself, either way round", () => {
+    referenceCases("log-beta-large-shapes-reference.json", isLogBetaCase).forEach(({ a, b, value }) => {
+      closeTo(logBeta(a, b), value, LOG_BETA_ULPS * Number.EPSILON, `ln B(${a}, ${b})`);
+      closeTo(logBeta(b, a), value, LOG_BETA_ULPS * Number.EPSILON, `ln B(${b}, ${a})`);
+    });
   });
 });
 

@@ -48,6 +48,8 @@ import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissin
 import { missingSheetBehindError } from "./missingSheetPrecedence";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
+import { answersNoReference } from "./drawnChoiceText";
+import { isCellReferenceName, isLogicalName } from "./boundNames";
 import { isCellReferenceArgument } from "./cellReferenceArgument";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { joinedOnSheets } from "./rangeOperandBrackets";
@@ -117,15 +119,31 @@ const OFFSET_ARGS = { min: 3, max: 5 };
 
 const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
 
-/** Whether `text` holds an OFFSET call whose reference is a calculation (`OFFSET(IF(TRUE,A1),0,0)`):
- *  read ahead of its evaluation, such a call names no reference (#VALUE!), though evaluated it does. */
+// A written error ending in `!` names no sheet.
+const WRITTEN_ERRORS_WITH_BANG = /#(?:NULL|DIV\/0|VALUE|REF|NUM|SPILL|CALC|ERROR)!/gi;
+
+// No name standing alone but TRUE, FALSE or a cell (`REDUCE(1,{1},RANDBETWEEN)`, `MAP(…,LHS)`): what one runs is not told.
+const handsNoName = (text: string): boolean => namesHandedAlone(blankedLiterals(text)).every((name) => isLogicalName(name) || isCellReferenceName(name));
+
+/** Whether `base` writes no reference (`answersNoReference`, as `1/0` or `IF(TRUE,1/0,1)`), draws nothing and hands no
+ *  name to a helper, so it answers alike each time it is read. */
+function writesNoReferenceAlike(base: string): boolean {
+  const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+  return answersNoReference(base, isBuiltIn) && evaluatesAlike(base, isBuiltIn) && handsNoName(base);
+}
+
+/** Whether `text` holds an OFFSET call whose reference is a calculation that may name one (`OFFSET(IF(TRUE,A1),0,0)`):
+ *  read ahead of its evaluation, such a call names no reference (#VALUE!), though evaluated it does. A base writing no
+ *  reference alike (`writesNoReferenceAlike`) answers OFFSET's error either way, in a text that hands no name to a helper
+ *  and names no sheet (no `!` outside its texts), whose missing sheet would answer first. */
 export function holdsOffsetOfCalculation(text: string): boolean {
   const blanked = blankedLiterals(text);
+  const settlesAlike = !blanked.replace(WRITTEN_ERRORS_WITH_BANG, "").includes("!") && handsNoName(text);
   return matchesStartingNames(blanked, OFFSET_CALL).some((match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     const close = closingBracket(blanked, open);
     const base = (parseFunctionArgs(text.slice(open + 1, close === -1 ? text.length : close))[0] ?? "").trim();
-    return unionPieces(base) === null && loneWrittenError(base) === undefined;
+    return unionPieces(base) === null && loneWrittenError(base) === undefined && !(settlesAlike && writesNoReferenceAlike(base));
   });
 }
 
@@ -135,7 +153,8 @@ export function holdsOffsetOfCalculation(text: string): boolean {
 const offsetReading = (context: EvaluatorContext, evaluate: RangeRead = (arg) => tableValueOf(arg, context), noted: NotedBase = {}): RangeReading => ({
   referenceOf: (arg) => notedBase(noted, arg, indexCallReference(arg, context, "area")),
   decidedAhead: (arg) =>
-    evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null),
+    writesNoReferenceAlike(arg) ||
+    (evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null)),
   evaluate,
   sheetNames: context.sheetNames,
 });

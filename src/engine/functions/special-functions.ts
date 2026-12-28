@@ -68,24 +68,24 @@ export function logGamma(x: number): number {
   return lanczosLogGamma(x);
 }
 
-/** ln B(a, b) for a, b > 0. With one argument large (the t distribution's df / 2 beside ½) it is
- *  split by Stirling's series for ln Γ(q) − ln Γ(p + q) (as SLATEC's DLBETA does): the two cancel once both are large and alike. */
+/** ln B(a, b) for a, b > 0. With the smaller shape below 10 and the larger from it (the t distribution's df / 2 beside ½)
+ *  ln Γ(q) − ln Γ(p + q) is split by Stirling's series (as SLATEC's DLBETA does): the two cancel once both are large and alike. */
 export function logBeta(a: number, b: number): number {
   const p = Math.min(a, b);
   const q = Math.max(a, b);
+  if (p >= STIRLING_FROM) return logBetaOfLargeShapes(p, q);
   if (q >= STIRLING_FROM) {
     const correction = stirlingCorrection(q) - stirlingCorrection(p + q);
-    const stirling = logGamma(p) + correction + p - p * Math.log(p + q) + (q - 0.5) * Math.log1p(-p / (p + q));
-    return Number.isFinite(stirling) || p < STIRLING_FROM ? stirling : logBetaOfHugeShapes(p, q);
+    return logGamma(p) + correction + p - p * Math.log(p + q) + (q - 0.5) * Math.log1p(-p / (p + q));
   }
   return logGamma(p) + logGamma(q) - logGamma(p + q);
 }
 
-/** ln B(p, q) for p ≤ q both near the largest number, where ln Γ(p) and p·ln(p + q) overflow though
- *  their difference does not: Stirling's form for both gammas, with each logarithm of a ratio taken
- *  through log1p and p + q never formed: ln √2π + δ(p) + δ(q) − δ(p+q) − ½ ln p − p·ln(1 + q/p)
- *  − (q − ½)·ln(1 + p/q). */
-function logBetaOfHugeShapes(p: number, q: number): number {
+/** ln B(p, q) for 10 ≤ p ≤ q by Stirling's form for all three gammas, each logarithm of a ratio taken through log1p:
+ *  ln √2π + δ(p) + δ(q) − δ(p+q) − ½ ln p − p·ln(1 + q/p) − (q − ½)·ln(1 + p/q). Its large terms share one sign, so it
+ *  keeps a few ulps of ln B, where ln Γ(p) − p·ln(p + q) keeps only a few of ln Γ(p); p + q is formed only inside δ,
+ *  which is 0 where it overflows. */
+function logBetaOfLargeShapes(p: number, q: number): number {
   const remainders = stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
   return LN_SQRT_2PI + remainders - HALF * Math.log(p) - p * Math.log1p(q / p) - (q - HALF) * Math.log1p(p / q);
 }
