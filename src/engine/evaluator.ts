@@ -21,7 +21,7 @@ import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { liftedOnce } from "./liftedOnce";
 import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
-import { enterHandedEvaluation, leaveHandedEvaluation } from "./handedArgumentsKept";
+import { enterHandedEvaluation, leaveHandedEvaluation, type Handings } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
@@ -33,8 +33,8 @@ import {
   handedArguments,
   isCallableName,
   isFunctionValueName,
-  answersChosenArgument,
   tooFewArgumentsError,
+  type FunctionContext,
   type FunctionDefinition,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
@@ -48,7 +48,6 @@ import type { CellValue, FormulaValue } from "./types";
 import { withDefinedNames } from "./definedNameExpansion";
 import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
-import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
 import { arrayOperands } from "./arrayExpression";
 import { rekeyedCall } from "./rewrittenCallKeys";
@@ -68,7 +67,8 @@ import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefus
 import { readsArguments, spreadScan } from "./callSpreadScan";
 import { overArrayCall } from "./overArrayCalls";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
-import { answeredAheadOfMissingSheet, refuseMissingSheetBehind } from "./missingSheetPrecedence";
+import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
+import { calledAnswer, missingSheetAhead, type HandedCall } from "./handedCall";
 import { advancedScan, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
 import {
@@ -95,7 +95,7 @@ import { answersAlikeReadAhead, indexCallReference, joinedAtRangeOperator, lifte
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
-import { holdsTable, shapedValueOf, withHoldingScope, withReferenceHoldings } from "./functions/let-lambda";
+import { releaseHoldings, shapedValueOf, withHoldingScope, withReferenceHoldings, type Holdings } from "./functions/let-lambda";
 import { heldOccurrences, writtenAs } from "./filterOccurrences";
 import { withOccurrencesHeld } from "./occurrencesHeld";
 import {
@@ -119,7 +119,7 @@ import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { evaluatedWithDecisionsHeld, mayHoldLetProbes, withLetProbesHolding } from "./decisionsHeld";
+import { evaluatedWithDecisionsHeld, letProbesHolding } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
@@ -314,32 +314,52 @@ function answeredEarly(inlined: string, context: EvaluatorContext): FormulaValue
 }
 
 /** What `callsEvaluated` reads: the answer, where one is settled ahead of the cell references, or the expression left. */
-type ReferencedReading = { answer: FormulaValue } | { expr: string };
+type ReferencedReading = { answer: FormulaValue } | { expr: string } | { call: HandedCall };
 
 /** What `evaluateNamed` reads ahead of the formula's calls: the answer, where reading settles one, or the forms read on. */
 type NamedReading = { answer: FormulaValue } | { resolved: string; probe: UnionAnswer; written: WrittenForms; context: EvaluatorContext };
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): FormulaValue {
-  // Read in a call that has returned: a chain of cells each reading the next holds only this frame's few values per cell.
+  // Read, and the evaluation opened, in calls that have returned: a chain of cells holds only this frame's values per cell.
   const reading = namedReading(writtenFormula, givenContext);
   if ("answer" in reading) return reading.answer;
-  const { resolved, probe, written, context } = reading;
-  // Entered in this frame, and a LET probe's holding only where one may be held: a chain of cells nests these per cell.
-  const evaluation = enterHandedEvaluation();
+  const opened = evaluationOpened(reading);
   try {
-    // Calls, then references, read in sequence here: a frame calling both would stay under every call and cell read.
-    if (!mayHoldLetProbes(resolved)) {
-      const read = callsEvaluated(spreadUnionArguments(resolved, probe), written, context);
-      return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
+    // Calls, then references, read in sequence here, and the call answered: a frame calling them would stay under each.
+    const read = callsEvaluated(spreadUnionArguments(reading.resolved, opened.answer), reading.written, reading.context);
+    if ("answer" in read) return read.answer;
+    if ("expr" in read) return referencesEvaluated(read.expr, reading.context);
+    let answer: FormulaValue;
+    try {
+      answer = finiteAnswer(read.call.func.handler(read.call.args, read.call.handed));
+    } catch (failure) {
+      throw missingSheetAhead(read.call, failure);
     }
-    return withLetProbesHolding(resolved, context, probe, (answer) => {
-      const read = callsEvaluated(spreadUnionArguments(resolved, answer), written, context);
-      return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
-    });
+    return calledAnswer(read.call, answer);
   } finally {
-    leaveHandedEvaluation(evaluation);
+    evaluationClosed(opened);
   }
+}
+
+/** An evaluation `evaluationOpened` opened: the union reading's answer for its calls, and what `evaluationClosed` closes. */
+interface OpenedEvaluation {
+  answer: UnionAnswer;
+  evaluation: Handings;
+  holdings?: Holdings;
+}
+
+/** Opens the evaluation of `reading`'s formula, its LET probes' holdings with it; its calls are read in the caller's frame,
+ *  as the union reading's probes may read further cells. */
+function evaluationOpened(reading: Exclude<NamedReading, { answer: FormulaValue }>): OpenedEvaluation {
+  const { answer, holdings } = letProbesHolding(reading.resolved, reading.context, reading.probe);
+  return { answer, evaluation: enterHandedEvaluation(), holdings };
+}
+
+/** Releases what the evaluation held and closes it. */
+function evaluationClosed(opened: OpenedEvaluation): void {
+  if (opened.holdings !== undefined) releaseHoldings(opened.holdings);
+  leaveHandedEvaluation(opened.evaluation);
 }
 
 /** `writtenFormula` read as `evaluateNamed` reads it ahead of the formula's calls. */
@@ -586,61 +606,56 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         return { answer: VALUE_ERROR };
       }
 
-      // Execute function with context. Only a function that says it may answer a table answers one.
-      const result = answeredAheadOfMissingSheet(normalizedFuncName, args, failsWhole, () =>
-        finiteAnswer(
-          func.handler(args, {
-            functionName: normalizedFuncName,
-            getCellValue: context.getCellValue,
-            getRangeValues: readers.getRangeValues,
-            getRangeValuesRaw: readers.getRangeValuesRaw,
-            getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
-            getFilledRangeValues: readers.getFilledRangeValues,
-            getCriteriaRangeCells: readers.getCriteriaRangeCells,
-            getSparseRangeValues: context.getSparseRangeValues,
-            getRowLocalExpression: context.getRowLocalExpression,
-            countFilledCells: context.countFilledCells,
-            evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
-            evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
-            evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
-            getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
-            keptTableOf: keptTableIn(ranges, args),
-            readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
-            getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
-            evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
-            evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
-            evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
-            getRangeGrid: readers.getRangeGrid,
-            getRangeGridCells: context.getRangeGridCells,
-            valueOnlyRange: context.valueOnlyRange,
-            isCellEmpty: context.isCellEmpty,
-            argumentsAsHanded: handingArguments(context).argumentsAsHanded,
-            isBlankReference: (arg) => {
-              const ref = loneReference(arg);
-              return ref !== null && context.isCellEmpty?.(ref) === true;
-            },
-            preferDDMMYYYY: context.preferDDMMYYYY,
-            monthFirstDates: context.monthFirstDates,
-            isCellFormula: isWholeCellCall(normalizedFuncName, written, context),
-            evaluatorContext: context,
-            currentCell: context.currentCell,
-            currentSheet: context.currentSheet,
-            cellFormula: context.cellFormula,
-            answeringFormula: context.answeringFormula,
-            cellFormat: context.cellFormat,
-            shownFormatAt: context.shownFormatAt,
-            sheetNames: context.sheetNames,
-            spillAreaOf: context.spillAreaOf,
-            rowHiding: context.rowHiding,
-            pivotTableAt: context.pivotTableAt,
-            drawSparkline: context.drawSparkline,
-            attachFormat: context.attachFormat,
-            refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
-          }),
-        ),
-      );
-      if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return { answer: scalarOf(result) };
-      return { answer: answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName, args, holdsTable)) };
+      // The handler is called where the reading returns to (`evaluateNamed`). Only a function that says it may answer a table answers one.
+      const handed: FunctionContext = {
+        functionName: normalizedFuncName,
+        getCellValue: context.getCellValue,
+        getRangeValues: readers.getRangeValues,
+        getRangeValuesRaw: readers.getRangeValuesRaw,
+        getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
+        getFilledRangeValues: readers.getFilledRangeValues,
+        getCriteriaRangeCells: readers.getCriteriaRangeCells,
+        getSparseRangeValues: context.getSparseRangeValues,
+        getRowLocalExpression: context.getRowLocalExpression,
+        countFilledCells: context.countFilledCells,
+        evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
+        evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
+        evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
+        getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
+        keptTableOf: keptTableIn(ranges, args),
+        readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
+        getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
+        evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
+        evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
+        evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
+        getRangeGrid: readers.getRangeGrid,
+        getRangeGridCells: context.getRangeGridCells,
+        valueOnlyRange: context.valueOnlyRange,
+        isCellEmpty: context.isCellEmpty,
+        argumentsAsHanded: handingArguments(context).argumentsAsHanded,
+        isBlankReference: (arg) => {
+          const ref = loneReference(arg);
+          return ref !== null && context.isCellEmpty?.(ref) === true;
+        },
+        preferDDMMYYYY: context.preferDDMMYYYY,
+        monthFirstDates: context.monthFirstDates,
+        isCellFormula: isWholeCellCall(normalizedFuncName, written, context),
+        evaluatorContext: context,
+        currentCell: context.currentCell,
+        currentSheet: context.currentSheet,
+        cellFormula: context.cellFormula,
+        answeringFormula: context.answeringFormula,
+        cellFormat: context.cellFormat,
+        shownFormatAt: context.shownFormatAt,
+        sheetNames: context.sheetNames,
+        spillAreaOf: context.spillAreaOf,
+        rowHiding: context.rowHiding,
+        pivotTableAt: context.pivotTableAt,
+        drawSparkline: context.drawSparkline,
+        attachFormat: context.attachFormat,
+        refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
+      };
+      return { call: { name: normalizedFuncName, func, args, failsWhole, handed, context } };
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
