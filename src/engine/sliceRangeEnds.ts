@@ -13,6 +13,8 @@ import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { isLiteralMemberCall, MEMBER_NAME_BOUND, type MemberReading } from "./unionSliceMembers";
 
 const SLICE_CALLS = new Set(["TAKE", "DROP"]);
+// What may stand just before a chain whose slices are written: nothing, an operator, a separator, a bracket or a space.
+const CHAIN_OPENER = /^(?:|[=(,;{+\-*/^&]|<>?|>=?|<=|\s+)$/u;
 // A cell or a range of cells written bare, on the formula's own sheet.
 const CELLS = /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/i;
 // What may end or start an operand across a space, which the space then intersects with or brackets as a call.
@@ -43,8 +45,10 @@ function sliceRewrite(formula: string, start: number, end: number, reading: Memb
 }
 
 /** Whether `chain`'s slices may be written as references and read as the range the chain then writes, needing nothing
- *  more than bounding: each operand is on the formula's own sheet, written bare, a written end being a cell. */
-const writesSlicesIn = (chain: RangeChain): boolean =>
+ *  more than bounding: it opens the formula or follows an operator, a separator or a bracket (not a sheet's `!`), and
+ *  each operand is on the formula's own sheet, written bare, a written end being a cell. */
+const writesSlicesIn = (chain: RangeChain, tokens: readonly FormulaToken[]): boolean =>
+  CHAIN_OPENER.test(tokens[(chain.operands[0]?.first ?? 0) - 1]?.text ?? "") &&
   chain.operands.every(({ namesSheet, spansSheets, kind, end }) => !namesSheet && !spansSheets && (kind !== "reference" || end === "cell"));
 
 /** Whether a space in `tokens` stands between two operands, where the grammar decides whether it intersects them
@@ -69,7 +73,7 @@ export function withSliceRangeEndsWritten(formula: string, reading: MemberReadin
     return rewrite === null ? [] : [rewrite];
   };
   if (spacesOperands(tokens)) return formula;
-  const chains = rangeChains(tokens).filter(writesSlicesIn);
+  const chains = rangeChains(tokens).filter((chain) => writesSlicesIn(chain, tokens));
   return splicedIn(
     formula,
     chains.flatMap((chain) => chain.operands.flatMap(operandRewrite)),

@@ -7,7 +7,8 @@ same, at either end. An `INDEX` there already reads as its reference, and #874 g
 
 ## Change
 
-- New pure `src/engine/sliceRangeEnds.ts`: in a formula with no space between two operands, in a range chain
+- New pure `src/engine/sliceRangeEnds.ts`: in a formula with no space between two operands, in a range chain opening the formula or following an operator, a
+  separator or a bracket (not a sheet's `!`),
   (`rangeOperands.ts` `rangeChains`) whose every operand is on the formula's own sheet, written bare, a written end
   being a cell, each operand that is a `TAKE` or `DROP` of one written reference at literal positions
   (`unionSliceMembers.ts` `isLiteralMemberCall`, the rule the union members follow) and answers bare cells is written

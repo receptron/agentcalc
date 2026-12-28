@@ -43,6 +43,8 @@ describe("withSliceRangeEndsWritten", () => {
       "=SUM(A1:A2 TAKE(A1:A2,1):A3)",
       "=SUM (TAKE(A1:A2,1)):A3",
       "=SUM TAKE(A1:A2,1):A3",
+      "=SUM(T!TAKE(A1:A2,1):A3)",
+      "=SUM('T x'!DROP(A1:A2,1):A3)",
       "=ROWS((TAKE(A1:A2,1):A3) A1:A2)",
       "=SUM(LET(f,LAMBDA(x,A2),f)(TAKE(A1:A2,1)):A3)",
       "=SUM(LET(f,LAMBDA(x,A2),f)TAKE(A1:A2,1):A3)",
@@ -113,6 +115,7 @@ describe("a range ending at a slice in a sheet", () => {
       ["SUM(TAKE(T!A1:A2,1):T!A3)", "#VALUE!"],
       ["SUM(TAKE(OFFSET(T!A1,0,0),1):T!A3)", "#VALUE!"],
       ['SUM(T!A1:TAKE(A2,1):INDIRECT("T!A3"))', "#VALUE!"],
+      ["SUM(T!TAKE(A1:A2,1):A3)", "#VALUE!"],
     ].forEach(([formula = "", expected]) => assert.equal(answerBesideT(formula), expected, formula));
     [
       ["SUM(TAKE(A1:A2,1):A3 A1:A2)", "#VALUE!"],
