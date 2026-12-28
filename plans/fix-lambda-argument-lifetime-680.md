@@ -29,7 +29,7 @@ drawn once per use: `LAMBDA(x,x+x)(RAND())` drew twice, and
     a listed value function); one that is not makes the whole call read as before, so no draw moves out of turn;
   - the body calls no function and names only its parameters and cells (`calculatesOver`), so it holds no lazy argument,
     no draw of its own and no scope; it answers a number (an arithmetic operator other than a leading `+` outside its
-    brackets, no `&` or comparison there); and each bound parameter sits beside value operators, ends or grouping
+    brackets, no `&`, comparison or union comma there); and each bound parameter sits beside value operators, ends or grouping
     brackets (`inOperandPlaces`), never a reference operator;
   - at most as many drawing arguments as one LET takes names; no two parameters named alike; no argument naming a
     parameter;

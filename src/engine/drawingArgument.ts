@@ -26,7 +26,7 @@ const DRAWING_CALL = new RegExp(String.raw`${NAME_BEFORE}(?:${DRAWING_NAMES})\s*
 const NAME_NOT_CALLED = new RegExp(String.raw`${NAME_BEFORE}(?:LET|${DRAWING_NAMES})(?![\p{L}\p{N}_.])(?!\s*\()`, "iu");
 const VALUE_OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%"]);
 const ARITHMETIC_OPERATORS = new Set(["+", "-", "*", "/", "^", "%"]);
-const NON_NUMBER_OPERATORS = new Set(["&", "=", "<", ">"]);
+const NON_NUMBER_OPERATORS = new Set(["&", "=", "<", ">", ","]);
 // Calls answering a value or a table, never a reference.
 const VALUE_CALLS = new Set(
   ["RAND", "RANDBETWEEN", "RANDARRAY", "SAMPLE", "LHS", "RANDOM.DRAW", "FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "TEXT", "VALUE"].concat([
@@ -144,8 +144,8 @@ export function answersValue(text: string, quotes: QuoteRule): boolean {
   return outsideButSigns(blanked).some((char) => VALUE_OPERATORS.has(char)) || callsForValue(blanked);
 }
 
-/** Whether `text` answers a number: an arithmetic operator other than a sign `+` outside its brackets, and no `&` or
- *  comparison there. */
+/** Whether `text` answers a number: an arithmetic operator other than a sign `+` outside its brackets, and no `&`,
+ *  comparison or union comma there. */
 export function answersNumber(text: string, quotes: QuoteRule): boolean {
   const outside = outsideButSigns(blankedWhole(text, quotes));
   return outside.some((char) => ARITHMETIC_OPERATORS.has(char)) && !outside.some((char) => NON_NUMBER_OPERATORS.has(char));

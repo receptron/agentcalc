@@ -118,6 +118,8 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
       ["LET(f,LAMBDA(x,#DIV/0!),z,f(RAND()),RAND())", 0.3, 1],
       ["LET(f,LAMBDA(x,1E-3),z,f(RAND()),RAND())", 0.3, 1],
       ["LET(f,LAMBDA(x,0.001),z,f(RAND()),RAND())", 0.3, 1],
+      ["LET(f,LAMBDA(x,(A1,B1+0)),z,f(RAND()),RAND())", 0.3, 1],
+      ["LAMBDA(x,(x+1,1+x))(RAND())", "0.3+1,1+0.8", 2],
       ["LAMBDA(x,XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))+x)(RAND())", 1.3, 1],
     ]);
   });
