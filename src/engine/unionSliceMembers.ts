@@ -32,7 +32,7 @@ const MEMBER_CALLS_ALL = new RegExp(MEMBER_CALL.source, "giu");
 const IN_ARRAY = -2;
 // A member name neither opening a call nor naming a sheet is one a LET or LAMBDA binds, so a call to it may be the
 // bound function; it is matched on upper-cased text, as names are bound (`ıNDEX` is INDEX).
-const MEMBER_NAME_BOUND = /(?<![\p{L}\p{N}_.$])(?:TAKE|DROP|INDEX)(?![\p{L}\p{N}_.$!]|\s*\()/u;
+export const MEMBER_NAME_BOUND = /(?<![\p{L}\p{N}_.$])(?:TAKE|DROP|INDEX)(?![\p{L}\p{N}_.$!]|\s*\()/u;
 
 /** Whether `text` is a TAKE, DROP or INDEX of one written reference, not holding the own cell, at literal positions. */
 export function isLiteralMemberCall(text: string, reachesOwnCell: (reference: string) => boolean): boolean {
