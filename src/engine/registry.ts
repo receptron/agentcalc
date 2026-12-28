@@ -37,7 +37,7 @@ import { isElementwise } from "./elementwiseFunctions";
 import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArgumentNumber";
 import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
-import { isOneValueHold } from "./oneValueHolds";
+import { withOneValueHoldsWritten } from "./oneValueHolds";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -343,22 +343,31 @@ const isWholeArgument = (call: string, operand: ArrayOperand): boolean => stripO
 export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
   argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !(isOneCellRange(operand) && isWholeArgument(call, operand)));
 
-/** Whether a choosing function's `call` may answer a table: an array operand stands in an argument, other than a held
- *  value marked as answering one value, which answers no table as its text written in place would not. */
-const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(({ text }) => !isOneValueHold(text));
+/** Whether `operand` may answer a table with each held value marked as answering one value written as one value, as its
+ *  text written in place would be: such a hold, or a call over it alone (`ABS(d)`), answers none. */
+function liftsWithHoldsWritten({ text }: ArrayOperand): boolean {
+  const written = withOneValueHoldsWritten(text);
+  return written === text || arrayOperands(written, CALL_NAMES).length > 0;
+}
+
+/** `operands` where one of them may answer a table with the marked holds written in place, and none otherwise. */
+const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => (operands.some(liftsWithHoldsWritten) ? operands : []);
+
+/** Whether a choosing function's `call` may answer a table: an argument holds an array operand that still may with the
+ *  marked holds written in place. */
+const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(liftsWithHoldsWritten);
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
-  if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
+  if (isElementwise(name)) return liftingOperands(argumentArrayOperands(call, CALL_NAMES));
   if (answersChosenArgument(name)) {
     // A held value marked as answering one value decides as its text written in place would: without a lift.
-    const decides = decidingOperands(name, call).some(({ text }) => !isOneValueHold(text));
-    return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
+    return decidingOperands(name, call).some(liftsWithHoldsWritten) ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
   if (positions === undefined) return [];
   const operands = argumentArrayOperands(call, CALL_NAMES, positions);
-  return LIFTS_NO_REFERENCE.has(name.toUpperCase()) ? operands.filter(({ kind }) => kind !== "range") : operands;
+  return liftingOperands(LIFTS_NO_REFERENCE.has(name.toUpperCase()) ? operands.filter(({ kind }) => kind !== "range") : operands);
 }
 
 // Of those, the ones that answer about an error rather than with it, so an error element must reach

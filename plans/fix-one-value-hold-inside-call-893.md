@@ -1,0 +1,27 @@
+# fix: a call over a one-value held name lifts nothing, as its text written in place (#893)
+
+## Problem
+
+After #891 a held value marked as answering one value (`oneValueHolds.ts`) is no array operand of a choice, but a call
+over it (`ABS(d)`, `NOT(d)`) still was, and so was the name itself as the operand of an elementwise function
+(`INT(d&"!")`). The outer numeric function was lifted, its probe failed on the error, and its handler read the argument
+again, so a nest of such functions doubled its work per level. A choice deciding by `NOT(t)` was also lifted over every
+argument, answering the paired shape where the binding's text written in place answers the chosen argument's.
+
+## Rule
+
+Each lift decision in `registry.ts` (an elementwise or partly elementwise function, a choice's deciding arguments, a
+choice answering a table) now asks of each array operand whether it may still answer a table with every marked hold
+written as one value (`withOneValueHoldsWritten`), as its text written in place would be. A call lifts only where one of
+its operands does, and then over the same operands as before. The mark is still read only in the lift decisions;
+`CALL_NAMES.answersTable` for `LET.VALUE` itself is unchanged, since how `SUM` or `AGGREGATE` reads a name written whole
+as an argument depends on it (#764).
+
+## Tests
+
+- `tests/engine/test_heldDeciderErrorNesting.ts`: a name inside another call in the decider or an answer, beside the
+  choice, and alone, bound to a literal and to a draw, nested in `ABS` and `INT`: one handler run per level.
+- `tests/engine/test_heldDeciderShape.ts`: the same placements under shape readers answer and draw as the binding's text
+  written in place, for one-value and table-capable bindings.
+
+Both fail on main.

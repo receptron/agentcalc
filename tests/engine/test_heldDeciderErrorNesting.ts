@@ -35,6 +35,13 @@ const BOUND = (wrapper: string): string => `=LET(d,RAND()<2,${nested(wrapper, 'I
 
 const BOUND_ANSWER = (wrapper: string): string => `=LET(d,RAND()<2,${nested(wrapper, 'IF(d,A11,d)&"!"')})`;
 
+// A held name inside another call, beside a choice, or alone, bound to a literal and to a draw.
+const BOUND_INSIDE: readonly ((wrapper: string) => string)[] = ["1", "RAND()<2"].flatMap((binding) =>
+  ['IF(ABS(d),A11,A1)&"!"', 'IF(d,A11,ABS(d))&"!"', 'IF(NOT(d),A1,A11)&"!"', '(IF(d,A11,A1)&"!")+d', 'd&"!"', 'ABS(d)&"!"'].map(
+    (core) => (wrapper: string) => `=LET(d,${binding},${nested(wrapper, core)})`,
+  ),
+);
+
 /** How many times telling whether `formula` answers a table asks whether the call `name` does. */
 function tableQuestions(name: string, formula: string): number {
   const definition = functionRegistry.get(name);
@@ -51,7 +58,7 @@ function tableQuestions(name: string, formula: string): number {
 
 describe("a failing calculation over a held decider's choice of references, nested in numeric functions", () => {
   ["ABS", "INT"].forEach((wrapper) =>
-    [...FORMULAS, BOUND, BOUND_ANSWER].forEach((formulaOf) => {
+    [...FORMULAS, BOUND, BOUND_ANSWER, ...BOUND_INSIDE].forEach((formulaOf) => {
       const formula = formulaOf(wrapper);
       it(`${formula.slice(0, 60)}… runs ${wrapper} once a level`, () => {
         assert.deepEqual(handlerRuns(wrapper, formula), { answer: "#VALUE!", runs: DEPTH });

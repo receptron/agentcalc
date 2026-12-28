@@ -174,3 +174,25 @@ describe("a choice decided by a LET name bound to a one-cell array", () => {
     ]);
   });
 });
+
+// A name standing inside another call in the decider or an answer, or beside the choice, each given what the name stands for.
+const NAME_INSIDE: readonly ((name: string) => string)[] = [
+  (name) => `ROWS(IF(NOT(${name}),A1:A3,SEQUENCE(2)))`,
+  (name) => `ROWS(IF(ABS(${name}),{1;2;3},{1;2}))`,
+  (name) => `ROWS(CHOOSE(ABS(${name})+1,{1;2;3},{1;2}))`,
+  (name) => `ROWS(IF(${name}*1,{1;2;3},SEQUENCE(2)))`,
+  (name) => `INDEX(IF(${name},ABS(${name}),{1;2;3}),3)`,
+  (name) => `ROWS(IF(TRUE,{1;2},{1;2;3})+${name})`,
+  (name) => `SUM(IF(NOT(${name}),RANDARRAY(3),RANDARRAY(2)))`,
+];
+
+describe("a LET name inside another call of a choice, or beside it, beside the name's text written in its place", () => {
+  it("answers and draws alike", () => {
+    [...BOUND.map(([binding]) => binding), ...TABLE_CAPABLE].forEach((binding) =>
+      NAME_INSIDE.forEach((formulaOf) => {
+        const formula = `=LET(t,${binding},${formulaOf("t")})`;
+        assert.deepEqual(measured(formula), measured(`=${formulaOf(`(${binding})`)}`), formula);
+      }),
+    );
+  });
+});
