@@ -11,8 +11,10 @@ whose base is a calculation, since read ahead such an OFFSET names no reference 
 ## Fix
 
 `holdsOffsetOfCalculation` no longer refuses a base that writes no reference alike (`writesNoReferenceAlike`:
-`answersNoReference` — no cell, range, sheet, defined name, INDIRECT, LET or LAMBDA — with no draw, one handed to a
-helper by name included), in a text that hands no draw to a helper and names no sheet (no `!` outside its texts).
+`answersNoReference` — no cell, range, sheet, defined name, INDIRECT, LET or LAMBDA — with no draw and no name
+handed to a helper), in a text that hands no name to a helper and names no sheet (no `!` outside its texts and written errors). The
+handed-name rule is stated as what is permitted: a name standing alone must be TRUE, FALSE or a cell, since what
+another runs (`RANDBETWEEN`, a sampler, a workbook LAMBDA) cannot be told from its name.
 Such an OFFSET answers its error whether read ahead or evaluated, so the choice is decided ahead and its error
 answers, as the LET form's. OFFSET's own reading of its base for its error (`offsetReading`) takes the same bases, so
 a nested choice (`OFFSET(IF(TRUE,1/0,1),0,0)`) answers too.
@@ -20,8 +22,8 @@ a nested choice (`OFFSET(IF(TRUE,1/0,1),0,0)`) answers too.
 Left as on main:
 
 - a base that may name a reference;
-- a base that draws (the drawing form is #616's), and any text handing a draw to a helper, which `evaluatesAlike` does
-  not see and which read ahead would draw again;
+- a base that draws (the drawing form is #616's), and any text handing a name to a helper, which `evaluatesAlike` does
+  not see and which read ahead would run again;
 - a text naming a sheet: `COUNTIF(IF(TRUE,OFFSET(1/0,0,0),Missing!A1),1)` stays 0. Its LET form is `#REF!`, as is the
   same choice of `1/0`, but the same choice of `INDEX(1/0,1)` is `#DIV/0!` on main: a reference call's missing-sheet
   precedence at a range place is its own question.

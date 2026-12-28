@@ -26,6 +26,7 @@ describe("a choice of an OFFSET over a base writing no reference, at a range pla
     assert.equal(answer("=COUNTIF(IF(TRUE,OFFSET(1/0,0,0),1),1)"), "#DIV/0!");
     assert.equal(answer("=COUNTIF(CHOOSE(1,OFFSET(1/0,0,0),1),1)"), "#DIV/0!");
     assert.equal(answer("=COUNTIF(IF(TRUE,OFFSET(1,0,0),1),1)"), "#VALUE!");
+    assert.equal(answer("=COUNTIF(IF(TRUE,OFFSET(1/0,0,0),#VALUE!),1)"), "#DIV/0!");
   });
 
   it("answers as the OFFSET bound by LET, for every reader, choice and base", () => {
@@ -47,6 +48,8 @@ describe("a choice of an OFFSET over a base writing no reference, at a range pla
     assert.deepEqual(drawn("=COUNTIF(IF(RAND()>0.5,A1,OFFSET(1,0,0)),1)"), drawn("=LET(b,OFFSET(1,0,0),COUNTIF(IF(RAND()>0.5,A1,b),1))"));
     assert.deepEqual(drawn("=COUNTIF(IF(RAND()>0.5,A1,OFFSET(1,0,0)),1)"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawn("=COUNTIF(IF(RAND()<0.5,A1,OFFSET(1,0,0)),1)"), { answer: 1, draws: 1 });
+    assert.deepEqual(drawn("=COUNTBLANK(IF(TRUE,1/0,OFFSET(1,0,0)+RAND()))"), { answer: "#DIV/0!", draws: 0 });
+    assert.deepEqual(drawn("=COUNTBLANK(IF(TRUE,1/0,OFFSET(1,0,0)+RAND()))"), drawn("=LET(b,OFFSET(1,0,0),COUNTBLANK(IF(TRUE,1/0,b+RAND())))"));
     assert.deepEqual(drawn("=COUNTIF(IF(RAND()>0.5,A1,OFFSET(1,0,0)),RAND())"), drawn("=LET(b,OFFSET(1,0,0),COUNTIF(IF(RAND()>0.5,A1,b),RAND()))"));
   });
 
@@ -54,5 +57,8 @@ describe("a choice of an OFFSET over a base writing no reference, at a range pla
     assert.deepEqual(drawn('=COUNTIF(IF(FALSE,OFFSET(1/0,0,0),A1+REDUCE(1,{100},RANDBETWEEN)),1)&"|"&RAND()'), { answer: "0|0.3", draws: 2 });
     assert.deepEqual(drawn("=SUMIF(IF(TRUE,OFFSET(REDUCE(1,{100},RANDBETWEEN),0,0),A1),1)").answer, 0);
     assert.equal(answer("=COUNTIF(IF(TRUE,OFFSET(1/0,0,0),Missing!A1),1)"), 0);
+    assert.deepEqual(drawn("=COUNTBLANK(IF(TRUE,1/0,OFFSET(RAND(),0,0)))"), { answer: 0, draws: 0 });
+    assert.deepEqual(drawn("=COUNTIF(IF(TRUE,OFFSET(IF(TRUE,REDUCE(1,{100},RANDBETWEEN),1),0,0),1),1)"), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(drawn("=OFFSET(IF(TRUE,REDUCE(1,{100},RANDBETWEEN),1),0,0)"), { answer: "#VALUE!", draws: 1 });
   });
 });
