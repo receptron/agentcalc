@@ -1,0 +1,20 @@
+// Sheets whose cells each read the next, for test_cellChainDepth.ts and the process it starts (cellChainChild.ts).
+
+import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
+
+export const LAST_VALUE = 7;
+
+export type Reading = (row: number) => string;
+
+export const READINGS: Readonly<Record<string, Reading>> = {
+  plainly: (row) => `=A${row + 2}+0`,
+  "through OFFSET": (row) => `=OFFSET(B${row + 1},1,-1)`,
+  "through INDIRECT": (row) => `=INDIRECT("A${row + 2}")`,
+};
+
+/** A1's value on a sheet whose first `cells` rows each read the next as `reading` does, the row past them holding `last`. */
+export function chainedValue(cells: number, reading: Reading, last: string | number = LAST_VALUE): CellValue | undefined {
+  const data = Array.from({ length: cells + 1 }, (_, row) => [{ v: row === cells ? last : reading(row) }]);
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return sheet?.data[0]?.[0];
+}

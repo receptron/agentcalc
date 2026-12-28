@@ -24,7 +24,7 @@ import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { liftedOnce } from "./liftedOnce";
 import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
-import { withHandedArgumentsKept } from "./handedArgumentsKept";
+import { enterHandedEvaluation, leaveHandedEvaluation } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
@@ -127,7 +127,7 @@ import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { evaluatedWithDecisionsHeld, withLetProbesHolding } from "./decisionsHeld";
+import { evaluatedWithDecisionsHeld, mayHoldLetProbes, withLetProbesHolding } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
@@ -397,9 +397,14 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
   const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(writtenFormula, givenContext) };
-  return withHandedArgumentsKept(() =>
-    withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context)),
-  );
+  // Entered in this frame, and a LET probe's holding only where one may be held: a chain of cells nests these per cell.
+  const evaluation = enterHandedEvaluation();
+  try {
+    if (!mayHoldLetProbes(resolved)) return evaluateReferenced(spreadUnionArguments(resolved, probe), written, context);
+    return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
+  } finally {
+    leaveHandedEvaluation(evaluation);
+  }
 }
 
 const standingFor = cellStanding(evaluateKeepingBlanks);

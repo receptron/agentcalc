@@ -44,6 +44,9 @@ const pickedReferenceOf =
 const LET_CALL = /\bLET\s*\(/i;
 const answersUnion = (text: string): boolean => mayAnswerUnion(text, (called) => functionRegistry.isBuiltIn(called));
 
+/** Whether `formula` may ask the union reading about a LET whose draws `withLetProbesHolding` holds. */
+export const mayHoldLetProbes = (formula: string): boolean => mayHoldDecisions() && LET_CALL.test(formula);
+
 /** `evaluate` given the union reading's answer `probe`; where `formula` asks it about a LET binding a draw first, it is
  *  given one that holds that LET's leading draws (letDrawsHeld.ts) as the LET is asked, and they stay held throughout. */
 export function withLetProbesHolding(
@@ -52,7 +55,7 @@ export function withLetProbesHolding(
   probe: UnionAnswer,
   evaluate: (answer: UnionAnswer) => FormulaValue,
 ): FormulaValue {
-  if (!mayHoldDecisions() || !LET_CALL.test(formula)) return evaluate(probe);
+  if (!mayHoldLetProbes(formula)) return evaluate(probe);
   const reader = decisionReader(context.sheetNames);
   // A sampler draws from the cell's stream, and `drawsNothing` misses one handed to a helper or hidden by a LET name.
   const isDraw = (text: string): boolean => isDirectDraw(text, reader) && !namesSampler(text);
