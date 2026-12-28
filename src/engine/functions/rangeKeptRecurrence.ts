@@ -57,6 +57,9 @@ const ONE: Piece = [1, 0];
 /** `value` known exactly. */
 export const exact = (value: number): Bounded => ({ value: scaledOf(value), uncertainty: ZERO });
 
+/** Whether a bound is exactly 0, its value and its uncertainty both. */
+export const isExactZero = ({ value, uncertainty }: Bounded): boolean => value.mantissa === 0 && uncertainty.mantissa === 0;
+
 /** `scaled` with its mantissa brought exactly near 1, so a product of mantissas keeps its digits. */
 const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.mantissa, scaled.exponent);
 
