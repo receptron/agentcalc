@@ -115,10 +115,12 @@ describe("an aggregate over XLOOKUP whose lookup array wraps a reference", () =>
     assert.deepEqual(answersOnS(forms), [0, 0, 1, true, 1]);
   });
 
-  it("calculates nothing ahead: a choice it cannot decide from its text runs as often under SUM as alone", () => {
+  // Alone, the call reads a choice answering a value twice at its range place, once for a reference and once for the value.
+  it("calculates nothing ahead: a choice it cannot decide from its text runs no more often under SUM than alone", () => {
     ["IF(LEN(SPARKLINE({1,2}))=0,1,S!A1)", 'IF(LEN(SPARKLINE({1,2}))=0,A1,INDIRECT("S!A1"))', "IF(LEN(SPARKLINE({1,2}))=0,1,2)"].forEach((lookupArray) => {
       const call = `XLOOKUP(1,${lookupArray},B1,99)`;
-      assert.equal(callsOf("SPARKLINE", `=SUM(${call})`), callsOf("SPARKLINE", `=${call}`), call);
+      assert.ok(callsOf("SPARKLINE", `=SUM(${call})`) <= callsOf("SPARKLINE", `=${call}`), call);
+      assert.deepEqual(answersOnS([`=SUM(${call})`]), answersOnS([`=${call}`]), call);
     });
   });
 
