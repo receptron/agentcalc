@@ -139,6 +139,16 @@ function calculatedAsIs(sheet: SheetData, allSheets: SheetData[] | undefined, op
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
 }
 
+/** A formula cell's text as its answer reads it (`body`), whether it is read as written, the scope its answer is
+ *  entered in, and the operand it names on a missing sheet. */
+interface CellForms {
+  readonly body: string;
+  readonly missing: string | undefined;
+  readonly asWritten: boolean;
+  readonly holds: boolean;
+  readonly catches: boolean;
+}
+
 /** What a calculation of `sheet` is given. */
 interface SheetCalculationGiven {
   sheet: SheetData;
@@ -333,6 +343,23 @@ function openSheet(
     }
   };
 
+  /** A formula cell's text read as its answer reads it, with what the cell's scope holds and the operand on a missing sheet. */
+  const cellForms = (formulaText: string, row: number, col: number): CellForms => {
+    // drop the leading "="; the literals are read as Excel writes them
+    const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
+    const source = lineBreaksAsSpaces(formulaText.substring(1));
+    const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
+    const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+    // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
+    const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
+    const writtenLiterals = internalLiterals(written);
+    const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
+    const missing = missingSheetOperand(source, sheetNames);
+    const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
+    return { body, missing, asWritten: resolved === source, holds, catches: catchesUntoldIn(writtenLiterals) };
+  };
+  const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
+
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
   // error value in the cell — never a swallowed bare string/number (#2359).
@@ -355,26 +382,18 @@ function openSheet(
     cellsBeingCalculated.push({ row, col });
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
-      // drop the leading "="; the literals are read as Excel writes them
-      const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
-      const source = lineBreaksAsSpaces(formulaText.substring(1));
-      const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
-      const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
-      // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
-      const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
-      const writtenLiterals = internalLiterals(written);
-      const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const missing = missingSheetOperand(source, sheetNames);
-      const formula = (): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
-      const cellAnswer = (): CellAnswer => evaluateAnswer(formula(), { row, col }, arrayRanges.has(positionKey), resolved === source);
-      // Entered and answered in this frame, not a closure's: a chain of cells each reading the next nests one of these per cell.
-      const enclosing = enterCellScope(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals));
+      // Read in a call that has returned, then entered and answered in this frame, not a closure's: a chain of cells each
+      // reading the next holds only this frame's few values per cell.
+      const forms = cellForms(formulaText, row, col);
+      const enclosing = enterCellScope(forms.holds, forms.catches);
       let answered: CellAnswer;
       try {
         answered =
-          missing === undefined
-            ? evaluateAnswer(formula(), { row, col }, arrayRanges.has(positionKey), resolved === source)
-            : answeredAheadOfMissingOperand(missing, cellAnswer);
+          forms.missing === undefined
+            ? evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.asWritten)
+            : answeredAheadOfMissingOperand(forms.missing, () =>
+                evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.asWritten),
+              );
       } finally {
         leaveCellScope(enclosing);
       }
