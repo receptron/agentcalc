@@ -35,4 +35,4 @@ Left as on main:
   criteria against the LET form, with draw counts; bases naming a reference, a handed draw and a sheet keep main's
   reading. Red on main. Removing each of the three text conditions, or the nested-base reading, turns a test red.
 - A differential run of main against this branch (range-place readers × choices, LET, ranges ending at the OFFSET ×
-  OFFSET bases of every kind): only bases writing no reference change, and each changed answer equals its LET form.
+  OFFSET bases of every kind): only bases writing no reference change, and each changed answer sampled equals its LET form. Where the base is itself an INDEX of a calculation (`OFFSET(INDEX({1},1,2),0,0)`) the LET-bound form reads the INDEX differently, so the comparison there is with the OFFSET alone (`=OFFSET(INDEX(1/0,1),0,0)` is `#DIV/0!`, pinned).
