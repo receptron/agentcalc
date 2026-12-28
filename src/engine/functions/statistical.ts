@@ -30,16 +30,15 @@ import {
 } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
 import { worksheetSampleStdev, worksheetSampleVariance } from "./worksheet-spread-math";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
 import { chosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
-import { failureAsValue } from "../argumentFailure";
-import { namesOnlyKnownSheets } from "../valueCallRangeEnd";
-import { sheetNameMatching } from "../sheetNames";
+import { isFormulaError } from "../formulaError";
+import { blankedLiterals } from "../percentOperator";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
 import { stripOuterParens } from "../outerParens";
@@ -90,12 +89,20 @@ function rangeArgumentValues(arg: string, cells: CellValue[] | SpreadsheetError)
   return cells.map((value) => ({ value, isScalar: false, fromArrayConstant }));
 }
 
+// COUNT passes over an error written as its argument, so no earlier error can answer ahead of a failing call's.
+const READS_FAILURE_WHOLE = new Set(["COUNT"]);
+
 /** The cells of the call `arg`, or the error its calculation fails with, so an earlier argument's error still answers
- *  first (`SUM(NA(),SORT(1/0))` is #N/A, as with LET). One naming a missing sheet keeps failing the whole call. */
+ *  first (`SUM(NA(),SORT(1/0))` is #N/A, as with LET). Only a call naming no sheet (no `!` outside its texts) failing with
+ *  other than #REF! is read so: a missing sheet, however named (`INDIRECT("XX!A1")`, `@XX!A1`), fails the whole call. */
 function calledCellsOrFailure(arg: string, context: FunctionContext, readRange: RangeGetter): CellValue[] | SpreadsheetError {
-  const sheets = context.sheetNames;
-  const isSheet = (sheet: string): boolean => sheets === undefined || sheetNameMatching(sheets, sheet) !== null;
-  return namesOnlyKnownSheets(arg, isSheet) ? failureAsValue(readRange)(arg) : readRange(arg);
+  if (READS_FAILURE_WHOLE.has(context.functionName ?? "") || blankedLiterals(arg).includes("!")) return readRange(arg);
+  try {
+    return readRange(arg);
+  } catch (failure) {
+    if (isFormulaError(failure) && failure.display !== REF_ERROR.code) return spreadsheetError(failure.display);
+    throw failure;
+  }
 }
 
 /** `argumentValues` of a choice whose decision may hand its tables on, its deciding and calculating sharing one scope

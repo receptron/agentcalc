@@ -12,14 +12,20 @@ failing the same way does too: `SUM(NA(),SORT(1/0))`, `SUM(NA(),INDEX(1/0,1))`, 
 ## Fix
 
 `argumentValues` reads such a call's failure as the error it fails with, written in the call's place
-(`calledCellsOrFailure`, through `failureAsValue`), as a calculation written as a value already is. COUNT then passes
-over it and COUNTA counts it, as for the LET form.
+(`calledCellsOrFailure`), as a calculation written as a value already is. COUNTA counts it, as for the LET form.
+
+What is read so is stated as what is permitted, and everything else keeps failing the whole call as on main:
+
+- the aggregate is not COUNT. COUNT passes over a written error, so no earlier error answers ahead of the failure, and
+  main's pinned answer (`COUNT(XLOOKUP(1,SEQUENCE(-1),S!B1,9))` is `#VALUE!`, #557) stays;
+- the call names no sheet: no `!` outside its texts. A missing sheet has more spellings than a check can list
+  (`XX:Sheet2!A1`, `@XX!A1:A2`), and its failure must stop the formula before a later draw;
+- the failure is not `#REF!`, which a missing sheet named inside a text (`INDIRECT("XX!A1")`) fails with.
 
 TREND's new_x, read through the same collection, keeps failing with the call's own error (`ArgumentValue.failed`):
 it reads a written error as `#VALUE!` and a failed read as that failure.
 
-A call naming a sheet the workbook lacks keeps failing the whole call, as on main (`SUM(NA(),SORT(Nope!A1))` and
-`COUNT(1,FILTER(A1:A2,Nope!A1))` stay `#REF!`). A reference or a choice is read as before.
+A reference or a choice is read as before. A sheet-naming call and a `#REF!` failure are left as on main (#903).
 
 ## Verification
 
@@ -28,7 +34,8 @@ A call naming a sheet the workbook lacks keeps failing the whole call, as on mai
   against its LET-bound form with the same draws. Red on main.
 - A differential run of main against this branch over generated aggregate formulas (an argument beside × one call)
   changes only formulas holding a failing table call, each now answering as its LET form; none of the sampled formulas
-  naming a missing sheet changes. With two calls, a missing sheet after a failure is now reached and answers `#REF!`
-  (`COUNT(SORT(1/0),SORT(Nope!A1))`, pinned).
+  naming a sheet changes.
+- `test_drawnDecisionHeld`, `test_xlookupPickedError` and `test_xlookupMissingSheetReturn` stay green; each of the three
+  permitted-form conditions, removed, turns a test red.
 - Reading on past a failure reaches later arguments main never read; a drawing table call chosen by IFERROR there is
   drawn twice, as it is alone on main (#896, separate).
