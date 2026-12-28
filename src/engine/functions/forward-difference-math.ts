@@ -23,26 +23,45 @@ export function scipyStep(at: number, side: VariableBound): number {
   return above >= below ? above : -below;
 }
 
+/** One slope of f, and the width h it was differenced over (0 where the box leaves no room). */
+interface Partial {
+  slope: number;
+  width: number;
+}
+
 /** (f(x + h·eₖ) − f(x)) / h with h the step that really lands, and where f is not finite there, the same step back
  *  inside the box (scipy would stop; one side of f's domain is enough for a slope). */
-function partial(f: (x: number[]) => number, x: number[], value: number, index: number, side: VariableBound): number {
+function partial(f: (x: number[]) => number, x: number[], value: number, index: number, side: VariableBound): Partial {
   const at = x[index] ?? 0;
-  const slopeAlong = (step: number): number => {
+  const slopeAlong = (step: number): Partial => {
     const target = Math.min(Math.max(at + step, side.lower), side.upper);
     const width = target - at;
-    if (width === 0) return 0;
-    return (f(x.map((entry, position) => (position === index ? target : entry))) - value) / width;
+    if (width === 0) return { slope: 0, width };
+    return { slope: (f(x.map((entry, position) => (position === index ? target : entry))) - value) / width, width };
   };
   const step = scipyStep(at, side);
   const ahead = slopeAlong(step);
-  return Number.isFinite(ahead) ? ahead : slopeAlong(-step);
+  return Number.isFinite(ahead.slope) ? ahead : slopeAlong(-step);
+}
+
+/** f's gradient and, per coordinate, the width its slope was differenced over. */
+export interface DifferencedGradient {
+  slopes: number[];
+  widths: number[];
+}
+
+/** ∂f/∂xₖ for each k with its width; #NUM! where f is not finite on either side of a coordinate. */
+export function differencedGradient(f: (x: number[]) => number, x: number[], value: number, box: VariableBound[]): DifferencedGradient | SpreadsheetError {
+  const free = { lower: -Infinity, upper: Infinity };
+  const partials = x.map((_, index) => partial(f, x, value, index, box[index] ?? free));
+  const slopes = partials.map(({ slope }) => slope);
+  return slopes.every(Number.isFinite) ? { slopes, widths: partials.map(({ width }) => width) } : NUM_ERROR;
 }
 
 /** ∂f/∂xₖ for each k; #NUM! where f is not finite on either side of a coordinate. */
 export function forwardGradient(f: (x: number[]) => number, x: number[], value: number, box: VariableBound[]): number[] | SpreadsheetError {
-  const free = { lower: -Infinity, upper: Infinity };
-  const gradient = x.map((_, index) => partial(f, x, value, index, box[index] ?? free));
-  return gradient.every(Number.isFinite) ? gradient : NUM_ERROR;
+  const differenced = differencedGradient(f, x, value, box);
+  return isSpreadsheetErrorValue(differenced) ? differenced : differenced.slopes;
 }
 
 const FREE: VariableBound = { lower: -Infinity, upper: Infinity };
