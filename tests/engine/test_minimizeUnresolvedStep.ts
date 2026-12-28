@@ -19,6 +19,12 @@ const CURVED_SLOPE = 1e4;
 const CURVED_TARGET = 1e-7;
 // On the row, the wall is WALL·z², whose minimum is z = 0.
 const WALL = 1e24;
+// On the row, STEEP_SLOPE·(z + STEEP_CURVE·z²), whose minimum is z = −1 / (2·STEEP_CURVE) = −STEEP_SLOPE.
+const STEEP_SLOPE = 5e152;
+const STEEP_RAMP = 1e160;
+const STEEP_ONSET = 5e-8;
+const STEEP_CURVE = 1e-153;
+const STEEP_TOLERANCE = 1e-8;
 const FREE = { lower: -Infinity, upper: Infinity };
 
 // Trial 30 of test_minimizeConstraints.ts's scaled programs at MINIMIZE_SLSQP_SEED=934845: x = D·y, f scaled by s.
@@ -92,6 +98,21 @@ describe("MINIMIZE's SLSQP across a step the differenced gradient cannot resolve
     });
     assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify(found));
     assert.deepEqual(found.x, [CURVED_TARGET, 0]);
+  });
+
+  // B fails its subproblem here and starts afresh; the marked stop must still meet the identity's check, not stand.
+  it("checks a marked stop after B starts afresh from a failed subproblem", () => {
+    const steep = ([x = 0, z = 0]: number[]): number =>
+      CURVED_SCALE * x * x + CURVED_SLOPE * x + CURVED_SCALE + Math.min(STEEP_SLOPE, STEEP_RAMP * Math.max(0, x - STEEP_ONSET)) * (z + STEEP_CURVE * z * z);
+    const found = constrainedMinimum({
+      objective: steep,
+      start: [0, 0],
+      box: [FREE, FREE],
+      constraints: { linearInequalities: NO_ROWS, linearEqualities: { coefficients: [[1, 0]], rhs: [CURVED_TARGET] } },
+      evaluations: PUBLIC_EVALUATIONS,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify(found));
+    assert.ok(Math.abs((found.x[1] ?? 0) / STEEP_SLOPE + 1) < STEEP_TOLERANCE, JSON.stringify(found));
   });
 });
 
