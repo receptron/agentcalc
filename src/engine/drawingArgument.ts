@@ -99,13 +99,6 @@ export const isWholeOffset = (text: string, quotes: QuoteRule): boolean => whole
 /** `text` blanked and stripped of its outer brackets. */
 const blankedWhole = (text: string, quotes: QuoteRule): string => blankedWith(stripOuterParens(text.trim(), quotes).trim(), quotes);
 
-/** Whether `text` answers a value and never a reference: a value operator outside its brackets, or one call of a
- *  function answering values. */
-export function answersValue(text: string, quotes: QuoteRule): boolean {
-  const blanked = blankedWhole(text, quotes);
-  return outsideBrackets(blanked).some((char) => VALUE_OPERATORS.has(char)) || callsForValue(blanked);
-}
-
 /** The nearest piece of `pieces` that is not spaces before each one, and after it; "" at an end. One pass each way, so
  *  a long text costs no more than its length. */
 function solidNeighbours(pieces: readonly string[]): { before: string[]; after: string[] } {
@@ -127,15 +120,30 @@ function solidNeighbours(pieces: readonly string[]): { before: string[]; after: 
 const isUnaryPlus = (char: string, before: string): boolean =>
   char === "+" && (before === "" || before === "(" || before === "," || VALUE_OPERATORS.has(before));
 
-/** Whether `text` answers a number: an arithmetic operator other than a leading `+` outside its brackets, and no `&` or
+/** The characters of literal-blanked `blanked` outside its brackets, a sign `+` left out: it keeps a reference. */
+function outsideButSigns(blanked: string): string[] {
+  const chars = Array.from(blanked);
+  const depths = depthsAfter(blanked);
+  const { before } = solidNeighbours(chars);
+  return chars.flatMap((char, at) => (depths[at] === 0 && !isUnaryPlus(char, before[at] ?? "") ? [char] : []));
+}
+
+/** Whether `text` answers a value and never a reference: a value operator other than a sign `+` outside its brackets,
+ *  or one call of a function answering values. */
+export function answersValue(text: string, quotes: QuoteRule): boolean {
+  const blanked = blankedWhole(text, quotes);
+  return outsideButSigns(blanked).some((char) => VALUE_OPERATORS.has(char)) || callsForValue(blanked);
+}
+
+/** Whether `text` answers a number: an arithmetic operator other than a sign `+` outside its brackets, and no `&` or
  *  comparison there. */
 export function answersNumber(text: string, quotes: QuoteRule): boolean {
-  const chars = Array.from(blankedWhole(text, quotes));
-  const depths = depthsAfter(chars.join(""));
-  const { before } = solidNeighbours(chars);
-  const outside = chars.flatMap((char, at) => (depths[at] === 0 && !isUnaryPlus(char, before[at] ?? "") ? [char] : []));
+  const outside = outsideButSigns(blankedWhole(text, quotes));
   return outside.some((char) => ARITHMETIC_OPERATORS.has(char)) && !outside.some((char) => NON_NUMBER_OPERATORS.has(char));
 }
+
+/** Whether `text`, its outer brackets stripped, holds a comma outside its brackets: a union, one argument of many. */
+const joinsUnion = (text: string, quotes: QuoteRule): boolean => outsideBrackets(blankedWhole(text, quotes)).includes(",");
 
 /** A word of a text with the solid pieces either side of it. */
 interface PlacedWord {
@@ -214,7 +222,7 @@ export const callsDraw = (text: string, quotes: QuoteRule): boolean => DRAWING_C
 /** Whether a LAMBDA call binds its argument `text` once, as LET binds it. */
 export function bindsDrawOnce(text: string, quotes: QuoteRule): boolean {
   const argument = stripOuterParens(text.trim(), quotes).trim();
-  if (!callsDraw(argument, quotes) || !namesOnlyCells(argument, quotes)) return false;
+  if (!callsDraw(argument, quotes) || !namesOnlyCells(argument, quotes) || joinsUnion(text, quotes)) return false;
   return (isWholeOffset(argument, quotes) && isHeldReference(argument)) || answersValue(argument, quotes);
 }
 

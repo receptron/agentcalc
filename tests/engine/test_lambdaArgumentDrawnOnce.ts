@@ -140,6 +140,10 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
     expectMeasured([
       ["LAMBDA(x,x+x)(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0)))", 12, 2],
       ["LAMBDA(x,x+x)(INDEX(A1:A5,RANDBETWEEN(1,5)))", 52, 2],
+      ["LAMBDA(x,y,y+0)(+INDEX(A1:A2,1+RAND()*0),RAND())", 0.3, 1],
+      ["LAMBDA(x,x+x)(+RAND())", 1.1, 2],
+      ["LAMBDA(x,1+0)((A1,+OFFSET(A1,RAND(),0)))", 1, 0],
+      ["LAMBDA(x,1+0)((A1,RAND()+1))", 1, 0],
       ["LAMBDA(x,SUM(x)+SUM(x))((OFFSET(A1,RAND()*2,0),B1))", 16, 2],
       ["LET(y,5,LAMBDA(x,LET(y,10,x+0))(y+RAND()))", 10.3, 1],
       ["LET(x,5,LAMBDA(x,x+x)(x+RAND()))", 11.1, 2],
