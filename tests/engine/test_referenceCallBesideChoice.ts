@@ -260,6 +260,32 @@ describe("an OFFSET whose computed reference computedOffsetRule.ts does not perm
     assert.equal(callsOf("SUM", "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,A13>0,A1),0,0))"), 1);
   });
 
+  it("keeps a failed left end's error past a chosen union, a range of a name, or a cell run on from a digit", () => {
+    const formulas = [
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,IF(TRUE,(A13,B1)),A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,A13:foo,A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(IF(1A13,A1,A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(IF(.A13,A1,A1),0,0))",
+    ];
+    formulas.forEach((formula) => {
+      assert.deepEqual(answer(formula), "#DIV/0!", formula);
+      assert.equal(callsOf("SUM", formula), 1, formula);
+    });
+  });
+
+  // Each answer is origin/main's: an OFFSET naming no reference, or one held, leaves the whole formula as main reads it.
+  it("reads no other reference call ahead beside a failed or held computed OFFSET", () => {
+    expectAnswers([
+      ["=SUM(OFFSET(IFS(FALSE,A1),0,0):OFFSET(A1,A13,0))", "#N/A"],
+      ["=SUM(OFFSET(IFS(FALSE,A1),0,0):OFFSET(A1,A13,0),OFFSET(IF(TRUE,A1),0,0))", "#N/A"],
+      ["=SUM(A1:INDEX(A1:A4,2),IF(TRUE,1,OFFSET(IFS(FALSE,A1),0,0)))", "#VALUE!"],
+      ['=SUM(A1:INDIRECT("A2"),IF(TRUE,1,OFFSET(IFS(FALSE,A1),0,0)))', "#VALUE!"],
+      ["=SUM(A1:INDEX(A1:A4,2),IF(TRUE,1,OFFSET(IF(TRUE,A1),0,0)))", "#VALUE!"],
+      ["=SUM(A1:OFFSET(A1,1,0),IF(FALSE,OFFSET(IF(TRUE,A1),0,0),1))", "#VALUE!"],
+    ]);
+    assert.equal(callsOf("SPARKLINE", "=SUM(OFFSET(IFS(FALSE,A1),0,0):OFFSET(A1,SPARKLINE(A1:A2),0))"), 0);
+  });
+
   it("calls a sampler or a chart as often as main", () => {
     const cases: readonly (readonly [string, string, number])[] = [
       ["LHS", "=OFFSET(IF(SUM(REDUCE(1,A1,LHS))>0,A1,A2),0,0)+SUM(REDUCE(1,A1,LHS))", 2],

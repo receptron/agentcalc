@@ -21,7 +21,7 @@ describe("mayResolveComputedOffset", () => {
     ].forEach((text) => assert.equal(mayResolveComputedOffset(text, isFunctionName), true, text));
   });
 
-  it("refuses a cell or name it decides by, or a value or comparison it answers, which may read a circle or coerce text", () => {
+  it("refuses a cell or name it decides by, a value, comparison, chosen union or named range it answers, which may read a cell", () => {
     [
       "OFFSET(IF(C1,A1,A2),1,0)",
       "OFFSET(IF(A1>0,A1,A2),0,0)",
@@ -38,6 +38,12 @@ describe("mayResolveComputedOffset", () => {
       "OFFSET(IF(TRUE,C1>0),0,0)",
       "OFFSET(IF(TRUE,1),0,0)",
       "OFFSET(IF(TRUE,(A1,A2>0)),0,0)",
+      "OFFSET(LET(x,IF(TRUE,(C1,B1)),A1),0,0)",
+      "OFFSET(LET(x,C1:foo,A1),0,0)",
+      "OFFSET(LET(x,C1:$B,A1),0,0)",
+      "OFFSET(IF(1$A$13,A1,A1),0,0)",
+      "OFFSET(IF(1A13,A1,A1),0,0)",
+      "OFFSET(IF(.A13,A1,A1),0,0)",
     ].forEach((text) => assert.equal(mayResolveComputedOffset(text, isFunctionName), false, text));
   });
 

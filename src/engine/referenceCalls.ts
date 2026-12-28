@@ -16,7 +16,7 @@ import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
-import { answersAnew, evaluatesAlike, standsUnread } from "./answersAlike";
+import { answersAnew, evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
@@ -59,7 +59,7 @@ import { isDrawingOffsetBase, isDrawingOffsetCall } from "./drawingOffsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
-import { mayResolveComputedOffset } from "./computedOffsetRule";
+import { computedOffsetsResolveAhead, withComputedOffsetsResolved } from "./computedOffsetResolution";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
@@ -744,9 +744,11 @@ export function resolveReferenceCalls(writtenFormula: string, context: Evaluator
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
   if (namesChoice && !readsAheadBesideChoice(formula, blanked, referenceOf)) return formula;
-  const withIndexRanges = INDEX_CALL_NAMED.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
+  const computed = namesChoice && referenceOf !== undefined ? withComputedOffsetsResolved(formula, context, referenceOf) : formula;
+  if (computed === null) return formula;
+  const withIndexRanges = INDEX_CALL_NAMED.test(computed) ? resolveIndexRanges(computed, context, namesChoice) : computed;
   const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, { referenceOf, readWholeRange });
-  return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
+  return resolved === withIndexRanges && computed === formula ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
 /** Whether the call starting at a position of `formula` is left as written for now, to be read when the piece holding it
@@ -768,17 +770,6 @@ const readsAheadBesideChoice = (formula: string, blanked: string, referenceOf: R
   (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
   answersAlikeReadAhead(formula, blanked) &&
   (!computesAnOffsetBase(blanked) || (referenceOf !== undefined && computedOffsetsResolveAhead(formula, blanked)));
-
-/** Whether every OFFSET in `formula` whose reference a call computes may be resolved ahead (computedOffsetRule.ts) and
- *  stands where the evaluator reads it: one in a call refused for its argument count is never read. */
-function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
-  const closes = closingBrackets(blanked);
-  return matchesStartingNames(blanked, OFFSET_CALL).every(({ index = 0, 0: opening }) => {
-    const call = formula.slice(index, (closes[index + opening.length - 1] ?? -1) + 1);
-    if (!computesAnOffsetBase(blankedLiterals(call))) return true;
-    return !standsUnread(blanked, index) && mayResolveComputedOffset(call, (name) => functionRegistry.hasFunction(name));
-  });
-}
 
 const readsCallsAhead = (formula: string, blanked: string): boolean => !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
 
@@ -816,13 +807,6 @@ const leftTrimRange = (name: string, text: string, start: number, close: number,
   return name.toUpperCase() === "TRIMRANGE" && (leftForItsScope(trimmed, context) || leftForItsScope(trimmed, context, PLAIN_INDEX_READING));
 };
 
-/** Whether a call beside a choosing call, read as `replacement`, is left as written: an OFFSET whose reference a call
- *  computes and that names no single reference, so OFFSET's own evaluation answers its error as on main. */
-const leftForOwnEvaluation = (call: string, replacement: string): boolean =>
-  !isSoleReference(replacement) && WHOLE_OFFSET_CALL.test(call) && computesAnOffsetBase(blankedLiterals(call));
-
-const WHOLE_OFFSET_CALL = /^OFFSET\s*\(/i;
-
 /** `formula` with each OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, but one left as written. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, reading: CallReading): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
@@ -837,7 +821,6 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     const beside = besideRangeOperator(text, match.index ?? 0, close + 1);
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange, !beside);
-    if (namesChoice && leftForOwnEvaluation(text.slice(match.index, close + 1), replacement)) return text;
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = beside ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;
