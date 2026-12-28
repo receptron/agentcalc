@@ -38,7 +38,7 @@ import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArg
 import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { isLiftFreeHold, isOneValueHold } from "./oneValueHolds";
+import { isOneValueHold } from "./oneValueHolds";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -346,32 +346,22 @@ const isWholeArgument = (call: string, operand: ArrayOperand): boolean => stripO
 export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
   argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !(isOneCellRange(operand) && isWholeArgument(call, operand)));
 
-/** Whether `operand` may answer a table: a held value marked as answering one value answers none, as its text written in
- *  place would not; a call over such holds alone (`ABS(d)`) is no operand at all, since its own lift is declined here. */
-const isLiftingOperand = ({ text }: ArrayOperand): boolean => !isLiftFreeHold(text);
-
-/** The ones of `operands` that may answer a table: a lift-free hold is read whole in every element, as its text written in
- *  place is no operand. */
-const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => operands.filter(isLiftingOperand);
-
-/** Whether `operand` may answer a table read by a choosing function, a held error included: a choice decided by one
- *  answers that error, as written in place. */
-const isChoosingOperand = ({ text }: ArrayOperand): boolean => !isOneValueHold(text);
-
-/** Whether a choosing function's `call` may answer a table: an argument holds an array operand that may. */
-const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(isChoosingOperand);
+/** Whether a choosing function's `call` may answer a table: an array operand stands in an argument, other than a held
+ *  value marked as answering one value, which answers no table as its text written in place would not. */
+const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(({ text }) => !isOneValueHold(text));
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
-  if (isElementwise(name)) return liftingOperands(argumentArrayOperands(call, CALL_NAMES));
+  if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
   if (answersChosenArgument(name)) {
     // A held value marked as answering one value decides as its text written in place would: without a lift.
-    return decidingOperands(name, call).some(isChoosingOperand) ? argumentArrayOperands(call, CALL_NAMES) : [];
+    const decides = decidingOperands(name, call).some(({ text }) => !isOneValueHold(text));
+    return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
   if (positions === undefined) return [];
   const operands = argumentArrayOperands(call, CALL_NAMES, positions);
-  return liftingOperands(LIFTS_NO_REFERENCE.has(name.toUpperCase()) ? operands.filter(({ kind }) => kind !== "range") : operands);
+  return LIFTS_NO_REFERENCE.has(name.toUpperCase()) ? operands.filter(({ kind }) => kind !== "range") : operands;
 }
 
 // Of those, the ones that answer about an error rather than with it, so an error element must reach
@@ -482,11 +472,6 @@ export const CALL_NAMES: CallNames = {
  *  (`A1:A9*2`). An argument read as a range is then read as that table's cells (`SUM(A1:A9*2)`). */
 export function answersTable(text: string): boolean {
   return !isSoleReference(text) && !isRangeWithNonReferenceText(text) && arrayOperands(text, CALL_NAMES).length > 0;
-}
-
-/** `answersTable` for a lift decision: a held value marked as answering one value is no table, as in `liftedOperands`. */
-export function liftsAsTable(text: string): boolean {
-  return !isSoleReference(text) && !isRangeWithNonReferenceText(text) && arrayOperands(text, CALL_NAMES).some(isLiftingOperand);
 }
 
 /** Whether `text` is one range chain with an operand that is no reference (rangeOperands.ts): no table. */

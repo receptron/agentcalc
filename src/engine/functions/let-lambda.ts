@@ -53,15 +53,7 @@ import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
-import {
-  isOneValueHold,
-  markLiftFreeHold,
-  markOneValueHold,
-  releaseOneValueHold,
-  revokeLiftFreeHoldsIn,
-  withLiftFreeHoldsLifted,
-  withOneValueHoldsWritten,
-} from "../oneValueHolds";
+import { isOneValueHold, markOneValueHold, releaseOneValueHold, withOneValueHoldsWritten } from "../oneValueHolds";
 import { blankedLiterals } from "../percentOperator";
 import { isHeldReference } from "../heldReferenceText";
 import { resolvedHeldReference } from "../heldReferenceResolution";
@@ -97,13 +89,9 @@ const isHeldScalar = (call: string): boolean => {
 export type Holdings = number[];
 
 /** Whether `written`, which evaluated to `value`, answers one value where it is written (oneValueHolds.ts): a held value
- *  standing in it alone must be one so marked. A lift-free hold is read as a lift reads any other here, so the marks
- *  stay the ones choices decided by before lifts skipped such holds. */
+ *  standing in it alone must be one so marked. */
 const writesOneValue = (written: string, value: FormulaValue): boolean =>
-  !isCellArray(value) && withLiftFreeHoldsLifted(() => arrayOperands(written, CALL_NAMES)).every(({ text }) => isOneValueHold(text));
-
-/** Whether `value` is a number, text or logical: only such a hold reads as its text written in place however that was written. */
-const isPlainValue = (value: FormulaValue): boolean => typeof value === "number" || typeof value === "string" || typeof value === "boolean";
+  !isCellArray(value) && arrayOperands(written, CALL_NAMES).every(({ text }) => isOneValueHold(text));
 
 /** A number never used before, kept by `holdings`. */
 function reservedNumber(holdings: Holdings): number {
@@ -114,9 +102,7 @@ function reservedNumber(holdings: Holdings): number {
 
 /** The text standing for `value`, which `written` evaluated to when known, while `holdings` are kept. */
 function hold(value: FormulaValue, holdings: Holdings, written?: string): string {
-  const oneValue = written !== undefined && writesOneValue(written, value);
-  if (written !== undefined && !(oneValue && isPlainValue(value))) revokeLiftFreeHoldsIn(written);
-  return heldText(value, holdings, oneValue);
+  return heldText(value, holdings, written !== undefined && writesOneValue(written, value));
 }
 
 /** The text standing for `value` while `holdings` are kept, marked as answering one value where `oneValue`. */
@@ -124,7 +110,6 @@ function heldText(value: FormulaValue, holdings: Holdings, oneValue: boolean): s
   const number = reservedNumber(holdings);
   heldValues.set(number, value);
   if (oneValue) markOneValueHold(number);
-  if (oneValue && isPlainValue(value)) markLiftFreeHold(number);
   return `${HELD_VALUE}(${number})`;
 }
 

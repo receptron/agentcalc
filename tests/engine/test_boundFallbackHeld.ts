@@ -58,8 +58,8 @@ describe("a bound or invoked FILTER or XLOOKUP holds its drawing fallback", () =
     expectMeasured([
       ["LET(x,XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND(),0)),ISREF(x))", true, 1],
       ["LET(x,XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*4,0)),ROW(x))", 2, 1],
-      // A key bound by LET to one value reads as that value written in place.
-      ["LET(k,99,x,XLOOKUP(k,A1:A2,A1:A2,OFFSET(A1,RAND(),0)),ISREF(x))", true, 1],
+      // A key bound by LET or handed by a helper picks no reference, as on main: the lookup answers the fallback's value.
+      ["LET(k,99,x,XLOOKUP(k,A1:A2,A1:A2,OFFSET(A1,RAND(),0)),ISREF(x))", false, 1],
     ]);
   });
 

@@ -5,7 +5,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answersTable, functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
-import { withHoldingScope } from "../../src/engine/functions/let-lambda.ts";
 
 const DEPTH = 12;
 
@@ -36,23 +35,6 @@ const BOUND = (wrapper: string): string => `=LET(d,RAND()<2,${nested(wrapper, 'I
 
 const BOUND_ANSWER = (wrapper: string): string => `=LET(d,RAND()<2,${nested(wrapper, 'IF(d,A11,d)&"!"')})`;
 
-// A held name inside another call, beside a choice, or alone, bound to a literal and to a draw, beside the value it
-// answers written in its place.
-const INSIDE_CORES = [
-  'IF(ABS(d),A11,A1)&"!"',
-  'IF(d,A11,ABS(d))&"!"',
-  'IF(NOT(d),A1,A11)&"!"',
-  '(IF(d,A11,A1)&"!")+d',
-  'd&"!"',
-  'ABS(d)&"!"',
-  'IF(ISERROR(ROW(d)),A11,A1)&"!"',
-  'IF(ISERROR(COLUMN(d+1)),A11,A1)&"!"',
-];
-const INSIDE_BINDINGS: readonly (readonly [string, string])[] = [
-  ["1", "1"],
-  ["RAND()<2", "TRUE"],
-];
-
 /** How many times telling whether `formula` answers a table asks whether the call `name` does. */
 function tableQuestions(name: string, formula: string): number {
   const definition = functionRegistry.get(name);
@@ -77,31 +59,9 @@ describe("a failing calculation over a held decider's choice of references, nest
     }),
   );
 
-  ["ABS", "INT"].forEach((wrapper) =>
-    INSIDE_BINDINGS.forEach(([binding, value]) =>
-      INSIDE_CORES.forEach((core) => {
-        const formula = `=LET(d,${binding},${nested(wrapper, core)})`;
-        it(`${formula.slice(0, 60)}… runs ${wrapper} as the value written in place`, () => {
-          const inPlace = handlerRuns(wrapper, `=${nested(wrapper, core.replaceAll("d", value))}`);
-          assert.ok(inPlace.runs < 2 * DEPTH, `${core} in place runs ${wrapper} once a level`);
-          assert.deepEqual(handlerRuns(wrapper, formula), inPlace);
-        });
-      }),
-    ),
-  );
-
   it("asks once about a call nested in choices, as main does", () => {
     const formula = `${"IF(TRUE,".repeat(DEPTH)}ABS(1)${",0)".repeat(DEPTH)}`;
     assert.equal(tableQuestions("ABS", formula), 1);
-  });
-
-  it("asks once about a call beside a range and a held one value, nested in choices", () => {
-    withHoldingScope((holdValue) => {
-      const held = holdValue(1, "1");
-      const formula = `${"IF(TRUE,".repeat(DEPTH)}ABS(1)+A1:A3+${held}${",0)".repeat(DEPTH)}`;
-      assert.equal(tableQuestions("ABS", formula), 1);
-      return 0;
-    });
   });
 
   it("still lifts a choice whose answer is a range", () => {
