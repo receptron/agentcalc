@@ -1,5 +1,8 @@
 // The release notes come from the ChangeLog: exactly the version's section, refused when a link would not resolve on the release page.
 
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -11,6 +14,7 @@ import {
   RELEASE_NOTES_BUDGET,
   relativeLinkTargets,
   releaseNotes,
+  taggedReleaseNotes,
 } from "../../scripts/releaseNotes.ts";
 
 const CHANGELOG = ["# ChangeLog", "", "## 1.1.0", "", "- New.", "", "## 1.0.10", "", "- Ten.", "", "## 1.0.1", "- One.", "", "## 1.0.0", "", "First."].join(
@@ -99,11 +103,13 @@ describe("relativeLinkTargets", () => {
 
 const URL = "https://github.com/o/r/blob/v1.1.0/docs/ChangeLog.md#110";
 const NPM = "📦 npm: [`agentcalc@1.1.0`](https://www.npmjs.com/package/agentcalc/v/1.1.0)";
-const POINTER = `The 1.1.0 notes are longer than a GitHub release allows; the full list is in the [ChangeLog](${URL}). The first entries follow.`;
+const POINTER = `The full notes for 1.1.0 are in the [ChangeLog](${URL}).`;
 // Longer than the pointer to the ChangeLog, so that dropping this entry is what brings the notes within a budget.
 const LONG_ENTRY_LENGTH = 1000;
 const ENTRIES = ["- First entry.", "  continued.", "- Second.", "", "  ```", "- not an entry", "  ```", `- Third ${"x".repeat(LONG_ENTRY_LENGTH)}.`];
 const SECTION = ENTRIES.join("\n");
+// Enough that every prefix held at once would run to gigabytes; four characters per entry.
+const DENSE_ENTRIES = 40_000;
 const shortened = (body: string): string => [POINTER, body, NPM].filter((part) => part !== "").join("\n\n") + "\n";
 
 describe("releaseNotes", () => {
@@ -156,6 +162,20 @@ describe("leadingEntries", () => {
       "",
     );
   });
+  it("keeps a lazy continuation, a quote and a quoted fence with the entry above them", () => {
+    const upTo = (limit: number) => (body: string) => body.length <= limit;
+    assert.equal(leadingEntries("- one\ncontinued\n- two", upTo("- one\ncontinued".length)), "- one\ncontinued");
+    assert.equal(leadingEntries("- one\ncontinued\n- two", upTo("- one\ncontinued".length - 1)), "");
+    assert.equal(leadingEntries("> ~~~\n> - code\n> ~~~\n- next", upTo("> ~~~\n> - code\n> ~~~".length)), "> ~~~\n> - code\n> ~~~");
+    assert.equal(leadingEntries("- a\n> quoted\n\n1. b\n## H\n* c", upTo("- a\n> quoted\n\n1. b".length)), "- a\n> quoted\n\n1. b");
+  });
+  it("finds the cut in a section of very many short entries", () => {
+    const lines = Array.from({ length: DENSE_ENTRIES }, () => "- a");
+    assert.equal(
+      leadingEntries(lines.join("\n"), (body) => body.length <= DENSE_ENTRIES),
+      lines.slice(0, DENSE_ENTRIES / 4).join("\n"),
+    );
+  });
   it("keeps a top-level fence and the lines inside it with the entry before it", () => {
     assert.equal(
       leadingEntries("- a\n```\n- b\n```\n- c", (body) => !body.includes("- c")),
@@ -170,5 +190,42 @@ describe("githubAnchor", () => {
     assert.equal(githubAnchor("2.0.0-beta.1"), "200-beta1");
     assert.equal(githubAnchor(" Unreleased Changes "), "unreleased-changes");
     assert.equal(githubAnchor(""), "");
+  });
+});
+
+describe("taggedReleaseNotes", () => {
+  it("links the ChangeLog section at the tag, and says whether the notes were shortened", () => {
+    assert.deepEqual(taggedReleaseNotes("- New.", "agentcalc", "1.1.0", "v1.1.0"), { notes: `- New.\n\n${NPM}\n`, shortened: false });
+    const long = `- ${"x".repeat(RELEASE_NOTES_BUDGET)}`;
+    const tagged = taggedReleaseNotes(long, "agentcalc", "1.1.0", "v1.1.0");
+    assert.equal(tagged.shortened, true);
+    assert.equal(
+      tagged.notes,
+      `The full notes for 1.1.0 are in the [ChangeLog](https://github.com/receptron/agentcalc/blob/v1.1.0/docs/ChangeLog.md#110).\n\n${NPM}\n`,
+    );
+  });
+});
+
+describe("writeReleaseNotes", () => {
+  const root = path.resolve(import.meta.dirname, "..", "..");
+  const run = (tag: string) =>
+    spawnSync(process.execPath, ["--import", "tsx", path.join(root, "scripts", "writeReleaseNotes.ts"), tag], { cwd: root, encoding: "utf8" });
+  const isManifest = (value: unknown): value is { name: string; version: string } =>
+    typeof value === "object" && value !== null && "name" in value && "version" in value && typeof value.name === "string" && typeof value.version === "string";
+  it("prints exactly the tagged notes on stdout, exits 0, and says on stderr only when it shortened them", () => {
+    const manifest: unknown = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+    assert.ok(isManifest(manifest));
+    const section = changelogSection(readFileSync(path.join(root, "docs", "ChangeLog.md"), "utf8"), manifest.version);
+    assert.ok(section !== null);
+    const expected = taggedReleaseNotes(section, manifest.name, manifest.version, `v${manifest.version}`);
+    const result = run(`v${manifest.version}`);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected.notes);
+    assert.equal(result.stderr.includes("notes exceed"), expected.shortened);
+  });
+  it("fails on a tag that is not the package's version", () => {
+    const result = run("v0.0.0-not-this");
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
   });
 });

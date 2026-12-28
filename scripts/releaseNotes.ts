@@ -83,8 +83,8 @@ export const githubAnchor = (heading: string): string =>
     .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, "")
     .replace(/\s/g, "-");
 
-// An entry starts at an unindented line: a list item, a heading or a paragraph at the top level of the section.
-const ENTRY_START = /^\S/;
+// An entry starts at an unindented list item or heading; any other line, a lazy continuation or a quote, stays with the entry above.
+const ENTRY_START = /^(?:[-*+]|\d{1,9}[.)]|#{1,6})(?:[ \t]|$)/;
 
 /** The line index after each top-level entry of a section; a fenced block never splits. */
 const entryEnds = (lines: string[]): number[] => {
@@ -93,16 +93,30 @@ const entryEnds = (lines: string[]): number[] => {
   return [...starts, lines.length];
 };
 
-/** The longest run of whole entries from the top of the section that `fits` accepts, or "" when not even the first does. */
+/** The largest index below `count` that `accepted` holds for, or -1; `accepted` must hold for every index below one it holds for. */
+const lastAccepted = (count: number, accepted: (index: number) => boolean): number => {
+  const range = { low: -1, high: count };
+  while (range.high - range.low > 1) {
+    const middle = Math.floor((range.low + range.high) / 2);
+    if (accepted(middle)) range.low = middle;
+    else range.high = middle;
+  }
+  return range.low;
+};
+
+/** The longest run of whole entries from the top that `fits` accepts, or "" when not even the first does; `fits` must accept any shorter run. */
 export const leadingEntries = (section: string, fits: (body: string) => boolean): string => {
   const lines = section.split(/\r?\n/);
-  const bodies = entryEnds(lines).map((end) => lines.slice(0, end).join("\n").trimEnd());
-  return bodies.findLast(fits) ?? "";
+  const ends = entryEnds(lines);
+  // Built per probe rather than all at once: every prefix of a long section together runs to gigabytes.
+  const bodyTo = (index: number): string => lines.slice(0, ends[index]).join("\n").trimEnd();
+  const last = lastAccepted(ends.length, (index) => fits(bodyTo(index)));
+  return last === -1 ? "" : bodyTo(last);
 };
 
 /** Notes that fit the budget: a link to the full section, the entries from the top that fit, and the npm link. */
 const shortenedReleaseNotes = (section: string, packageName: string, version: string, changelogUrl: string, budget: number): string => {
-  const pointer = `The ${version} notes are longer than a GitHub release allows; the full list is in the [ChangeLog](${changelogUrl}). The first entries follow.`;
+  const pointer = `The full notes for ${version} are in the [ChangeLog](${changelogUrl}).`;
   const notesWith = (body: string): string => [pointer, body, npmLine(packageName, version)].filter((part) => part !== "").join("\n\n") + "\n";
   return notesWith(leadingEntries(section, (body) => notesWith(body).length <= budget));
 };
@@ -111,4 +125,13 @@ const shortenedReleaseNotes = (section: string, packageName: string, version: st
 export const releaseNotes = (section: string, packageName: string, version: string, changelogUrl: string, budget = RELEASE_NOTES_BUDGET): string => {
   const full = fullReleaseNotes(section, packageName, version);
   return full.length <= budget ? full : shortenedReleaseNotes(section, packageName, version, changelogUrl, budget);
+};
+
+const REPOSITORY_URL = "https://github.com/receptron/agentcalc";
+
+/** The notes for a tag, linking the ChangeLog at that tag, and whether they had to be shortened. */
+export const taggedReleaseNotes = (section: string, packageName: string, version: string, tag: string): { notes: string; shortened: boolean } => {
+  const changelogUrl = `${REPOSITORY_URL}/blob/${tag}/docs/ChangeLog.md#${githubAnchor(version)}`;
+  const notes = releaseNotes(section, packageName, version, changelogUrl);
+  return { notes, shortened: notes !== fullReleaseNotes(section, packageName, version) };
 };
