@@ -42,12 +42,12 @@ describe("a choice decided by a draw, read by a function inspecting one value", 
       ["ISNUMBER(IF(RAND()>0.5,A11,RAND()))", true, 2],
       ["ISBLANK(IF(RAND()<0.5,A1,RAND()))", false, 1],
       ["ISBLANK(IF(RAND()<0.5,A11,RAND()))&RAND()", "TRUE0.8", 2],
+      ["ISNUMBER(IF(RAND()>0.5,RAND()+1,INDEX(A11,1)))", false, 1],
     ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), [expected, draws], String(formula)));
   });
 
   it("leaves any other choice as it was read before", () => {
     [
-      ["ISNUMBER(IF(RAND()>0.5,RAND()+1,INDEX(A11,1)))", true, 1],
       ["ISBLANK(IF(RAND()<0.5,A11:A12,RAND()))", false, 1],
       ["ISBLANK(IF(A1>0,A11,RAND()))", true, 0],
       ["ISBLANK(IF(RAND()>2,Sheet9!B2,A11))", "#REF!", 0],
