@@ -218,13 +218,39 @@ describe("a draw after a LET name, inside a call beside a table", () => {
   });
 });
 
+// Scripted draws for a catcher beside a table: its fallback draws once more where the caught calculation is read again.
+const CATCHER_SCRIPT = [0.3, 0.8, 0.6, 0.2];
+
+const SUM_TOLERANCE = 1e-12;
+
+const measuredByCatcher = (formula: string): { answer: unknown; draws: number } => withScriptedDraws(CATCHER_SCRIPT, () => answer(formula));
+
 describe("a second LET name bound to a calculation over a one-value name", () => {
-  it("decides a choice as the calculation's value written in place", () => {
+  it("is read as before when a lift reads that name inside its calculation", () => {
+    const asBefore = { answer: 4.6, draws: 2 };
+    ["SQRT(d)", "COUNTIF(A1:A3,d)/0", "ROW(d)"].forEach((binding) => {
+      const formula = `=LET(d,-1,t,${binding},SUM(IFERROR(t+RAND(),RAND())+{1;2}))`;
+      assert.deepEqual(measuredByCatcher(formula), asBefore, formula);
+    });
     expectAnswers([
-      ["=LET(d,1,t,COUNTIF(A1:A3,d),ROWS(IF(t,{1;2},{1;2;3})))", 2],
-      ["=LET(s,1>2,t,NOT(s),ROWS(IF(t,{1;2},{1;2;3})))", 2],
-      ["=ROWS(IF(NOT(1>2),{1;2},{1;2;3}))", 2],
+      ["=LET(d,1,t,COUNTIF(A1:A3,d),ROWS(IF(t,{1;2},{1;2;3})))", 3],
+      ["=LET(s,1>2,t,NOT(s),ROWS(IF(t,{1;2},{1;2;3})))", 3],
     ]);
+  });
+
+  it("is read as before when it holds an error: a lift still reads a held error", () => {
+    const heldNa = measuredByCatcher("=LET(d,NA(),SUM(IFERROR(ABS(d+RAND())+{1;2},RAND())))");
+    assert.deepEqual(heldNa, { answer: 1.4, draws: 3 });
+    const heldDivision = measuredByCatcher("=LET(d,1/0,SUM(IFERROR(SQRT(d)+RAND(),RAND())+{1;2}))");
+    assert.equal(heldDivision.draws, 1);
+    assert.ok(Math.abs(Number(heldDivision.answer) - 3.6) < SUM_TOLERANCE);
+  });
+
+  it("reads as the value written in place when no lift reads that name", () => {
+    const inPlace = measuredByCatcher("=SUM(IFERROR(SQRT(-1)+RAND(),RAND())+{1;2})");
+    ["=LET(d,-1,SUM(IFERROR(SQRT(d)+RAND(),RAND())+{1;2}))", "=LET(d,-1,t,d+1,SUM(IFERROR(SQRT(t-1)+RAND(),RAND())+{1;2}))"].forEach((formula) =>
+      assert.deepEqual(measuredByCatcher(formula), inPlace, formula),
+    );
   });
 });
 

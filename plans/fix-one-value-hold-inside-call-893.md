@@ -10,16 +10,21 @@ argument, answering the paired shape where the binding's text written in place a
 
 ## Rule
 
-Each lift decision in `registry.ts` (an elementwise or partly elementwise function, a choice's deciding arguments, a
-choice answering a table) skips an array operand that is a held value marked as answering one value, as its text written
-in place would be no array operand. A call lifts only where another of its operands may, and then over the same operands
-as before. Since the decision is recursive, a call over such holds alone (`ABS(d)`) is itself no array operand of the
-call around it, so the rule reaches every level without rescanning. `ROW` and `COLUMN`, which decide their own table
-question from their argument (`reference-math.ts` `spansSeveral`), ask it the same way (`liftsAsTable`); no other
-function's own table question reads an argument's table-ness.
-A held error is not skipped by these new decisions (`isLiftFreeHold`): a written error (`#N/A`, `"a"*1`) takes a
-draw after it as written in place, a failed call (`NA()`) does not, and the hold cannot tell the two apart, so a held
-error is read as on main. The choice decisions from #891 keep their rule (`isChoosingOperand`). The mark is still read only in the lift decisions;
+Stated as what is permitted; everything else reads as on main.
+
+A held value is **lift-free** (`oneValueHolds.ts` `isLiftFreeHold`) only when both hold:
+
+1. main marks it as answering one value (`writesOneValue` in `let-lambda.ts`). The mark is computed with every
+   lift-free hold read as a lift reads any other (`withLiftFreeHoldsLifted`), so the set of marked holds, and the #891
+   choice decisions that read it (`isChoosingOperand`), are exactly main's. A name bound to a calculation over a lift-free
+   name (`t = SQRT(d)`, `NOT(s)`, `COUNTIF(A1:A3,d)`, `ROW(d)`) is marked only where main marks it.
+2. its value is a number, text or logical. An error or a blank is never lift-free: a written error (`#N/A`) and a failed
+   call (`NA()`) take the draws after them differently written in place, and a hold cannot tell them apart.
+
+Each lift decision in `registry.ts` (an elementwise or partly elementwise function, and `ROW`/`COLUMN` asking their
+argument's table question through `liftsAsTable`) skips an array operand that is a lift-free hold. A call lifts only
+where another of its operands may, and then over the same operands as on main. Since the decision is recursive, a call
+over lift-free holds alone (`ABS(d)`) is no array operand of the call around it, at every level, without rescanning.
 `CALL_NAMES.answersTable` for `LET.VALUE` itself is unchanged, since how `SUM` or `AGGREGATE` reads a name written whole
 as an argument depends on it (#764).
 
@@ -29,9 +34,10 @@ as an argument depends on it (#764).
   choice, and alone, bound to a literal and to a draw, nested in `ABS` and `INT`: the wrapper's handler runs as often
   as with the value written in place, which is once a level.
 - `tests/engine/test_heldDeciderShape.ts`: the same placements under shape readers answer and draw as the binding's text
-  written in place, for one-value and table-capable bindings; a second name bound to `COUNTIF(A1:A3,d)` or `NOT(s)`
-  decides a choice as its value written in place; a draw after a held name inside a call beside a table, or after a held written error,
-  draws as written in place.
+  written in place, for one-value and table-capable bindings; a draw after a held name inside a call beside a table, or
+  after a held written error, draws as written in place. Both directions of the rule: a second name bound to a calculation
+  over a lift-free name, and a held error, read as on main (values pinned from main); a call over a lift-free name, alone
+  or through a second name main marks (`t = d+1`), reads as its value written in place.
 - `test_heldDeciderErrorNesting.ts` also asks once about a call beside a range and a held value nested in choices.
 
 - `tests/engine/test_catcherValueRangeEnd.ts`: a draw beside an elementwise call of a name (`RAND()/SQRT(d)`) in a

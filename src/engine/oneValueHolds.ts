@@ -1,11 +1,13 @@
 /**
  * The held values (`LET.VALUE(n)`) whose text answers no table where it is written: no array, range or call that may
  * answer one stands in it, and the value is not a table. A choosing function they decide is not lifted over its
- * arguments, as it would not be with that text written in place (registry.ts, `liftedOperands`).
+ * arguments, as it would not be with that text written in place (registry.ts, `liftedOperands`). Of those, the ones
+ * holding a number, text or logical are lift-free: no lift reads them, so a call over them alone lifts nothing.
  */
 
 const oneValueHolds = new Set<number>();
-const failedHolds = new Set<number>();
+const liftFreeHolds = new Set<number>();
+const liftFreeSuspended = { depth: 0 };
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
 const HELD_VALUE_CALLS = /(?<![\w.$])LET\.VALUE\(\s*(\d+)\s*\)/gi;
 
@@ -14,15 +16,15 @@ export const markOneValueHold = (number: number): void => {
   oneValueHolds.add(number);
 };
 
-/** Marks the held value numbered `number` as an error. */
-export const markFailedHold = (number: number): void => {
-  failedHolds.add(number);
+/** Marks the held value numbered `number`, already marked as answering one value, as one that no lift reads. */
+export const markLiftFreeHold = (number: number): void => {
+  liftFreeHolds.add(number);
 };
 
 /** Forgets the marks of the held value numbered `number`, once it is released. */
 export const releaseOneValueHold = (number: number): void => {
   oneValueHolds.delete(number);
-  failedHolds.delete(number);
+  liftFreeHolds.delete(number);
 };
 
 /** Whether `text` is nothing but a held value marked as answering one value. */
@@ -31,11 +33,20 @@ export function isOneValueHold(text: string): boolean {
   return match !== null && oneValueHolds.has(Number(match[1]));
 }
 
-/** Whether `text` is a held value marked as answering one value that is no error: a lift skips it, while a held error
- *  is still read where a lift would read it, so a draw beside it is taken as before. */
+/** Whether `text` is nothing but a held value a lift skips, as no lift reads its text written in place. */
 export function isLiftFreeHold(text: string): boolean {
   const match = HELD_VALUE_CALL.exec(text);
-  return match !== null && oneValueHolds.has(Number(match[1])) && !failedHolds.has(Number(match[1]));
+  return liftFreeSuspended.depth === 0 && match !== null && liftFreeHolds.has(Number(match[1]));
+}
+
+/** `read`'s answer with every lift reading the held values it would without lift-free holds. */
+export function withLiftFreeHoldsLifted<T>(read: () => T): T {
+  liftFreeSuspended.depth += 1;
+  try {
+    return read();
+  } finally {
+    liftFreeSuspended.depth -= 1;
+  }
 }
 
 /** `text` with each held value marked as answering one value written as `0`, which stands for one value as its own text
