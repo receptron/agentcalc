@@ -56,6 +56,7 @@ import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
+import { mayCalculateOffsetBaseAhead } from "./offsetBaseReadAhead";
 import { computedOffsetBases, computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
@@ -686,12 +687,18 @@ const readsAheadBesideChoice = (formula: string, blanked: string, referenceOf: R
   answersAlikeReadAhead(formula, blanked) &&
   (!computesAnOffsetBase(blanked) || offsetBasesAnswerReferences(formula, blanked, referenceOf));
 
-/** Whether every OFFSET reference a call computes in `formula` answers one reference through `referenceOf`; false
- *  without a reader or where none is found. */
+/** Whether every OFFSET reference a call computes in `formula` is calculated where it stands, may be calculated ahead
+ *  (offsetBaseReadAhead.ts) and answers one reference through `referenceOf`; false without a reader or where none is found. */
 function offsetBasesAnswerReferences(formula: string, blanked: string, referenceOf: ReferenceOf | undefined): boolean {
   const bases = computedOffsetBases(blanked);
   if (referenceOf === undefined || bases.length === 0) return false;
-  return bases.every(({ start, end }) => isSoleReference(referenceOf(formula.slice(start, end).trim()) ?? ""));
+  const held = heldBackPositions(blanked);
+  const mayCalculate = (base: string): boolean => mayCalculateOffsetBaseAhead(base, (name) => functionRegistry.hasFunction(name));
+  // A base held in an argument read only when needed is not calculated ahead: that branch may never be taken.
+  return bases.every(({ start, end }) => {
+    const base = formula.slice(start, end).trim();
+    return held[start] !== true && mayCalculate(base) && isSoleReference(referenceOf(base) ?? "");
+  });
 }
 
 const readsCallsAhead = (formula: string, blanked: string): boolean => !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);

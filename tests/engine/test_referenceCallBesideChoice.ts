@@ -10,6 +10,7 @@ import { closingBracket, closingBrackets, referenceCallAnswer, resolveReferenceC
 import { codeUnits } from "../../src/engine/codeUnits.ts";
 import { resolveChoiceRanges } from "../../src/engine/choiceRanges.ts";
 import { cellAt } from "./cellAccess.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 import { B2_A11, GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -223,6 +224,43 @@ describe("an OFFSET whose reference a choice computes, as a range end (#638)", (
   });
 });
 
+/** How often the function `name` is called while `formula` is calculated. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition, name);
+  const calls = { count: 0 };
+  functionRegistry.register({ ...definition, handler: (args, context) => ((calls.count += 1), definition.handler(args, context)) });
+  try {
+    answer(formula);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.count;
+}
+
+describe("an OFFSET whose computed reference offsetBaseReadAhead.ts does not permit (#638)", () => {
+  it("keeps main's #REF! for a reference on a missing sheet", () => {
+    expectAnswers([
+      ["=AREAS(OFFSET(IF(TRUE,Missing!A1),0,0))", "#REF!"],
+      ["=SUM(A1:OFFSET(IF(TRUE,Missing!A1),0,0))", "#REF!"],
+      ["=SUM(A1:OFFSET(IF(TRUE,Missing!A1),1/0,0))", "#REF!"],
+    ]);
+  });
+
+  it("leaves a reference in an untaken branch uncalculated, so the formula's own cell (A13) reads no circle", () => {
+    expectAnswers([["=IF(TRUE,42,SUM(A1:OFFSET(IF(A13,A1,A2),1,0)))", 42]]);
+  });
+
+  it("calls a sampler or a chart as often as main", () => {
+    const cases: readonly (readonly [string, string, number])[] = [
+      ["LHS", "=OFFSET(IF(SUM(REDUCE(1,A1,LHS))>0,A1,A2),0,0)+SUM(REDUCE(1,A1,LHS))", 2],
+      ["SAMPLE", "=ABS(OFFSET(IF(SUM(SAMPLE(A1:A2,1)),A1,A2),0,0),1)", 1],
+      ["SPARKLINE", '=IF(TRUE,"",OFFSET(IF(SPARKLINE(A1:A2)="",A1,A2),0,0))', 0],
+    ];
+    cases.forEach(([name, formula, count]) => assert.equal(callsOf(name, formula), count, formula));
+  });
+});
+
 describe("a reference call left for the piece holding it, or for its own evaluation", () => {
   it("leaves an OFFSET whose reference a call computes to OFFSET's own evaluation, as on main", () => {
     expectAnswers([
@@ -232,7 +270,7 @@ describe("a reference call left for the piece holding it, or for its own evaluat
       ["=SUM(OFFSET(INDEX(1/0,1),OFFSET(A1,IF(TRUE,0),0),0))", "#DIV/0!"],
       ["=SUM(OFFSET(INDEX(1/0,1),SUM(A1:INDEX(A1:A3,IF(TRUE,1))),0))", "#DIV/0!"],
       ['=SUM(OFFSET(INDEX(1/0,1),INDIRECT(IF(TRUE,"A1")),0))', "#DIV/0!"],
-      ['=SUM(A1:OFFSET(INDIRECT("A1"),IF(TRUE,1),0))', 12],
+      ['=SUM(A1:OFFSET(INDIRECT("A1"),IF(TRUE,1),0))', "#VALUE!"],
       ["=OFFSET(IF(TRUE,1/0),0,0)", "#DIV/0!"],
       ["=OFFSET(LET(x,#DIV/0!,x),0,0)", "#DIV/0!"],
       ["=SUM(A1:OFFSET(IF(TRUE,1/0),0,0))", "#DIV/0!"],

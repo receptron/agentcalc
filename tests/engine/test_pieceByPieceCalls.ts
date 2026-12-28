@@ -228,15 +228,21 @@ function openAt(text: string, at: number): { name: string; argument: number }[] 
 const heldByReading = (text: string, at: number): boolean =>
   openAt(text, at).some(({ name, argument }) => EVERY_ARGUMENT.includes(name) || LAZY_ARGUMENT[name] === argument);
 
-/** Whether every OFFSET's first argument opened in `text` ends, at a comma or its bracket. */
-const closesEveryOffsetBase = (text: string): boolean =>
-  [...text].every((char, at) => char !== "(" || openAt(text, at + 1).at(-1)?.name !== "OFFSET" || endsArgumentAfter(text, at));
-
-/** Whether the bracket opening at `open` of `text` sees its first argument end. */
-const endsArgumentAfter = (text: string, open: number): boolean => {
-  const depth = openAt(text, open + 1).length;
-  return [...text.slice(open + 1)].some((char, index) => (char === "," || char === ")" || char === "}") && openAt(text, open + 1 + index).length === depth);
+/** Where the bracket open innermost at `at` of `text` opens. */
+const openingOf = (text: string, at: number): number => {
+  const depth = openAt(text, at).length;
+  return [...text.slice(0, at)].findLastIndex((char, index) => (char === "(" || char === "{") && openAt(text, index + 1).length === depth);
 };
+
+/** Each OFFSET's first argument holding a call, read from the text before each position alone, in the order it ends. */
+const offsetBasesByReading = (text: string): { start: number; end: number }[] =>
+  [...text].flatMap((char, end) => {
+    const last = openAt(text, end).at(-1);
+    if (!(char === "," || char === ")" || char === "}") || last?.name !== "OFFSET" || last.argument !== 0) return [];
+    const start = openingOf(text, end) + 1;
+    const holdsCall = [...text.slice(start, end)].some((inner, at) => inner === "(" && CALL_NAME_BEFORE.test(text.slice(0, start + at)));
+    return holdsCall ? [{ start, end }] : [];
+  });
 
 const TRIALS = 400;
 
@@ -264,17 +270,10 @@ describe("generated: heldBackPositions", () => {
     );
   });
 
-  it(`lists a computed OFFSET reference wherever one is found, each an OFFSET's whole first argument (seed ${seed})`, () => {
+  it(`lists exactly each OFFSET's first argument holding a call, inner ones first (seed ${seed})`, () => {
     const random = seededRandom(seed);
-    Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) => {
-      const bases = computedOffsetBases(text);
-      const where = `seed ${seed}: ${JSON.stringify(text)}`;
-      bases.forEach(({ start, end }) => {
-        assert.deepEqual(openAt(text, end).at(-1), { name: "OFFSET", argument: 0 }, where);
-        assert.equal(openAt(text, start).length, openAt(text, end).length, where);
-        assert.ok(computesByReading(text.slice(0, end)), where);
-      });
-      if (bases.length === 0) assert.equal(computesAnOffsetBase(text) && closesEveryOffsetBase(text), false, where);
-    });
+    Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) =>
+      assert.deepEqual(computedOffsetBases(text), offsetBasesByReading(text), `seed ${seed}: ${JSON.stringify(text)}`),
+    );
   });
 });
