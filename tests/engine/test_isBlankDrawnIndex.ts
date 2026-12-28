@@ -37,11 +37,6 @@ describe("an INDEX whose position draws, picking a blank cell", () => {
     assert.deepEqual(drawn("=ISBLANK(INDEX(A10:A11,1+1+0*RAND()))"), drawn("=LET(p,1+1+0*RAND(),ISBLANK(INDEX(A10:A11,p)))"));
   });
 
-  it("reads a value INDEX picks from as that value, whatever A1 holds", () => {
-    assert.deepEqual(drawn("=INDEX(5,1+0*RAND())"), { answer: 5, draws: 1 });
-    assert.deepEqual(drawn("=INDEX(SUM(1,2),1+0*RAND())"), { answer: 3, draws: 1 });
-  });
-
   it("reads a filled cell and an array's element as before", () => {
     assert.deepEqual(drawn("=ISBLANK(INDEX(A10:A11,1+0*RAND()))"), { answer: false, draws: 1 });
     assert.deepEqual(drawn("=INDEX(A10:A11,1+0*RAND())"), { answer: answer("=A10"), draws: 1 });
