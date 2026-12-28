@@ -78,7 +78,18 @@ describe("a callback element read as one value", () => {
       ["=MAP(A11,LAMBDA(z,SUM(ISNUMBER(z))))", "=SUM(ISNUMBER(A11))"],
       ["=SCAN(0,A11,LAMBDA(a,z,SUM(ISNUMBER(z))))", "=SUM(ISNUMBER(A11))"],
       ["=REDUCE(0,A11,LAMBDA(a,z,SUM(ISNUMBER(z))))", "=SUM(ISNUMBER(A11))"],
+      ["=MAP(A11,LAMBDA(x,MAP(x,LAMBDA(z,SUM(ISNUMBER(z))))))", "=SUM(ISNUMBER(A11))"],
+      ["=MAP(A11,LAMBDA(x,SCAN(0,x,LAMBDA(a,z,MATCH({25},{10;20;30},IF(ISBLANK(z),0,2))))))", "=MATCH({25},{10;20;30},IF(ISBLANK(A11),0,2))"],
+      ["=MAP(A11,LAMBDA(x,REDUCE(0,x,LAMBDA(a,z,SUM(ISNUMBER(z))))))", "=SUM(ISNUMBER(A11))"],
     ].forEach(([element, written]) => assert.equal(answer(element ?? ""), answer(written ?? ""), element));
+  });
+
+  it("reads a written table's element as one value under every callback", () => {
+    [
+      "=SCAN(0,{1},LAMBDA(a,z,MATCH({25},{10;20;30},2*z)))",
+      "=REDUCE(0,{1},LAMBDA(a,z,MATCH({25},{10;20;30},2*z)))",
+      "=MAP({1},LAMBDA(x,MAP(x,LAMBDA(z,MATCH({25},{10;20;30},2*z)))))",
+    ].forEach((formula) => assert.equal(answer(formula), answer("=MATCH({25},{10;20;30},2*1)"), formula));
   });
 
   it("reads a held error as its written error literal", () => {

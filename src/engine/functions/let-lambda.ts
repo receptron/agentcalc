@@ -52,7 +52,7 @@ import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
-import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
+import { isOneValueHold, markOneValueHold, releaseOneValueHold, withOneValueHoldsWritten } from "../oneValueHolds";
 import { committedOccurrence, releaseOccurrence, reserveReference, type ReferenceResolver } from "../heldOccurrences";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
@@ -279,14 +279,19 @@ function tableSource(table: CellArray, holdings: Holdings, elementsAsWritten: bo
   };
 }
 
+const HELD_VALUE_IN_TEXT = /(?<![\w.$])LET\.VALUE\(/i;
+
+/** Whether an argument's elements are each one value as written in place: neither a bare cell, read with its blank as 0,
+ *  nor a held value not known to be one value, which may carry such a cell's element. */
+const elementsReadAsWritten = (arg: string): boolean => !isSoleReference(arg) && !HELD_VALUE_IN_TEXT.test(withOneValueHoldsWritten(arg));
+
 /** The elements an array argument hands a LAMBDA: a range's cells, else its value's; an argument written
  *  empty is one blank element, as LET binds a name written empty. */
 function elementSource(arg: string, context: FunctionContext, holdings: Holdings): ElementSource {
   const range = isSoleRangeReference(arg) ? rangeSource(arg) : null;
   if (range) return range;
   const value = normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context));
-  // A bare cell's value is read with its blank as 0, which the cell written in place is not.
-  return tableSource(isCellArray(value) ? value : [[value]], holdings, !isSoleReference(arg));
+  return tableSource(isCellArray(value) ? value : [[value]], holdings, elementsReadAsWritten(arg));
 }
 
 /** A function argument, called with the texts of its arguments. */

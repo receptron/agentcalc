@@ -22,8 +22,9 @@ call then read 2 with one lookup value, `#N/A`.
 - A drawing match type that fails is told to answer only values with its holds written in place, so an element's
   `IF(RAND()<0.7,1/0,z)` answers its error from one draw instead of being drawn again.
 - A held error reads as its written error literal: `LET(z,NA(),…z+RAND()…)` draws as `#N/A+RAND()` does.
-- A bare cell handed to a callback (`MAP(A11,…)`) is read from the sheet with its blank as 0, which the cell written
-  in place is not, so its element is not marked and reads as before.
+- An element is marked only where its source is written with no bare cell and no held value not known to be one
+  value: a bare cell (`MAP(A11,…)`) reads its blank as 0, which the cell written in place does not, and a held name may
+  carry such an element on (`MAP(A11,LAMBDA(x,MAP(x,…)))`). Those elements read as before.
 - A `SCAN` or `REDUCE` accumulator is not marked as one value (it may hold a table) and reads as before.
 - A text match type keeps its reading: `MATCH({25},{10;20;30},"2")` is `#N/A`, and so is the LET form, though the
   issue's table lists 2 for it; the issue's own column is "as written inline".
