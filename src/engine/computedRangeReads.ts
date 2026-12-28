@@ -151,20 +151,30 @@ const handsDrawOnly = (arg: string): boolean => holdsChoiceHandingDraw(arg, (nam
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
  *  once in the call (an operand written again, alone or inside another
  *  argument, draws on its own), no other argument may hand a callback, the call is one `keptCall` permits (a Database
- *  function reads criteria formulas through the same readers), its value is no error unless it draws (the call's own
- *  reading reports the failure behind one; a drawn one would be drawn anew), and `keepsOperand` permits it. */
+ *  function reads criteria formulas through the same readers), and `keepsOperand` permits it. A failure of an operand that
+ *  draws nothing is kept in `failures`, to be thrown again; a drawing one's is kept as its error value. */
 export const operandKeeper =
-  (name: string, args: readonly string[], values: Map<string, FormulaValue>) =>
-  (text: string, value: FormulaValue, afterFailure = false): void => {
+  (name: string, args: readonly string[], values: Map<string, FormulaValue>, failures: KeptFailures = new Map()) =>
+  (text: string, value: FormulaValue, afterFailure = false, failure?: unknown): void => {
     // Past Excel's argument count a failed probe does not replay its earlier operands, since each keep scans every argument.
     if (afterFailure && args.length > MAX_CALL_ARGUMENTS) return;
     const key = keptKey(text);
     const others = args.filter((arg) => keptKey(arg) !== key);
-    const lone = isCellArray(value) ? value[0]?.[0] : value;
     if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return;
+    if (!keepsOperand(text)) return;
+    // An operand that draws nothing answers alike when read again: its failure is thrown again, its error read again.
+    if (failure !== undefined && !drawsAnew(text)) {
+      failures.set(key, failure);
+      return;
+    }
     const oneCell = !isCellArray(value) || (value.length === 1 && value[0]?.length === 1);
-    if ((oneCell || drawsAnew(text)) && (!isSpreadsheetErrorValue(lone) || drawsAnew(text)) && keepsOperand(text)) values.set(key, value);
+    if (oneCell || drawsAnew(text)) values.set(key, value);
   };
+
+/** The failures of call operands a lift's probe read, by key, each thrown again where the call reads that operand. */
+export type KeptFailures = Map<string, unknown>;
+
+const NO_FAILURES: ReadonlyMap<string, unknown> = new Map();
 
 /** Whether `operandKeeper` keeps a whole drawing argument `text` of the call `name` over `args` for the call's own
  *  reading, decided from the text alone, so a value drawn for the call's lift is not drawn again where it falls back. */
@@ -355,9 +365,9 @@ const failingAtRangePlace =
 
 /** The value kept for `text`: one read ahead, or for a key in `drawnKeys` the value its first served reading draws,
  *  an error included, so no later reading of the call draws again. */
-function keptFinder(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys) {
+function keptFinder(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys, failures: ReadonlyMap<string, unknown>) {
   const kept = new Map(values);
-  const failed = new Map<string, unknown>();
+  const failed = new Map<string, unknown>(failures);
   const evaluate = context.evaluateKeepingBlanks;
   return (text: string): FormulaValue | undefined => {
     const key = keptKey(text);
@@ -384,9 +394,14 @@ function keptOrFailed(draw: () => FormulaValue, fail: (failure: unknown) => void
 
 // Only calls that answer tables go through evaluation in the flat range and criteria readers.
 // The one-cell table readers need shape information the ordinary evaluation already collapsed.
-export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys = NO_KEYS): EvaluatorContext {
-  if (!values.size && !drawnKeys.size) return context;
-  const found = keptFinder(context, values, drawnKeys);
+export function withComputedRanges(
+  context: EvaluatorContext,
+  values: ReadonlyMap<string, FormulaValue>,
+  drawnKeys: DrawnKeys = NO_KEYS,
+  failures: ReadonlyMap<string, unknown> = NO_FAILURES,
+): EvaluatorContext {
+  if (!values.size && !drawnKeys.size && !failures.size) return context;
+  const found = keptFinder(context, values, drawnKeys, failures);
   const whole = fromValues(found, context.evaluateValue !== undefined);
   const kept = fromValues(found, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined);
   const tables = failingAtRangePlace(found, drawnKeys);

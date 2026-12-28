@@ -234,8 +234,9 @@ const tablesInWrittenOrder = (operands: ArrayOperand[], context: EvaluatorContex
 const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] =>
   tables.map(({ value, isArray }) => (isArray === true && value !== undefined && !isCellArray(value) ? [[value]] : value));
 
-/** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading. */
-export type KeepOperand = (text: string, value: FormulaValue, afterFailure?: boolean) => void;
+/** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading; a failed
+ *  reading hands its error and the failure itself. */
+export type KeepOperand = (text: string, value: FormulaValue, afterFailure?: boolean, failure?: unknown) => void;
 
 /** A call to a function that takes one value in each argument, evaluated element by element over the
  *  arrays in its arguments. A range always counts, one cell included (`A1:A1` is `A1`). Null when
@@ -343,7 +344,7 @@ function failureHandedTo(keep: KeepOperand | undefined, { kind, text }: ArrayOpe
   try {
     return read();
   } catch (failure) {
-    if (kind === "call" && isFormulaError(failure)) keep?.(text, spreadsheetError(failure.display));
+    if (kind === "call" && isFormulaError(failure)) keep?.(text, spreadsheetError(failure.display), false, failure);
     throw failure;
   }
 }

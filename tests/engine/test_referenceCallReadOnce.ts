@@ -33,11 +33,11 @@ function maxCallsWhile(formula: string): { calls: number; answer: CellValue } {
 // once by the probes, the rest by the reader's own reading of the call.
 const READERS: readonly (readonly [string, CellValue, CellValue, number])[] = [
   ["SUM(x)", 1, "#REF!", 2],
-  ["LEN(x)", 1, "#REF!", 4],
+  ["LEN(x)", 1, "#REF!", 3],
   ["x+1", 2, "#REF!", 2],
   ['x&"!"', "1!", "#REF!", 2],
   ["COUNT(x)", 1, 0, 2],
-  ["ISERROR(x)", false, true, 4],
+  ["ISERROR(x)", false, true, 3],
   ['TEXTJOIN(",",TRUE,x)', "1", "#REF!", 2],
   ['SUMIF(x,">0")', 1, "#REF!", 3],
 ];
