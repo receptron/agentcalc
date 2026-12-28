@@ -1,21 +1,21 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mayResolveComputedOffset } from "../../src/engine/computedOffsetRule.ts";
+import { mayResolveComputedOffset, namesNoSheet } from "../../src/engine/computedOffsetRule.ts";
 
 describe("mayResolveComputedOffset", () => {
-  it("permits choosing, logical and reference calls deciding by written values over cells and bound names", () => {
+  it("permits choosing, logical and reference calls deciding by written values over cells", () => {
     [
       "OFFSET(IF(TRUE,A3),0,0)",
       "OFFSET(CHOOSE(1,A3),0,0)",
       "OFFSET(INDEX(A1:A4,IF(TRUE,2)),0,0)",
       "OFFSET(OFFSET(IF(TRUE,A1),1,0),1,0)",
-      "OFFSET(LET(x,B2,x),1,0)",
-      "OFFSET(LET(a,A1,b_c,IF(TRUE,a),b_c),1,0)",
       "OFFSET(INDEX((A1:A2,A3:A4),1,1,IF(1<0.5,1,2)),0,0)",
       "OFFSET(IF(NOT(FALSE),$A2,A$3),0,0,2,1)",
       "OFFSET(IFS(FALSE,A1,AND(TRUE,1<2),A2),0,0)",
       "OFFSET(SWITCH(2,1,A1,2,A2,A3),IF(TRUE,1),0)",
       "OFFSET(IF(TRUE,LOG10),0,0)",
+      "OFFSET(INDEX(A1:A4,IF(1<=2,CHOOSE(2,1,2))),0,0)",
+      "OFFSET(IF(1<>2,a1:b2),0,0)",
     ].forEach((text) => assert.equal(mayResolveComputedOffset(text), true, text));
   });
 
@@ -65,9 +65,13 @@ describe("mayResolveComputedOffset", () => {
   });
 });
 
-describe("mayResolveComputedOffset over names", () => {
-  it("refuses a name no LET binds, a LET name a cell could be read in, a name run on with a cell, and any space", () => {
+describe("mayResolveComputedOffset over names and forms outside its tree", () => {
+  it("refuses any name, LET with it, a name run on with a cell, and any space", () => {
     [
+      "OFFSET(LET(x,B2,x),1,0)",
+      "OFFSET(LET(a,A1,b_c,IF(TRUE,a),b_c),1,0)",
+      "OFFSET(LET(z,IF(TRUE,LET(x,A13,y,x,A1)),A1),0,0)",
+      "OFFSET(LET(z,IF(TRUE,LET(x,A13,LET(y,x,y))),A1),0,0)",
       "OFFSET(LET(x,A13foo,A1),0,0)",
       "OFFSET(LET(x,_A13,A1),0,0)",
       "OFFSET(LET(x,foo.A13,A1),0,0)",
@@ -83,5 +87,31 @@ describe("mayResolveComputedOffset over names", () => {
       "OFFSET(IF(TRUE (),A1),0,0)",
       "OFFSET(IF(TRUE,A1), 0,0)",
     ].forEach((text) => assert.equal(mayResolveComputedOffset(text), false, text));
+  });
+
+  it("refuses a cell off the grid, an empty argument, a chained comparison, and a group outside INDEX's area", () => {
+    [
+      "OFFSET(IF(TRUE,XFE1),0,0)",
+      "OFFSET(IF(TRUE,A1048577),0,0)",
+      "OFFSET(IF(TRUE,A1,),0,0)",
+      "OFFSET(IF(,A1),0,0)",
+      "OFFSET(IF(1<2<3,A1),0,0)",
+      "OFFSET(IF(TRUE,(A1)),0,0)",
+      "OFFSET(IF((TRUE),A1),0,0)",
+      "OFFSET(IF(TRUE,A1:B2:C3),0,0)",
+      "OFFSET(INDEX(A1:A4,AND(A1)),0,0)",
+      "OFFSET(IF(TRUE,A1),0,0)+1",
+      "OFFSET(IF(TRUE,A1),0,0) ",
+      "IF(TRUE,OFFSET(A1,0,0))",
+    ].forEach((text) => assert.equal(mayResolveComputedOffset(text), false, text));
+  });
+});
+
+describe("namesNoSheet", () => {
+  it("finds a sheet before a cell, plain or quoted, but not inside text or an error", () => {
+    assert.equal(namesNoSheet('=SUM(A1:OFFSET(IF(TRUE,A2),0,0),LEN("a!b"),IFERROR(#REF!,0))'), true);
+    ["=COUNTBLANK(Sheet2!A1:OFFSET(IF(TRUE,A2),0,0))", "=COUNTIF('Sheet2'!A1:OFFSET(IF(TRUE,A2),0,0),1)", "=SUM(Missing!A1:A2)"].forEach((formula) =>
+      assert.equal(namesNoSheet(formula), false, formula),
+    );
   });
 });

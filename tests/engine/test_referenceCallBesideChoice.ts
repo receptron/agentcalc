@@ -208,7 +208,6 @@ describe("an OFFSET whose reference a choice computes, as a range end (#638)", (
       ["=ROWS(OFFSET(IF(TRUE,A3),0,0):A4)", "=ROWS(A3:A4)"],
       ["=SUM(OFFSET(INDEX((A1:A2,A3:A4),1,1,IF(1<0.5,1,2)),0,0):A4)", "=SUM(OFFSET(INDEX((A1:A2,A3:A4),1,1,2),0,0):A4)"],
       ["=SUM(OFFSET(OFFSET(IF(TRUE,A1),1,0),1,0):A4)", "=SUM(A3:A4)"],
-      ["=SUM(A1:OFFSET(LET(x,B2,x),1,0))", "=SUM(A1:B3)"],
     ];
     pairs.forEach(([formula, written = ""]) => assert.deepEqual(answer(formula), answer(written), formula));
   });
@@ -327,6 +326,35 @@ describe("an OFFSET failing over a computed reference, run on from a name, or bo
   });
 });
 
+describe("an OFFSET whose computed reference is bound by LET or beside a sheet (#638)", () => {
+  // Each answer is origin/main's: a LET, and any formula naming a sheet, are read as before.
+  it("keeps a failed left end's error and one SUM past a LET alias of the formula's own cell", () => {
+    [
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(z,IF(TRUE,LET(x,A13,y,x,A1)),A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(z,IF(TRUE,LET(x,$A$13,y,x,A1)),A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(z,IFS(TRUE,LET(x,A13,y,x,A1)),A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(z,CHOOSE(1,LET(x,A13,y,x,A1)),A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(z,SWITCH(1,1,LET(x,A13,y,x,A1)),A1),0,0))",
+      "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(z,IF(TRUE,LET(x,A13,LET(y,x,y))),A1),0,0))",
+    ].forEach((formula) => {
+      assert.deepEqual(answer(formula), "#DIV/0!", formula);
+      assert.equal(callsOf("SUM", formula), 1, formula);
+    });
+    expectAnswers([["=SUM(A1:OFFSET(LET(x,B2,x),1,0))", "#VALUE!"]]);
+  });
+
+  it("answers as its other end on a sheet written out, and keeps a missing sheet's #REF!", () => {
+    expectAnswers([
+      ["=COUNTBLANK(Sheet2!A1:OFFSET(IF(TRUE,A2),0,0))", answer("=COUNTBLANK(Sheet2!A1:A2)")],
+      ["=COUNTIF(Sheet2!A1:OFFSET(IF(TRUE,A2),0,0),1)", answer("=COUNTIF(Sheet2!A1:A2,1)")],
+      ["=COUNTBLANK('Sheet2'!A1:OFFSET(IF(TRUE,A2),0,0))", answer("=COUNTBLANK('Sheet2'!A1:A2)")],
+      ["=COUNTIF('Sheet2'!A1:OFFSET(IF(TRUE,A2),0,0),1)", answer("=COUNTIF('Sheet2'!A1:A2,1)")],
+      ["=COUNTBLANK(Missing!A1:OFFSET(IF(TRUE,A2),0,0))", "#REF!"],
+      ["=COUNTIF(Missing!A1:OFFSET(IF(TRUE,A2),0,0),1)", "#REF!"],
+    ]);
+  });
+});
+
 describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638)", () => {
   it("reads the formula's own cell (A13) as a reference only, as written out", () => {
     assert.deepEqual(answer("=ROWS(OFFSET(IF(TRUE,A13),0,0):A13)"), answer("=ROWS(A13:A13)"));
@@ -390,7 +418,6 @@ const COMPUTING: readonly ((cell: string) => string)[] = [
   (cell) => `CHOOSE(2,A9,${cell})`,
   (cell) => `SWITCH(2,1,A9,2,${cell})`,
   (cell) => `IFS(FALSE,A9,NOT(FALSE),${cell})`,
-  (cell) => `LET(x,${cell},x)`,
   (cell) => `IF(AND(TRUE,1<2),${cell})`,
   (cell) => `OFFSET(IF(OR(FALSE),A9,${cell}),0,0)`,
 ];

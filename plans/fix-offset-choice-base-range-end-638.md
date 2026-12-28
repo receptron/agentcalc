@@ -11,17 +11,21 @@ range read as `#VALUE!`, though `=OFFSET(IF(TRUE,A3),0,0)` alone answers A3.
 
 Stated as what is permitted; any other formula is read as on main.
 
-- `computedOffsetRule.ts` (pure): `mayResolveComputedOffset` permits one OFFSET call whose reference a call computes when
-  it calls nothing but IF, IFS, CHOOSE, SWITCH, LET, INDEX, OFFSET, AND, OR and NOT; every argument those calls decide
-  by (a condition, a CHOOSE index, SWITCH's value and cases, INDEX and OFFSET positions and moves, all of AND/OR/NOT)
-  is read whole as numbers, logicals, comparisons, brackets and permitted calls, so no cell or name can hide in it;
-  every argument they answer (a branch, a choice, a LET binding or calculation, INDEX's area, OFFSET's reference) is
-  only a cell, a range of two cells, a name the LET around it binds (letters and underscores only) or a permitted call,
-  never a value, comparison or other name, and a
-  bracketed union only as INDEX's area, where INDEX picks one of it; and it names no sheet and holds no text, array,
-  arithmetic or space.
+- `computedOffsetTree.ts` (pure): the OFFSET call is read as a tree from the evaluator's own tokens
+  (`evaluatorFormTokens`): calls (a word with its `(` straight after it), cells on Excel's grid, ranges of two cells,
+  bracketed groups, written numbers and logicals, and one comparison of two operands. Any other token (a space, a
+  sheet, a name, text, an error, an array, arithmetic, an empty argument) leaves no tree, and the formula is read as on
+  main.
+- `computedOffsetRule.ts` (pure): `mayResolveComputedOffset` judges that tree by what is permitted: the call is OFFSET;
+  every call answering a reference is IF, IFS, CHOOSE, SWITCH, INDEX or OFFSET; each argument it decides by (a
+  condition, a CHOOSE index, SWITCH's value and cases, INDEX and OFFSET positions and moves) is written numbers and
+  logicals, at most one comparison, or IF, IFS, CHOOSE, SWITCH, AND, OR or NOT over such; each argument it answers is a
+  cell, a range of two cells or such a call, and a bracketed group only as INDEX's area. No name is permitted, so LET
+  is not (review round 7: an alias bound in a LET binding read the formula's own cell as a value).
   Such a call reads no cell's value (so no circle closes and no text is coerced against the clock's year), draws
   nothing, charts nothing and calls nothing back.
+- `namesNoSheet` (same file): a formula naming a sheet anywhere is read as on main (review round 7: a sheet on the
+  range's other end was joined across sheets into `#VALUE!`).
 - `referenceCalls.ts`: `readsAheadBesideChoice` reads the formula's reference calls ahead, as it would with no computed
   base, when a reader (`referenceOf`) is given and every outermost OFFSET whose reference a call computes is permitted
   and stands where the evaluator reads it: not in an argument read only when needed (`heldBackPositions`), nor in a
@@ -43,12 +47,22 @@ Stated as what is permitted; any other formula is read as on main.
 
 ## Checked
 
+- Round 8, the tree rule against origin/main over generated formulas (the earlier bases and places, plus LET aliases of
+  the formula's own cell inside a LET binding, bracketed and spaced calls, chained comparisons, empty arguments, and
+  places with `Sheet2!`, a quoted sheet or a missing sheet on the other end), on both grids: every changed answer equals
+  the formula with the reference written out; every added draw or clock read is one the written-out formula makes too;
+  no formula with a LET or name in the OFFSET, a sheet, a space, a chained comparison or an empty argument changes its
+  answer. Where a sheet stands on the other end, a range end may still be read through the reader alone, as review
+  round 6 noted, with main's answer.
 - Generated range ends and other places over computed bases (permitted and not: cells deciding, text cells, catchers,
   draws, INDIRECT, missing sheets, the formula's own cell), moves including cells, failures and a choice, in places
   including a failed left end, an arity-refused outer call, untaken and taken branches, an earlier `NA()`, `IFERROR`,
   `AREAS` and `COUNTBLANK`, on two grids (one with a text date and a cell reading the formula's own cell), old against
   new: every changed answer equals the formula with the base's reference written out; no draw or clock read is added;
   where an answer is unchanged, only the permitted calls are called more often.
+- Review round 7's repros keep main's answers and counts: a LET alias of the formula's own cell inside a LET binding
+  (through IF, IFS, CHOOSE, SWITCH and a nested LET), `COUNTBLANK` and `COUNTIF` over `Sheet2!A1:` or a missing sheet
+  before a computed OFFSET.
 - Review round 6's repros keep main's answers and counts: a spaced call in a LET binding, a sheet-qualified OFFSET,
   and an OFFSET after a full-width digit.
 - Review round 5's repros keep main's answers and counts: a LET binding to a name run on with a cell, taken or in an

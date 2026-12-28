@@ -4,7 +4,7 @@
  */
 
 import { standsUnread } from "./answersAlike";
-import { mayResolveComputedOffset } from "./computedOffsetRule";
+import { mayResolveComputedOffset, namesNoSheet } from "./computedOffsetRule";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { blankedLiterals } from "./percentOperator";
@@ -42,11 +42,13 @@ const standsAsCalls = (blanked: string): boolean =>
 
 /** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead
  *  (computedOffsetRule.ts, which judges those inside it) and is read where it stands: not in an argument read only when
- *  needed, nor in a call refused for its argument count; and every OFFSET stands as a call of its own. */
+ *  needed, nor in a call refused for its argument count; every OFFSET stands as a call of its own; and the formula
+ *  names no sheet. */
 export function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
   const held = heldBackPositions(blanked);
   return (
     standsAsCalls(blanked) &&
+    namesNoSheet(formula) &&
     outermostComputedOffsets(formula, blanked).every(({ start, call }) => {
       const readsHere = held[start] !== true && !standsUnread(blanked, start);
       return readsHere && mayResolveComputedOffset(call);
