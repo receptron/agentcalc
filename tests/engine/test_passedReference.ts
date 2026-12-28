@@ -45,6 +45,12 @@ const STUB_CELLS: Readonly<Record<string, FormulaValue>> = {
   "RAND()/0": DIV_ZERO_ERROR,
   "RAND()": 0.5,
   "RANDARRAY(2)/0": [[DIV_ZERO_ERROR], [DIV_ZERO_ERROR]],
+  "LET(x,IF(TRUE,A11,B2),x)": BLANK_ELEMENT,
+};
+// The reference a LET deciding a choice answers, as answeredReferences.ts reads it; the first answers what A11 does.
+const WRITTEN_LET_REFERENCES: Readonly<Record<string, string>> = {
+  "LET(x,IF(TRUE,A11,B2),x)": "A11",
+  "LET(DISAGREE,IF(TRUE,B2),DISAGREE)": "B2",
 };
 const stubEvaluate = (text: string): FormulaValue => {
   const passed = text.includes("DISAGREE") ? null : plainLetReference(text, takes);
@@ -53,6 +59,7 @@ const stubEvaluate = (text: string): FormulaValue => {
 const STUB_READER: PassingReader = {
   evaluateKeepingTables: stubEvaluate,
   takesLetArguments: takes,
+  letReference: (text) => WRITTEN_LET_REFERENCES[text] ?? null,
   namesMissingSheet: (text) => text.startsWith("Missing!"),
   answersAlike: (text) => !text.includes("RAND"),
   answersValue: (text) => answersValueByGrammar(text, (name) => functionRegistry.isBuiltIn(name)),
@@ -93,6 +100,12 @@ describe("directlyPassed", () => {
     assert.equal(directlyPassed("LET(x,B2,y,x,y)", reader), "B2");
     assert.equal(directlyPassed("LET(DISAGREE,B2,C3)", reader), null);
     assert.equal(directlyPassed("LET(x,F8,x)", reader), null);
+  });
+
+  it("passes the reference a LET answers with its choices decided, when the LET answers what it does", () => {
+    assert.equal(directlyPassed("LET(x,IF(TRUE,A11,B2),x)", reader), "A11");
+    assert.equal(directlyPassed("LET(DISAGREE,IF(TRUE,B2),DISAGREE)", reader), null);
+    assert.equal(directlyPassed("LET(x,IF(TRUE,B2),x+1)", reader), null);
   });
 
   it("passes nothing for any other form", () => {
@@ -285,6 +298,8 @@ describe("the issue's formulas", () => {
       ["=SUM(A1:IFERROR(B2,1))", A1_B2],
       ["=SUM(A1:IFNA(B2,1))", A1_B2],
       ["=SUM(A1:LET(x,B2,x))", A1_B2],
+      ["=SUM(A1:LET(x,B2,LET(y,x,y)))", A1_B2],
+      ["=SUM(A1:LET(x,7,B2))", A1_B2],
       ["=COUNTBLANK(A11:LET(x,B12,x))", 4],
       ["=SUM(A1:IF(TRUE,B2))", A1_B2],
       ["=COUNTBLANK(A11:IF(TRUE,B12))", 4],
@@ -408,10 +423,9 @@ describe("forms outside the permitted ones", () => {
       ["=ROWS(A1:CHOOSE(1,IFERROR(B2,1)))", "#VALUE!"],
       ["=COLUMNS(IF(TRUE,LET(x,C3,x)):A1)", "#VALUE!"],
       ["=SUM(A1:IFERROR(IF(TRUE,B2),1))", "#VALUE!"],
-      ["=SUM(A1:LET(x,B2,LET(y,x,y)))", "#VALUE!"],
-      ["=SUM(A1:LET(x,7,B2))", "#VALUE!"],
       ["=SUM(A1:LET(x,RAND(),B2))", "#VALUE!"],
       ["=COLUMNS(A1:LET(x,B2,x:x))", "#VALUE!"],
+      ["=COLUMNS(A1:LET(x,B2,LET(y,x:x,y)))", "#VALUE!"],
       ["=SUM(A1:IFERROR(Sheet2!B2,1))", "#VALUE!"],
       ["=ROWS(A1:IFNA(Missing!B2,D5))", "#REF!"],
       ["=SUM(A1:IFERROR(B2,Missing!A1))", "#REF!"],
