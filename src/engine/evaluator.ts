@@ -10,12 +10,9 @@ import {
   isCellCall,
   isSoleRangeLetCall,
   keepsDrawingArguments,
-  keepsDrawnArgument,
-  keepsOperand,
   keptTableIn,
   readAheadTableIn,
   operandKeeper,
-  readsAlikeAgain,
   type RangePlaceReads,
   withComputedRanges,
 } from "./computedRangeReads";
@@ -53,14 +50,9 @@ import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
-import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
-import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
-import { withOneValueHoldsWritten } from "./oneValueHolds";
-import { indexCallOverArray } from "./arrayIndexArea";
-import { countIfCallOverArray } from "./arrayCountIfRange";
-import { insideElements } from "./elementCalls";
+import { arrayOperands } from "./arrayExpression";
 import { rekeyedCall } from "./rewrittenCallKeys";
-import { carryReadAheadThroughRewrite, enterReadAheadArgument, keepsReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { carryReadAheadThroughRewrite, enterReadAheadArgument, leaveReadAheadArgument } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -73,7 +65,8 @@ import { stripOuterParens } from "./outerParens";
 import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
-import { takesArgumentCount } from "./functionArity";
+import { readsArguments, spreadScan } from "./callSpreadScan";
+import { overArrayCall } from "./overArrayCalls";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { answeredAheadOfMissingSheet, refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { advancedScan, type ScanPoint } from "./callScan";
@@ -115,14 +108,13 @@ import {
   namesMissingSheet,
   readsFirstAt,
 } from "./rangeArguments";
-import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
-import { sheetNameMatching } from "./sheetNames";
+import { callsNothing } from "./valueCallRangeEnd";
 import { isCellFormula } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
-import { liftedSpreadingDraws, operandsSpreadingDraws, type SpreadScan } from "./drawnOperands";
+import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
 import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
@@ -153,48 +145,6 @@ function deferredReadingOf(name: string, written: string, resolved: string, cont
   if (writtenName?.toUpperCase() !== name || argsStr === undefined || closesBeforeEnd(argsStr)) return undefined;
   const drawsOnlyInTables = drawsOnlyInRangeTables(name, parseFunctionArgs(argsStr), drawsOrSamples, isDrawnTableText);
   return drawsOnlyInTables ? drawnTableReading(reading, isDrawnTableText, (inner) => shapedValueOf(inner, { ...context, functionName: name })) : undefined;
-}
-
-// Calls taken element by element with an argument every element reads alike written once as calculated.
-const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = {
-  MATCH: matchCallOverArray,
-  INDEX: indexCallOverArray,
-  COUNTIF: countIfCallOverArray,
-};
-
-/** A call taken element by element with an argument every element reads alike written as calculated (arrayMatchType.ts,
- *  arrayIndexArea.ts, arrayCountIfRange.ts); null for a call written as it is taken. */
-function overArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
-  const rewritten = OVER_ARRAY_CALLS[funcName.toUpperCase()];
-  return rewritten === undefined ? null : rewritten(liftedCall(funcName, argsStr, formula, context));
-}
-
-/** An argument's value as a reading ahead already calculated it for this call (readAheadValues.ts), else calculated. */
-function readAheadOr(funcName: string, args: string[], context: EvaluatorContext): (text: string) => FormulaValue {
-  const calculated = failureAsValue(context.evaluateFormula);
-  return (text) => {
-    // The argument calculated is the last written so (INDEX's area, MATCH's match type), when two are written alike.
-    const at = args.findLastIndex((arg) => arg.trim() === text.trim());
-    const taken = takeReadAhead(context.currentCell, readAheadKey(funcName, args, at));
-    return taken === undefined ? calculated(text) : taken.value;
-  };
-}
-
-function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
-  const onKnownSheets = (text: string): boolean =>
-    namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null);
-  return {
-    name: funcName,
-    args: parseFunctionArgs(argsStr),
-    liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
-    liftsBeyondHeldValuesAt: (place) => argumentArrayOperands(withOneValueHoldsWritten(formula), CALL_NAMES, [place]).length > 0,
-    // Only where a value is kept, so a calculation with none costs no more stack than it did.
-    evaluate: keepsReadAhead(context.currentCell) ? readAheadOr(funcName, parseFunctionArgs(argsStr), context) : failureAsValue(context.evaluateFormula),
-    writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
-    onKnownSheets,
-    isPublicBuiltIn: (name) => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true,
-    withinElements: insideElements(context.currentCell),
-  };
 }
 
 /** The value of the call `fullMatch` written at `at` in `expr`, a blank element read as text where the call
@@ -325,8 +275,11 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
  * @param context - Evaluation context with cell/range accessors
  * @returns Evaluated result (number or string)
  */
-export const evaluateFormula = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
-  blankElementsAsZero(evaluateKeepingBlanks(writtenFormula, context));
+export function evaluateFormula(writtenFormula: string, context: EvaluatorContext): FormulaValue {
+  // Not through `evaluateKeepingBlanks`: a chain of cells each reading the next would hold its frame once per cell.
+  const named = definedNamesWrittenIn(writtenFormula, context);
+  return blankElementsAsZero(named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context)));
+}
 
 // Named LAMBDA calls written out one level per evaluation: past the recursion limit, #NUM!.
 const oneLevelDeeper = recursionLimit();
@@ -334,31 +287,17 @@ const oneLevelDeeper = recursionLimit();
 /** A formula's value as `evaluateFormula` answers it, an array's blank elements kept (blankElement.ts):
  *  only for the readers that tell one from a 0. */
 export function evaluateKeepingBlanks(writtenFormula: string, context: EvaluatorContext): FormulaValue {
-  // A defined name still standing is a named LAMBDA's call of itself: written out now, one recursion level deeper. A call
-  // in brackets is evaluated again without them, where it is written out, so that one call counts one level.
-  const expands = context.definedNames !== undefined && callInBrackets(writtenFormula.trim()) === null;
-  const named = expands && context.definedNames !== undefined ? withDefinedNames(writtenFormula, context.definedNames) : writtenFormula;
+  const named = definedNamesWrittenIn(writtenFormula, context);
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 
-/** `evaluateKeepingBlanks` past the defined names, which are written in. */
-/** How `liftedSpreadingDraws` scans the call `name` (`func`) written with `argsStr`, its arguments parsed once, when asked. */
-function spreadScan(name: string, func: FunctionDefinition, argsStr: string): SpreadScan {
-  const parsed: { args?: string[] } = {};
-  const args = (): string[] => (parsed.args ??= parseFunctionArgs(argsStr));
-  return {
-    names: CALL_NAMES,
-    isBuiltIn: (called) => functionRegistry.isBuiltIn(called),
-    keepsWhole: (text) => readsArguments(name, func, args()) && keepsDrawnArgument(name, args(), text),
-    readsAgain: (text) => readsAlikeAgain(name, args(), text),
-  };
+/** `writtenFormula` with its defined names written in, or itself when none is. */
+function definedNamesWrittenIn(writtenFormula: string, context: EvaluatorContext): string {
+  // A defined name still standing is a named LAMBDA's call of itself: written out now, one recursion level deeper. A call
+  // in brackets is evaluated again without them, where it is written out, so that one call counts one level.
+  const expands = context.definedNames !== undefined && callInBrackets(writtenFormula.trim()) === null;
+  return expands && context.definedNames !== undefined ? withDefinedNames(writtenFormula, context.definedNames) : writtenFormula;
 }
-
-/** Whether the call `name` (`func`) reads `writtenArgs` at all: one refusing an empty place, or given too few or too
- *  many arguments once its empty places are read, is refused before any is read. */
-const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: readonly string[]): boolean =>
-  refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
-  takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
 
 /** The answer `inlined` has before anything reads it, or null when it is read on. */
 function answeredEarly(inlined: string, context: EvaluatorContext): FormulaValue | null {
@@ -374,10 +313,40 @@ function answeredEarly(inlined: string, context: EvaluatorContext): FormulaValue
   );
 }
 
+/** What `callsEvaluated` reads: the answer, where one is settled ahead of the cell references, or the expression left. */
+type ReferencedReading = { answer: FormulaValue } | { expr: string };
+
+/** What `evaluateNamed` reads ahead of the formula's calls: the answer, where reading settles one, or the forms read on. */
+type NamedReading = { answer: FormulaValue } | { resolved: string; probe: UnionAnswer; written: WrittenForms; context: EvaluatorContext };
+
+/** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): FormulaValue {
+  // Read in a call that has returned: a chain of cells each reading the next holds only this frame's few values per cell.
+  const reading = namedReading(writtenFormula, givenContext);
+  if ("answer" in reading) return reading.answer;
+  const { resolved, probe, written, context } = reading;
+  // Entered in this frame, and a LET probe's holding only where one may be held: a chain of cells nests these per cell.
+  const evaluation = enterHandedEvaluation();
+  try {
+    // Calls, then references, read in sequence here: a frame calling both would stay under every call and cell read.
+    if (!mayHoldLetProbes(resolved)) {
+      const read = callsEvaluated(spreadUnionArguments(resolved, probe), written, context);
+      return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
+    }
+    return withLetProbesHolding(resolved, context, probe, (answer) => {
+      const read = callsEvaluated(spreadUnionArguments(resolved, answer), written, context);
+      return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
+    });
+  } finally {
+    leaveHandedEvaluation(evaluation);
+  }
+}
+
+/** `writtenFormula` read as `evaluateNamed` reads it ahead of the formula's calls. */
+function namedReading(writtenFormula: string, givenContext: EvaluatorContext): NamedReading {
   const firstRead = namedFormRead(writtenFormula, givenContext);
   const early = answeredEarly(firstRead, givenContext);
-  if (early !== null) return early;
+  if (early !== null) return { answer: early };
   // A union of literal member calls reads as its members' references written in their place, the cell's own formula
   // too, read on in this frame: a call would hold one more frame per cell a chain of them reads.
   const unions = unionMembersWrittenIn(firstRead, givenContext);
@@ -385,338 +354,26 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   const context = rewritesRoot ? { ...givenContext, rootFormula: unions } : givenContext;
   const inlined = unions === firstRead ? firstRead : namedFormRead(unions, context);
   const again = unions === firstRead ? null : answeredEarly(inlined, context);
-  if (again !== null) return again;
+  if (again !== null) return { answer: again };
   // A reading nested in the cell looks back at its formula as read here (ownFormulaRead.ts).
   noteOwnFormulaRead(inlined, context);
   // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
   const held = evaluatedWithDecisionsHeld(inlined, context, standingFor(isCellPart(writtenFormula, givenContext), context));
-  if (held !== null) return held;
+  if (held !== null) return { answer: held };
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
   const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
   const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(writtenFormula, givenContext) };
-  // Entered in this frame, and a LET probe's holding only where one may be held: a chain of cells nests these per cell.
-  const evaluation = enterHandedEvaluation();
-  try {
-    if (!mayHoldLetProbes(resolved)) return evaluateReferenced(spreadUnionArguments(resolved, probe), written, context);
-    return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
-  } finally {
-    leaveHandedEvaluation(evaluation);
-  }
+  return { resolved, probe, written, context };
 }
 
 const standingFor = cellStanding(evaluateKeepingBlanks);
 
-/** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
-function evaluateReferenced(referenced: string, written: WrittenForms, context: EvaluatorContext): FormulaValue {
-  const { inlined, resolved, ranges, isCellPart } = written;
-  // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
-  const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
-  // Read as the calls are, after the rewrites above.
-  const cellCalls = (): readonly WrittenCall[] => (isCellPart() ? topLevelCalls(formula) : []);
-  // A formula that is one string literal is its text. Only one: `"a"="b"` also
-  // starts and ends with a quote, and is a comparison.
-  const trimmed = formula.trim();
-  // A union of references (`(A1,B1)`) has no value of its own: only a function that reads its areas can use it.
-  if (isUnion(trimmed)) return VALUE_ERROR;
-  if (isLoneLiteral(trimmed)) return literalText(trimmed);
-
-  const loneError = loneWrittenError(trimmed);
-  if (loneError !== undefined) return spreadsheetError(loneError);
-  // A range decided by a value or an error is that answer, whichever reader the formula would go on to.
-  const decidedAtStart = decidedRange(formula);
-  if (decidedAtStart !== undefined) throw rangeFailure(formula, decidedAtStart, context);
-
-  // A formula that is a range and nothing else, perhaps in brackets, answers its cells, each as `=A1` reads it.
-  const range = stripOuterParens(trimmed);
-  if (isSoleRangeReference(range)) {
-    if (refusesRangeAnswer(range, context)) return SPILL_ERROR;
-    const cells = (context.getRangeValuesRaw ? rowsOfRange(range, context.getRangeValuesRaw) : null) ?? context.getRangeGrid?.(range);
-    if (cells) return normalizedValue(cells);
-  }
-  const bracketedCall = callInBrackets(trimmed);
-  if (bracketedCall !== null) return evaluateKeepingBlanks(bracketedCall, context);
-
-  // Check if it's a SIMPLE function call (not a complex expression)
-  // We need to ensure the formula is JUST a function, not "FUNC(...) + something"
-  // A sole call padded with spaces writing a LET it may keep is that call, read as the cell's own where the formula is.
-  if (trimmed !== formula && isSoleRangeLetCall(trimmed)) return standingFor(isCellPart(), context)(trimmed);
-  const [, funcName, argsText] = formula.match(SIMPLE_CALL) ?? [];
-  if (funcName !== undefined && argsText !== undefined && isCallableName(funcName)) {
-    const isValidFunction = !closesBeforeEnd(argsText);
-
-    // Normalize function name to uppercase for registry lookup
-    const normalizedFuncName = funcName.toUpperCase();
-    const func = functionRegistry.get(normalizedFuncName);
-
-    if (func && isValidFunction) {
-      // An argument ending its range at an INDEX call is read as the reference it picks, in turn, before anything reads it.
-      const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
-      // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
-      const withReferences = referencedOperands(call, lifted, context);
-      if (withReferences !== call) {
-        carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));
-        return standingFor(isCellPart(), context)(withReferences);
-      }
-      const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
-      if (rewrittenOverArray !== null) return standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray);
-      const liftedValue =
-        lifted.length > 0
-          ? evaluateCallOverArrays(
-              call,
-              lifted,
-              context,
-              errorElementsFor(normalizedFuncName),
-              blankAnswerFor(normalizedFuncName, context),
-              operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges),
-            )
-          : null;
-      if (liftedValue !== null) return liftedValue;
-
-      const writtenArgs = parseFunctionArgs(argsStr);
-      const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
-      const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
-      // The early error checks read an operand the lift probe drew from its kept value, not from a new draw.
-      const liftKept = withComputedRanges(context, ranges);
-      if (refusedEmpty !== undefined) {
-        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), liftKept);
-        refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
-        throw refusal;
-      }
-      const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
-      const args = callArgumentsAsReferences(normalizedFuncName, handedArgs, context);
-
-      // Validate argument count
-      if (func.minArgs !== undefined && args.length < func.minArgs) {
-        throw tooFewArgumentsError(normalizedFuncName, func.minArgs);
-      }
-      if (func.maxArgs !== undefined && args.length > func.maxArgs) {
-        throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
-      }
-      const rangePlaceReads: RangePlaceReads = new Map();
-      const reading = rangeReadingOf(context, ranges, rangePlaceReads);
-      const earlierError = errorReadOnce(liftKept, ranges);
-      // A drawing range argument settled where it is read is written into `args` as what it read as.
-      const rangeError = errorAtRangeArgument(
-        normalizedFuncName,
-        args,
-        earlierError,
-        settlingRangeError(
-          normalizedFuncName,
-          args,
-          {
-            evaluator: context,
-            tests: settlingTests(reading),
-            written: isWholeCellCall(normalizedFuncName, written, context) ? handedArgs : undefined,
-          },
-          earlierError,
-          (arg, place) =>
-            computedRangeError(arg, reading, () =>
-              readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
-            ),
-        ),
-        deferredReadingOf(normalizedFuncName, inlined, resolved, context, reading),
-      );
-      if (rangeError !== undefined) {
-        refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
-        throw propagatedError(rangeError);
-      }
-      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls), handedArgs);
-      const readers = withComputedRanges(context, ranges, drawnKeys);
-      const readAhead: ReadAhead = new Map();
-      if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
-        refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
-        return VALUE_ERROR;
-      }
-
-      // Execute function with context. Only a function that says it may answer a table answers one.
-      const result = answeredAheadOfMissingSheet(normalizedFuncName, args, failsWhole, () =>
-        finiteAnswer(
-          func.handler(args, {
-            functionName: normalizedFuncName,
-            getCellValue: context.getCellValue,
-            getRangeValues: readers.getRangeValues,
-            getRangeValuesRaw: readers.getRangeValuesRaw,
-            getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
-            getFilledRangeValues: readers.getFilledRangeValues,
-            getCriteriaRangeCells: readers.getCriteriaRangeCells,
-            getSparseRangeValues: context.getSparseRangeValues,
-            getRowLocalExpression: context.getRowLocalExpression,
-            countFilledCells: context.countFilledCells,
-            evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
-            evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
-            evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
-            getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
-            keptTableOf: keptTableIn(ranges, args),
-            readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
-            getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
-            evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
-            evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
-            evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
-            getRangeGrid: readers.getRangeGrid,
-            getRangeGridCells: context.getRangeGridCells,
-            valueOnlyRange: context.valueOnlyRange,
-            isCellEmpty: context.isCellEmpty,
-            argumentsAsHanded: handingArguments(context).argumentsAsHanded,
-            isBlankReference: (arg) => {
-              const ref = loneReference(arg);
-              return ref !== null && context.isCellEmpty?.(ref) === true;
-            },
-            preferDDMMYYYY: context.preferDDMMYYYY,
-            monthFirstDates: context.monthFirstDates,
-            isCellFormula: isWholeCellCall(normalizedFuncName, written, context),
-            evaluatorContext: context,
-            currentCell: context.currentCell,
-            currentSheet: context.currentSheet,
-            cellFormula: context.cellFormula,
-            answeringFormula: context.answeringFormula,
-            cellFormat: context.cellFormat,
-            shownFormatAt: context.shownFormatAt,
-            sheetNames: context.sheetNames,
-            spillAreaOf: context.spillAreaOf,
-            rowHiding: context.rowHiding,
-            pivotTableAt: context.pivotTableAt,
-            drawSparkline: context.drawSparkline,
-            attachFormat: context.attachFormat,
-            refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
-          }),
-        ),
-      );
-      if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
-      return answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName, args, holdsTable));
-    }
-
-    // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
-    // registered function is an unrecognized name — Excel's #NAME?. Surfacing
-    // it here also stops the arithmetic path below from recursing on it forever
-    // and leaving the literal text in the cell (#2359).
-    if (isValidFunction && !func) {
-      throw nameError(normalizedFuncName);
-    }
-  }
-
-  // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
-  // A range waiting on a call's answer is no array: the calls are evaluated in turn below and the range then decided.
-  const operands = rangeAwaitsCall(formula) ? [] : arrayOperands(formula, CALL_NAMES);
-  if (operands.length > 0) {
-    const withReferences = referencedOperands(formula, operands, context);
-    if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
-    return evaluateOverArrays(
-      formula,
-      operandsSpreadingDraws(formula, CALL_NAMES, (name) => functionRegistry.isBuiltIn(name)),
-      context,
-    );
-  }
-
-  // Handle simple arithmetic expressions with cell references
-  // First, replace any function calls within the expression
-  let expr = formula;
-
-  // Find and evaluate function calls (e.g., TODAY(), SUM(A1:A10), LOWER(A1), etc.)
-  // Use a simpler approach: find function names followed by parentheses
-  // and manually parse the matching closing parenthesis
-  let searchIndex = 0;
-  let scanPoint: ScanPoint | undefined;
-
-  while (searchIndex < expr.length) {
-    scanPoint = advancedScan(scanPoint, { text: expr, at: searchIndex });
-    // A call written inside a string literal is text, not a call.
-    if (expr[searchIndex] === '"' || expr[searchIndex] === "'") {
-      searchIndex = endOfStringLiteral(expr, searchIndex);
-      continue;
-    }
-    const [, calledName] = expr.substring(searchIndex).match(CALL_START) ?? [];
-    const nameStart = calledName === undefined ? searchIndex : nameStartBefore(expr, searchIndex);
-    if (nameStart < searchIndex) throw undefinedNameError(expr.slice(nameStart, searchIndex + (calledName ?? "").length));
-    if (calledName === undefined || !isCallableName(calledName)) {
-      // No more functions found, move to next character
-      searchIndex++;
-      if (searchIndex >= expr.length) break;
-      continue;
-    }
-
-    const funcStartIndex = searchIndex;
-    const argsStartIndex = searchIndex + calledName.length + 1;
-
-    // Find matching closing parenthesis
-    let depth = 1;
-    let argsEndIndex = argsStartIndex;
-    let inString = false;
-    let stringChar = "";
-
-    while (argsEndIndex < expr.length && depth > 0) {
-      const char = expr[argsEndIndex];
-      // Track string boundaries
-      if ((char === '"' || char === "'") && !isEscapedAt(expr, argsEndIndex)) {
-        if (!inString) {
-          inString = true;
-          stringChar = char;
-        } else if (char === stringChar) {
-          inString = false;
-          stringChar = "";
-        }
-      }
-
-      // Only count parens outside of strings
-      if (!inString) {
-        if (char === "(") depth++;
-        else if (char === ")") depth--;
-      }
-      argsEndIndex++;
-    }
-
-    if (depth === 0) {
-      const fullMatch = expr.substring(funcStartIndex, argsEndIndex);
-      // A value before a range operator fails the range before the call after it is evaluated, or even looked into.
-      const decidedBefore = decidedRange(expr, funcStartIndex);
-      if (decidedBefore !== undefined) throw rangeFailure(expr, decidedBefore, context);
-      // A call answering an empty cell is written as its reference, read below as the cell is.
-      const blankCell = blankChosenBy(fullMatch, context);
-      if (blankCell !== null) {
-        expr = expr.substring(0, funcStartIndex) + blankCell + expr.substring(argsEndIndex);
-        searchIndex = funcStartIndex + blankCell.length;
-        continue;
-      }
-      const beside = besideRangeOperator(expr, funcStartIndex, argsEndIndex);
-      // An INDEX taken element by element is read for its reference and calculated in one scope, so its area is drawn
-      // once; read inline, as OFFSET's base is, so a chain of cells costs no more stack than it did.
-      const lifted = beside ? liftedIndexCall(fullMatch) : null;
-      const read: { reference?: string | null; value?: { result: CellValue } } = {};
-      if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
-      try {
-        read.reference = beside ? calledReference(fullMatch, context) : null;
-        if (lifted !== null && read.reference === null) read.value = { result: callValue(expr, fullMatch, funcStartIndex, context) };
-      } finally {
-        if (lifted !== null) leaveReadAheadArgument();
-      }
-      const { reference: operandReference = null } = read;
-      // With the call written as its reference, the formula is read afresh: it may now be a range, or an array over one.
-      if (operandReference !== null)
-        return evaluateKeepingBlanks(
-          joinedAtRangeOperator(expr.substring(0, funcStartIndex), operandReference, expr.substring(argsEndIndex), context.currentSheet),
-          context,
-        );
-      const result = read.value === undefined ? callValue(expr, fullMatch, funcStartIndex, context) : read.value.result;
-      // A nested call that errored poisons the expression the same way an
-      // errored reference does — substituting it produced `"#NUM!"+1` text.
-      // Only the error VALUE counts: text that merely spells an error (CONCAT)
-      // is an ordinary operand.
-      if (isSpreadsheetErrorValue(result)) throw failureAt(expr, funcStartIndex, propagatedError(result.code), context);
-      // A string result is rendered like a cell's text, escapes included — wrapped
-      // in bare quotes, a result holding `"` or ending in `\` broke the expression.
-      // Numbers and booleans are wrapped in parentheses.
-      // A blank element stays written as its call until the comparison sides are read (blankOperands.ts).
-      const replacement = isBlankElement(result) ? BLANK_ELEMENT_CALL : typeof result === "string" ? renderOperand(result) : bracketedOperand(result);
-      expr = expr.substring(0, funcStartIndex) + replacement + expr.substring(argsEndIndex);
-      // Continue from after the replacement
-      searchIndex = funcStartIndex + replacement.length;
-    } else {
-      searchIndex++;
-    }
-  }
+/** `expr`, its calls evaluated, with its cell references read: its answer. */
+function referencesEvaluated(evaluated: string, context: EvaluatorContext): FormulaValue {
+  let expr = evaluated;
 
   const decided = decidedRange(expr);
   if (decided !== undefined) throw rangeFailure(expr, decided, context);
@@ -803,4 +460,320 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
   }
 
   return leftoverAnswer(expr);
+}
+
+/** `referenced` read up to its cell references, its calls evaluated: its answer, where one is settled first, or the expression left. */
+function callsEvaluated(referenced: string, written: WrittenForms, context: EvaluatorContext): ReferencedReading {
+  const { inlined, resolved, ranges, isCellPart } = written;
+  // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
+  const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
+  // Read as the calls are, after the rewrites above.
+  const cellCalls = (): readonly WrittenCall[] => (isCellPart() ? topLevelCalls(formula) : []);
+  // A formula that is one string literal is its text. Only one: `"a"="b"` also
+  // starts and ends with a quote, and is a comparison.
+  const trimmed = formula.trim();
+  // A union of references (`(A1,B1)`) has no value of its own: only a function that reads its areas can use it.
+  if (isUnion(trimmed)) return { answer: VALUE_ERROR };
+  if (isLoneLiteral(trimmed)) return { answer: literalText(trimmed) };
+
+  const loneError = loneWrittenError(trimmed);
+  if (loneError !== undefined) return { answer: spreadsheetError(loneError) };
+  // A range decided by a value or an error is that answer, whichever reader the formula would go on to.
+  const decidedAtStart = decidedRange(formula);
+  if (decidedAtStart !== undefined) throw rangeFailure(formula, decidedAtStart, context);
+
+  // A formula that is a range and nothing else, perhaps in brackets, answers its cells, each as `=A1` reads it.
+  const range = stripOuterParens(trimmed);
+  if (isSoleRangeReference(range)) {
+    if (refusesRangeAnswer(range, context)) return { answer: SPILL_ERROR };
+    const cells = (context.getRangeValuesRaw ? rowsOfRange(range, context.getRangeValuesRaw) : null) ?? context.getRangeGrid?.(range);
+    if (cells) return { answer: normalizedValue(cells) };
+  }
+  const bracketedCall = callInBrackets(trimmed);
+  if (bracketedCall !== null) return { answer: evaluateKeepingBlanks(bracketedCall, context) };
+
+  // Check if it's a SIMPLE function call (not a complex expression)
+  // We need to ensure the formula is JUST a function, not "FUNC(...) + something"
+  // A sole call padded with spaces writing a LET it may keep is that call, read as the cell's own where the formula is.
+  if (trimmed !== formula && isSoleRangeLetCall(trimmed)) return { answer: standingFor(isCellPart(), context)(trimmed) };
+  const [, funcName, argsText] = formula.match(SIMPLE_CALL) ?? [];
+  if (funcName !== undefined && argsText !== undefined && isCallableName(funcName)) {
+    const isValidFunction = !closesBeforeEnd(argsText);
+
+    // Normalize function name to uppercase for registry lookup
+    const normalizedFuncName = funcName.toUpperCase();
+    const func = functionRegistry.get(normalizedFuncName);
+
+    if (func && isValidFunction) {
+      // An argument ending its range at an INDEX call is read as the reference it picks, in turn, before anything reads it.
+      const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
+      // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
+      const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
+      const withReferences = referencedOperands(call, lifted, context);
+      if (withReferences !== call) {
+        carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));
+        return { answer: standingFor(isCellPart(), context)(withReferences) };
+      }
+      const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
+      if (rewrittenOverArray !== null)
+        return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray) };
+      const liftedValue =
+        lifted.length > 0
+          ? evaluateCallOverArrays(
+              call,
+              lifted,
+              context,
+              errorElementsFor(normalizedFuncName),
+              blankAnswerFor(normalizedFuncName, context),
+              operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges),
+            )
+          : null;
+      if (liftedValue !== null) return { answer: liftedValue };
+
+      const writtenArgs = parseFunctionArgs(argsStr);
+      const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
+      const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+      // The early error checks read an operand the lift probe drew from its kept value, not from a new draw.
+      const liftKept = withComputedRanges(context, ranges);
+      if (refusedEmpty !== undefined) {
+        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), liftKept);
+        refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
+        throw refusal;
+      }
+      const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
+      const args = callArgumentsAsReferences(normalizedFuncName, handedArgs, context);
+
+      // Validate argument count
+      if (func.minArgs !== undefined && args.length < func.minArgs) {
+        throw tooFewArgumentsError(normalizedFuncName, func.minArgs);
+      }
+      if (func.maxArgs !== undefined && args.length > func.maxArgs) {
+        throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
+      }
+      const rangePlaceReads: RangePlaceReads = new Map();
+      const reading = rangeReadingOf(context, ranges, rangePlaceReads);
+      const earlierError = errorReadOnce(liftKept, ranges);
+      // A drawing range argument settled where it is read is written into `args` as what it read as.
+      const rangeError = errorAtRangeArgument(
+        normalizedFuncName,
+        args,
+        earlierError,
+        settlingRangeError(
+          normalizedFuncName,
+          args,
+          {
+            evaluator: context,
+            tests: settlingTests(reading),
+            written: isWholeCellCall(normalizedFuncName, written, context) ? handedArgs : undefined,
+          },
+          earlierError,
+          (arg, place) =>
+            computedRangeError(arg, reading, () =>
+              readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
+            ),
+        ),
+        deferredReadingOf(normalizedFuncName, inlined, resolved, context, reading),
+      );
+      if (rangeError !== undefined) {
+        refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
+        throw propagatedError(rangeError);
+      }
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args, () => isCellCall(normalizedFuncName, writtenArgs, cellCalls), handedArgs);
+      const readers = withComputedRanges(context, ranges, drawnKeys);
+      const readAhead: ReadAhead = new Map();
+      if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
+        refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
+        return { answer: VALUE_ERROR };
+      }
+
+      // Execute function with context. Only a function that says it may answer a table answers one.
+      const result = answeredAheadOfMissingSheet(normalizedFuncName, args, failsWhole, () =>
+        finiteAnswer(
+          func.handler(args, {
+            functionName: normalizedFuncName,
+            getCellValue: context.getCellValue,
+            getRangeValues: readers.getRangeValues,
+            getRangeValuesRaw: readers.getRangeValuesRaw,
+            getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
+            getFilledRangeValues: readers.getFilledRangeValues,
+            getCriteriaRangeCells: readers.getCriteriaRangeCells,
+            getSparseRangeValues: context.getSparseRangeValues,
+            getRowLocalExpression: context.getRowLocalExpression,
+            countFilledCells: context.countFilledCells,
+            evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
+            evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
+            evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
+            getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
+            keptTableOf: keptTableIn(ranges, args),
+            readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
+            getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
+            evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
+            evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
+            evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
+            getRangeGrid: readers.getRangeGrid,
+            getRangeGridCells: context.getRangeGridCells,
+            valueOnlyRange: context.valueOnlyRange,
+            isCellEmpty: context.isCellEmpty,
+            argumentsAsHanded: handingArguments(context).argumentsAsHanded,
+            isBlankReference: (arg) => {
+              const ref = loneReference(arg);
+              return ref !== null && context.isCellEmpty?.(ref) === true;
+            },
+            preferDDMMYYYY: context.preferDDMMYYYY,
+            monthFirstDates: context.monthFirstDates,
+            isCellFormula: isWholeCellCall(normalizedFuncName, written, context),
+            evaluatorContext: context,
+            currentCell: context.currentCell,
+            currentSheet: context.currentSheet,
+            cellFormula: context.cellFormula,
+            answeringFormula: context.answeringFormula,
+            cellFormat: context.cellFormat,
+            shownFormatAt: context.shownFormatAt,
+            sheetNames: context.sheetNames,
+            spillAreaOf: context.spillAreaOf,
+            rowHiding: context.rowHiding,
+            pivotTableAt: context.pivotTableAt,
+            drawSparkline: context.drawSparkline,
+            attachFormat: context.attachFormat,
+            refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
+          }),
+        ),
+      );
+      if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return { answer: scalarOf(result) };
+      return { answer: answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName, args, holdsTable)) };
+    }
+
+    // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
+    // registered function is an unrecognized name — Excel's #NAME?. Surfacing
+    // it here also stops the arithmetic path below from recursing on it forever
+    // and leaving the literal text in the cell (#2359).
+    if (isValidFunction && !func) {
+      throw nameError(normalizedFuncName);
+    }
+  }
+
+  // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
+  // A range waiting on a call's answer is no array: the calls are evaluated in turn below and the range then decided.
+  const operands = rangeAwaitsCall(formula) ? [] : arrayOperands(formula, CALL_NAMES);
+  if (operands.length > 0) {
+    const withReferences = referencedOperands(formula, operands, context);
+    if (withReferences !== formula) return { answer: evaluateKeepingBlanks(withReferences, context) };
+    return {
+      answer: evaluateOverArrays(
+        formula,
+        operandsSpreadingDraws(formula, CALL_NAMES, (name) => functionRegistry.isBuiltIn(name)),
+        context,
+      ),
+    };
+  }
+
+  // Handle simple arithmetic expressions with cell references
+  // First, replace any function calls within the expression
+  let expr = formula;
+
+  // Find and evaluate function calls (e.g., TODAY(), SUM(A1:A10), LOWER(A1), etc.)
+  // Use a simpler approach: find function names followed by parentheses
+  // and manually parse the matching closing parenthesis
+  let searchIndex = 0;
+  let scanPoint: ScanPoint | undefined;
+
+  while (searchIndex < expr.length) {
+    scanPoint = advancedScan(scanPoint, { text: expr, at: searchIndex });
+    // A call written inside a string literal is text, not a call.
+    if (expr[searchIndex] === '"' || expr[searchIndex] === "'") {
+      searchIndex = endOfStringLiteral(expr, searchIndex);
+      continue;
+    }
+    const [, calledName] = expr.substring(searchIndex).match(CALL_START) ?? [];
+    const nameStart = calledName === undefined ? searchIndex : nameStartBefore(expr, searchIndex);
+    if (nameStart < searchIndex) throw undefinedNameError(expr.slice(nameStart, searchIndex + (calledName ?? "").length));
+    if (calledName === undefined || !isCallableName(calledName)) {
+      // No more functions found, move to next character
+      searchIndex++;
+      if (searchIndex >= expr.length) break;
+      continue;
+    }
+
+    const funcStartIndex = searchIndex;
+    const argsStartIndex = searchIndex + calledName.length + 1;
+
+    // Find matching closing parenthesis
+    let depth = 1;
+    let argsEndIndex = argsStartIndex;
+    let inString = false;
+    let stringChar = "";
+
+    while (argsEndIndex < expr.length && depth > 0) {
+      const char = expr[argsEndIndex];
+      // Track string boundaries
+      if ((char === '"' || char === "'") && !isEscapedAt(expr, argsEndIndex)) {
+        if (!inString) {
+          inString = true;
+          stringChar = char;
+        } else if (char === stringChar) {
+          inString = false;
+          stringChar = "";
+        }
+      }
+
+      // Only count parens outside of strings
+      if (!inString) {
+        if (char === "(") depth++;
+        else if (char === ")") depth--;
+      }
+      argsEndIndex++;
+    }
+
+    if (depth === 0) {
+      const fullMatch = expr.substring(funcStartIndex, argsEndIndex);
+      // A value before a range operator fails the range before the call after it is evaluated, or even looked into.
+      const decidedBefore = decidedRange(expr, funcStartIndex);
+      if (decidedBefore !== undefined) throw rangeFailure(expr, decidedBefore, context);
+      // A call answering an empty cell is written as its reference, read below as the cell is.
+      const blankCell = blankChosenBy(fullMatch, context);
+      if (blankCell !== null) {
+        expr = expr.substring(0, funcStartIndex) + blankCell + expr.substring(argsEndIndex);
+        searchIndex = funcStartIndex + blankCell.length;
+        continue;
+      }
+      const beside = besideRangeOperator(expr, funcStartIndex, argsEndIndex);
+      // An INDEX taken element by element is read for its reference and calculated in one scope, so its area is drawn
+      // once; read inline, as OFFSET's base is, so a chain of cells costs no more stack than it did.
+      const lifted = beside ? liftedIndexCall(fullMatch) : null;
+      const read: { reference?: string | null; value?: { result: CellValue } } = {};
+      if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
+      try {
+        read.reference = beside ? calledReference(fullMatch, context) : null;
+        if (lifted !== null && read.reference === null) read.value = { result: callValue(expr, fullMatch, funcStartIndex, context) };
+      } finally {
+        if (lifted !== null) leaveReadAheadArgument();
+      }
+      const { reference: operandReference = null } = read;
+      // With the call written as its reference, the formula is read afresh: it may now be a range, or an array over one.
+      if (operandReference !== null)
+        return {
+          answer: evaluateKeepingBlanks(
+            joinedAtRangeOperator(expr.substring(0, funcStartIndex), operandReference, expr.substring(argsEndIndex), context.currentSheet),
+            context,
+          ),
+        };
+      const result = read.value === undefined ? callValue(expr, fullMatch, funcStartIndex, context) : read.value.result;
+      // A nested call that errored poisons the expression the same way an
+      // errored reference does — substituting it produced `"#NUM!"+1` text.
+      // Only the error VALUE counts: text that merely spells an error (CONCAT)
+      // is an ordinary operand.
+      if (isSpreadsheetErrorValue(result)) throw failureAt(expr, funcStartIndex, propagatedError(result.code), context);
+      // A string result is rendered like a cell's text, escapes included — wrapped
+      // in bare quotes, a result holding `"` or ending in `\` broke the expression.
+      // Numbers and booleans are wrapped in parentheses.
+      // A blank element stays written as its call until the comparison sides are read (blankOperands.ts).
+      const replacement = isBlankElement(result) ? BLANK_ELEMENT_CALL : typeof result === "string" ? renderOperand(result) : bracketedOperand(result);
+      expr = expr.substring(0, funcStartIndex) + replacement + expr.substring(argsEndIndex);
+      // Continue from after the replacement
+      searchIndex = funcStartIndex + replacement.length;
+    } else {
+      searchIndex++;
+    }
+  }
+  return { expr };
 }
