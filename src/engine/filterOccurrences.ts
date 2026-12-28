@@ -8,7 +8,8 @@
  *   lifted over, or the key or a mode a selector that draws (`drawnSelector`), each held as the value it draws first;
  * each range written on the grid of the formula's own sheet, the fallback a reference `isHeldReference`
  * (heldReferenceText.ts) permits or a result calculated from them (`isHeldResult`, heldFallbackResult.ts), held whole;
- * and the whole formula one of that call's forms around such calls, a calculated fallback taking its range forms. Pure.
+ * and the whole formula one of that call's forms around such calls, a calculated fallback taking its range forms. A text
+ * read whole elsewhere (a LET binding, a LAMBDA body at one invocation) may write the key with a held value call. Pure.
  */
 
 import { argumentStarts } from "./argumentStarts";
@@ -61,13 +62,22 @@ const LEADING_EQUALS = /^=/;
 interface HeldCall {
   readonly call: RegExp;
   readonly name: string;
-  readonly fallbackOf: (args: readonly string[]) => number | null;
+  readonly fallbackOf: (args: readonly string[], isHeldScalar: HeldScalarTest) => number | null;
   readonly forms: ReadonlySet<string>;
   readonly rangeForms: ReadonlySet<string>;
   readonly selectorsOf: (args: readonly string[]) => number[];
   readonly standsAlone: (args: readonly string[]) => boolean;
   readonly soleForms: ReadonlySet<string>;
 }
+
+/** Whether a `LET.VALUE(n)` call stands for one value that is no error, so a key written with it draws nothing. */
+type HeldScalarTest = (call: string) => boolean;
+const HELD_VALUE_CALLS = /LET\.VALUE\(\s*\d+\s*\)/gi;
+const noHeldScalar: HeldScalarTest = () => false;
+
+/** `key` with each held call `isHeldScalar` permits written as the number 0, which a written key may hold. */
+const withHeldScalarsAsNumbers = (key: string, isHeldScalar: HeldScalarTest): string =>
+  key.replace(HELD_VALUE_CALLS, (call) => (isHeldScalar(call) ? "0" : call));
 
 /** A held argument: a reference resolved when first read, a result calculated when first read, or a selector drawn
  *  ahead and written as its value. */
@@ -105,10 +115,13 @@ const liftsKey = (args: readonly string[]): boolean => isGridReference(args[0] ?
 
 /** XLOOKUP's if_not_found, where the call is `XLOOKUP(key, range, range, fallback[, mode[, mode]])`: the key written
  *  without a draw (`WRITTEN_KEY`), a range of keys or a selector that draws; each mode a whole number or such a selector. */
-function xlookupFallback(args: readonly string[]): number | null {
+function xlookupFallback(args: readonly string[], isHeldScalar: HeldScalarTest): number | null {
   const [key = "", lookup = "", returned = "", fallback = "", ...modes] = args;
   const sized = args.length >= XLOOKUP_ARGUMENTS.min && args.length <= XLOOKUP_ARGUMENTS.max;
-  const searched = (WRITTEN_KEY.test(key) || liftsKey(args) || drawnSelector(key)) && isGridReference(lookup, true) && isGridReference(returned, true);
+  const searched =
+    (WRITTEN_KEY.test(withHeldScalarsAsNumbers(key, isHeldScalar)) || liftsKey(args) || drawnSelector(key)) &&
+    isGridReference(lookup, true) &&
+    isGridReference(returned, true);
   const permitted = sized && searched && isHeldFallback(fallback) && modes.every((mode) => PLAIN_INTEGER.test(mode) || drawnSelector(mode));
   return permitted ? XLOOKUP_FALLBACK : null;
 }
@@ -149,12 +162,12 @@ interface HeldCallSpans {
 }
 
 /** The `held` call starting at `start` of `formula` and the span of its held argument, when it is a permitted one; or null. */
-function heldFallback(held: HeldCall, formula: string, blanked: string, start: number): HeldCallSpans | null {
+function heldFallback(held: HeldCall, formula: string, blanked: string, start: number, isHeldScalar: HeldScalarTest): HeldCallSpans | null {
   const close = closingBracket(blanked, start + held.name.length);
   const call = close < 0 ? "" : formula.slice(start, close + 1);
   const starts = argumentStarts(call);
   const args = argumentsOf(call);
-  const at = starts === null ? null : held.fallbackOf(args);
+  const at = starts === null ? null : held.fallbackOf(args, isHeldScalar);
   if (at === null || starts?.length !== args.length) return null;
   const spanOf = (place: number): Span => {
     const from = start + (starts[place] ?? 0);
@@ -171,11 +184,11 @@ function enclosesPermitted(forms: ReadonlySet<string>, formula: string, calls: r
 
 /** The held arguments of `formula`'s permitted `held` calls, in the order written, where the whole formula is a
  *  permitted form around them; none otherwise. */
-function occurrencesOf(held: HeldCall, formula: string): HeldSpan[] {
+function occurrencesOf(held: HeldCall, formula: string, isHeldScalar: HeldScalarTest = noHeldScalar): HeldSpan[] {
   const blanked = blankedLiterals(formula);
   const found = Array.from(blanked.matchAll(held.call), (match) => match.index)
     .filter((start) => !followsNameCharacter(blanked, start))
-    .flatMap((start) => heldFallback(held, formula, blanked, start) ?? []);
+    .flatMap((start) => heldFallback(held, formula, blanked, start, isHeldScalar) ?? []);
   const fallbacks = found.map(({ fallback }) => fallback);
   const kinds = fallbacks.map(({ start, end }) => (isHeldReference(formula.slice(start, end)) ? "reference" : "result"));
   const wholeCalls = fallbacks.every(({ start, end }, at) => kinds[at] === "reference" && referenceEnds(formula.slice(start, end)).length === 1);
@@ -192,10 +205,11 @@ function occurrencesOf(held: HeldCall, formula: string): HeldSpan[] {
 export const filterOccurrences = (formula: string): Span[] => occurrencesOf(FILTER, formula).map(({ start, end }) => ({ start, end }));
 
 /** The arguments held in `formula`: its permitted FILTER calls' if_empty or its permitted XLOOKUP calls' if_not_found,
- *  in the order written, where the whole formula is a permitted form around them; none otherwise. */
-export function heldOccurrences(formula: string): HeldSpan[] {
+ *  in the order written, where the whole formula is a permitted form around them; none otherwise. A lookup key may also
+ *  be written with held calls `isHeldScalar` permits, as a name bound to one value is. */
+export function heldOccurrences(formula: string, isHeldScalar: HeldScalarTest = noHeldScalar): HeldSpan[] {
   const filters = occurrencesOf(FILTER, formula);
-  return filters.length > 0 ? filters : occurrencesOf(XLOOKUP, formula);
+  return filters.length > 0 ? filters : occurrencesOf(XLOOKUP, formula, isHeldScalar);
 }
 
 /** `formula` with each of `spans` (in order, apart) written as what `write` answers for its text. */

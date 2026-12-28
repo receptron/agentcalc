@@ -59,6 +59,8 @@ import { resolvedHeldReference } from "../heldReferenceResolution";
 import { isWholeOffset, namesDrawOrLet } from "../drawingArgument";
 import { EVALUATOR_QUOTES } from "../stringLiterals";
 import { committedOccurrence, releaseOccurrence, reserveReference, type ReferenceResolver } from "../heldOccurrences";
+import { heldOccurrences } from "../filterOccurrences";
+import { withOccurrencesHeld } from "../occurrencesHeld";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
 
@@ -75,6 +77,12 @@ export const holdsTable = (text: string): boolean => {
 // is never used twice, so a formula text holding one can only ever mean that value.
 const heldValues = new Map<number, FormulaValue>();
 const nextNumber = { value: 0 };
+
+/** Whether `call` stands for a held value that is one cell and no error. */
+const isHeldScalar = (call: string): boolean => {
+  const value = heldValues.get(Number(HELD_VALUE_CALL.exec(call)?.[1]));
+  return value !== undefined && !isCellArray(value) && !isSpreadsheetErrorValue(value);
+};
 
 /** The calls a calculation wrote for its values, released when it is done. */
 type Holdings = number[];
@@ -100,7 +108,7 @@ function hold(value: FormulaValue, holdings: Holdings, written?: string): string
 }
 
 /** `calculate`'s answer, the values it held released afterwards. */
-function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaValue {
+function withHoldings<T>(calculate: (holdings: Holdings) => T): T {
   const holdings: Holdings = [];
   try {
     return calculate(holdings);
@@ -118,7 +126,7 @@ export const withHoldingScope = (calculate: (holdValue: (value: FormulaValue, wr
   withHoldings((holdings) => calculate((value, written) => hold(value, holdings, written)));
 
 /** `calculate`'s answer given a way to hold a reference unread (heldOccurrences.ts), each released after. */
-export const withReferenceHoldings = (calculate: (reserve: (resolve: ReferenceResolver) => string) => FormulaValue): FormulaValue =>
+export const withReferenceHoldings = <T>(calculate: (reserve: (resolve: ReferenceResolver) => string) => T): T =>
   withHoldings((holdings) => calculate((resolve) => reserveReference(reservedNumber(holdings), resolve)));
 
 // LET.VALUE(n): the value held as n, or #REF! once it is released (or for a number never held). LET.VALUE(-n), a
@@ -127,6 +135,18 @@ const heldValueHandler: FunctionHandler = (args, context) => {
   const number = Number(requiredArg(context, args, 0));
   return number < 0 ? shapedValueOf(committedOccurrence(-number), context) : (heldValues.get(number) ?? REF_ERROR);
 };
+
+/** What `read` answers for `text` evaluated whole, the drawing fallbacks of its FILTER or XLOOKUP calls held unread
+ *  (filterOccurrences.ts) for the length of that read, each drawn only if read; null where it holds none. */
+function readWithFallbacksHeld<T>(text: string, context: FunctionContext, read: (held: string) => T): T | null {
+  const occurrences = heldOccurrences(text, isHeldScalar);
+  if (occurrences.length === 0) return null;
+  return withHoldings((values) =>
+    withReferenceHoldings((reserve) =>
+      read(withOccurrencesHeld(text, occurrences, { hold: (value, written) => hold(value, values, written), reserve }, context.evaluatorContext ?? context)),
+    ),
+  );
+}
 
 /** A formula's value, a failure being its error. */
 function valueOf(formula: string, context: FunctionContext): FormulaValue {
@@ -165,6 +185,8 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (lambda) return { name, lambda };
   const named = functionName(written);
   if (named !== null) return { name, text: named };
+  const fallbacksHeld = heldFallbackBinding(name, written, context, holdings);
+  if (fallbacksHeld !== null) return fallbacksHeld;
   const drawnChoice = drawnChoiceBinding(name, written, context, holdings);
   if (drawnChoice !== null) return drawnChoice;
   // A union stays as written, so a function reading it area by area still sees each area.
@@ -181,6 +203,15 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
   if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
   return { name, text: hold(shapedValueOf(decided, context), holdings, decided) };
+}
+
+/** What a name bound to `written` stands for when its drawing fallbacks are held (`readWithFallbacksHeld`): the one
+ *  reference it answers, or its value, either read with each fallback drawn only if read; null where it holds none. */
+function heldFallbackBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
+  return readWithFallbacksHeld(written, context, (held) => ({
+    name,
+    text: boundReference(held, context) ?? hold(shapedValueOf(held, context), holdings, written),
+  }));
 }
 
 /** `written` with the drawn decisions it reads before answering held (heldDecisions.ts), so a choice of references is
@@ -228,7 +259,7 @@ const BOUNDED_REFERENCE = /^(?:(?:'(?:[^']|'')+'|[^!:(),]+)!)?\$?[A-Z]{1,3}\$?\d
 function drawnBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
   const reference = stripOuterParens(written).trim();
   if (!isWholeOffset(reference, EVALUATOR_QUOTES) || !isHeldReference(reference)) return null;
-  const resolved = resolvedHeldReference(reference, context);
+  const resolved = resolvedHeldReference(reference, context.evaluatorContext ?? context);
   if (isSpreadsheetError(resolved) || BOUNDED_REFERENCE.test(resolved)) return { name, text: resolved };
   return { name, text: hold(shapedValueOf(resolved, context), holdings, resolved) };
 }
@@ -329,12 +360,16 @@ function functionArgument(arg: string, parameterCount: number, context: Function
   const written = stripOuterParens(arg);
   if (hasInvalidParameter(written)) return NAME_ERROR;
   const lambda = parseLambda(written);
-  if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => read(lambdaBody(lambda, texts), context) : VALUE_ERROR;
+  if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => readInvocation(lambdaBody(lambda, texts), context, read) : VALUE_ERROR;
   const name = functionName(arg);
   const definition = name === null ? undefined : functionRegistry.get(name);
   if (name === null || !definition || !takesArgumentCount(definition, parameterCount)) return VALUE_ERROR;
   return (texts) => read(`${name}(${texts.join(",")})`, context);
 }
+
+/** What `read` answers for a LAMBDA's `body` at one invocation, its drawing fallbacks held for that invocation alone. */
+const readInvocation = (body: string, context: FunctionContext, read: (formula: string, context: FunctionContext) => FormulaValue): FormulaValue =>
+  readWithFallbacksHeld(body, context, (held) => read(held, context)) ?? read(body, context);
 
 /** The LAMBDA's body over these argument texts; an optional parameter they leave out is omitted. */
 function lambdaBody(lambda: Lambda, argumentTexts: string[]): string {
