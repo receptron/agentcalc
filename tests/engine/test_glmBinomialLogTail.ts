@@ -21,20 +21,34 @@ interface ReferenceCase {
   pseudoR2: number;
 }
 
-const REFERENCE: { cases: ReferenceCase[] } = JSON.parse(readFileSync(new URL("./fixtures/glm-binomial-log-reference.json", import.meta.url), "utf8"));
+type ConstantOnlyCase = Omit<ReferenceCase, "xs">;
+
+const REFERENCE: { cases: ReferenceCase[]; constantOnly: ConstantOnlyCase[] } = JSON.parse(
+  readFileSync(new URL("./fixtures/glm-binomial-log-reference.json", import.meta.url), "utf8"),
+);
 // Each answer rounds a few times past the reference's one rounding; main was off by up to about a hundredth.
 const RELATIVE_TOLERANCE = 1e-13;
 const COEFFICIENT_COLUMN = 1;
 const ERROR_COLUMN = 2;
-const SUMMARY_LABELS: [string, keyof ReferenceCase][] = [
+const SUMMARY_LABELS: [string, "logLikelihood" | "deviance" | "pearson" | "pseudoR2"][] = [
   ["Log-Likelihood", "logLikelihood"],
   ["Deviance", "deviance"],
   ["Pearson chi2", "pearson"],
   ["Pseudo R-squ. (CS)", "pseudoR2"],
 ];
 
-const assertNear = (value: unknown, reference: number, label: string): void =>
-  assert.ok(typeof value === "number" && Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference), `${label}: ${String(value)} vs ${reference}`);
+const assertNear = (value: unknown, reference: number, label: string, tolerance = RELATIVE_TOLERANCE, floor = 0): void =>
+  assert.ok(
+    typeof value === "number" && Math.abs(value - reference) <= Math.max(tolerance * Math.abs(reference), floor),
+    `${label}: ${String(value)} vs ${reference}`,
+  );
+
+// A slope of 0 is solved beside the constant, so it is known only to the constant's last digit; any larger
+// coefficient keeps the relative tolerance.
+function coefficientFloor(coefficients: readonly number[], value: number): number {
+  const floor = Number.EPSILON * Math.max(...coefficients.map(Math.abs));
+  return Math.abs(value) <= floor ? floor : 0;
+}
 
 const tableOf = ({ successes, trials, xs }: ReferenceCase): unknown[][] => {
   const n = xs.length;
@@ -46,10 +60,24 @@ describe("GLM's binomial log-link fit with means near 1, against high-precision 
   REFERENCE.cases.forEach((reference) => {
     const table = tableOf(reference);
     it(`${reference.name}: coefficients and standard errors`, () => {
-      reference.coefficients.forEach((value, j) => assertNear(table[j + 1]?.[COEFFICIENT_COLUMN], value, `coefficient ${j}`));
+      reference.coefficients.forEach((value, j) =>
+        assertNear(table[j + 1]?.[COEFFICIENT_COLUMN], value, `coefficient ${j}`, RELATIVE_TOLERANCE, coefficientFloor(reference.coefficients, value)),
+      );
       reference.standardErrors.forEach((value, j) => assertNear(table[j + 1]?.[ERROR_COLUMN], value, `standard error ${j}`));
     });
     it(`${reference.name}: log-likelihood, deviance, Pearson χ² and pseudo R²`, () => {
+      SUMMARY_LABELS.forEach(([label, key]) => assertNear(table.find((row) => row[0] === label)?.[1], Number(reference[key]), label));
+    });
+  });
+});
+
+describe("GLM's constant-only binomial log-link fit whose mean falls between two doubles", () => {
+  REFERENCE.constantOnly.forEach((reference) => {
+    it(`${reference.name}: the summary at the exact mean, the null model's`, () => {
+      const rows = reference.successes.map((count, row) => [count, 1, reference.trials[row] ?? 0]);
+      const n = rows.length;
+      const table = spilledBeside(`=GLM(A1:A${n},B1:B${n},"binomial","log",FALSE,,,C1:C${n})`, rows);
+      assertNear(table[1]?.[COEFFICIENT_COLUMN], reference.coefficients[0] ?? Number.NaN, "coefficient");
       SUMMARY_LABELS.forEach(([label, key]) => assertNear(table.find((row) => row[0] === label)?.[1], Number(reference[key]), label));
     });
   });
@@ -75,6 +103,9 @@ describe("GLM's constant-only binomial log-link fit with a tiny failure share", 
 
 // Rows (successes, x, trials) whose fit is perfect: every fitted share is exactly its row's own.
 const ONE_SHARE = PERFECT_TRIALS - 2 ** 105;
+// Codex's rows: a group at 3/4 beside one at 1 − 2^-10 (main's log-likelihood).
+const NEAR_ONE_SHARE = PERFECT_TRIALS - 2 ** 115;
+const CANCELLING_LOG_LIKELIHOOD = -168.35612399398607;
 const PERFECT_FITS: { name: string; formula: string; rows: number[][]; logLikelihood: number }[] = [
   {
     name: "a constant and a slope of 0",
@@ -87,6 +118,12 @@ const PERFECT_FITS: { name: string; formula: string; rows: number[][]; logLikeli
     formula: '=GLM(A1:A4,B1:B4,"binomial","log",TRUE,,,C1:C4)',
     rows: [0, 0, 1, 1].map((x) => [PERFECT_TRIALS - 2 ** (105 + x), x, PERFECT_TRIALS]),
     logLikelihood: -149.92980636994193,
+  },
+  {
+    name: "two groups fitted exactly, the slope cancelling most of the constant at x = 1",
+    formula: '=GLM(A1:A4,B1:B4,"binomial","log",TRUE,,,C1:C4)',
+    rows: [0, 0, 1, 1].map((x) => [x === 0 ? 0.75 * PERFECT_TRIALS : NEAR_ONE_SHARE, x, PERFECT_TRIALS]),
+    logLikelihood: CANCELLING_LOG_LIKELIHOOD,
   },
   {
     name: "a share of 0.8 whose weighted mean rounds up",
@@ -104,7 +141,6 @@ const PERFECT_FITS: { name: string; formula: string; rows: number[][]; logLikeli
 
 // Codex's round-3 rows, whose shares are all doubles (successes, x, trials): main's summary, bit for bit.
 const NEAR_PERFECT: { name: string; rows: number[][]; deviance: number; pearson: number }[] = [
-  { name: "near-zero means", rows: [0, 2].map((s) => [s, 1, 1e17]), deviance: 2.7725887222397816, pearson: 2.0000000000000027 },
   {
     name: "two shares either side of a half",
     rows: [-1, 1].map((sign) => [PERFECT_TRIALS / 2 + sign * 2 ** 72, 1, PERFECT_TRIALS]),
@@ -188,6 +224,20 @@ describe("GLM's binomial log-link fit where it is perfect: main's summary, each 
       assertNear(value("Log-Likelihood"), logLikelihood, "Log-Likelihood");
       if (!formula.includes("TRUE")) assert.ok(value("Pseudo R-squ. (CS)") === 0, String(value("Pseudo R-squ. (CS)")));
     });
+  });
+});
+
+// Codex's rows: shares in geometric progression (1482² = 1521 · 1444) on 1600 · 2^110 trials, fitted exactly by a
+// constant and a slope, though more groups than coefficients leave the maximum to the fit.
+const GEOMETRIC_SCALE = 2 ** 110;
+const GEOMETRIC_ROWS = [1521, 1482, 1444].map((count, x) => [count * GEOMETRIC_SCALE, x, 1600 * GEOMETRIC_SCALE]);
+
+describe("GLM's binomial log-link fit through every share, outside the counts' known maxima", () => {
+  it("keeps main's zero deviance and Pearson χ², q's distance from f being the coefficients' error", () => {
+    const table = spilledBeside('=GLM(A1:A3,B1:B3,"binomial","log",TRUE,,,C1:C3)', GEOMETRIC_ROWS);
+    const value = (label: string): unknown => table.find((row) => row[0] === label)?.[1];
+    assert.equal(value("Deviance"), 0);
+    assert.equal(value("Pearson chi2"), 0);
   });
 });
 

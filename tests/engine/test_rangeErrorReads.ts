@@ -269,11 +269,49 @@ describe("a range argument that draws and is no error", () => {
 });
 
 describe("a call lifted over an array with a drawing range argument", () => {
-  it("is read as before, element by element (#628)", () => {
+  const DRAWN_RANGE = "IF(RAND()<0.4,1/0,1)";
+  const drawnFirst = (formula: string): string => formula.replace("RAND()", DRAWN[0] ?? "");
+
+  it("answers COUNTIF over written criteria as its range drawn once reads, with one draw (#628)", () => {
     [
-      ["SUM(COUNTIF(IF(RAND()<0.4,1/0,1),{1;2}))", 0],
-      ["SUM(COUNTIF(IF(TRUE,1/0,RAND()),{1;2}))", 0],
-    ].forEach(([formula, expected]) => assert.equal(answer(`=${formula}`), expected, String(formula)));
+      `SUM(COUNTIF(${DRAWN_RANGE},{1;2}))`,
+      `COUNTIF(${DRAWN_RANGE},{1,2})`,
+      "SUM(COUNTIF(IF(RAND()<0,1/0,1),{1;2}))",
+      "SUM(COUNTIF(IF(RAND()<2,NA(),1),{1;2}))",
+    ].forEach((formula) => {
+      assert.deepEqual([answer(`=${formula}`), callsOf("RAND", `=${formula}`)], [answer(`=${drawnFirst(formula)}`), 1], formula);
+    });
+  });
+
+  it("answers a drawless choice's error with no draw", () => {
+    assert.deepEqual([answer("=SUM(COUNTIF(IF(TRUE,1/0,RAND()),{1;2}))"), callsOf("RAND", "=SUM(COUNTIF(IF(TRUE,1/0,RAND()),{1;2}))")], ["#DIV/0!", 0]);
+  });
+
+  it("reads any other range or criteria as before", () => {
+    [
+      [`SUM(COUNTIF(${DRAWN_RANGE},SORT({1;2})))`, 0, 0],
+      [`SUM(COUNTIF(${DRAWN_RANGE},{1;2}+RAND()))`, 0, 2],
+      ["SUM(COUNTIF(RAND(),{1;2}))", 0, 0],
+      ["SUM(COUNTIF(IF(RAND()<0.4,S!A1,1),{1;2}))", 1, 1],
+    ].forEach(([formula, expected, draws]) => {
+      assert.deepEqual([answer(`=${formula}`), callsOf("RAND", `=${formula}`)], [expected, draws], String(formula));
+    });
+  });
+
+  it("leaves a COUNTIF evaluated for another lifted call's elements as before, and draws anew in each LAMBDA call", () => {
+    [
+      [`SUM(IFERROR(XMATCH({1;2},COUNTIF(${DRAWN_RANGE},{1;2})),0))`, 0, 0],
+      [`SUM(MAP({1;2},LAMBDA(v,SUM(COUNTIF(${DRAWN_RANGE},{1;2})))))`, "#DIV/0!", 2],
+      [`SUM(IFERROR(COUNTIF(${DRAWN_RANGE},{1;2}),5))`, 10, 1],
+    ].forEach(([formula, expected, draws]) => {
+      assert.deepEqual([answer(`=${formula}`), callsOf("RAND", `=${formula}`)], [expected, draws], String(formula));
+    });
+  });
+
+  it("answers as before where it was right: one criterion, and a range read once", () => {
+    [`COUNTIF(${DRAWN_RANGE},1)`, `COUNTIF(${DRAWN_RANGE},{1})`].forEach((formula) => {
+      assert.deepEqual([answer(`=${formula}`), callsOf("RAND", `=${formula}`)], [answer(`=${drawnFirst(formula)}`), 1], formula);
+    });
   });
 
   it("draws no more for each level it is nested", () => {

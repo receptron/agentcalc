@@ -5,6 +5,9 @@ import {
   functionRegistry,
   numberArgument,
   answersTable,
+  argumentsAsRead,
+  liftedOperands,
+  isPublicBuiltIn,
   isRangeWithNonReferenceText,
   rawRangeReader,
   requiredArg,
@@ -30,10 +33,12 @@ import { readingOnce } from "./readingOnce";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
+import { committedReference } from "../heldOccurrences";
 import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
+import { answersValueByGrammar } from "../valueGrammar";
 import {
   blankKeepingLookupValue,
   exactMatchIndex,
@@ -157,15 +162,32 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
  *  its lookup array is, as Excel answers one; or its if_not_found when nothing matches. Null for an array of
  *  lookup values (it answers element by element), a return array that is no reference, and any error the
  *  lookup answers or throws: the call is then evaluated as it always is. */
-export const xlookupChosenArgument = (args: string[], context: FunctionContext): string | null => {
-  const [lookupArg = "", , returnArray = ""] = args;
-  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
+export const xlookupChosenArgument = (written: string[], context: FunctionContext): string | null => {
+  if (!mayPick(argumentsAsRead("XLOOKUP", written))) return null;
+  // Handed as the call alone is handed them, only once the pick is known not to decline from the text alone; a handing
+  // that fails declines, so the call's own reading meets that failure as its reader reads it.
+  return pickedOrNone(() => pickedFromHanded(context.argumentsAsHanded?.("XLOOKUP", written) ?? written, context));
+};
+
+/** What XLOOKUP picks from the arguments the evaluator hands it, `args`: null where its return array is no reference. */
+function pickedFromHanded(args: string[], context: FunctionContext): string | null {
+  const [, , returnArray = ""] = args;
   const returnReference = referenceNamedBy(returnArray, context) ?? returnArray;
   const returnBounds = writesMissingSheet(returnReference, context.sheetNames) ? null : writtenBounds(returnReference);
   if (returnBounds === null) return null;
   const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context.sheetNames));
-  return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
-};
+  const picked = pickedArgument(searched, readingOnce(context), returnBounds);
+  // A fallback naming a missing sheet is the call's own to read: its reader reads the #REF! it answers.
+  return picked !== null && writesMissingSheet(picked, context.sheetNames) ? null : picked;
+}
+
+/** Whether a call written with `args` may be picked: the evaluator lifts it over no lookup value (a range or a table),
+ *  as a lifted call is handed nothing before it is lifted, and its return array may answer a reference. */
+function mayPick(args: string[]): boolean {
+  const [, , returnArray = ""] = args;
+  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max) return false;
+  return liftedOperands("XLOOKUP", `XLOOKUP(${args.join(",")})`).length === 0 && !answersValueByGrammar(returnArray, isPublicBuiltIn);
+}
 
 /** `args` with `lookupArray` searched in place of the one written. */
 const searchedWith = (args: string[], lookupArray: string): string[] => args.map((arg, place) => (place === 1 ? lookupArray : arg));
@@ -200,7 +222,8 @@ function pickedArgument(args: string[], once: FunctionContext, returnBounds: Ran
   const matchIdx = xlookupSearch(args, once);
   const fallback = args[3]?.trim() ?? "";
   if (isSpreadsheetErrorValue(matchIdx) || (matchIdx === -1 && fallback === "") || calculatesToError(lookupArray, once)) return null;
-  if (matchIdx === -1) return fallback;
+  // A reference held unread (heldOccurrences.ts) is picked as the reference or error it resolves to, once.
+  if (matchIdx === -1) return committedReference(fallback) ?? fallback;
   const lookupBounds = lookupArrayBounds(lookupArray, once);
   const found = lookupBounds === undefined ? null : lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
   return found === null ? null : referenceText(found);

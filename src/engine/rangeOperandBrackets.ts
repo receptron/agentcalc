@@ -30,7 +30,7 @@ const textOf = (tokens: readonly FormulaToken[]): string => tokens.map((token) =
 
 /** Whether the brackets at `first` are an invocation's arguments (`LAMBDA(x,x)(A1)`): just after a closing bracket,
  *  with no space between, since a space there is an intersection (`(A1:B3) (A1):B2`). */
-const isInvocation = (tokens: readonly FormulaToken[], first: number): boolean => isOther(tokens[first - 1], ")");
+export const isInvocation = (tokens: readonly FormulaToken[], first: number): boolean => isOther(tokens[first - 1], ")");
 
 /** The nearest token after `at` that is no space, or undefined: the evaluator reads `OFFSET (A1)` as a call too. */
 function tokenAfter(tokens: readonly FormulaToken[], at: number): FormulaToken | undefined {
@@ -95,8 +95,8 @@ const callCount = (tokens: readonly FormulaToken[], { first, last }: RangeOperan
   Array.from({ length: last - first + 1 }, (_, offset) => first + offset).filter((index) => isCalled(tokens, index)).length;
 
 // The calls a chain reads as the reference they reach, blank or not, with the argument counts each takes: a call
-// written with another count is an error the chooser does not check. IFERROR, IFNA and LET are left out: a chain naming
-// a sheet with one keeps its brackets (`=SUM((B2):IFNA(A11,Sheet2!A1))` stays #VALUE!).
+// written with another count is an error the chooser does not check. LET is left out: a chain naming a sheet with one
+// keeps its brackets (`=SUM((Sheet2!A1):LET(y,Sheet2!B2,y))` stays #VALUE!).
 const MAX_ARGUMENTS = 254;
 // CHOOSE takes an index and up to 254 values.
 const MAX_CHOOSE_ARGUMENTS = 255;
@@ -108,6 +108,8 @@ const READ_AS_REFERENCE: ReadonlyMap<string, (count: number) => boolean> = new M
   ["INDEX", (count: number) => count >= 2 && count <= 4],
   ["OFFSET", (count: number) => count >= 3 && count <= 5],
   ["INDIRECT", (count: number) => count === 1 || count === 2],
+  ["IFERROR", (count: number) => count === 2],
+  ["IFNA", (count: number) => count === 2],
 ]);
 
 /** Whether a call operand is read where it is written: one call from READ_AS_REFERENCE and nothing else, written with
@@ -134,6 +136,8 @@ const ANSWERING_POSITION: ReadonlyMap<string, (position: number, count: number) 
   ["SWITCH", (position: number, count: number) => (position >= 3 && position % 2 === 1) || (count % 2 === 0 && position === count)],
   ["INDEX", (position: number) => position === 1],
   ["OFFSET", (position: number) => position === 1],
+  ["IFERROR", () => true],
+  ["IFNA", () => true],
 ]);
 
 /** The token indices of each argument between `from` and `close`, split at the commas. */
