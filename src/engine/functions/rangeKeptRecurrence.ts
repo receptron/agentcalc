@@ -60,6 +60,18 @@ export const exact = (value: number): Bounded => ({ value: scaledOf(value), unce
 /** Whether a bound is exactly 0, its value and its uncertainty both. */
 export const isExactZero = ({ value, uncertainty }: Bounded): boolean => value.mantissa === 0 && uncertainty.mantissa === 0;
 
+// A route bounds nothing only past its exponent range, far below any value a lift by doubles brings back.
+export const isBounded = ({ uncertainty }: Bounded): boolean => Number.isFinite(uncertainty.mantissa);
+const sizeOf = ({ mantissa, exponent }: ScaledNumber): Piece => [Math.abs(mantissa), exponent];
+const isWhollyBelow = ({ value, uncertainty }: Bounded, power: number): boolean => scaledSum([sizeOf(value), sizeOf(uncertainty), [-1, power]]).mantissa < 0;
+/** Whether every value a bound allows is away from 0. */
+export const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
+  scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
+const SMALLEST_NORMAL_POWER = -1022;
+// A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
+export const showsLoss = (bound: Bounded): boolean =>
+  isBounded(bound) && !isExactZero(bound) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));
+
 /** `scaled` with its mantissa brought exactly near 1, so a product of mantissas keeps its digits. */
 const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.mantissa, scaled.exponent);
 
