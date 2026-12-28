@@ -37,6 +37,9 @@ function affectedBy(trusted: readonly boolean[]): boolean[] {
   });
 }
 
+/** Whether a call on `argument` has a nested route: its start is trusted and a later coefficient is not. */
+export const readsLostArgument = ({ trusted }: SeriesView): boolean => trusted[0] === true && trusted.slice(1).includes(false);
+
 /** Per output coefficient, whether it is checked on the argument's bounds: affected, and not a plain 0 whose bound holds 0
  *  and reaches normal sizes, which is read as the call's own view reads it (#796's cancellation, as in functionView). */
 const checkedAt = (plain: Series, affected: readonly boolean[], bounded: readonly Bounded[]): boolean[] =>
@@ -50,7 +53,7 @@ const checkedAt = (plain: Series, affected: readonly boolean[], bounded: readonl
 export function nestedCallKept(name: string, plain: Series, argument: SeriesView, own: SeriesView): RangeKept | null {
   const rule = hasNestedRoute(name) ? NESTED_RULES[name] : undefined;
   const affected = affectedBy(argument.trusted);
-  if (rule === undefined || argument.trusted[0] !== true || !affected.includes(true)) return null;
+  if (rule === undefined || !readsLostArgument(argument)) return null;
   const bounded = rule(argument.plain, argument.bounds());
   if (bounded === null) return unbounded(plain);
   const [ownBounds, checked] = [own.bounds(), checkedAt(plain, affected, bounded)];

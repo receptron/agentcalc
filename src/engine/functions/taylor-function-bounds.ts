@@ -22,6 +22,7 @@ import {
 } from "./rangeKeptRecurrence";
 import { recoveryPowerSeries, viewPowerSeries } from "./taylor-power-start-math";
 import { boundedVariablePower } from "./taylor-variable-power-math";
+import { nestedRouteName } from "./taylor-nested-bounds";
 import { boundedQuotientSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 import { arcCosine, arcSine, inverseHyperbolicCosine } from "./trigonometry-math";
@@ -213,6 +214,9 @@ const FIFTH_ROUTES = [...FOURTH_ROUTES, "POWER"];
 const SIXTH_ROUTES = [...FIFTH_ROUTES, "ATAN", "ATANH"];
 const SEVENTH_ROUTES = [...SIXTH_ROUTES, "ASIN", "ACOS", "ASINH", "ACOSH"];
 const EIGHTH_ROUTES = [...SEVENTH_ROUTES, "TANH"];
+const NINTH_ROUTES = [...EIGHTH_ROUTES, VARYING_POWER];
+/** A call to one of these whose argument lost a coefficient is read on that argument's bounds (taylor-nested-bounds.ts). */
+const FIRST_NESTED = ["EXP", "SIN", "COS", "SINH", "COSH"].map(nestedRouteName);
 export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [
   FIRST_ROUTES,
   SECOND_ROUTES,
@@ -222,7 +226,8 @@ export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [
   SIXTH_ROUTES,
   SEVENTH_ROUTES,
   EIGHTH_ROUTES,
-  [...EIGHTH_ROUTES, VARYING_POWER],
+  NINTH_ROUTES,
+  [...NINTH_ROUTES, ...FIRST_NESTED],
 ];
 
 /** Whether `name`'s rule has a bounded route here. */
