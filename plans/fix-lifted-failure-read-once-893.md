@@ -20,7 +20,8 @@ Every lift decision stays as on main; only how often a probed operand is calcula
 - Both only where the probe's reading of that operand took no draw (`arrayEvaluation.ts` notes it per operand from
   `randomCallsMade`: a callback can take a draw by name, as `REDUCE(1,{100},RANDBETWEEN)` does, which the text does not
   show), its text names no clock or draw, called or bare, and every bare name in it is one a `LET` or `LAMBDA` in it binds,
-  spelled as no built-in (a function handed by name, such as a workbook function, may keep state); and only where `operandKeeper` already keeps a value: a
+  spelled as no function the workbook knows, built-in or its own (a function handed by name may keep state, and a
+  binding's scope spans its whole `LET`, so a later binding of a function's name would hide an earlier use); and only where `operandKeeper` already keeps a value: a
   whole argument written once, no other argument that may hand a callback, a call `keptCall` permits, `keepsOperand`
   permitting the text. Anything else reads as on main: a drawing operand keeps its error value as before, and one whose
   probe drew is read again.

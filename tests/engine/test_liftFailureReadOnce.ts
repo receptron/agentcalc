@@ -12,7 +12,9 @@ import { callsBefore } from "../../src/engine/randomCalls.ts";
 import { unknownError } from "../../src/engine/formulaError.ts";
 import { DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
-import type { FormulaValue } from "../../src/engine/types.ts";
+import type { FunctionDefinition } from "../../src/engine/registry.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { answer } from "./passedReferenceSheet.ts";
 
 /** How many times the handler of `name` runs while `formula` is calculated, and what the formula answers. */
@@ -63,6 +65,9 @@ describe("a nest of lifted calls over an operand that fails", () => {
     ].forEach(([formula, expected]) => assert.deepEqual(answer(String(formula)), expected, String(formula)));
   });
 
+  it("hands an operand read before another one failed its own reading", () =>
+    assert.deepEqual(handlerRuns("LET", '=ROUND(LET(x,1/0,x),INT(SEQUENCE(1)&"!"))'), { answer: "#DIV/0!", runs: 1 }));
+
   it("hands the failure to the call's early error checks too", () =>
     assert.deepEqual(handlerRuns("INT", '=EDATE(INT(LET(x,1,x)&"!"),)'), { answer: "#VALUE!", runs: 1 }));
 });
@@ -78,11 +83,35 @@ const DRAWN_BY_CALLBACK = [
 // A function handed by name to a helper is called again where the operand is read again, as on main.
 const CALLED_BY_NAME = ["=ABS(LET(x,REDUCE(1,{1},LHS),IF(x<2,#N/A,7)))", '=ABS(INT(LET(x,REDUCE(1,{1},LHS),IF(x<2,"!",7))))'];
 
+// A workbook function that counts its calls, handed by name to a helper, its name bound again later in the same LET.
+const HIDDEN_BY_LATER_BINDING = ["=ABS(LET(x,REDUCE(1,{1},MYADD),MYADD,0,IF(x<2,#N/A,7)))", '=ABS(INT(LET(x,REDUCE(1,{1},MYADD),MYADD,0,IF(x<2,"!",7))))'];
+
+/** What `formula` answers in A1 and `=MYADD(1,1)` beside it in B1, MYADD a workbook function answering its call count. */
+function besideCounter(formula: string): CellValue[] {
+  const calls = { count: 0 };
+  const counter: FunctionDefinition = {
+    name: "MYADD",
+    handler: () => (calls.count += 1),
+    minArgs: 2,
+    maxArgs: 2,
+    description: "",
+    examples: [],
+    category: "Custom",
+  };
+  return functionRegistry.withOverlay(new Map([["MYADD", counter]]), () => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: formula }, { v: "=MYADD(1,1)" }]] }]);
+    return [sheet?.data[0]?.[0] ?? null, sheet?.data[0]?.[1] ?? null];
+  });
+}
+
 describe("an operand whose probe took a draw, or that hands a function by name", () => {
   it("is read again, failure or error alike, as on main", () => {
     DRAWN_BY_CALLBACK.forEach(([formula, expected]) => assert.deepEqual(handlerRuns("RANDBETWEEN", formula), { answer: expected, runs: 2 }, formula));
     CALLED_BY_NAME.forEach((formula) => assert.equal(handlerRuns("LHS", formula).runs, 2, formula));
   });
+
+  it("is read again where a later binding in its LET takes the function's name, as on main", () =>
+    HIDDEN_BY_LATER_BINDING.forEach((formula) => assert.deepEqual(besideCounter(formula), [7, 3], formula)));
 });
 
 const PROBED_CELL = { row: 0, col: 0 };

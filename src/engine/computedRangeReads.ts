@@ -186,11 +186,12 @@ const keepsReadValue = (text: string, value: FormulaValue, read: OperandRead | u
 const readsAlike = (text: string, read: OperandRead | undefined): boolean =>
   read !== undefined && !read.drew && !namesBeyondSheets(blankedLiterals(text)).some(answersAnew) && handsNoFunction(text);
 
-/** Whether every bare name in `text` is one a LET or LAMBDA in it binds, spelled as no built-in. */
+/** Whether every bare name in `text` is one a LET or LAMBDA in it binds, spelled as no function the workbook knows: a
+ *  binding scope spans the whole LET, so a later binding of a function's name would hide its earlier use. */
 function handsNoFunction(text: string): boolean {
   const scopes = bindingScopes(text);
   return writtenNames(text).every(
-    (written) => !isBareName(written) || (isBoundAt(scopes, written.name.toUpperCase(), written.start) && !functionRegistry.isBuiltIn(written.name)),
+    (written) => !isBareName(written) || (isBoundAt(scopes, written.name.toUpperCase(), written.start) && !functionRegistry.hasFunction(written.name)),
   );
 }
 
