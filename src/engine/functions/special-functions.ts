@@ -81,10 +81,10 @@ export function logBeta(a: number, b: number): number {
   return logGamma(p) + logGamma(q) - logGamma(p + q);
 }
 
-/** ln B(p, q) for 10 ≤ p ≤ q by Stirling's form for all three gammas, each logarithm of a ratio taken through log1p and
- *  p + q never formed: ln √2π + δ(p) + δ(q) − δ(p+q) − ½ ln p − p·ln(1 + q/p) − (q − ½)·ln(1 + p/q). Its terms share one
- *  sign, so it keeps a few ulps of ln B, where ln Γ(p) − p·ln(p + q) keeps only a few of ln Γ(p); nor does it overflow
- *  for shapes near the largest number. */
+/** ln B(p, q) for 10 ≤ p ≤ q by Stirling's form for all three gammas, each logarithm of a ratio taken through log1p:
+ *  ln √2π + δ(p) + δ(q) − δ(p+q) − ½ ln p − p·ln(1 + q/p) − (q − ½)·ln(1 + p/q). Its large terms share one sign, so it
+ *  keeps a few ulps of ln B, where ln Γ(p) − p·ln(p + q) keeps only a few of ln Γ(p); p + q is formed only inside δ,
+ *  which is 0 where it overflows. */
 function logBetaOfLargeShapes(p: number, q: number): number {
   const remainders = stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
   return LN_SQRT_2PI + remainders - HALF * Math.log(p) - p * Math.log1p(q / p) - (q - HALF) * Math.log1p(p / q);
