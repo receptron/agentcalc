@@ -34,6 +34,7 @@ import { answersAnew } from "./answersAlike";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
+import { liftedOnce } from "./liftedOnce";
 import { answersValueByGrammar } from "./valueGrammar";
 import { writesOccurrence } from "./heldOccurrences";
 
@@ -125,7 +126,7 @@ const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value:
   readsAnewAhead: ahead.anew,
   readsValueAhead: ahead.value,
   liftsOverTable: (text, heldValuesAside) =>
-    liftedOperands(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
+    liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
 });
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,
