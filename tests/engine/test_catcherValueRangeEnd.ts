@@ -18,15 +18,13 @@ const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer)
 const expectAnswers = (cases: readonly (readonly [string, CellValue])[]): void =>
   cases.forEach(([formula, expected]) => assert.deepEqual(shown(valueBelow(ROWS, formula)), expected, formula));
 
-// A draw beside a LET name's value, and the same formula with the value written in place: both draw the inner RAND.
+// A draw beside a LET name's value or an elementwise call of it, and the same formula with the value written in place:
+// each draws the inner RAND.
 const NAMED_BESIDE_DRAW: readonly (readonly [string, string])[] = [
   ["=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/d,A3))),RAND())", "=IFERROR(NA()+SUM(A1:IFERROR(RAND()/1,A3)),RAND())"],
   ["=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/d,A3),0)),RAND())", "=IFERROR(OFFSET(1,A1:IFERROR(RAND()/1,A3),0),RAND())"],
-];
-// A draw beside an elementwise call of the name, which stays lifted over it: held back, so the fallback draws first.
-const LIFTED_BESIDE_DRAW = [
-  "=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/SQRT(d),A3))),RAND())",
-  "=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/SQRT(d),A3),0)),RAND())",
+  ["=IFERROR(LET(d,1,NA()+SUM(A1:IFERROR(RAND()/SQRT(d),A3))),RAND())", "=IFERROR(NA()+SUM(A1:IFERROR(RAND()/SQRT(1),A3)),RAND())"],
+  ["=IFERROR(LET(d,1,OFFSET(1,A1:IFERROR(RAND()/SQRT(d),A3),0)),RAND())", "=IFERROR(OFFSET(1,A1:IFERROR(RAND()/SQRT(1),A3),0),RAND())"],
 ];
 const SCRIPTED_DRAWS = [0.3, 0.8];
 
@@ -101,8 +99,6 @@ describe("a catcher beside `:` whose first argument answers a value", () => {
 describe("a draw in a catcher's first argument beside `:`, beside a LET name's value", () => {
   // A LET name's value reads as its text written in place, so a draw beside it draws as `RAND()/1` does.
   it("draws first as with the value written in place", () => expectDrawn(NAMED_BESIDE_DRAW.flat(), { answer: 0.8, draws: 2 }));
-
-  it("is held back beside an elementwise call of the name, as main does", () => expectDrawn(LIFTED_BESIDE_DRAW, { answer: 0.3, draws: 1 }));
 });
 
 describe("a catcher beside `:` whose first argument wraps a LET name's value in an elementwise call", () => {

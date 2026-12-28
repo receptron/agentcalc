@@ -20,8 +20,13 @@ as an argument depends on it (#764).
 ## Tests
 
 - `tests/engine/test_heldDeciderErrorNesting.ts`: a name inside another call in the decider or an answer, beside the
-  choice, and alone, bound to a literal and to a draw, nested in `ABS` and `INT`: one handler run per level.
+  choice, and alone, bound to a literal and to a draw, nested in `ABS` and `INT`: the wrapper's handler runs as often
+  as with the value written in place, which is once a level.
 - `tests/engine/test_heldDeciderShape.ts`: the same placements under shape readers answer and draw as the binding's text
   written in place, for one-value and table-capable bindings.
 
-Both fail on main.
+- `tests/engine/test_catcherValueRangeEnd.ts`: a draw beside an elementwise call of a name (`RAND()/SQRT(d)`) in a
+  catcher beside `:` was pinned as main held it back; it now draws as with the value written in place, beside the bare
+  name's case.
+
+The first two fail on main.
