@@ -17,6 +17,7 @@ const CELL_FRAMES: Readonly<Record<string, number>> = {
   "through LET": 22,
   "through nested calls": 60,
   "through nested LETs": 40,
+  "through a union a choice answers": 24,
 };
 // A chain each reading answers in a process of its own, just short of the longest 1.4.1 answers in it; a frame more per
 // cell is the frame limits' to catch.
@@ -28,6 +29,7 @@ const CHAIN_CELLS: Readonly<Record<string, number>> = {
   "through LET": 210,
   "through nested calls": 75,
   "through nested LETs": 115,
+  "through a union a choice answers": 225,
 };
 const SHORT_CHAIN = 10;
 const LONG_CHAIN = 30;

@@ -327,7 +327,7 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   const opened = evaluationOpened(reading);
   try {
     // Calls, then references, read in sequence here, and the call answered: a frame calling them would stay under each.
-    const read = callsEvaluated(opened.formula, reading.written, reading.context);
+    const read = callsEvaluated(spreadUnionArguments(reading.resolved, opened.answer), reading.written, reading.context);
     if ("answer" in read) return read.answer;
     if ("expr" in read) return referencesEvaluated(read.expr, reading.context);
     let answer: FormulaValue;
@@ -342,23 +342,18 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   }
 }
 
-/** An evaluation `evaluationOpened` opened: the formula its calls are read from, and what `evaluationClosed` closes. */
+/** An evaluation `evaluationOpened` opened: the union reading's answer for its calls, and what `evaluationClosed` closes. */
 interface OpenedEvaluation {
-  formula: string;
+  answer: UnionAnswer;
   evaluation: Handings;
   holdings?: Holdings;
 }
 
-/** Opens the evaluation of `reading`'s formula, its union arguments spread as its LET probes are asked. */
+/** Opens the evaluation of `reading`'s formula, its LET probes' holdings with it; its calls are read in the caller's frame,
+ *  as the union reading's probes may read further cells. */
 function evaluationOpened(reading: Exclude<NamedReading, { answer: FormulaValue }>): OpenedEvaluation {
-  const asked = letProbesHolding(reading.resolved, reading.context, reading.probe);
-  const opened = { formula: reading.resolved, evaluation: enterHandedEvaluation(), holdings: asked.holdings };
-  try {
-    return { ...opened, formula: spreadUnionArguments(reading.resolved, asked.answer) };
-  } catch (failure) {
-    evaluationClosed(opened);
-    throw failure;
-  }
+  const { answer, holdings } = letProbesHolding(reading.resolved, reading.context, reading.probe);
+  return { answer, evaluation: enterHandedEvaluation(), holdings };
 }
 
 /** Releases what the evaluation held and closes it. */

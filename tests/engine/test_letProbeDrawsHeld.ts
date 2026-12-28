@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bindsDrawFirst, letWithLeadingDrawsHeld, type DrawHolding } from "../../src/engine/letDrawsHeld.ts";
 import { askedCalls } from "../../src/engine/unionArguments.ts";
+import { holdsTable, withHoldingScope } from "../../src/engine/functions/let-lambda.ts";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -172,5 +173,24 @@ describe("the calls the union reading asks about", () => {
       "IF(c,(A1,B1),A2)",
     ]);
     assert.deepEqual(askedCalls("=LET(v,1,IF(v,(A1,B1),A2))"), []);
+  });
+});
+
+/** The number of the next value held, as the text standing for it writes it. */
+function nextHeldNumber(): number {
+  const held = { text: "" };
+  withHoldingScope((hold) => ((held.text = hold(0)), 0));
+  return Number(/\d+/.exec(held.text)?.[0]);
+}
+
+describe("the draws a probed LET holds", () => {
+  it("are released once the formula is answered", () => {
+    const before = nextHeldNumber();
+    assert.deepEqual(drawnBelow("SUM(LET(v,RANDARRAY(1,1),IF(TRUE,TYPE(v),(A1,B1))))"), { answer: 64, draws: 1 });
+    const after = nextHeldNumber();
+    const heldBetween = Array.from({ length: after - before - 1 }, (_, place) => `LET.VALUE(${before + place + 1})`);
+    assert.ok(heldBetween.length > 0);
+    // The draw is a table of one value, so a number still holding it would hold a table.
+    assert.deepEqual(heldBetween.filter(holdsTable), []);
   });
 });
