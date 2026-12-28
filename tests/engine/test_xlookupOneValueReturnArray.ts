@@ -75,7 +75,11 @@ describe("a one-value return array XLOOKUP answers from", () => {
       assert.equal(callsOf("RANDBETWEEN", `=${call}`), 1, call),
     );
     assert.equal(callsOf("ABS", "=XLOOKUP(1,A1,SUM(MAP(A1,LAMBDA(x,ABS(x)))))"), 1);
-    assert.equal(callsOf("RAND", "=XLOOKUP(1,A1,S!A1+RAND(),,0*RAND())"), 1);
+    // Naming the formula's own sheet S calculates as naming its cell plainly does, answer and draws.
+    const [named, plain] = ["S!A1+RAND()", "A1+RAND()"].map((array) => `=XLOOKUP(1,A1,${array},,0*RAND())`);
+    assert.deepEqual(answersOnS([named]), answersOnS([plain]));
+    assert.equal(callsOf("RAND", named), callsOf("RAND", plain));
+    // A range to a computed end beside a qualifier keeps the qualifier path, as on main.
     assert.equal(callsOf("RAND", "=XLOOKUP(1,A1,S!A1+IFERROR(A1:RAND(),5),,0*RAND())"), 1);
     assert.equal(callsOf("NOW", "=XLOOKUP(1,A1,IFERROR(SUM(A1:NOW()),5),,0*RAND())"), 0);
   });

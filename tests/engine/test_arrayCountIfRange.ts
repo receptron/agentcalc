@@ -43,6 +43,7 @@ describe("countIfCallOverArray", () => {
     name: "COUNTIF",
     args: ["IF(RAND()<0.4,1/0,1)", "{1;2}"],
     liftsAt: (place) => place === 1,
+    liftsBeyondHeldValuesAt: (place) => place === 1,
     evaluate: () => value,
     writableAsValue: () => true,
     onKnownSheets: () => true,
