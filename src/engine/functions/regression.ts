@@ -26,6 +26,7 @@ import { asRegressionFailure } from "./regressionFailure";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { blankReferenceAnswer } from "../blankReferenceArgument";
+import { propagatedError } from "../formulaError";
 import type { NumericPairs } from "./numericPairs";
 import { isSoleReference } from "../spillCandidate";
 import { cellsOf } from "../cellArray";
@@ -43,6 +44,8 @@ const forecastHandler: FunctionHandler = (args, context) => {
 function newXValue(arg: string, context: FunctionContext): number | SpreadsheetError {
   const [only, ...rest] = collectArgumentValues([arg], context, blankAwareRangeReader(context));
   if (only === undefined || rest.length > 0) return VALUE_ERROR;
+  // A failed new_x fails TREND with its own error, past the #VALUE! a written error is read as.
+  if (only.failed === true && isSpreadsheetErrorValue(only.value)) throw propagatedError(only.value.code);
   if (only.isScalar) return toScalarNumber(only.value, context);
   if (isSpreadsheetErrorValue(only.value)) return only.value;
   return isRangeNumber(only.value) ? toNumber(only.value) : VALUE_ERROR;
