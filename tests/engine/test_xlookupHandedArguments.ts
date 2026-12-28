@@ -97,7 +97,7 @@ describe("an aggregate over XLOOKUP whose lookup array reaches a missing sheet",
 // SPARKLINE calls, `Q` a choice decided by one: the call alone and under SUM, a lifted lookup value, a return array answering
 // a value, a trailing empty argument, a drawing or LAMBDA-bound fallback, one LAMBDA called three times, an unused fallback,
 // the call picked outside a LAMBDA and again in it, reference readers, a range of lookup values, two calls alike but for
-// their return array, and a mode choice: each at most the larger of the call alone's count and main's.
+// their return array, and a mode choice: pinned, as an alike calculation may repeat with its answer unchanged.
 const PICKED_COUNTS: readonly (readonly [string, number])[] = [
   ["=XLOOKUP(1,Q,B1,99)", 2],
   ["=SUM(XLOOKUP(1,Q,B1,99))", 2],
@@ -108,7 +108,7 @@ const PICKED_COUNTS: readonly (readonly [string, number])[] = [
   ["=SUM(XLOOKUP(1,Q,B1,RAND()))", 2],
   ['=SUM(MAP({"cat";"dog"},LAMBDA(x,SUM(XLOOKUP(1,Q,B1+0,LEN(x),1)))))', 4],
   ["=SUM(MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,Q,B1,99,0)))))", 6],
-  ["=SUM(XLOOKUP(1,A1,B1,IF(LEN(SPARKLINE({1,2}))=0,A1,A2)))", 0],
+  ["=SUM(XLOOKUP(1,A1,B1,IF(LEN(SPARKLINE({1,2}))=0,A1,A2)))", 1],
   ["=SUM(XLOOKUP(1,Q,B1,99),MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,Q,B1,99)))))", 8],
   ["=ROW(XLOOKUP(1,Q,B1,99))", 4],
   ["=COUNTBLANK(XLOOKUP(1,Q,B1,99))", 4],
@@ -195,7 +195,7 @@ describe("a pick's handing kept for the call", () => {
     }
   });
 
-  it("decides a choice no more often than the call alone or main does, and a choice unused on a hit not at all", () => {
+  it("decides a choice as often as counted here, a fallback unused on a hit handed once as the call alone hands it", () => {
     PICKED_COUNTS.forEach(([formula, expected]) =>
       assert.equal(callsOf("SPARKLINE", formula.replaceAll("Q", "IF(LEN(SPARKLINE({1,2}))=0,A4,A1)")), expected, formula),
     );
@@ -210,6 +210,27 @@ describe("a pick's handing kept for the call", () => {
       `IFNA(XLOOKUP(1,A1,${drawn},99),0)`,
     ];
     calls.forEach((call) => assert.equal(callsOf("RAND", `=SUM(${call})`), callsOf("RAND", `=${call}`), call));
+  });
+
+  it("hands a fallback reaching a missing sheet as the call's own evaluation does, under every reader", () => {
+    const fallbacks = [
+      "IFNA(Missing!A1,0)",
+      'INDIRECT("Missing!A1")',
+      "IFERROR(Missing!A1,0)",
+      "IFNA(Missing!A1:A2,0)",
+      "IF(TRUE,INDEX(Missing!A1,1))",
+      "Missing!A1",
+    ];
+    ["A4", "IFNA(A4,0)"].forEach((lookupArray) =>
+      fallbacks.forEach((fallback) => {
+        const call = `XLOOKUP(1,${lookupArray},B4,${fallback},1)`;
+        const [alone, sum, row, isRef] = answers([`=${call}`, `=SUM(${call})`, `=ROW(${call})`, `=ISREF(${call})`]);
+        const reference = alone === 40;
+        assert.deepEqual([sum, row, isRef], reference ? [40, 4, true] : [alone, alone, false], call);
+        assert.deepEqual(answers([`=IFERROR(${call},77)`]), answers([`=SUM(IFERROR(${call},77))`]), call);
+        assert.equal(callsOf("RAND", `=SUM(IFERROR(${call},RAND()))`), callsOf("RAND", `=IFERROR(${call},RAND())`), call);
+      }),
+    );
   });
 
   it("reads a one-cell range of lookup values as a range, lifted, not as its cell", () => {

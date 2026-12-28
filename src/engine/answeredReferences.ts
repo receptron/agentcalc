@@ -79,12 +79,9 @@ const handingArguments = (context: EvaluatorContext): EvaluatorContext & Pick<Fu
 });
 
 /** A picking call's arguments read as its handler is given them (empty places, a trailing empty one), each handed as the
- *  evaluator hands it and kept for the call; a place the call reads only when needed is left as written, its decision the
- *  pick's to take. */
+ *  evaluator hands it, a place read only when needed included, and kept for the call. */
 function pickedArguments(name: string, written: string[], context: EvaluatorContext): string[] {
-  return handedEach(name, argumentsAsRead(name, written), context, (place, hand) =>
-    readsArgumentWhenNeeded(name, place) ? null : keptBy(handedForPick, hand),
-  );
+  return handedEach(name, argumentsAsRead(name, written), context, (_place, hand) => keptBy(handedForPick, hand));
 }
 
 /** A call's arguments as handed to its handler, a picking call's each taking the handing a pick of the same call made in

@@ -19,8 +19,9 @@ The picker no longer reconstructs the evaluator's decision; it is handed the sam
 - `answeredReferences.ts` `handingArguments` gives a context carrying it; the evaluator's function context and the
   reference probes that reach the picker (`boundReferenceOf`, `calledReferenceOf`, `decisionsHeld.ts`) carry it.
   `pickedArguments` first reads the arguments as the handler is given them (`emptyArgumentsAsRead`, a trailing empty
-  one dropped by `handedArguments`), then hands each as `argumentsAsReferences` did (`handedArgument`). A place the
-  call reads only when needed (XLOOKUP's if_not_found) is left as written: its decision is taken only when it is picked.
+  one dropped by `handedArguments`), then hands each as `argumentsAsReferences` did (`handedArgument`), a place the call
+  reads only when needed (XLOOKUP's if_not_found) included, as the call's own evaluation hands it ahead of its handler:
+  a fallback whose handing fails (a choice reaching a missing sheet) fails the pick as it fails the call.
 - `xlookup.ts` `xlookupChosenArgument` asks for the handed arguments only after `mayPick` has declined, from the text
   alone, a lookup value answering a table (the call alone is lifted before anything is handed) and a return array
   that answers a value by its grammar (`answersValueByGrammar`), so neither is decided ahead.
@@ -33,14 +34,16 @@ The picker no longer reconstructs the evaluator's decision; it is handed the sam
   again. The pick checks the arity of the arguments as read (`argumentsAsRead`), a trailing empty one dropped.
 
 The pick hands nothing for a call the evaluator lifts (`liftedOperands`: a range or table of lookup values); each
-element is then read as that call is alone. A pick naming a missing sheet still declines before anything is handed
-(`pickedArgument`'s `namesMissingSheet` check). The pick hands the lookup array as the evaluator does, before the
-lookup value is read; main's pick read the lookup value first, so where both spill into one cell the winner can differ
-from main (it now agrees with the same call whose return array no pick reads). Counts: a choice that draws is drawn as often as the call alone, nested or not (decisions held as before). A
-calculation that answers alike is calculated at most as often as the larger of the call alone and main for an XLOOKUP
-read directly by its reader; one nested in another call's argument (`XLOOKUP(1,A1,XLOOKUP(…),99)`, a LET's value, a
-catcher's first argument) may be calculated again by each probe of the enclosing reading, its answer unchanged. A
-range of lookup values, one cell included (`A1:A1`), is lifted and read by element, not as its cell.
+element is then read as that call is alone. A pick whose argument in a place it always reads is a bare reference to a
+missing sheet still declines before anything is handed (`pickedArgument`'s `namesMissingSheet` check). Handing runs
+before the pick's search and in the order of the places, so the lookup array is handed before the lookup value is
+searched; main's pick read the lookup value first, so where both spill into one cell the winner can differ from main (it
+now agrees with the same call whose return array no pick reads). Counts: a choice that draws is drawn exactly as often
+as the call alone, nested or not (decisions held as before), and every answer, a reference's identity included, is the
+call alone's; a calculation that answers alike may be calculated more often than alone, its answer unchanged. In a cell
+that catches, a fallback caught inside (`IFERROR(Missing!A1,0)`) is handed as the call's own evaluation there hands it,
+which fails (`untoldCatchScope.ts`), so the outer catcher answers as it does for the call whose pick declines. A range
+of lookup values, one cell included (`A1:A1`), is lifted and read by element, not as its cell.
 
 Handing can fail as the call alone fails: a lookup array reaching a missing sheet through a call
 (`IF(TRUE,INDEX(Missing!A1,1))`, `IF(TRUE,A1:A2,Missing!A1)` beside a calculated fallback, the rest of #592) now answers
