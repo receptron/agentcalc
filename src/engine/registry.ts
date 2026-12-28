@@ -105,6 +105,8 @@ export interface FunctionContext {
   preferDDMMYYYY?: boolean | undefined;
   /** Read formula date text month first, as en-US Excel does (timeText.ts `DateOrderFlags`). */
   monthFirstDates?: boolean | undefined;
+  /** Whether this call is the cell's whole formula as written: no caller in the cell reads what it answers. */
+  isCellFormula?: boolean | undefined;
   /** The cell whose formula is being calculated, 0-based; absent outside a sheet (`ROW()`). */
   currentCell?: CellCoordinates | undefined;
   /** The name of the sheet that cell is on. */

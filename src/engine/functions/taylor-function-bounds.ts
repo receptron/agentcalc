@@ -8,9 +8,10 @@
  */
 
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
-import { boundedStep, exact, isSupportedFactor, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
+import { boundedStep, exact, isExactZero, isSupportedFactor, rounded, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import type { ScaledNumber } from "./scaledNumber";
 import { recoveryPowerSeries, viewPowerSeries } from "./taylor-power-start-math";
+import { boundedVariablePower } from "./taylor-variable-power-math";
 import { boundedQuotientSeries, negated, reciprocal, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedLnSeries, boundedSineCosine, constantSeries, type Series } from "./taylor-series-math";
 import { arcCosine, arcSine, inverseHyperbolicCosine } from "./trigonometry-math";
@@ -59,6 +60,13 @@ const boundedPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bound
   a === undefined || exponent === undefined || rest.length > 0 || isConstant(a) || !isConstant(exponent)
     ? null
     : boundedConstantPower(a, exponent[0] ?? 0, viewPowerSeries);
+
+/** A power's rule where its exponent varies; no worksheet name, so no call is read as it but through `viewRuleName`. */
+export const VARYING_POWER = "POWER (varying exponent)";
+
+/** A varying base to a varying exponent, as f^m·EXP((g − m)·LN f) with m = g₀; a constant base reads as before. */
+const boundedVaryingPower = ([a, exponent, ...rest]: readonly Series[]): readonly Bounded[] | null =>
+  a === undefined || exponent === undefined || rest.length > 0 || isConstant(a) || isConstant(exponent) ? null : boundedVariablePower(a, exponent);
 
 // Math.atan, Math.tanh and the worksheet's inverse functions are within an ulp or two of the exact value.
 const ELEMENTARY_START_ROUNDING = 4 * Number.EPSILON;
@@ -174,6 +182,7 @@ const BOUNDED_RULES: Readonly<Record<string, BoundedRule>> = {
   CSC: circularQuotient(({ sine }, one) => [one, sine]),
   SQRT: unary((a) => boundedConstantPower(a, SQUARE_ROOT, recoveryPowerSeries)),
   POWER: boundedPower,
+  [VARYING_POWER]: boundedVaryingPower,
   ATAN: unary((a) => boundedInverseTangent(a, 1, Math.atan(a[0] ?? 0))),
   ATANH: unary((a) => boundedInverseTangent(a, -1, Math.atanh(a[0] ?? 0))),
   ASIN: rootInverse({ start: arcSine, constant: 1, sign: -1, direction: 1 }),
@@ -193,6 +202,7 @@ const FOURTH_ROUTES = [...THIRD_ROUTES, "SQRT"];
 const FIFTH_ROUTES = [...FOURTH_ROUTES, "POWER"];
 const SIXTH_ROUTES = [...FIFTH_ROUTES, "ATAN", "ATANH"];
 const SEVENTH_ROUTES = [...SIXTH_ROUTES, "ASIN", "ACOS", "ASINH", "ACOSH"];
+const EIGHTH_ROUTES = [...SEVENTH_ROUTES, "TANH"];
 export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [
   FIRST_ROUTES,
   SECOND_ROUTES,
@@ -201,17 +211,22 @@ export const ROUTE_GENERATIONS: readonly (readonly string[])[] = [
   FIFTH_ROUTES,
   SIXTH_ROUTES,
   SEVENTH_ROUTES,
-  [...SEVENTH_ROUTES, "TANH"],
+  EIGHTH_ROUTES,
+  [...EIGHTH_ROUTES, VARYING_POWER],
 ];
 
 /** Whether `name`'s rule has a bounded route here. */
 export const hasBoundedRoute = (name: string): boolean => Object.hasOwn(BOUNDED_RULES, name);
 
+/** The rule a call to `name` reads its view from: a power whose exponent varies takes VARYING_POWER's where `routes` has it. */
+// Earlier generations read such a power as unrouted, as before, so every refusal they make stands.
+export const viewRuleName = (name: string, args: readonly Series[], routes: readonly string[]): string =>
+  name === "POWER" && routes.includes(VARYING_POWER) && !isConstant(args[1] ?? []) ? VARYING_POWER : name;
+
 const SMALLEST_NORMAL_POWER = -1022;
 const SMALLEST_NORMAL = 2 ** SMALLEST_NORMAL_POWER;
 
 const mayHaveLost = (value: number): boolean => Math.abs(value) < SMALLEST_NORMAL;
-const isExactZero = ({ value, uncertainty }: Bounded): boolean => value.mantissa === 0 && uncertainty.mantissa === 0;
 // The route bounds nothing only past its exponent range, far below any value a lift by doubles brings back.
 const isBounded = ({ uncertainty }: Bounded): boolean => Number.isFinite(uncertainty.mantissa);
 const sizeOf = ({ mantissa, exponent }: ScaledNumber): Piece => [Math.abs(mantissa), exponent];
@@ -220,11 +235,13 @@ const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
   scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
 // A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
 const showsLoss = (bound: Bounded): boolean => isBounded(bound) && !isExactZero(bound) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));
+// A bound proving a coefficient exactly 0 vouches for a plain 0 only: a nonzero plain value there is a rounding residue.
+const contradictsZero = (value: number, bound: Bounded): boolean => value !== 0 && isExactZero(bound);
 // A coefficient may stand without a bound only where the rule's own range says so; a fail-closed rule needs a finite one.
 const standsAsExact = (value: number, bound: Bounded, failsClosed: boolean): boolean =>
-  !mayHaveLost(value) || ((!failsClosed || isBounded(bound)) && !showsLoss(bound));
+  !mayHaveLost(value) || ((!failsClosed || isBounded(bound)) && !showsLoss(bound) && !contradictsZero(value, bound));
 // The power route's start and weights reach past its carried exponents for a huge exponent, so it vouches only by a bound.
-const FAILS_CLOSED: ReadonlySet<string> = new Set(["POWER"]);
+const FAILS_CLOSED: ReadonlySet<string> = new Set(["POWER", VARYING_POWER]);
 
 /** The view of a call to `name` on `args` that answered `plain`; null where its rule has no bounded route here, or none of
  *  its coefficients is 0 or below the normal doubles, or the route takes no part: the plain coefficients stand as exact. */
