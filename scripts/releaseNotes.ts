@@ -83,13 +83,16 @@ export const githubAnchor = (heading: string): string =>
 
 // A cut may follow only an unindented bullet item or ATX heading whose other lines are blank or indented: nothing else is sure to end there.
 const ENTRY_START = /^(?:[-*+]|#{1,6}) \S/;
-const CONTINUATION = /^(?:\s*$| {2})/;
+// Markdown's blank is spaces and tabs only: a line of other whitespace, such as a no-break space, is text.
+const CONTINUATION = /^(?:[ \t]*$| {2})/;
+const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 // A line that may leave something open past a cut: a fence marker, or what may be raw HTML (a tag or comment), anywhere in it.
 const BLOCK_OPENER = /`{3}|~{3}|<[A-Za-z/!?]/;
 
 /** Whether the lines from `start` to `end` form an entry a cut may follow. */
 const isPlainEntry = (lines: string[], start: number, end: number): boolean =>
   ENTRY_START.test(lines[start] ?? "") &&
+  !THEMATIC_BREAK.test(lines[start] ?? "") &&
   lines.slice(start + 1, end).every((line) => CONTINUATION.test(line)) &&
   lines.slice(start, end).every((line) => !BLOCK_OPENER.test(line));
 
@@ -118,7 +121,11 @@ export const leadingEntries = (section: string, fits: (body: string) => boolean)
   const lines = section.split(/\r\n?|\n/);
   const ends = cutPoints(lines);
   // Built per probe rather than all at once: every prefix of a long section together runs to gigabytes.
-  const bodyTo = (index: number): string => lines.slice(0, ends[index]).join("\n").trimEnd();
+  const bodyTo = (index: number): string =>
+    lines
+      .slice(0, ends[index])
+      .join("\n")
+      .replace(/[ \t\n]+$/, "");
   const last = lastAccepted(ends.length, (index) => fits(bodyTo(index)));
   return last === -1 ? "" : bodyTo(last);
 };

@@ -196,6 +196,9 @@ describe("leadingEntries: where a cut is permitted", () => {
       "- one\n> quoted\n- two",
       "- one\n===\n- two",
       "-\tone\n- two",
+      "- - -\n- next",
+      "* * *\n- next",
+      "- one\n\u00a0\n- next",
     ]) {
       assert.equal(
         leadingEntries(section, () => true),
@@ -203,6 +206,12 @@ describe("leadingEntries: where a cut is permitted", () => {
         section,
       );
     }
+  });
+  it("keeps a trailing no-break space, which Markdown does not count as blank", () => {
+    assert.equal(
+      leadingEntries("- one\n  two\u00a0\n- next ``` x", () => true),
+      "- one\n  two\u00a0",
+    );
   });
   it("reads a bare CR as a line end, so an HTML comment after one still stops the run", () => {
     assert.equal(
