@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { collectArgumentValues } from "../../src/engine/functions/statistical.ts";
+import type { FunctionContext } from "../../src/engine/registry.ts";
 import { answer, engineValues } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -79,5 +81,17 @@ describe("an aggregate over a call that fails", () => {
     assert.deepEqual(drawn("=COUNT(SORT(1/0),RAND())"), { answer: "#DIV/0!", draws: 0 });
     assert.equal(answer("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0))"), "#DIV/0!");
     assert.equal(answer('=SUM(NA(),SORT(INDIRECT("ZZ!A1")))'), "#REF!");
+  });
+
+  it("rethrows a reader's failure that is no formula error, unchanged", () => {
+    const sentinel = new TypeError("reader broke");
+    const failing = (): never => {
+      throw sentinel;
+    };
+    const context: FunctionContext = { functionName: "SUM", getCellValue: () => 0, getRangeValues: failing, evaluateFormula: () => 0 };
+    assert.throws(
+      () => collectArgumentValues(["SORT(1/0)"], context, failing),
+      (thrown: unknown) => thrown === sentinel,
+    );
   });
 });
