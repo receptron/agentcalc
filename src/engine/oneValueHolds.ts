@@ -21,6 +21,12 @@ export const markLiftFreeHold = (number: number): void => {
   liftFreeHolds.add(number);
 };
 
+/** Takes the lift-free mark from each held value in `written`, which a hold that is not lift-free was calculated from:
+ *  a lift reading one of them beside that hold would otherwise read part of the binding as written in place. */
+export const revokeLiftFreeHoldsIn = (written: string): void => {
+  [...written.matchAll(HELD_VALUE_CALLS)].forEach(([, number]) => liftFreeHolds.delete(Number(number)));
+};
+
 /** Forgets the marks of the held value numbered `number`, once it is released. */
 export const releaseOneValueHold = (number: number): void => {
   oneValueHolds.delete(number);

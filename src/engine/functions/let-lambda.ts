@@ -53,7 +53,15 @@ import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
-import { isOneValueHold, markLiftFreeHold, markOneValueHold, releaseOneValueHold, withLiftFreeHoldsLifted, withOneValueHoldsWritten } from "../oneValueHolds";
+import {
+  isOneValueHold,
+  markLiftFreeHold,
+  markOneValueHold,
+  releaseOneValueHold,
+  revokeLiftFreeHoldsIn,
+  withLiftFreeHoldsLifted,
+  withOneValueHoldsWritten,
+} from "../oneValueHolds";
 import { blankedLiterals } from "../percentOperator";
 import { isHeldReference } from "../heldReferenceText";
 import { resolvedHeldReference } from "../heldReferenceResolution";
@@ -106,7 +114,9 @@ function reservedNumber(holdings: Holdings): number {
 
 /** The text standing for `value`, which `written` evaluated to when known, while `holdings` are kept. */
 function hold(value: FormulaValue, holdings: Holdings, written?: string): string {
-  return heldText(value, holdings, written !== undefined && writesOneValue(written, value));
+  const oneValue = written !== undefined && writesOneValue(written, value);
+  if (written !== undefined && !(oneValue && isPlainValue(value))) revokeLiftFreeHoldsIn(written);
+  return heldText(value, holdings, oneValue);
 }
 
 /** The text standing for `value` while `holdings` are kept, marked as answering one value where `oneValue`. */

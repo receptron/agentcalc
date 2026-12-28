@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { withHoldingScope } from "../../src/engine/functions/let-lambda.ts";
-import { isOneValueHold } from "../../src/engine/oneValueHolds.ts";
+import { isLiftFreeHold, isOneValueHold, withLiftFreeHoldsLifted } from "../../src/engine/oneValueHolds.ts";
 
 const SCRIPT = [0.3, 0.8, 0.6];
 
@@ -251,6 +251,43 @@ describe("a second LET name bound to a calculation over a one-value name", () =>
     ["=LET(d,-1,SUM(IFERROR(SQRT(d)+RAND(),RAND())+{1;2}))", "=LET(d,-1,t,d+1,SUM(IFERROR(SQRT(t-1)+RAND(),RAND())+{1;2}))"].forEach((formula) =>
       assert.deepEqual(measuredByCatcher(formula), inPlace, formula),
     );
+  });
+});
+
+describe("a LET name read whole beside a table in the same call", () => {
+  it("answers and draws as the value written in place, a draw beside it taken once", () => {
+    [
+      ["=LET(d,1,SUM(ROUND(ABS(d+RAND())+d,{0;0})))", "=SUM(ROUND(ABS(1+RAND())+1,{0;0}))"],
+      ["=LET(d,1,SUM(ROUND(ABS(d+RAND())+d,A1:A3)))", "=SUM(ROUND(ABS(1+RAND())+1,A1:A3))"],
+      ["=LET(d,1,ROUND(d+RAND(),IF(ABS(d),RAND(),A1:A3)))", "=ROUND(1+RAND(),IF(ABS(1),RAND(),A1:A3))"],
+    ].forEach(([formula, inPlace = ""]) => assert.deepEqual(measuredByCatcher(formula), measuredByCatcher(inPlace), formula));
+  });
+});
+
+describe("a LET name a later binding that is no lift-free hold is calculated from", () => {
+  it("is read as before everywhere, so no calculation reads part of it as written in place", () => {
+    ["ABS(d)", "SQRT(d)", "INDEX(A1:A3,d)"].forEach((binding) => expectAnswers([[`=LET(d,1,t,${binding},ROWS(IF(ABS(d),IF(t,{1;2},{1;2;3}),A1:A4)))`, 4]]));
+    assert.deepEqual(measuredByCatcher('=LET(d,"a",t,SQRT(d),SUM(IFERROR(ABS(d)+t+RAND(),RAND())+{1;2}))'), { answer: 4.6, draws: 2 });
+  });
+});
+
+describe("the lift-free mark", () => {
+  it("is released with its hold, and suspended only while a suspended read runs, a throw included", () => {
+    const released = { text: "" };
+    withHoldingScope((holdValue) => {
+      const text = holdValue(1, "1");
+      assert.equal(isLiftFreeHold(text), true);
+      withLiftFreeHoldsLifted(() => {
+        assert.throws(() => withLiftFreeHoldsLifted(() => assert.fail("inner")));
+        assert.equal(isLiftFreeHold(text), false);
+      });
+      assert.throws(() => withLiftFreeHoldsLifted(() => assert.fail("outer")));
+      assert.equal(isLiftFreeHold(text), true);
+      released.text = text;
+      return 0;
+    });
+    assert.equal(isLiftFreeHold(released.text), false);
+    assert.equal(isOneValueHold(released.text), false);
   });
 });
 

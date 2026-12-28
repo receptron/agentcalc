@@ -3,6 +3,7 @@
  * answering one value is calculated once and spread over the elements, as any scalar operand is (`{1;2;3}*RAND()`).
  */
 import { arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
+import { isLiftFreeHold } from "./oneValueHolds";
 import { answersAnew } from "./answersAlike";
 import { mayNameReference } from "./rangeArguments";
 import { type FormulaToken } from "./formulaTokens";
@@ -202,7 +203,7 @@ export function liftedSpreadingDraws(name: string, call: string, lifted: ArrayOp
   if (lifted.length === 0 || !READS_NUMBERS_IN_ORDER.has(name) || open === -1) return lifted;
   const spread = operandsSpreadingDraws(call.slice(open + 1, call.lastIndexOf(")")), scan.names, scan.isBuiltIn).map((operand) => shifted(operand, open + 1));
   const tableStarts = new Set(lifted.map(({ start }) => start));
-  const tables = spread.filter(({ spreadDraw }) => spreadDraw !== true);
+  const tables = spread.filter(({ spreadDraw, text }) => spreadDraw !== true && !isLiftFreeHold(text));
   const draw = spread.find(({ spreadDraw }) => spreadDraw === true);
   const keepsTables = tables.length === lifted.length && tables.every(({ start }) => tableStarts.has(start));
   const readsAgain = (): boolean => tables.every(({ kind, text }) => kind !== "call" || scan.readsAgain(text));

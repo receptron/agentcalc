@@ -350,8 +350,9 @@ export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
  *  place would not; a call over such holds alone (`ABS(d)`) is no operand at all, since its own lift is declined here. */
 const isLiftingOperand = ({ text }: ArrayOperand): boolean => !isLiftFreeHold(text);
 
-/** `operands` where one of them may answer a table, and none otherwise. */
-const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => (operands.some(isLiftingOperand) ? operands : []);
+/** The ones of `operands` that may answer a table: a lift-free hold is read whole in every element, as its text written in
+ *  place is no operand. */
+const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => operands.filter(isLiftingOperand);
 
 /** Whether `operand` may answer a table read by a choosing function, a held error included: a choice decided by one
  *  answers that error, as written in place. */
