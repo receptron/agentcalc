@@ -69,6 +69,17 @@ describe("MATCH over an array of lookup values with a held match type", () => {
     assert.deepEqual(pair("=MAP({1},LAMBDA(z,MATCH({25},{10;20;30},IF(RAND()<0.7,1/0,z))))"), { answer: "#DIV/0!", draws: 1 });
     assert.deepEqual(pair("=MAP({1},LAMBDA(z,SUM(MATCH({25;15},{10;20;30},z*4*RAND()))))"), pair("=SUM(MATCH({25;15},{10;20;30},1*4*RAND()))"));
   });
+});
+
+describe("a callback element read as one value", () => {
+  it("keeps a bare blank cell handed to a callback as written in place", () => {
+    [
+      ["=MAP(A11,LAMBDA(z,MATCH({25},{10;20;30},IF(ISBLANK(z),0,2))))", "=MATCH({25},{10;20;30},IF(ISBLANK(A11),0,2))"],
+      ["=MAP(A11,LAMBDA(z,SUM(ISNUMBER(z))))", "=SUM(ISNUMBER(A11))"],
+      ["=SCAN(0,A11,LAMBDA(a,z,SUM(ISNUMBER(z))))", "=SUM(ISNUMBER(A11))"],
+      ["=REDUCE(0,A11,LAMBDA(a,z,SUM(ISNUMBER(z))))", "=SUM(ISNUMBER(A11))"],
+    ].forEach(([element, written]) => assert.equal(answer(element ?? ""), answer(written ?? ""), element));
+  });
 
   it("reads a held error as its written error literal", () => {
     const triple = (formula: string) => withScriptedDraws([0.6, 0.1, 0.9], () => answer(formula));

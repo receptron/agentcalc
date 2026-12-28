@@ -264,12 +264,12 @@ function rangeSource(range: string): ElementSource | null {
   };
 }
 
-function tableSource(table: CellArray, holdings: Holdings): ElementSource {
+function tableSource(table: CellArray, holdings: Holdings, elementsAsWritten: boolean): ElementSource {
   return {
     rows: table.length,
     columns: table[0]?.length ?? 0,
     // An element is one value, as its value written in place would be.
-    textAt: (row, col) => heldText(table[row]?.[col] ?? "", holdings, true),
+    textAt: (row, col) => heldText(table[row]?.[col] ?? "", holdings, elementsAsWritten),
     rowText: (row) => hold([table[row] ?? []], holdings),
     columnText: (col) =>
       hold(
@@ -285,7 +285,8 @@ function elementSource(arg: string, context: FunctionContext, holdings: Holdings
   const range = isSoleRangeReference(arg) ? rangeSource(arg) : null;
   if (range) return range;
   const value = normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context));
-  return tableSource(isCellArray(value) ? value : [[value]], holdings);
+  // A bare cell's value is read with its blank as 0, which the cell written in place is not.
+  return tableSource(isCellArray(value) ? value : [[value]], holdings, !isSoleReference(arg));
 }
 
 /** A function argument, called with the texts of its arguments. */
