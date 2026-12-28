@@ -44,10 +44,11 @@ describe("mayWriteLetInPlace", () => {
 
 describe("mayWriteLetBeside", () => {
   const let_ = "LET(x,IF(TRUE,A2,A1),x)";
+  const permits = (text: string): boolean => mayWriteLetBeside(text, text.replace(let_, "A1"), isFunctionName);
 
   it("permits plain readers and the LET's own calls over cells and ranges", () => {
     [`=SUM(A1:${let_})`, `=ROWS(${let_}:A5)`, `=SUM(A1:${let_},MAX(A1:A3))`, `=IF(A1>0,SUM(A1:${let_}),COUNT(A1:A2))`].forEach((text) =>
-      assert.equal(mayWriteLetBeside(text, isFunctionName), true, text),
+      assert.equal(permits(text), true, text),
     );
   });
 
@@ -61,6 +62,8 @@ describe("mayWriteLetBeside", () => {
       `=SUM(A1:${let_})&"x"`,
       `=SUM(A1:${let_})*2`,
       `=SUM(A1:${let_},S!A1)`,
-    ].forEach((text) => assert.equal(mayWriteLetBeside(text, isFunctionName), false, text));
+      `=SUM(A1:${let_})=SUM(IF(SUM(LET(y,1,C1):A5)>0,1,A1):A3)`,
+      `=SUM(A1:${let_},SUM(A1:A))`,
+    ].forEach((text) => assert.equal(permits(text), false, text));
   });
 });

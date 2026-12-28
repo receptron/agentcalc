@@ -166,7 +166,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
     cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
       ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
       : null;
-  const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, (name) => functionRegistry.hasFunction(name));
+  const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
   const ahead = { ...readAhead(text, blanked, start, close, match[0]), lets };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);

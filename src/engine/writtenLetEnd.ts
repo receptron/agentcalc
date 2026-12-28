@@ -23,6 +23,7 @@ const ANCHOR = /\$/g;
 // Around the LET a range is permitted, and an array, whose commas would pass for a reader's argument boundaries, is not.
 const REFUSED_AROUND = /[!"{+\-*/^%&]|[^\x20-\x7e]/;
 const PERMITTED_AROUND = new Set([...PERMITTED_CALLS, ...READERS]);
+const CELL_RANGE = /(?<![\w.$])\$?[A-Za-z]{1,3}\$?\d+:\$?[A-Za-z]{1,3}\$?\d+(?![\w.$(])/g;
 // CHOOSE's index coerces a cell's text to a number, a date against the clock's year: only a written number is permitted.
 const CHOOSE_BY_NUMBER = /(?<![\w.$])CHOOSE\s*\(\s*\d+\s*,/gi;
 const CHOOSE_CALL = /(?<![\w.$])CHOOSE\s*\(/gi;
@@ -61,11 +62,15 @@ export function mayWriteLetInPlace(text: string, isFunctionName: (name: string) 
   return [...text.matchAll(WRITTEN_NAME)].every((match) => isPermittedName(text, match.index, match[0].length, isBoundValue));
 }
 
-/** Whether the cell formula around a LET range end permits it: read again after the splice, it must draw, read the
- *  clock, chart and call back nothing, so it calls only plain readers and the LET's own calls, hands no function by name,
- *  and holds no text, sheet, array or arithmetic. */
-export function mayWriteLetBeside(cellFormula: string, isFunctionName: (name: string) => boolean): boolean {
-  if (REFUSED_AROUND.test(cellFormula) || !choosesByNumbers(cellFormula)) return false;
+/** Whether every range in `text` is written between two cells, so no other range end is calculated. */
+const writesOnlyCellRanges = (text: string): boolean => text.split(":").length - 1 === [...text.matchAll(CELL_RANGE)].length;
+
+/** Whether the cell formula around a LET range end permits it (`around`: the formula with the LET written as one cell):
+ *  read again after the splice, it must draw, read the clock, chart and call back nothing, so it calls only plain
+ *  readers and the LET's own calls, hands no function by name, holds no text, sheet, array or arithmetic, and ends every
+ *  other range at a written cell. */
+export function mayWriteLetBeside(cellFormula: string, around: string, isFunctionName: (name: string) => boolean): boolean {
+  if (REFUSED_AROUND.test(cellFormula) || !choosesByNumbers(cellFormula) || !writesOnlyCellRanges(around)) return false;
   const isNoFunction = (name: string): boolean => !isFunctionName(name);
   return [...cellFormula.matchAll(WRITTEN_NAME)].every((match) => isPermittedName(cellFormula, match.index, match[0].length, isNoFunction, PERMITTED_AROUND));
 }
