@@ -33,8 +33,7 @@ function framesAtEnd(cells: number, reading: Reading): number {
   }
 }
 
-const framesPerCell = (reading: Reading): number =>
-  (framesAtEnd(LONG_CHAIN, reading) - framesAtEnd(SHORT_CHAIN, reading)) / (LONG_CHAIN - SHORT_CHAIN);
+const framesPerCell = (reading: Reading): number => (framesAtEnd(LONG_CHAIN, reading) - framesAtEnd(SHORT_CHAIN, reading)) / (LONG_CHAIN - SHORT_CHAIN);
 
 describe("a chain of cells each reading the next", () => {
   Object.entries(READINGS).forEach(([name, reading]) => {
