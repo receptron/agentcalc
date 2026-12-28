@@ -14,7 +14,9 @@ Each lift decision in `registry.ts` (an elementwise or partly elementwise functi
 choice answering a table) skips an array operand that is a held value marked as answering one value, as its text written
 in place would be no array operand. A call lifts only where another of its operands may, and then over the same operands
 as before. Since the decision is recursive, a call over such holds alone (`ABS(d)`) is itself no array operand of the
-call around it, so the rule reaches every level without rescanning. The mark is still read only in the lift decisions;
+call around it, so the rule reaches every level without rescanning. `ROW` and `COLUMN`, which decide their own table
+question from their argument (`reference-math.ts` `spansSeveral`), ask it the same way (`liftsAsTable`); no other
+function's own table question reads an argument's table-ness. The mark is still read only in the lift decisions;
 `CALL_NAMES.answersTable` for `LET.VALUE` itself is unchanged, since how `SUM` or `AGGREGATE` reads a name written whole
 as an argument depends on it (#764).
 

@@ -476,6 +476,11 @@ export function answersTable(text: string): boolean {
   return !isSoleReference(text) && !isRangeWithNonReferenceText(text) && arrayOperands(text, CALL_NAMES).length > 0;
 }
 
+/** `answersTable` for a lift decision: a held value marked as answering one value is no table, as in `liftedOperands`. */
+export function liftsAsTable(text: string): boolean {
+  return !isSoleReference(text) && !isRangeWithNonReferenceText(text) && arrayOperands(text, CALL_NAMES).some(isLiftingOperand);
+}
+
 /** Whether `text` is one range chain with an operand that is no reference (rangeOperands.ts): no table. */
 export const isRangeWithNonReferenceText = (text: string): boolean => text.includes(":") && isRangeWithNonReference(formulaTokens(text, SPREADSHEET_ERRORS));
 

@@ -184,6 +184,8 @@ const NAME_INSIDE: readonly ((name: string) => string)[] = [
   (name) => `INDEX(IF(${name},ABS(${name}),{1;2;3}),3)`,
   (name) => `ROWS(IF(TRUE,{1;2},{1;2;3})+${name})`,
   (name) => `SUM(IF(NOT(${name}),RANDARRAY(3),RANDARRAY(2)))`,
+  (name) => `ROWS(IF(ISERROR(ROW(${name})),RANDARRAY(2),RANDARRAY(3)))`,
+  (name) => `ROWS(IF(ISERROR(COLUMN(${name}+1)),RANDARRAY(2),RANDARRAY(3)))`,
 ];
 
 describe("a second LET name bound to a calculation over a one-value name", () => {

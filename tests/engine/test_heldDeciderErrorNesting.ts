@@ -38,7 +38,16 @@ const BOUND_ANSWER = (wrapper: string): string => `=LET(d,RAND()<2,${nested(wrap
 
 // A held name inside another call, beside a choice, or alone, bound to a literal and to a draw, beside the value it
 // answers written in its place.
-const INSIDE_CORES = ['IF(ABS(d),A11,A1)&"!"', 'IF(d,A11,ABS(d))&"!"', 'IF(NOT(d),A1,A11)&"!"', '(IF(d,A11,A1)&"!")+d', 'd&"!"', 'ABS(d)&"!"'];
+const INSIDE_CORES = [
+  'IF(ABS(d),A11,A1)&"!"',
+  'IF(d,A11,ABS(d))&"!"',
+  'IF(NOT(d),A1,A11)&"!"',
+  '(IF(d,A11,A1)&"!")+d',
+  'd&"!"',
+  'ABS(d)&"!"',
+  'IF(ISERROR(ROW(d)),A11,A1)&"!"',
+  'IF(ISERROR(COLUMN(d+1)),A11,A1)&"!"',
+];
 const INSIDE_BINDINGS: readonly (readonly [string, string])[] = [
   ["1", "1"],
   ["RAND()<2", "TRUE"],
