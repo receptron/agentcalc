@@ -29,7 +29,7 @@ const CHAIN_CELLS: Readonly<Record<string, number>> = {
   "through LET": 210,
   "through nested calls": 75,
   "through nested LETs": 115,
-  "through a union a choice answers": 225,
+  "through a union a choice answers": 200,
 };
 const SHORT_CHAIN = 10;
 const LONG_CHAIN = 30;
