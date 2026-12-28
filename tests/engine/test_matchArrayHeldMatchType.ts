@@ -92,6 +92,11 @@ describe("a callback element read as one value", () => {
     ].forEach((formula) => assert.equal(answer(formula), answer("=MATCH({25},{10;20;30},2*1)"), formula));
   });
 
+  it("reads a written table's element as one value whatever text stands beside it", () => {
+    assert.deepEqual(answer('=MAP({1,"LET.VALUE("},LAMBDA(z,MATCH({25},{10;20;30},2*z)))'), answer('=MAP({1,"abc"},LAMBDA(z,MATCH({25},{10;20;30},2*z)))'));
+    assert.deepEqual(answer('=REDUCE(0,{"LET.VALUE(",1},LAMBDA(a,z,SUM(z>0)))'), answer("=SUM(1>0)"));
+  });
+
   it("reads a held error as its written error literal", () => {
     const triple = (formula: string) => withScriptedDraws([0.6, 0.1, 0.9], () => answer(formula));
     assert.deepEqual(
