@@ -1,13 +1,13 @@
 /**
  * A function call whose argument lost a coefficient below the normal doubles (#737, nested arguments). The function's
  * own route reads its argument's plain coefficients as exact, so EXP(700 + 2^−1100·x) answered e^700 and 0, where the
- * true x coefficient is about 7.5E−28. Here the recurrence is worked again on the argument's bounded coefficients, as its
+ * true x coefficient is e^700·2^−1100. Here the recurrence is worked again on the argument's bounded coefficients, as its
  * view carries them: every output coefficient that reads a coefficient not trusted is checked against that bound, and
- * carried through it where it cannot stand as exact. Only an argument whose start is trusted has a route here. Pure.
+ * carried through it unless it is exactly its bound (a kept coefficient may still be off by its bound's width, which a
+ * later cancellation can lift). Only an argument whose start is trusted has a route here. Pure.
  */
 
-import { boundKeepsPlain, exact, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
-import { plainValue } from "./scaledNumber";
+import { isBounded, showsLoss, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import { keptFrom, unbounded, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedSineCosine, type Series } from "./taylor-series-math";
 
@@ -37,12 +37,10 @@ function affectedBy(trusted: readonly boolean[]): boolean[] {
   });
 }
 
-const SMALLEST_NORMAL = 2 ** -1022;
-
-/** An affected coefficient's bound, or its plain value as exact where that is a normal double the bound keeps and rounds
- *  to: a function's normal coefficient is read as exact, as its own view reads it, unless the lost argument moved it. */
-const readAffected = (value: number, bound: Bounded): Bounded =>
-  Math.abs(value) >= SMALLEST_NORMAL && boundKeepsPlain(value, bound) && plainValue(bound.value) === value ? exact(value) : bound;
+/** Per output coefficient, whether it is checked on the argument's bounds: affected, and not a plain 0 whose bound holds 0
+ *  and reaches normal sizes, which is read as the call's own view reads it (#796's cancellation, as in functionView). */
+const checkedAt = (plain: Series, affected: readonly boolean[], bounded: readonly Bounded[]): boolean[] =>
+  plain.map((value, k) => affected[k] === true && !(value === 0 && isBounded(bounded[k] ?? UNBOUNDED) && !showsLoss(bounded[k] ?? UNBOUNDED)));
 
 /**
  * The kept answer of a call to `name` that answered `plain` on an argument read through `argument`, its own view without
@@ -55,7 +53,7 @@ export function nestedCallKept(name: string, plain: Series, argument: SeriesView
   if (rule === undefined || argument.trusted[0] !== true || !affected.includes(true)) return null;
   const bounded = rule(argument.plain, argument.bounds());
   if (bounded === null) return unbounded(plain);
-  const ownBounds = own.bounds();
-  const merged = plain.map((value, k) => (affected[k] === true ? readAffected(value, bounded[k] ?? UNBOUNDED) : (ownBounds[k] ?? UNBOUNDED)));
-  return keptFrom(plain, affected, () => merged, own.trusted);
+  const [ownBounds, checked] = [own.bounds(), checkedAt(plain, affected, bounded)];
+  const merged = plain.map((_, k) => (checked[k] === true ? bounded[k] : ownBounds[k]) ?? UNBOUNDED);
+  return keptFrom(plain, checked, () => merged, own.trusted);
 }
