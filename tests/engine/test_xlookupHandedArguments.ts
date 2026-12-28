@@ -117,6 +117,20 @@ const PICKED_COUNTS: readonly (readonly [string, number])[] = [
   ["=ROW(XLOOKUP(1,A1,B1,99,IF(LEN(SPARKLINE({1,2}))=0,A1,A4)))", 2],
 ];
 
+/** How often the function named `name` is called while `formula` is calculated below the lookup rows. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    answers([formula]);
+    return calls.length;
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
 describe("a pick over handed arguments", () => {
   it("keeps a reference picked beside an unused branch naming a missing sheet", () => {
     const grid = calculated([
@@ -182,19 +196,24 @@ describe("a pick's handing kept for the call", () => {
   });
 
   it("decides a choice no more often than the call alone or main does, and a choice unused on a hit not at all", () => {
-    const definition = functionRegistry.get("SPARKLINE");
-    assert.ok(definition);
-    const calls: number[] = [];
-    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-    const callsFor = (formula: string): number => {
-      calls.length = 0;
-      answers([formula.replaceAll("Q", "IF(LEN(SPARKLINE({1,2}))=0,A4,A1)")]);
-      return calls.length;
-    };
-    try {
-      PICKED_COUNTS.forEach(([formula, expected]) => assert.equal(callsFor(formula), expected, formula));
-    } finally {
-      functionRegistry.register(definition);
-    }
+    PICKED_COUNTS.forEach(([formula, expected]) =>
+      assert.equal(callsOf("SPARKLINE", formula.replaceAll("Q", "IF(LEN(SPARKLINE({1,2}))=0,A4,A1)")), expected, formula),
+    );
+  });
+
+  it("draws a choice nested in another call's argument as often as the call alone does", () => {
+    const drawn = "IF(RAND()<2,A4,A1)";
+    const calls = [
+      `XLOOKUP(1,A1,XLOOKUP(1,${drawn},B1),99)`,
+      `XLOOKUP(1,XLOOKUP(1,${drawn},B1),B1,99)`,
+      `LET(x,XLOOKUP(1,${drawn},B1),x)`,
+      `IFNA(XLOOKUP(1,A1,${drawn},99),0)`,
+    ];
+    calls.forEach((call) => assert.equal(callsOf("RAND", `=SUM(${call})`), callsOf("RAND", `=${call}`), call));
+  });
+
+  it("reads a one-cell range of lookup values as a range, lifted, not as its cell", () => {
+    const call = "XLOOKUP(A1:A1,A1,A4,99)";
+    assert.deepEqual(answers([`=ROW(${call})`, `=ISREF(${call})`, `=COUNTBLANK(${call})`]), ["#VALUE!", false, 0]);
   });
 });

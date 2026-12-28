@@ -87,28 +87,34 @@ function pickedArguments(name: string, written: string[], context: EvaluatorCont
   );
 }
 
-/** A call's arguments as handed to its handler, each taking the handing a pick of the same call made in this evaluation. */
-const callArgumentsAsReferences = (name: string, args: string[], context: EvaluatorContext): string[] =>
-  handedEach(name, args, context, (_place, hand) => keptBy(handedForCall, hand));
+/** A call's arguments as handed to its handler, a picking call's each taking the handing a pick of the same call made in
+ *  this evaluation. */
+function callArgumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
+  const picks = functionRegistry.get(name)?.chosenArgument !== undefined;
+  return handedEach(name, args, context, (_place, handing) => (picks ? keptBy(handedForCall, handing) : handing.hand()));
+}
 
 interface ArgumentHanding {
-  key: string;
+  /** Built only when the handing is kept, so a call no pick reads costs nothing more. */
+  key: () => string;
   arg: string;
   hand: () => string;
 }
 
 /** `hand`'s answer through `keep` where the argument answers alike again; any other argument handed anew. */
 const keptBy = (keep: (key: string, hand: () => string) => string, { key, arg, hand }: ArgumentHanding): string =>
-  answersAlikeAgain(arg) ? keep(key, hand) : hand();
+  answersAlikeAgain(arg) ? keep(key(), hand) : hand();
 
 /** `args` as the evaluator hands them, each through `handing` (null leaves the argument as written). */
 function handedEach(name: string, args: string[], context: EvaluatorContext, handing: (place: number, hand: ArgumentHanding) => string | null): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  const call = [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, ...args];
+  const call = { key: "" };
+  const callKey = (): string =>
+    (call.key ||= [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, ...args].join(KEY_SEPARATOR));
   return args.map((written, place) => {
     const arg = withoutGroupingBrackets(written);
     const hand = (): string => handedArgument(name, place, arg, context);
-    return handing(place, { key: [...call, place].join(KEY_SEPARATOR), arg, hand }) ?? written;
+    return handing(place, { key: () => `${callKey()}${KEY_SEPARATOR}${place}`, arg, hand }) ?? written;
   });
 }
 

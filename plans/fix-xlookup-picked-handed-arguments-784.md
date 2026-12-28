@@ -36,9 +36,11 @@ The pick hands nothing for a call the evaluator lifts (`liftedOperands`: a range
 element is then read as that call is alone. A pick naming a missing sheet still declines before anything is handed
 (`pickedArgument`'s `namesMissingSheet` check). The pick hands the lookup array as the evaluator does, before the
 lookup value is read; main's pick read the lookup value first, so where both spill into one cell the winner can differ
-from main (it now agrees with the same call whose return array no pick reads). Calculation counts are at most the
-larger of the call alone's and main's: main's pick read text only, so some counts under an aggregate were lower than
-alone (a return-array or mode choice on a hit), and some higher (reference readers).
+from main (it now agrees with the same call whose return array no pick reads). Counts: a choice that draws is drawn as often as the call alone, nested or not (decisions held as before). A
+calculation that answers alike is calculated at most as often as the larger of the call alone and main for an XLOOKUP
+read directly by its reader; one nested in another call's argument (`XLOOKUP(1,A1,XLOOKUP(…),99)`, a LET's value, a
+catcher's first argument) may be calculated again by each probe of the enclosing reading, its answer unchanged. A
+range of lookup values, one cell included (`A1:A1`), is lifted and read by element, not as its cell.
 
 Handing can fail as the call alone fails: a lookup array reaching a missing sheet through a call
 (`IF(TRUE,INDEX(Missing!A1,1))`, `IF(TRUE,A1:A2,Missing!A1)` beside a calculated fallback, the rest of #592) now answers
