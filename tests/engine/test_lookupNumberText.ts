@@ -59,6 +59,7 @@ const call = (overrides: Partial<LiftedCall>): LiftedCall => ({
   name: "MATCH",
   args: ["A1:A2", "D1:D3", "2"],
   liftsAt: (place) => place === 0,
+  liftsBeyondHeldValuesAt: (place) => place === 0,
   evaluate: (arg) => Number(arg),
   writableAsValue: () => true,
   onKnownSheets: () => true,
@@ -101,8 +102,8 @@ describe("matchCallOverArray", () => {
   });
 
   it("leaves a call with one lookup value, an array match type, or no match type", () => {
-    assert.equal(matchCallOverArray(call({ liftsAt: () => false })), null);
-    assert.equal(matchCallOverArray(call({ liftsAt: () => true })), null);
+    assert.equal(matchCallOverArray(call({ liftsAt: () => false, liftsBeyondHeldValuesAt: () => false })), null);
+    assert.equal(matchCallOverArray(call({ liftsAt: () => true, liftsBeyondHeldValuesAt: () => true })), null);
     assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3"] })), null);
     assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3", " "] })), null);
   });

@@ -1,6 +1,7 @@
 /**
  * OFFSET, INDIRECT and TRIMRANGE answer a reference, so each call is replaced by the reference it names before
- * the formula is evaluated (`SUM(OFFSET(A1,1,0,2,1))` → `SUM(A2:A3)`): every function then reads a
+ * the formula is evaluated (`SUM(OFFSET(A1,1,0,2,1))` → `SUM(A2:A3)`), but for a call left for its own turn (an OFFSET
+ * whose base draws, drawingOffsetBase.ts): every function then reads a
  * real reference, ROW and blanks included. The calculator evaluates on demand and keeps no
  * dependency graph, so a reference worked out here is read fresh, its circular reads guarded as any.
  */
@@ -48,10 +49,13 @@ import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissin
 import { missingSheetBehindError } from "./missingSheetPrecedence";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
+import { answersNoReference } from "./drawnChoiceText";
+import { isCellReferenceName, isLogicalName } from "./boundNames";
 import { isCellReferenceArgument } from "./cellReferenceArgument";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
+import { isDrawingOffsetBase, isDrawingOffsetCall } from "./drawingOffsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
@@ -118,15 +122,31 @@ const OFFSET_ARGS = { min: 3, max: 5 };
 
 const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
 
-/** Whether `text` holds an OFFSET call whose reference is a calculation (`OFFSET(IF(TRUE,A1),0,0)`):
- *  read ahead of its evaluation, such a call names no reference (#VALUE!), though evaluated it does. */
+// A written error ending in `!` names no sheet.
+const WRITTEN_ERRORS_WITH_BANG = /#(?:NULL|DIV\/0|VALUE|REF|NUM|SPILL|CALC|ERROR)!/gi;
+
+// No name standing alone but TRUE, FALSE or a cell (`REDUCE(1,{1},RANDBETWEEN)`, `MAP(…,LHS)`): what one runs is not told.
+const handsNoName = (text: string): boolean => namesHandedAlone(blankedLiterals(text)).every((name) => isLogicalName(name) || isCellReferenceName(name));
+
+/** Whether `base` writes no reference (`answersNoReference`, as `1/0` or `IF(TRUE,1/0,1)`), draws nothing and hands no
+ *  name to a helper, so it answers alike each time it is read. */
+function writesNoReferenceAlike(base: string): boolean {
+  const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+  return answersNoReference(base, isBuiltIn) && evaluatesAlike(base, isBuiltIn) && handsNoName(base);
+}
+
+/** Whether `text` holds an OFFSET call whose reference is a calculation that may name one (`OFFSET(IF(TRUE,A1),0,0)`):
+ *  read ahead of its evaluation, such a call names no reference (#VALUE!), though evaluated it does. A base writing no
+ *  reference alike (`writesNoReferenceAlike`) answers OFFSET's error either way, in a text that hands no name to a helper
+ *  and names no sheet (no `!` outside its texts), whose missing sheet would answer first. */
 export function holdsOffsetOfCalculation(text: string): boolean {
   const blanked = blankedLiterals(text);
+  const settlesAlike = !blanked.replace(WRITTEN_ERRORS_WITH_BANG, "").includes("!") && handsNoName(text);
   return matchesStartingNames(blanked, OFFSET_CALL).some((match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     const close = closingBracket(blanked, open);
     const base = (parseFunctionArgs(text.slice(open + 1, close === -1 ? text.length : close))[0] ?? "").trim();
-    return unionPieces(base) === null && loneWrittenError(base) === undefined;
+    return unionPieces(base) === null && loneWrittenError(base) === undefined && !(settlesAlike && writesNoReferenceAlike(base));
   });
 }
 
@@ -136,7 +156,8 @@ export function holdsOffsetOfCalculation(text: string): boolean {
 const offsetReading = (context: EvaluatorContext, evaluate: RangeRead = (arg) => tableValueOf(arg, context), noted: NotedBase = {}): RangeReading => ({
   referenceOf: (arg) => notedBase(noted, arg, indexCallReference(arg, context, "area")),
   decidedAhead: (arg) =>
-    evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null),
+    writesNoReferenceAlike(arg) ||
+    (evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null)),
   evaluate,
   sheetNames: context.sheetNames,
 });
@@ -194,9 +215,17 @@ function rangeArgumentError(name: string, args: string[], context: EvaluatorCont
 }
 
 /** OFFSET(reference, rows, cols, [height], [width]) as the reference it names, or its error; a reference a
- *  call answers is read through `referenceOf`. */
-function offsetReference(args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf): string | SpreadsheetError {
-  if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
+ *  call answers is read through `referenceOf`. A base that is a drawn table, or such an OFFSET, is left as written
+ *  (null) where `leavesDraws`. */
+function offsetReference(
+  args: string[],
+  context: EvaluatorContext,
+  referenceOf?: ReferenceOf,
+  _readRange?: RangeRead,
+  leavesDraws = false,
+): string | SpreadsheetError | null {
+  const refused = refusedOffset(args, leavesDraws);
+  if (refused !== undefined) return refused;
   // Read inline, scope included, rather than through a helper: a chain of OFFSET cells costs no more stack than it did.
   const lifted = liftedIndexCall(args[0] ?? "");
   const read: { base?: RangeBounds | SpreadsheetError | null } = {};
@@ -210,12 +239,29 @@ function offsetReference(args: string[], context: EvaluatorContext, referenceOf?
     if (lifted !== null) leaveReadAheadArgument();
   }
   const { base = null } = read;
-  if (base === null || isSpreadsheetErrorValue(base)) return base ?? VALUE_ERROR;
+  if (base === null) return unnamedBaseAnswer(args[0] ?? "", context, leavesDraws);
+  if (isSpreadsheetErrorValue(base)) return base;
   const [rows, cols, height, width] = [numberAt(args, 1, context, 0), numberAt(args, 2, context, 0), numberAt(args, 3, context), numberAt(args, 4, context)];
   const error = [rows, cols, height, width].find(isSpreadsheetErrorValue);
   if (error) return error;
   const moved = offsetBounds(base, { rows: numberOnly(rows) ?? 0, cols: numberOnly(cols) ?? 0, height: numberOnly(height), width: numberOnly(width) });
   return moved ? referenceText(moved) : REF_ERROR;
+}
+
+/** #VALUE! for OFFSET's arguments miscounted, null for one left as written (`leavesDraws`, its base an OFFSET of a drawn
+ *  table), else undefined. */
+function refusedOffset(args: readonly string[], leavesDraws: boolean): SpreadsheetError | null | undefined {
+  if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
+  return leavesDraws && isDrawingOffsetCall(stripOuterParens(args[0] ?? "")) ? null : undefined;
+}
+
+/** What OFFSET answers for a base naming no reference: #VALUE!, or for a drawn table its value's error, drawn in the
+ *  call's turn only (left as written, null, where `leavesDraws`). */
+function unnamedBaseAnswer(base: string, context: EvaluatorContext, leavesDraws: boolean): SpreadsheetError | null {
+  if (!isDrawingOffsetBase(base)) return VALUE_ERROR;
+  if (leavesDraws) return null;
+  const value = tableValueOf(stripOuterParens(base.trim()), context);
+  return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
 }
 
 /** `base` without its brackets when it is one INDEX call lifting over its positions with an area written other than a
@@ -463,7 +509,13 @@ export function spilledReference(anchor: string, context: EvaluatorContext): str
   return typeof reference === "string" ? reference : reference.code;
 }
 
-type ReferenceOfCall = (args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf, readRange?: RangeRead) => string | SpreadsheetError | null;
+type ReferenceOfCall = (
+  args: string[],
+  context: EvaluatorContext,
+  referenceOf?: ReferenceOf,
+  readRange?: RangeRead,
+  leavesDraws?: boolean,
+) => string | SpreadsheetError | null;
 
 const REFERENCE_OF_CALL: Readonly<Record<string, ReferenceOfCall>> = {
   OFFSET: offsetReference,
@@ -473,14 +525,21 @@ const REFERENCE_OF_CALL: Readonly<Record<string, ReferenceOfCall>> = {
 };
 
 /** The text a reference call is replaced by: its reference, or its error written out; the call as
- *  written when it names no reference (TRIMRANGE of an array). `referenceOf` reads the reference a call
+ *  written when it names no reference (TRIMRANGE of an array) or is left for its own turn (an OFFSET whose base draws). `referenceOf` reads the reference a call
  *  answers where OFFSET's reference is one; `readRange` reads TRIMRANGE's range for its error. */
-export function resolvedCall(name: string, argumentText: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readRange?: RangeRead): string {
+export function resolvedCall(
+  name: string,
+  argumentText: string,
+  context: EvaluatorContext,
+  referenceOf?: ReferenceOf,
+  readRange?: RangeRead,
+  leavesDraws = false,
+): string {
   const args = argumentText.trim() === "" ? [] : parseFunctionArgs(argumentText);
   const reference = missingSheetChecked(
     name,
     args,
-    (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context, referenceOf, readRange),
+    (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context, referenceOf, readRange, leavesDraws),
     context,
   );
   if (reference === null) return `${name}(${argumentText})`;
@@ -675,7 +734,8 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
-/** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, innermost first
+/** `formula` with each OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names (but one left as written),
+ *  innermost first
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
  *  string literals is left alone. A TRIMRANGE call that is the whole formula reads its range through `readWholeRange`. */
 export function resolveReferenceCalls(writtenFormula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
@@ -759,7 +819,7 @@ const leftTrimRange = (name: string, text: string, start: number, close: number,
   return name.toUpperCase() === "TRIMRANGE" && (leftForItsScope(trimmed, context) || leftForItsScope(trimmed, context, PLAIN_INDEX_READING));
 };
 
-/** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
+/** `formula` with each OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, but one left as written. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, reading: CallReading): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
@@ -771,9 +831,10 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || leftTrimRange(match[1] ?? "", text, match.index ?? 0, close, context)) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
-    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange);
+    const beside = besideRangeOperator(text, match.index ?? 0, close + 1);
+    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange, !beside);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
-    const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
+    const onSheets = beside ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;
   }, formula);
 }

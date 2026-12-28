@@ -4,6 +4,7 @@
 import { answersTable, isRangeWithNonReferenceText, rawRangeReader, type FunctionContext } from "../registry";
 import { isOneValueArgument } from "./table-args";
 import { mayNameReference } from "../rangeArguments";
+import { answersAlikeAhead } from "../referenceCalls";
 import { isUnion } from "../referenceAreas";
 import { parseCriteria, type PatternReading } from "../criteriaMatching";
 import { indexToColumn } from "../parser";
@@ -66,11 +67,15 @@ export function exactMatchIndex(lookupValue: LookupCell, cells: readonly LookupC
   return direction === 1 ? cells.findIndex(isMatch) : cells.findLastIndex(isMatch);
 }
 
-/** Whether a lookup array is one value and no reference (`1`, `A1+0`, `SUM(A1)`), which XLOOKUP and XMATCH search as one
- *  cell. An argument left out or a union is none; one a choice, LET or reference call decides (`IFNA(A2,0)`) is left out: reading it would calculate the decision
- *  again after the evaluator's own reading of it. */
+/** Whether a lookup array is one value and no reference (`1`, `A1+0`, `SUM(A1)`, `IF(A1=1,2)`), which XLOOKUP and XMATCH
+ *  search as one cell. An argument left out or a union is none. A choice, LET or reference call the evaluator did not hand
+ *  as a reference is one only where it answers alike when calculated again, as an aggregate's pick calculates it. */
 export const isOneValueLookupArray = (range: string): boolean =>
-  range.trim() !== "" && !isUnion(range.trim()) && isOneValueArgument(range) && !isRangeWithNonReferenceText(range) && !mayNameReference(range);
+  range.trim() !== "" &&
+  !isUnion(range.trim()) &&
+  isOneValueArgument(range) &&
+  !isRangeWithNonReferenceText(range) &&
+  (!mayNameReference(range) || answersAlikeAhead(range));
 
 /** The table the call `range` answers; a one value the evaluator read ahead for its error stands for it, as reading it
  *  again would calculate it again, a Database call's draws or a chart included, which the evaluator keeps no value for. */

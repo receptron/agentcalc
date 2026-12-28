@@ -37,16 +37,18 @@ describe("the issue's formulas", () => {
   });
 });
 
+describe("a position holding a draw", () => {
+  it("keeps the blank cell it picks, decided when the call is evaluated", () => {
+    assert.equal(below('=INDEX(A1:A3,RAND()*0+3)&"!"'), "!");
+  });
+});
+
 describe("what stays as it was", () => {
   it("a filled cell, a picked error, a whole formula and a table", () => {
     assert.equal(below('=INDEX(A1:A3,1)&"!"'), "3!");
     assert.equal(below('=INDEX(A1:A3,9)&"!"'), "#REF!");
     assert.equal(below("=INDEX(A1:A3,3)"), 0);
     assert.equal(below('=INDEX({1,2},2)&"!"'), "2!");
-  });
-
-  it("a call holding a draw, decided only when it is evaluated", () => {
-    assert.equal(below('=INDEX(A1:A3,RAND()*0+3)&"!"'), "0!");
   });
 });
 

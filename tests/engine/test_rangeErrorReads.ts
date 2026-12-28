@@ -218,10 +218,17 @@ describe("a range argument that draws and is no error", () => {
     ["SUMIF(@,1,@)", "COUNTIFS(@,1,@,1)"].forEach((call) => assert.equal(nextDrawOf(call.replaceAll("@", "IF(RAND()>2,1/0,1)")), DRAWN[2], call));
   });
 
-  it("is read as before where it names a sheet, whose qualifier the readers inspect", () => {
+  it("is read as before where it names a missing sheet, whose qualifier the readers inspect", () => {
     assert.equal(answer("=SUMIF(IF(TRUE,1,Nope!A1+RAND()),1)"), "#REF!");
-    assert.equal(answer("=COUNTIF(IF(TRUE,1,S!A1+RAND()),1)"), "#REF!");
-    assert.equal(callsOf("RAND", "=COUNTIF(IF(TRUE,1,S!A1+RAND()),1)"), 0);
+    assert.equal(callsOf("RAND", "=SUMIF(IF(TRUE,1,Nope!A1+RAND()),1)"), 0);
+  });
+
+  it("is settled where it names only sheets the workbook has, as the same calculation naming its own sheet's cell", () => {
+    ["=COUNTIF(IF(TRUE,1,@+RAND()),1)", "=COUNTIF(IF(TRUE,1/0,@+RAND()),1)", "=SUMIF(IF(RAND()>2,1,1/0+@),1)"].forEach((formula) => {
+      const [named, own] = [formula.replaceAll("@", "S!A1"), formula.replaceAll("@", "B1")];
+      assert.deepEqual(answer(named), answer(own), named);
+      assert.equal(callsOf("RAND", named), callsOf("RAND", own), named);
+    });
   });
 
   it("keeps the decision of a choice whose condition evaluates a range", () => {
@@ -347,7 +354,7 @@ describe("which range arguments are settled where they are read", () => {
     decidedBesideDraws: (inner) => alikeBesideDraws(inner, (name) => name !== "BAD"),
     answersTable: (inner) => inner.startsWith("{"),
     isRangeChain: (inner) => inner.includes(":"),
-    namesSheet: (inner) => inner.includes("!A1"),
+    namesUnknownSheet: (inner) => inner.includes("!A1"),
   };
 
   it("tells a draw called or handed to a helper by name", () => {
