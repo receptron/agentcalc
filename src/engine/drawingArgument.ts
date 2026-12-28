@@ -120,10 +120,19 @@ function solidNeighbours(pieces: readonly string[]): { before: string[]; after: 
 const isUnaryPlus = (char: string, before: string): boolean =>
   char === "+" && (before === "" || before === "(" || before === "," || VALUE_OPERATORS.has(before));
 
-/** The characters of literal-blanked `blanked` outside its brackets, a sign `+` left out: it keeps a reference. */
+/** Literal-blanked `blanked` with each number and error literal written as `0`: the `/` of `#N/A` and the sign of
+ *  `1E-3` are no operators. */
+const withLiteralsAsZero = (blanked: string): string =>
+  formulaTokens(blanked)
+    .map((token) => (token.kind === "error" || token.kind === "number" ? "0" : token.text))
+    .join("");
+
+/** The characters of literal-blanked `blanked` outside its brackets and literals, a sign `+` left out: it keeps a
+ *  reference. */
 function outsideButSigns(blanked: string): string[] {
-  const chars = Array.from(blanked);
-  const depths = depthsAfter(blanked);
+  const operators = withLiteralsAsZero(blanked);
+  const chars = Array.from(operators);
+  const depths = depthsAfter(operators);
   const { before } = solidNeighbours(chars);
   return chars.flatMap((char, at) => (depths[at] === 0 && !isUnaryPlus(char, before[at] ?? "") ? [char] : []));
 }

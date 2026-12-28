@@ -50,7 +50,9 @@ drawn once per use: `LAMBDA(x,x+x)(RAND())` drew twice, and
 - Every shape the rule refuses reads as before, some of them rightly bindable: a call inside a larger formula, a body
   calling a function or answering a logical or text, an argument that may answer a reference outside the grammar
   (`XLOOKUP`, `INDEX`, `INDIRECT`, unions) or names a bound name (a recursive call's `n-1+RAND()`), a function handed
-  by name (`REDUCE(1,{1},RANDBETWEEN)`), and a curried call.
+  by name (`REDUCE(1,{1},RANDBETWEEN)`), and the earlier argument of a curried call. The curried call's last
+  invocation, once the LAMBDA it answers is the whole text, binds as any call does
+  (`LAMBDA(t,LAMBDA(x,t+x+x))(1)(RAND())` draws once).
 
 ## Compatibility change beyond LAMBDA calls
 

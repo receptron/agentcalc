@@ -72,6 +72,9 @@ describe("a LAMBDA call's drawing argument is drawn once", () => {
     expectMeasured([
       ["LET(f,LAMBDA(x,x+x),f(RAND()))", 0.6, 1],
       ["LET(f,LAMBDA(x,x+x),f(f(RAND())))", 2.2, 2],
+      ["LAMBDA(t,LAMBDA(x,t+x+x))(1)(RAND())", 1.6, 1],
+      ["LAMBDA(x,x*1E-3+x)(RAND())", 0.3003, 1],
+      ["LET(f,LAMBDA(x,1+0),z,f(RAND()),RAND())", 0.8, 2],
       [`LET(f,LAMBDA(x,x+x),f(${DRAWN_FILTER}))`, 2, 1],
     ]);
     expectNamed([
@@ -111,6 +114,10 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
       ["LAMBDA(x,LET(SUM,LAMBDA(t,t+10),1+x+0)+0)(SUM(RAND()))", 11.3, 1],
       ['LAMBDA(x,COUNTIF(1+x+0,">0")+0)(RAND())', 0, 1],
       ["LAMBDA(x,RAND()-x)(RAND())", -0.5, 2],
+      ["LET(f,LAMBDA(x,#N/A),z,f(RAND()),RAND())", 0.3, 1],
+      ["LET(f,LAMBDA(x,#DIV/0!),z,f(RAND()),RAND())", 0.3, 1],
+      ["LET(f,LAMBDA(x,1E-3),z,f(RAND()),RAND())", 0.3, 1],
+      ["LET(f,LAMBDA(x,0.001),z,f(RAND()),RAND())", 0.3, 1],
       ["LAMBDA(x,XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))+x)(RAND())", 1.3, 1],
     ]);
   });
@@ -135,7 +142,9 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
     ]);
     expectNamed([['COUNTIF(DOUBLE(RAND()),">0")', 0, 2]]);
   });
+});
 
+describe("a LAMBDA call reads as before where its argument may read otherwise", () => {
   it("leaves an argument that may answer a reference or names something a scope binds", () => {
     expectMeasured([
       ["LAMBDA(x,x+x)(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0)))", 12, 2],
