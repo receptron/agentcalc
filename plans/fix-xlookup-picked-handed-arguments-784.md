@@ -19,9 +19,10 @@ The picker no longer reconstructs the evaluator's decision; it is handed the sam
 - `answeredReferences.ts` `handingArguments` gives a context carrying it; the evaluator's function context and the
   reference probes that reach the picker (`boundReferenceOf`, `calledReferenceOf`, `decisionsHeld.ts`) carry it.
   `pickedArguments` first reads the arguments as the handler is given them (`emptyArgumentsAsRead`, a trailing empty
-  one dropped by `handedArguments`), then hands each as `argumentsAsReferences` did (`handedArgument`), a place the call
-  reads only when needed (XLOOKUP's if_not_found) included, as the call's own evaluation hands it ahead of its handler:
-  a fallback whose handing fails (a choice reaching a missing sheet) fails the pick as it fails the call.
+  one dropped by `handedArguments`), then hands each as `argumentsAsReferences` did (`handedArgument`). A place the
+  call reads only when needed (XLOOKUP's if_not_found) is handed too where it answers alike again, as the call's own
+  evaluation hands it ahead of its handler: a fallback whose handing fails (a choice reaching a missing sheet) fails the
+  pick as it fails the call. One that may draw is left as written, its draw the call's to take in its turn.
 - `xlookup.ts` `xlookupChosenArgument` asks for the handed arguments only after `mayPick` has declined, from the text
   alone, a lookup value answering a table (the call alone is lifted before anything is handed) and a return array
   that answers a value by its grammar (`answersValueByGrammar`), so neither is decided ahead.
