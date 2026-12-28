@@ -90,7 +90,7 @@ const unboundedView = (plain: Series): SeriesView => ({ plain, trusted: plain.ma
 
 const vouchedOf = (view: SeriesView): readonly boolean[] => view.vouched ?? view.trusted;
 const unchanged = (plain: Series): RangeKept => ({ answer: plain, strictAnswer: plain, view: plainView(plain) });
-const unbounded = (plain: Series): RangeKept => ({ answer: null, strictAnswer: null, view: unboundedView(plain) });
+export const unbounded = (plain: Series): RangeKept => ({ answer: null, strictAnswer: null, view: unboundedView(plain) });
 
 const boundedSum = (a: BoundedSeries, b: BoundedSeries, sign: number): BoundedSeries =>
   a.map((ak, k) => boundedStep({ products: [[ak], [sign > 0 ? at(b, k) : negated(at(b, k))]], divisors: [] }));
@@ -237,7 +237,7 @@ const allKept = (plain: Series, reading: readonly Reading[]): Series | null => (
 /** The answers and view from per-coefficient taint and bounded values. Every coefficient keeps its plain value. #618's
  *  reading checks every tainted coefficient and carries its bound; the answer checks only those `checked` also marks.
  *  A coefficient read as exact is carried as its plain value, any other through its bound. */
-function keptFrom(
+export function keptFrom(
   plain: Series,
   tainted: readonly boolean[],
   bounded: () => BoundedSeries,
