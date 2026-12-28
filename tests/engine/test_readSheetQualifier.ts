@@ -43,13 +43,20 @@ describe("readSheetQualifier", () => {
     ["'S'!RAND()", "1+S!ABS(1)", "S! SUM (A1)"].forEach((text) => assert.notEqual(readSheetQualifier(text, READING), null, text));
   });
 
+  it("reads a calculation naming only sheets the workbook has, and a text naming no sheet, on the formula's own sheet", () => {
+    ["IF(TRUE,1,S!A1)", "S!A1+ABS(1)", "SUM('My S'!A1:A2)", "A1", "IF(TRUE,1,B1)", "", "1"].forEach((text) =>
+      assert.equal(readSheetQualifier(text, READING), null, text),
+    );
+  });
+});
+
+describe("namesSheetsPlainly", () => {
   it("finds every sheet named plainly: a known sheet's qualifier before a cell or range written at once", () => {
     [
       "S!A1+ABS(1)",
       "SUM('My S'!A1:A2)",
       "IF(TRUE,1,S!$A$1:A2)",
       "IF(TRUE,1,'My S'!A2)",
-      '"S! ABS("&S!A1',
       "A1",
       "",
       "INDEX((A1:A2,A3:A4),1,1,2)",
@@ -74,13 +81,12 @@ describe("readSheetQualifier", () => {
       "S!A1+#VALUE!",
       "S!A1+#NAME?",
       "IF(TRUE,1,Nope!A1)",
+      '"S! ABS("&S!A1',
+      'IF(TRUE,1,S!A1+LEN("!"))',
+      "IF(TRUE,1,S!LOG10 (RAND()))",
+      "IF(TRUE,1,S!A1あ)",
+      "IF(TRUE,1,シート!A1)",
     ].forEach((text) => assert.equal(namesSheetsPlainly(text, isSheet), false, text));
-  });
-
-  it("reads a calculation naming only sheets the workbook has, and a text naming no sheet, on the formula's own sheet", () => {
-    ["IF(TRUE,1,S!A1)", "S!A1+ABS(1)", "SUM('My S'!A1:A2)", "A1", "IF(TRUE,1,B1)", "", "1"].forEach((text) =>
-      assert.equal(readSheetQualifier(text, READING), null, text),
-    );
   });
 });
 
@@ -152,12 +158,23 @@ describe("the issue's formulas", () => {
       "=COUNTIF(IF(TRUE,1,S:T!A1),1)",
       "=COUNTIF(IFERROR((S!A1,T!A2),1/0+RAND()),1)",
       "=COUNTIF(IF(RAND()<0,1,S! A1),1)",
+      '=COUNTIF(IF(TRUE,1,S!A1+LEN("!")),1)',
+      '=SUMIFS(A1:A2,IF(TRUE,1,S!A1+LEN("!")+RAND()*0),1)',
+      "=SUMIFS(A1:A2,IF(TRUE,1,S!LOG10 (RAND())),1)",
+      "=COUNTIF(IF(TRUE,1,S!A1あ),1)",
     ];
     assert.deepEqual(
       answers(formulas),
       formulas.map(() => "#REF!"),
     );
     formulas.forEach((formula) => assert.equal(randCallsOf(formula), 0, formula));
+  });
+});
+
+describe("a one-sheet span beside a qualifier", () => {
+  it("answers as the calculation naming the formula's own sheet does", () => {
+    const [named, own] = answers(["=COUNTIF(IF(TRUE,1,S!A1+SUM(T:T!A1)),1)", "=COUNTIF(IF(TRUE,1,A1+SUM(T:T!A1)),1)"]);
+    assert.deepEqual(named, own);
   });
 });
 

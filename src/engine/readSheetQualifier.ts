@@ -16,9 +16,9 @@ const SHEET_MARK = "!";
 const RANGE_OR_SHEET = /[:!]/;
 const QUOTE = "'";
 const ERROR_LITERAL = new RegExp(SPREADSHEET_ERRORS.map((code) => code.replace(/[/?]/g, "\\$&")).join("|"), "gi");
-// A sheet, quoted or plain, qualifying a cell or a range of cells written at once, nothing glued after it.
+// A sheet, quoted or plain ASCII, qualifying a cell or a range of cells written at once, nothing glued to it and no call.
 const QUALIFIED_REFERENCE =
-  /(?<![\w.:'!$\u0080-\uffff])('(?:[^']|'')+'|[A-Za-z_\u0080-\uffff][\w.\u0080-\uffff]*)!\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?(?![\w.(:!$])/g;
+  /(?<![\w.:'!$\u0080-\uffff])('(?:[^']|'')+'|[A-Za-z_][\w.]*)!\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?(?![\w.(:!$\u0080-\uffff])(?!\s*\()/g;
 
 /** `blanked` with its error literals written as a number, whose `!` qualifies no sheet. */
 const withoutErrors = (blanked: string): string => blanked.replace(ERROR_LITERAL, "0");
@@ -29,15 +29,18 @@ const sheetNameOf = (written: string): string => (written.startsWith(QUOTE) ? wr
 /** Whether `text` names a sheet outside its literals and error literals. */
 export const namesASheet = (text: string): boolean => withoutErrors(blankedLiterals(text)).includes(SHEET_MARK);
 
+/** Whether `text` writes a `!` inside a literal, where a split in the text read on its own sheet may differ. */
+const holdsLiteralMark = (text: string): boolean => text.split(SHEET_MARK).length !== blankedLiterals(text).split(SHEET_MARK).length;
+
 /** Whether `text` holds an error literal, which a rewrite writes for a reference it could not form (`S!A1:T!A2`). */
 const holdsErrorLiteral = (text: string): boolean => withoutErrors(blankedLiterals(text)) !== blankedLiterals(text);
 
 /** Whether every sheet `text` names is one the workbook has, each qualifying a cell or a range of cells written at once,
- *  in a text with no other range, no union and no error literal; a text naming no sheet passes. Anything else (a
+ *  in a text with no other range, no union, no error literal and no `!` in a literal; a text naming no sheet passes. Anything else (a
  *  qualified call, a spaced qualifier, a 3-D span, a range across sheets or to a computed end) fails as before. */
 export function namesSheetsPlainly(text: string, isSheet: (name: string) => boolean): boolean {
   if (!namesASheet(text)) return true;
-  if (holdsErrorLiteral(text) || writesUnion(text)) return false;
+  if (holdsErrorLiteral(text) || holdsLiteralMark(text) || writesUnion(text)) return false;
   const blanked = blankedLiterals(text);
   // Literals are blanked in place, so a quoted name is read back from `text` at the same span.
   const sheets = [...blanked.matchAll(QUALIFIED_REFERENCE)].map((match) => sheetNameOf(text.slice(match.index, match.index + (match[1] ?? "").length)));

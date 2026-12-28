@@ -15,8 +15,9 @@ so `=COUNTIF(IF(TRUE,1/0,S!A1+RAND()),1)` was `#REF!` too.
   the formula's own sheet when calculating it again changes nothing (no draw, clock, callback or chart, injected as
   `calculatesAlikeAgain`), so it is not calculated an extra time there. Only a calculation naming sheets plainly is read so
   (`namesSheetsPlainly`, stated as what is permitted after review found forms slipping past a list of refusals): every
-  `!` outside literals and error literals is a known sheet's qualifier before a cell or a range of cells written at
-  once, nothing glued after it, and the text holds no other range, no union and no error literal (a rewrite writes one
+  `!` outside literals and error literals is a known sheet's qualifier (quoted, or a plain ASCII name) before a cell or a
+  range of cells written at once, nothing glued to it and no call after it, and the text holds no other range, no union,
+  no error literal and no `!` inside a literal (a split read on the own sheet may differ there) (a rewrite writes one
   for a reference it could not form, `S!A1:T!A2` or a bracketed 3-D span). A text naming no sheet passes, so the draw
   settlement of sheet-free texts is as on main. `resolveSheetData` uses it.
 - `argumentReadAhead.ts` / `rangeErrorReads.ts`: a drawing range argument is kept on the readers' path only where it names
