@@ -4,13 +4,15 @@
  * functions over cells, logicals, numbers and the names it binds (CHOOSE indexed by a written number), so calculating it again draws, reads the clock and
  * calls back nothing; it holds no text or arithmetic, which may coerce a date against the clock's year; and it writes no
  * range and names no sheet, so no whole column bounded to the used area, bound name read as a column or missing sheet
- * reaches it. Where the range end stands in the formula is checked by `endsBesideOneCell` (plainDecision.ts).
+ * reaches it. Where the range end stands in the formula is checked by `endsBesideOneCell` (plainDecision.ts), and the
+ * formula around it must answer alike and write no array (`mayWriteLetBeside`).
  * Pure: whether a name is a function's is injected.
  */
 
 import { callParts } from "./unionCalls";
 import { closingBracket } from "./referenceCalls";
 import { isCellReferenceName, isLogicalName } from "./boundNames";
+import { blankedLiterals } from "./percentOperator";
 
 const PERMITTED_CALLS = new Set(["LET", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA", "AND", "OR", "NOT"]);
 // A range, a sheet, text, arithmetic or joining that may coerce text to a date, and any name outside ASCII.
@@ -18,6 +20,7 @@ const REFUSED_CHARACTERS = /[:!"+\-*/^%&]|[^\x20-\x7e]/;
 // A name with its `$` anchors, so `A$2` is read whole as a cell.
 const WRITTEN_NAME = /(?<![\w.$])\$?[A-Za-z_\\][\w.$]*/g;
 const ANCHOR = /\$/g;
+const ARRAY_OPENING = "{";
 // CHOOSE's index coerces a cell's text to a number, a date against the clock's year: only a written number is permitted.
 const CHOOSE_BY_NUMBER = /(?<![\w.$])CHOOSE\s*\(\s*\d+\s*,/gi;
 const CHOOSE_CALL = /(?<![\w.$])CHOOSE\s*\(/gi;
@@ -54,4 +57,10 @@ export function mayWriteLetInPlace(text: string, isFunctionName: (name: string) 
   const bound = namesBoundIn(text);
   const isBoundValue = (name: string): boolean => bound.has(name) && !isFunctionName(name);
   return [...text.matchAll(WRITTEN_NAME)].every((match) => isPermittedName(text, match.index, match[0].length, isBoundValue));
+}
+
+/** Whether the cell formula around a LET range end permits it: an array's commas would pass for a reader's argument
+ *  boundaries, and a draw elsewhere left unsettled by the original text would be read again after the splice. */
+export function mayWriteLetBeside(cellFormula: string, answersAlike: (text: string) => boolean): boolean {
+  return !blankedLiterals(cellFormula).includes(ARRAY_OPENING) && answersAlike(cellFormula);
 }

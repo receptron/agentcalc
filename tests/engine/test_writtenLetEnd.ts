@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mayWriteLetInPlace } from "../../src/engine/writtenLetEnd.ts";
+import { mayWriteLetBeside, mayWriteLetInPlace } from "../../src/engine/writtenLetEnd.ts";
 
 const FUNCTION_NAMES = new Set(["RAND", "LHS", "N", "INDEX", "SUM", "IF", "LET", "CHOOSE", "SPARKLINE", "DATEPARSE", "REDUCE", "LAMBDA", "TRUE", "FALSE"]);
 const isFunctionName = (name: string): boolean => FUNCTION_NAMES.has(name.toUpperCase());
@@ -39,5 +39,21 @@ describe("mayWriteLetInPlace", () => {
       "LET(x,IF(1/0,C1,A1),x)",
       "LET(f,LAMBDA(x,x),f(A2))",
     ].forEach((text) => assert.equal(mayWriteLetInPlace(text, isFunctionName), false, text));
+  });
+});
+
+describe("mayWriteLetBeside", () => {
+  const answersAlike = (text: string): boolean => !text.includes("RAND");
+
+  it("permits a formula that answers alike and writes no array", () => {
+    ["=SUM(A1:\u0000)", "=SUM(A1:\u0000)+ROWS(A1:A3)", '=SUM(A1:\u0000)&"{"'].forEach((text) =>
+      assert.equal(mayWriteLetBeside(text, answersAlike), true, text),
+    );
+  });
+
+  it("refuses a draw elsewhere, an array, or both", () => {
+    ["=SUM(A1:\u0000)+SUM(IF(RAND()>0.5,1,A1):A3)", "=SUM({1,\u0000:A5,2})", "=COUNTA({RAND(),\u0000:A5})", "=SUM(A1:\u0000)+SUM({1;2})"].forEach((text) =>
+      assert.equal(mayWriteLetBeside(text, answersAlike), false, text),
+    );
   });
 });

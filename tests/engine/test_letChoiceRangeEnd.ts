@@ -120,6 +120,21 @@ function callsOf(name: string, formula: string): number {
   return calls.count;
 }
 
+const HALF_DRAW_ABOVE = 0.9;
+
+/** `formula`'s answer and RAND's calls with RAND drawing `draw`. */
+function drawingAbove(draw: number, formula: string): { answer: CellValue; draws: number } {
+  const definition = functionRegistry.get("RAND");
+  assert.ok(definition);
+  const calls = { count: 0 };
+  functionRegistry.register({ ...definition, handler: () => ((calls.count += 1), draw) });
+  try {
+    return { answer: answers([formula])[0], draws: calls.count };
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
 // References named, binding forms around one, LET shapes around a binding and places for a range end.
 const REFERENCES = ["C1", "C2", "A2", "A4"];
 const BINDINGS = [
@@ -145,6 +160,21 @@ function generatedPair(random: Random): [string, string] {
   const place = pick(random, PLACES);
   return [place(pick(random, LETS)(binding)), place(reference)];
 }
+
+describe("a LET range end in a formula around it writtenLetEnd.ts does not permit", () => {
+  it("is read as on main beside a drawing range end elsewhere, in either order", () => {
+    const sibling = "SUM(IF(RAND()>0.5,1,A1):A3)";
+    const before = drawingAbove(HALF_DRAW_ABOVE, `=SUM(A1:LET(x,IF(TRUE,A2,A1),x))+${sibling}`);
+    assert.deepEqual(before, { answer: "#VALUE!", draws: 1 });
+    // Main draws as often as beside the same choice written without LET; that count is not this rule's.
+    const after = drawingAbove(HALF_DRAW_ABOVE, `=${sibling}+SUM(A1:LET(x,IF(TRUE,A2,A1),x))`);
+    assert.deepEqual(after, drawingAbove(HALF_DRAW_ABOVE, `=${sibling}+SUM(A1:IF(TRUE,A2,A1))`));
+  });
+
+  it("is read as on main inside an array", () => {
+    assert.deepEqual(answers(["=SUM({1,LET(x,IF(TRUE,A2,A1),x):A5,2})", "=SUM({1,A1:LET(x,IF(TRUE,A2,A1),x),2})"]), ["#VALUE!", "#VALUE!"]);
+  });
+});
 
 describe(`a generated LET range end bound to a choice (seed ${baseSeed})`, () => {
   it("answers what the reference it names answers written in its place", () => {

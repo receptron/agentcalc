@@ -38,6 +38,7 @@ import { calledReferenceOf, passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
+import { mayWriteLetBeside } from "./writtenLetEnd";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -63,7 +64,7 @@ interface ReadAhead {
   anew: boolean;
   value: boolean;
   /** Whether a LET's names may be written in place: only where the call ends a range beside one cell in the cell's own
-   *  formula, nothing glued to it (no intersection, union or chain), as writtenLetEnd.ts asks. */
+   *  formula, nothing glued to it (no intersection, union or chain), with no draw or array around it (writtenLetEnd.ts). */
   lets: boolean;
 }
 
@@ -153,7 +154,8 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
     cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
       ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
       : null;
-  const ahead = { ...readAhead(text, blanked, start, close, match[0]), lets: around !== null };
+  const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, answersAlikeAhead);
+  const ahead = { ...readAhead(text, blanked, start, close, match[0]), lets };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
