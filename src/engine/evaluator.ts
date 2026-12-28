@@ -55,6 +55,7 @@ import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
+import { withOneValueHoldsWritten } from "./oneValueHolds";
 import { indexCallOverArray } from "./arrayIndexArea";
 import { countIfCallOverArray } from "./arrayCountIfRange";
 import { insideElements } from "./elementCalls";
@@ -186,6 +187,7 @@ function liftedCall(funcName: string, argsStr: string, formula: string, context:
     name: funcName,
     args: parseFunctionArgs(argsStr),
     liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
+    liftsBeyondHeldValuesAt: (place) => argumentArrayOperands(withOneValueHoldsWritten(formula), CALL_NAMES, [place]).length > 0,
     // Only where a value is kept, so a calculation with none costs no more stack than it did.
     evaluate: keepsReadAhead(context.currentCell) ? readAheadOr(funcName, parseFunctionArgs(argsStr), context) : failureAsValue(context.evaluateFormula),
     writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),

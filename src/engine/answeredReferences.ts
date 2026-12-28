@@ -38,6 +38,7 @@ import { isElementwise } from "./elementwiseFunctions";
 import { liftedOnce } from "./liftedOnce";
 import { answersValueByGrammar } from "./valueGrammar";
 import { writesOccurrence } from "./heldOccurrences";
+import { mayWriteLetInPlace } from "./writtenLetEnd";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts); where `catchesUntold`,
  *  `untoldCaught` as there for a call answering alike again, where the cell catches (untoldCatchScope.ts). */
@@ -128,22 +129,44 @@ const calledReferenceOf =
   (text) =>
     referenceNamedBy(text, { ...handingArguments(context), functionName: "OFFSET" });
 
-/** The range the LET call `text` answers, through LETs nested in its calculation, its values written in
- *  by `evaluate` and its calls answering a reference by `referenceOf`; or null. */
-function letRange(text: string, evaluate: (text: string) => FormulaValue, referenceOf?: ReferenceOf): string | null {
-  const written = letWrittenInPlace(text, evaluate, { mayAnswerTable: answersTable, referenceOf });
+/** How a LET's answer is looked for: its values written in by `evaluate`, its calls answering a reference by
+ *  `referenceOf`, and the written answer it accepts. */
+interface LetReading {
+  evaluate: (text: string) => FormulaValue;
+  referenceOf: ReferenceOf;
+  accepts: (text: string) => boolean;
+}
+
+/** The reference `reading` accepts that the LET call `text` answers, through LETs nested in its calculation; or null. */
+function letAnswer(text: string, reading: LetReading): string | null {
+  const written = letWrittenInPlace(text, reading.evaluate, { mayAnswerTable: answersTable, referenceOf: reading.referenceOf });
   if (written === null) return null;
   const inner = stripOuterParens(written);
-  return isSoleRangeReference(inner) ? inner : letRange(inner, evaluate, referenceOf);
+  return reading.accepts(inner) ? inner : letAnswer(inner, reading);
+}
+
+const isSoleCellReference = (text: string): boolean => isSoleReference(text) && !isSoleRangeReference(text);
+
+/** Whether `text` is a LET call whose bound values evaluate alike wherever they are written in. */
+function isLetEvaluatingAlike(text: string): boolean {
+  const call = callParts(text);
+  return call?.name === "LET" && letEvaluatesAlike(text, call.args, (name) => functionRegistry.isBuiltIn(name));
 }
 
 /** The range the LET call `text` answers, written in place (`LET(x,A1:C1,x)` → `A1:C1`), or null. Its
  *  values are evaluated only when the calculation, written with stand-ins for them, is a range. */
 function letRangeBy(text: string, context: EvaluatorContext): string | null {
-  const call = callParts(text);
-  if (call?.name !== "LET" || !letEvaluatesAlike(text, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
+  if (!isLetEvaluatingAlike(text)) return null;
   const referenceOf = boundReferenceOf(context);
-  return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
+  if (letAnswer(text, { evaluate: STAND_IN, referenceOf, accepts: isSoleRangeReference }) === null) return null;
+  return letAnswer(text, { evaluate: (part) => outcomeOf(part, context), referenceOf, accepts: isSoleRangeReference });
+}
+
+/** The one cell the LET call `text` answers with its values evaluated in place, where writtenLetEnd.ts permits it;
+ *  calculating such a LET again changes nothing, so no stand-in sketch has to decide first. */
+function decidedLetReference(text: string, context: EvaluatorContext): string | null {
+  if (!isLetEvaluatingAlike(text) || !mayWriteLetInPlace(text, (name) => functionRegistry.hasFunction(name))) return null;
+  return letAnswer(text, { evaluate: (part) => outcomeOf(part, context), referenceOf: boundReferenceOf(context), accepts: isSoleCellReference });
 }
 
 /** What `text` answers with its shape kept (a table of one cell stays a table), any failure as its error
@@ -164,10 +187,11 @@ function takesLetArguments(count: number): boolean {
 }
 
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
-const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean }): PassingReader => ({
+const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean; lets: boolean }): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
+  letReference: (text) => (ahead.lets ? decidedLetReference(text, context) : null),
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
   answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
   readsAnewAhead: ahead.anew,

@@ -213,6 +213,7 @@ describe("MATCH's match type over an array of lookup values", () => {
         name: "MATCH",
         args: ["{2}", "{1;3}", matchType],
         liftsAt: (place) => place === 0,
+        liftsBeyondHeldValuesAt: (place) => place === 0,
         evaluate: () => value,
         writableAsValue: () => writableAsValue,
         onKnownSheets: () => true,
