@@ -104,15 +104,13 @@ const keptBy = (keep: (key: string, hand: () => string) => string, { key, arg, h
 /** `args` as the evaluator hands them, each through `handing` (null leaves the argument as written). */
 function handedEach(name: string, args: string[], context: EvaluatorContext, handing: (place: number, hand: ArgumentHanding) => string | null): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
+  const call = [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, ...args];
   return args.map((written, place) => {
     const arg = withoutGroupingBrackets(written);
     const hand = (): string => handedArgument(name, place, arg, context);
-    return handing(place, { key: handingKey(name, place, arg, context), arg, hand }) ?? written;
+    return handing(place, { key: [...call, place].join(KEY_SEPARATOR), arg, hand }) ?? written;
   });
 }
-
-const handingKey = (name: string, place: number, arg: string, context: EvaluatorContext): string =>
-  [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, place, arg].join(KEY_SEPARATOR);
 
 // No formula text holds this character, so the parts of a key never run together.
 const KEY_SEPARATOR = "\u0000";

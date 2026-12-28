@@ -24,7 +24,7 @@ The picker no longer reconstructs the evaluator's decision; it is handed the sam
 - `xlookup.ts` `xlookupChosenArgument` asks for the handed arguments only after `mayPick` has declined, from the text
   alone, a lookup value answering a table (the call alone is lifted before anything is handed) and a return array
   that answers a value by its grammar (`answersValueByGrammar`), so neither is decided ahead.
-- `handedArgumentsKept.ts`: each argument a pick hands is kept, keyed by cell, function, place and text, at the depth
+- `handedArgumentsKept.ts`: each argument a pick hands is kept, keyed by cell, the whole call and the place, at the depth
   of the formula evaluation it was made in (frames opened in `evaluator.ts` around `evaluateReferenced`). Picks in the
   same evaluation share it; the call's own evaluation, opened directly inside that one after a declined pick
   (`callArgumentsAsReferences`), takes it once; any other evaluation (a LAMBDA's body, a later call) hands anew, and
@@ -32,10 +32,13 @@ The picker no longer reconstructs the evaluator's decision; it is handed the sam
   own, so a workbook calculated while the call is read cannot take them. Kept only for an argument that answers alike
   again. The pick checks the arity of the arguments as read (`argumentsAsRead`), a trailing empty one dropped.
 
-The lookup value, lookup array and return array are handed in the order the call alone hands them, and a pick naming a
-missing sheet still declines before anything is handed (`pickedArgument`'s `namesMissingSheet` check). Calculation
-counts under an aggregate are at most the call alone's, and reference readers (`ROW`, `ROWS`, `COUNTBLANK`) at most
-main's; where main's pick read the text only, its count under an aggregate could be lower than alone.
+The pick hands nothing for a call the evaluator lifts (`liftedOperands`: a range or table of lookup values); each
+element is then read as that call is alone. A pick naming a missing sheet still declines before anything is handed
+(`pickedArgument`'s `namesMissingSheet` check). The pick hands the lookup array as the evaluator does, before the
+lookup value is read; main's pick read the lookup value first, so where both spill into one cell the winner can differ
+from main (it now agrees with the same call whose return array no pick reads). Calculation counts are at most the
+larger of the call alone's and main's: main's pick read text only, so some counts under an aggregate were lower than
+alone (a return-array or mode choice on a hit), and some higher (reference readers).
 
 Handing can fail as the call alone fails: a lookup array reaching a missing sheet through a call
 (`IF(TRUE,INDEX(Missing!A1,1))`, `IF(TRUE,A1:A2,Missing!A1)` beside a calculated fallback, the rest of #592) now answers

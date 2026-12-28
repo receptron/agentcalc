@@ -96,7 +96,8 @@ describe("an aggregate over XLOOKUP whose lookup array reaches a missing sheet",
 
 // SPARKLINE calls, `Q` a choice decided by one: the call alone and under SUM, a lifted lookup value, a return array answering
 // a value, a trailing empty argument, a drawing or LAMBDA-bound fallback, one LAMBDA called three times, an unused fallback,
-// the call picked outside a LAMBDA and again in it, and reference readers (main's counts or fewer).
+// the call picked outside a LAMBDA and again in it, reference readers, a range of lookup values, two calls alike but for
+// their return array, and a mode choice: each at most the larger of the call alone's count and main's.
 const PICKED_COUNTS: readonly (readonly [string, number])[] = [
   ["=XLOOKUP(1,Q,B1,99)", 2],
   ["=SUM(XLOOKUP(1,Q,B1,99))", 2],
@@ -111,6 +112,9 @@ const PICKED_COUNTS: readonly (readonly [string, number])[] = [
   ["=SUM(XLOOKUP(1,Q,B1,99),MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,Q,B1,99)))))", 8],
   ["=ROW(XLOOKUP(1,Q,B1,99))", 4],
   ["=COUNTBLANK(XLOOKUP(1,Q,B1,99))", 4],
+  ["=SUM(XLOOKUP(A1:A2,Q,B1,99))", 4],
+  ["=SUM(XLOOKUP(1,Q,B1,99,1),XLOOKUP(1,Q,B1+0,99,1))", 4],
+  ["=ROW(XLOOKUP(1,A1,B1,99,IF(LEN(SPARKLINE({1,2}))=0,A1,A4)))", 2],
 ];
 
 describe("a pick over handed arguments", () => {
@@ -147,8 +151,15 @@ describe("a pick over handed arguments", () => {
       );
     });
     assert.deepEqual(spills("=SUM(XLOOKUP(SEQUENCE(2,1,B2),IFERROR(C1,0),D1,99,1))")[0], [198, ...laidOut]);
+    // A range of lookup values is lifted, each element read as the same call with a return array no pick reads.
+    const byElements = spills("=XLOOKUP(B2:B3,IFERROR(C1,0),D1+0,99,1)");
+    ["=XLOOKUP(B2:B3,IFERROR(C1,0),D1,99,1)", "=SUM(XLOOKUP(B2:B3,IFERROR(C1,0),D1,99,1))"].forEach((formula) =>
+      assert.deepEqual(spills(formula).slice(0, 1).flat().slice(1), byElements.slice(0, 1).flat().slice(1), formula),
+    );
   });
+});
 
+describe("a pick's handing kept for the call", () => {
   it("keeps a pick's handing out of a workbook calculated while the call is read", () => {
     const call = "XLOOKUP(1,IF(A1=1,A1,A2),B1,99)";
     const inner = (): CellValue =>
@@ -170,7 +181,7 @@ describe("a pick over handed arguments", () => {
     }
   });
 
-  it("decides a choice as often under an aggregate as alone, and a choice unused on a hit not at all", () => {
+  it("decides a choice no more often than the call alone or main does, and a choice unused on a hit not at all", () => {
     const definition = functionRegistry.get("SPARKLINE");
     assert.ok(definition);
     const calls: number[] = [];

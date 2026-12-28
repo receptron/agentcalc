@@ -6,6 +6,7 @@ import {
   numberArgument,
   answersTable,
   argumentsAsRead,
+  liftedOperands,
   isPublicBuiltIn,
   isRangeWithNonReferenceText,
   rawRangeReader,
@@ -173,12 +174,12 @@ export const xlookupChosenArgument = (written: string[], context: FunctionContex
   return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
 };
 
-/** Whether a call written with `args` may be picked: one lookup value, as a lookup value answering a table is lifted
- *  before the call is handed anything, and a return array that may answer a reference. */
+/** Whether a call written with `args` may be picked: the evaluator lifts it over no lookup value (a range or a table),
+ *  as a lifted call is handed nothing before it is lifted, and its return array may answer a reference. */
 function mayPick(args: string[]): boolean {
-  const [lookupArg = "", , returnArray = ""] = args;
-  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return false;
-  return !answersValueByGrammar(returnArray, isPublicBuiltIn);
+  const [, , returnArray = ""] = args;
+  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max) return false;
+  return liftedOperands("XLOOKUP", `XLOOKUP(${args.join(",")})`).length === 0 && !answersValueByGrammar(returnArray, isPublicBuiltIn);
 }
 
 /** `args` with `lookupArray` searched in place of the one written. */

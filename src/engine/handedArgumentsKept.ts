@@ -3,6 +3,7 @@
  * call's own evaluation after a declined pick: that evaluation takes the decision rather than deciding again. Only an
  * evaluation opened directly inside the one the pick ran in takes it, once; picks in the same evaluation share it, one
  * in any other evaluation hands anew, and each cell's calculation keeps its handings apart, a nested workbook's included.
+ * A key names the whole call, so only a call written alike in that evaluation shares a handing.
  */
 
 interface Kept {
