@@ -61,10 +61,13 @@ describe("TAYLOR of a variable power whose start is below the normal doubles (#5
     it(formula, () => checkReference(formula, expected));
   });
 
-  // Each keeps the plain route's zeros: a power another rule reads, which a division would lift; a nonzero centre, which
-  // shifts the series with a rounding; a base a rounded quotient formed; a parameter spelled POWER.
+  // A power another rule reads keeps the plain route's zeros, and a division that would lift them is refused (#737).
+  it("refuses a later division's lift of the plain route's zeros", () =>
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)/1E-300),0,1)", [[0]]), ["#NUM!"]));
+
+  // Each keeps the plain route's zeros: a nonzero centre, which shifts the series with a rounding; a base a rounded
+  // quotient formed; a parameter spelled POWER.
   [
-    "=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)/1E-300),0,1)",
     "=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)),1E-300,1)",
     "=TAYLOR(LAMBDA(x,(1E-200+x/1.1)^(2+x)),0,1)",
     "=TAYLOR(LAMBDA(power,POWER(1E-200+power,2+power)),0,1)",

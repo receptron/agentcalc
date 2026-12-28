@@ -22,7 +22,7 @@ import {
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { correctedVariablePower, recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
-import { functionView, ROUTE_GENERATIONS } from "./taylor-function-bounds";
+import { functionView, ROUTE_GENERATIONS, viewRuleName } from "./taylor-function-bounds";
 import { negatedSeries, plainView, rangeKeptOperation, rangeKeptPower, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 
 interface TaylorPoint {
@@ -320,7 +320,7 @@ function calledView(node: Expr, plain: Series, evaluate: (node: Expr) => Outcome
   // Checked first, so an IF's left-out arm, or any call with no bounded route here, is never evaluated here.
   if (called === null || !routes.includes(called.name)) return null;
   const args = allSeries(called.args, evaluate);
-  return isSpreadsheetErrorValue(args) ? null : functionView(called.name, args, plain);
+  return isSpreadsheetErrorValue(args) ? null : functionView(viewRuleName(called.name, args, routes), args, plain);
 }
 
 /** A call's name and arguments, a power's written either way as POWER(base, exponent); null for any other node. */
