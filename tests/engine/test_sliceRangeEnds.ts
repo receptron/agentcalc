@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { withSliceRangeEndsWritten } from "../../src/engine/sliceRangeEnds.ts";
+import { sliceRangeEndsWritten } from "../../src/engine/sliceRangeEnds.ts";
 import type { MemberReading } from "../../src/engine/unionSliceMembers.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const READING: MemberReading = {
   referenceOf: (call) => ({ "TAKE(A1:A2,1)": "A1", "DROP(A1:A2,1)": "A2", "TAKE(S!A1:A2,2)": "S!A1:A2", "TAKE(A1:A2,0)": null })[call] ?? null,
   reachesOwnCell: (reference) => reference === "A1:A4",
 };
 
-describe("withSliceRangeEndsWritten", () => {
+describe("sliceRangeEndsWritten", () => {
   it("writes a range end that is a literal TAKE or DROP call as its reference", () => {
     [
       ["=SUM(TAKE(A1:A2,1):A3)", "=SUM(A1:A3)"],
@@ -18,7 +19,7 @@ describe("withSliceRangeEndsWritten", () => {
       ["=SUM(TAKE(S!A1:A2,2):A3)", "=SUM(S!A1:A2:A3)"],
       ["=SUM( TAKE(A1:A2,1) :A3)", "=SUM( A1 :A3)"],
       ['=SUM(TAKE(A1:A2,1):A3)&"TAKE(A1:A2,1):A3"', '=SUM(A1:A3)&"TAKE(A1:A2,1):A3"'],
-    ].forEach(([formula = "", written]) => assert.equal(withSliceRangeEndsWritten(formula, READING), written, formula));
+    ].forEach(([formula = "", written]) => assert.equal(sliceRangeEndsWritten(formula, READING).text, written, formula));
   });
 
   it("leaves any other range end, a slice not beside ':' and a formula binding the name as written", () => {
@@ -32,12 +33,48 @@ describe("withSliceRangeEndsWritten", () => {
       "=LET(TAKE,LAMBDA(x,y,A1),SUM(TAKE(A1:A2,1):A3))",
       "=SUM(A1:A3)",
       "",
-    ].forEach((formula) => assert.equal(withSliceRangeEndsWritten(formula, READING), formula, formula));
+    ].forEach((formula) => assert.equal(sliceRangeEndsWritten(formula, READING).text, formula, formula));
+  });
+
+  it("asks for no reference of a call it does not write", () => {
+    const asked: string[] = [];
+    const recording: MemberReading = { ...READING, referenceOf: (call) => (asked.push(call), READING.referenceOf(call)) };
+    ["=SUM(TAKE(A1:A2,1+0):A3)", "=SUM(INDEX(A1:A2,1):A3)", "=SUM(TAKE(A1:A4,1):A3)", "=SUM(TAKE(A1:A2,1))"].forEach((formula) =>
+      sliceRangeEndsWritten(formula, recording),
+    );
+    assert.deepEqual(asked, []);
+  });
+
+  it("says where each written reference stands", () => {
+    assert.deepEqual(sliceRangeEndsWritten("=SUM(TAKE(A1:A2,1):DROP(A1:A2,1))", READING), {
+      text: "=SUM(A1:A2)",
+      spliced: [
+        { start: 5, end: 7 },
+        { start: 8, end: 10 },
+      ],
+    });
   });
 });
 
 const ROWS = [[2], [5], [7]];
 const answer = (formula: string): unknown => valueBelow(ROWS, `=${formula}`);
+/** The column `formula` spills down from below the rows. */
+const spilledBelow = (formula: string): unknown[] =>
+  new SpreadsheetEngine()
+    .calculateWorkbook([{ name: "S", data: [...ROWS, [`=${formula}`]].map((row) => row.map((v) => ({ v }))) }])[0]
+    ?.data.slice(ROWS.length)
+    .map((row) => row[0]) ?? [];
+
+const OTHER_SHEET = [[20], [50], [70]];
+
+/** What `formula` answers on sheet S beside sheet T, each holding its rows. */
+function answerBesideT(formula: string): unknown {
+  const sheets = [
+    { name: "S", data: [...ROWS, [`=${formula}`]].map((row) => row.map((v) => ({ v }))) },
+    { name: "T", data: OTHER_SHEET.map((row) => row.map((v) => ({ v }))) },
+  ];
+  return new SpreadsheetEngine().calculateWorkbook(sheets)[0]?.data[ROWS.length]?.[0] ?? null;
+}
 
 describe("a range ending at a slice in a sheet", () => {
   it("answers as the range written with the slice's reference (#574)", () => {
@@ -61,5 +98,34 @@ describe("a range ending at a slice in a sheet", () => {
       ["SUM(TAKE(A1:A2,1+0):A3)", "#VALUE!"],
       ["SUM(TAKE(A1:A4,1):A3)", "#REF!"],
     ].forEach(([formula = "", expected]) => assert.equal(answer(formula), expected, formula));
+  });
+
+  it("keeps each slice on its own sheet beside an end on another", () => {
+    [
+      ["SUM(T!A1:TAKE(A2:A3,1))", "SUM(T!A1:S!A2)"],
+      ["SUM(TAKE(T!A1:A2,1):DROP(A2:A3,1))", "SUM(T!A1:S!A3)"],
+      ["SUM(TAKE(T!A1:A2,1):T!A3)", "SUM(T!A1:A3)"],
+    ].forEach(([sliced = "", written = ""]) => assert.deepEqual(answerBesideT(sliced), answerBesideT(written), sliced));
+  });
+
+  it("reads a slice a reference call exposes, and an intersection beside it, as the range written out", () => {
+    [
+      ["ISREF(TAKE(OFFSET(A1,0,0,2,1),2):A3)", "ISREF(A1:A3)"],
+      ['AREAS(TAKE(INDIRECT("A1:A2"),2):A3)', "AREAS(A1:A3)"],
+      ["ROWS(TAKE(A1:A2,1):A3 A1:A2)", "ROWS(A1:A3 A1:A2)"],
+      ["SUM(TAKE(A1:A2,1):A3 A1:A2)", "SUM(A1:A3 A1:A2)"],
+      ["SUM(A1:A2 A1:TAKE(A2:A3,-1))", "SUM(A1:A2 A1:A3)"],
+    ].forEach(([sliced = "", written = ""]) => assert.deepEqual(answer(sliced), answer(written), sliced));
+    assert.deepEqual(spilledBelow("TAKE(OFFSET(A1,0,0,2,1),2):A3"), [2, 5, 7]);
+  });
+
+  // Main's answer: a slice ending a range inside another range's end is not read as a range end.
+  it("leaves a slice ending a range nested in another range's end, or bracketed after a spaced name, as written", () => {
+    assert.equal(answer("SUM(A1:INDEX(TAKE(A1,1):A3,2))"), "#VALUE!");
+    ["=SUM (TAKE(A1:A2,1)):A3", "=SUM TAKE(A1:A2,1):A3", "=ROWS(A1:A2 TAKE(A1:A2,1):A3)"].forEach((formula) =>
+      assert.equal(sliceRangeEndsWritten(formula, READING).text, formula, formula),
+    );
+    assert.equal(answer("SUM (TAKE(A1:A2,1)):A3"), "#VALUE!");
+    assert.equal(answer("SUM((TAKE(A1:A2,1)):A3)"), 14);
   });
 });
