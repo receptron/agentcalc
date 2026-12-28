@@ -30,7 +30,7 @@ const textOf = (tokens: readonly FormulaToken[]): string => tokens.map((token) =
 
 /** Whether the brackets at `first` are an invocation's arguments (`LAMBDA(x,x)(A1)`): just after a closing bracket,
  *  with no space between, since a space there is an intersection (`(A1:B3) (A1):B2`). */
-const isInvocation = (tokens: readonly FormulaToken[], first: number): boolean => isOther(tokens[first - 1], ")");
+export const isInvocation = (tokens: readonly FormulaToken[], first: number): boolean => isOther(tokens[first - 1], ")");
 
 /** The nearest token after `at` that is no space, or undefined: the evaluator reads `OFFSET (A1)` as a call too. */
 function tokenAfter(tokens: readonly FormulaToken[], at: number): FormulaToken | undefined {
