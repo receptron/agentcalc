@@ -42,6 +42,9 @@ describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
   it("refuses a later cancellation that would lift a kept coefficient's width", () =>
     assert.deepEqual(answerOf(`2^100*(EXP(x+${LOST}*x^2)-(1+x+0.5*x^2))`, 2), NUM));
 
+  // Every coefficient from the first lost one is carried, though SIN's x^2 coefficient reads 2^-1023 only beside an exact 0.
+  it("refuses a cancellation against a carried coefficient the loss does not reach", () => assert.deepEqual(answerOf("SIN(2^-1023*x+x^2)*6-6*x^2", 2), NUM));
+
   it("keeps the refusal an earlier generation makes", () => assert.deepEqual(answerOf("2^40*(TANH(2^-370*x)+EXP(2^-555*2^-555/3.2*x^3))", 3), NUM));
 
   it("leaves a lost start, LOG and EXP's own subnormal start as they were", () => {

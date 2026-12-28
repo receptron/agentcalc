@@ -179,10 +179,11 @@ describe("TAYLOR keeping a function's lost coefficient its own route bounds (#73
     it(`keeps ${String(body)}'s subnormal coefficient`, () => assert.deepEqual(answerOf(String(body), Number(order)).at(-1), last));
   });
 
-  // A product taints every coefficient from its first tainted operand index on: #618's prefix rule, left to #802.
+  // A product taints every coefficient from its first tainted operand index on: #618's prefix rule, left to #802. ATAN has
+  // no bounded-argument route, which reads SIN's argument here (#737).
   it("refuses an independent cancellation after two products, and keeps it after one", () => {
-    assert.deepEqual(answerOf("SIN(2^-1023*x+x^2)*2*3-6*x^2", 2), NUM);
-    assert.deepEqual(answerOf("SIN(2^-1023*x+x^2)*6-6*x^2", 2), [0, 2 ** -1023 * 6, 0]);
+    assert.deepEqual(answerOf("ATAN(2^-1023*x+x^2)*2*3-6*x^2", 2), NUM);
+    assert.deepEqual(answerOf("ATAN(2^-1023*x+x^2)*6-6*x^2", 2), [0, 2 ** -1023 * 6, 0]);
   });
 });
 
