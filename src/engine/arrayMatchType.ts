@@ -11,6 +11,7 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { renderOperand } from "./expressionText";
 import { bracketedOperand } from "./numberOperand";
 import { answersOnlyValues } from "./valueAnswer";
+import { withOneValueHoldsWritten } from "./oneValueHolds";
 
 const LOOKUP_VALUE_PLACE = 0;
 const MATCH_TYPE_PLACE = 2;
@@ -39,19 +40,25 @@ export interface LiftedCall {
   onKnownSheets: (text: string) => boolean;
   /** Whether `name` is a built-in function a formula may write, for telling a match type that answers only values. */
   isPublicBuiltIn: (name: string) => boolean;
+  /** Whether the argument at a place may be an array the call is taken over, each held value (`LET.VALUE(n)`) marked as
+   *  answering one value read as that value written in place (oneValueHolds.ts). */
+  liftsBeyondHeldValuesAt: (place: number) => boolean;
   /** Whether the call is evaluated for an element of another call taken element by element (elementCalls.ts). */
   withinElements: boolean;
 }
 
 /** The MATCH call with its match type written as calculated (`writtenMatchType`), when its lookup value is an
  *  array and its match type not written as -1, 0 or 1; null to evaluate the call as written. */
-export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsValue, isPublicBuiltIn }: LiftedCall): string | null {
+export function matchCallOverArray({ name, args, liftsBeyondHeldValuesAt, evaluate, writableAsValue, isPublicBuiltIn }: LiftedCall): string | null {
   const matchTypeText = (args[MATCH_TYPE_PLACE] ?? "").trim();
   if (args.length !== MATCH_ARGUMENT_COUNT || matchTypeText === "" || WRITTEN_AS_READ.has(matchTypeText)) return null;
-  if (!liftsAt(LOOKUP_VALUE_PLACE) || liftsAt(MATCH_TYPE_PLACE)) return null;
+  if (!liftsBeyondHeldValuesAt(LOOKUP_VALUE_PLACE) || liftsBeyondHeldValuesAt(MATCH_TYPE_PLACE)) return null;
   const matchType = evaluate(matchTypeText);
   if (typeof matchType !== "number" && !writableAsValue(matchTypeText)) return null;
-  const readType = writtenMatchType(matchType, isSpreadsheetErrorValue(matchType) && answersOnlyValues(matchTypeText, isPublicBuiltIn));
+  const readType = writtenMatchType(
+    matchType,
+    isSpreadsheetErrorValue(matchType) && answersOnlyValues(withOneValueHoldsWritten(matchTypeText), isPublicBuiltIn),
+  );
   if (readType === null || readType === matchTypeText) return null;
   return `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${readType})`;
 }

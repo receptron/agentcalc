@@ -12,34 +12,37 @@ interface Kept {
   readonly depth: number;
 }
 
-interface Handings {
+export interface Handings {
   depth: number;
   kept: Kept[];
 }
 
 const handings: { current: Handings } = { current: { depth: 0, kept: [] } };
 
-/** `calculate`'s answer with handings of its own, those of the enclosing cell restored after. */
-export function withCellHandings<Answer>(calculate: () => Answer): Answer {
+/** Gives the cell being calculated handings of its own, answering the enclosing cell's for `leaveCellHandings`. */
+export function enterCellHandings(): Handings {
   const enclosing = handings.current;
   handings.current = { depth: 0, kept: [] };
-  try {
-    return calculate();
-  } finally {
-    handings.current = enclosing;
-  }
+  return enclosing;
 }
 
-/** `calculate`'s answer as one formula evaluation, the handings its picks keep dropped after. */
-export function withHandedArgumentsKept<Answer>(calculate: () => Answer): Answer {
+/** Restores the enclosing cell's handings `enterCellHandings` answered. */
+export function leaveCellHandings(enclosing: Handings): void {
+  handings.current = enclosing;
+}
+
+/** Opens one formula evaluation, answering its handings for `leaveHandedEvaluation`; entered and left in the caller's
+ *  own frame, as a wrapper's frames would repeat for every cell a chain of cells reads. */
+export function enterHandedEvaluation(): Handings {
   const now = handings.current;
   now.depth += 1;
-  try {
-    return calculate();
-  } finally {
-    now.depth -= 1;
-    now.kept = now.kept.filter((kept) => kept.depth <= now.depth);
-  }
+  return now;
+}
+
+/** Closes the evaluation `enterHandedEvaluation` opened, the handings its picks kept dropped. */
+export function leaveHandedEvaluation(now: Handings): void {
+  now.depth -= 1;
+  now.kept = now.kept.filter((kept) => kept.depth <= now.depth);
 }
 
 /** What `hand` answers for the argument keyed `key`, handed once in this evaluation and kept for the call's own

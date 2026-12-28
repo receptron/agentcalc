@@ -32,7 +32,12 @@ The release workflow then:
 - builds, runs `test:dist`, and `npm pack`s;
 - creates the GitHub release, with the ChangeLog section, the npm link, and the tarball attached.
 
-To check the notes before tagging: `yarn tsx scripts/writeReleaseNotes.ts vX.Y.Z`.
+GitHub refuses a release body over 125,000 characters. When the section would pass the budget kept below that
+(`RELEASE_NOTES_BUDGET` in `scripts/releaseNotes.ts`), the release gets the entries from the top that fit, a link to
+the full section in `docs/ChangeLog.md` at the tag, and the npm link.
+
+To check the notes before tagging: `yarn -s tsx scripts/writeReleaseNotes.ts vX.Y.Z`. It says on stderr when the
+section is over the budget and the notes are shortened; it still exits 0.
 
 ## 3. Publish to npm (by hand)
 

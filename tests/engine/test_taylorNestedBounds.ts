@@ -5,7 +5,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exact, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
+import { exact, UNBOUNDED, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { hasNestedRoute, nestedCallKept, nestedRouteName } from "../../src/engine/functions/taylor-nested-bounds.ts";
 import { plainView, rangeKeptOperation, type SeriesView } from "../../src/engine/functions/taylor-rational-bounds.ts";
@@ -122,6 +122,12 @@ describe("nestedCallKept: what a call reads as before (#737)", () => {
     const kept = nestedCallKept("EXP", expSeries(a), argumentView(a, { 2: LOST }), own);
     assert.deepEqual(kept?.view.trusted.slice(0, 2), [true, false]);
     assert.deepEqual(kept?.view.bounds()[1], lost(1, -2000));
+  });
+
+  it("refuses an unbounded plain 0, which #796's cancellation reading does not take", () => {
+    const a = [0, 0];
+    const kept = nestedCallKept("EXP", expSeries(a), argumentView(a, { 1: UNBOUNDED }), plainView(expSeries(a)));
+    assert.equal(kept?.strictAnswer, null);
   });
 
   it("fails closed where the route bounds nothing", () => {

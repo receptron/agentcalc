@@ -1,5 +1,5 @@
-// XLOOKUP and XMATCH search a lookup array that is one value and no reference (`1`, `A1+0`, `SUM(A1)`) as one cell
-// holding that value, as they search `{1}`. MATCH, VLOOKUP and HLOOKUP keep Excel's recorded answer for such a value.
+// XLOOKUP and XMATCH search a lookup array that is one value and no reference (`1`, `A1+0`, `SUM(A1)`, `IF(A1=1,2)`) as
+// one cell holding that value, as they search `{1}`. MATCH, VLOOKUP and HLOOKUP keep Excel's recorded answer for such a value.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -46,8 +46,21 @@ describe("a one-value lookup array searched by XLOOKUP and XMATCH", () => {
     assert.deepEqual(answersOnS(["=XMATCH(1,1)", "=XMATCH(1,A1+0)", "=XMATCH(5,1)", "=XLOOKUP(5,1,B4,99)"]), [1, 1, "#N/A", 99]);
   });
 
+  it("is searched as one cell where a choice or catcher answers the value, alone and under SUM", () => {
+    const calls = ["IF(A1=1,2)", "IF(TRUE,2)", "CHOOSE(1,2)", "IFS(TRUE,2)", "SWITCH(1,1,2)", "IFERROR(1/0,2)", "IFNA(NA(),2)"].flatMap((choice) => [
+      `XLOOKUP(2,${choice},B4,99)`,
+      `XMATCH(2,${choice})`,
+    ]);
+    const answers = answersOnS(calls.flatMap((call) => [`=${call}`, `=SUM(${call})`]));
+    assert.deepEqual(
+      answers,
+      calls.flatMap((call) => (call.startsWith("XLOOKUP") ? [40, 40] : [1, 1])),
+    );
+    assert.deepEqual(answersOnS(["=XLOOKUP(2,IF(A1=2,2),B4,99)", "=XLOOKUP(FALSE,IF(A1=2,2),B4,99)", "=XMATCH(3,CHOOSE(1,2))"]), [99, 40, "#N/A"]);
+  });
+
   it("answers as the array constant of its value does, in every match mode and whatever reads the answer", () => {
-    const forms = ["1", "A1+0", "SUM(A1)", "TRUE", '"1"', "-1"].flatMap((lookupArray) =>
+    const forms = ["1", "A1+0", "SUM(A1)", "TRUE", '"1"', "-1", "IF(A1=1,2)", "CHOOSE(1,TRUE)", 'IFERROR(1/0,"1")', "SWITCH(1,1,-1)"].flatMap((lookupArray) =>
       ["0", "1", "-1"].flatMap((mode) =>
         ["B4", "A4", "A1:B2", "B3:B4", "{5}", "{1,10;2,20}"].map((ret) => ({ lookupArray, call: `XLOOKUP(2,${lookupArray},${ret},99,${mode})` })),
       ),
@@ -79,7 +92,7 @@ describe("a one-value lookup array searched by XLOOKUP and XMATCH", () => {
   });
 
   it("calculates the lookup array once, alone and under SUM, on a match and on a miss, and leaves the fallback uncalculated on a match", () => {
-    ["XLOOKUP(1,RAND()*0+1,B4,RAND())", "XMATCH(1,RAND()*0+1)", "XLOOKUP(1,RAND()+5,B4)"].forEach((call) => {
+    ["XLOOKUP(1,RAND()*0+1,B4,RAND())", "XMATCH(1,RAND()*0+1)", "XLOOKUP(1,RAND()+5,B4)", "XLOOKUP(1,IF(A1=1,RAND()*0+1),B4,RAND())"].forEach((call) => {
       assert.equal(callsOf("RAND", `=${call}`), 1, call);
       assert.equal(callsOf("RAND", `=SUM(${call})`), 1, call);
     });
