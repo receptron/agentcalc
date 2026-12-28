@@ -14,13 +14,15 @@ Stated as what is permitted: a lookup array written as one value (no argument le
 name a reference is searched as one cell holding its value only where it answers alike when calculated again
 (`referenceCalls.ts` `answersAlikeAhead`: no draw, clock or workbook function, none handed by name), so the pick under
 an aggregate may calculate it; the call alone searches the value the evaluator read ahead for it (`readAheadTableOf`).
-A choice that draws reads as before.
+A choice that draws, or writes a missing sheet (`IF(TRUE,2,Missing!A1)`, read from its text as `#REF!`), reads as before.
 
 ## Left out
 
 - A choice the evaluator cannot decide from its text (a chart in its condition) is read twice at its range place by the
   call alone, once for the reference it names and once for its value. Under an aggregate the pick now reads it once, so
   `test_xlookupPickedLookupArray.ts` asserts the aggregate reads it no more often than the call alone. Filed as #911.
+- Such a lookup array is calculated again after a declined pick, beside a lookup value written alike, and under
+  `ROWS`, as the same one value written without the choice is on main: #914.
 
 ## Tests
 
