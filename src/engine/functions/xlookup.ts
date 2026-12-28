@@ -164,15 +164,20 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
  *  lookup answers or throws: the call is then evaluated as it always is. */
 export const xlookupChosenArgument = (written: string[], context: FunctionContext): string | null => {
   if (!mayPick(argumentsAsRead("XLOOKUP", written))) return null;
-  // Handed as the call alone is handed them, only once the pick is known not to decline from the text alone.
-  const args = context.argumentsAsHanded?.("XLOOKUP", written) ?? written;
+  // Handed as the call alone is handed them, only once the pick is known not to decline from the text alone; a handing
+  // that fails declines, so the call's own reading meets that failure as its reader reads it.
+  return pickedOrNone(() => pickedFromHanded(context.argumentsAsHanded?.("XLOOKUP", written) ?? written, context));
+};
+
+/** What XLOOKUP picks from the arguments the evaluator hands it, `args`: null where its return array is no reference. */
+function pickedFromHanded(args: string[], context: FunctionContext): string | null {
   const [, , returnArray = ""] = args;
   const returnReference = referenceNamedBy(returnArray, context) ?? returnArray;
   const returnBounds = writesMissingSheet(returnReference, context.sheetNames) ? null : writtenBounds(returnReference);
   if (returnBounds === null) return null;
   const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context.sheetNames));
-  return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
-};
+  return pickedArgument(searched, readingOnce(context), returnBounds);
+}
 
 /** Whether a call written with `args` may be picked: the evaluator lifts it over no lookup value (a range or a table),
  *  as a lifted call is handed nothing before it is lifted, and its return array may answer a reference. */

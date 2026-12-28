@@ -1,6 +1,6 @@
 // An aggregate reading XLOOKUP whole picks from the arguments the evaluator hands the call alone, so an empty cell a
 // catcher, a choice, a LET or a reference call answers is searched as that cell, under SUM as alone; the handing a pick
-// makes is the one the call then evaluates with, so nothing is decided twice.
+// makes is kept for the call's own evaluation directly after it, which takes it rather than handing again.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -212,6 +212,13 @@ describe("a pick's handing kept for the call", () => {
     calls.forEach((call) => assert.equal(callsOf("RAND", `=SUM(${call})`), callsOf("RAND", `=${call}`), call));
   });
 
+  it("reads a one-cell range of lookup values as a range, lifted, not as its cell", () => {
+    const call = "XLOOKUP(A1:A1,A1,A4,99)";
+    assert.deepEqual(answers([`=ROW(${call})`, `=ISREF(${call})`, `=COUNTBLANK(${call})`]), ["#VALUE!", false, 0]);
+  });
+});
+
+describe("an if_not_found reaching a missing sheet", () => {
   it("hands a fallback reaching a missing sheet as the call's own evaluation does, under every reader", () => {
     const fallbacks = [
       "IFNA(Missing!A1,0)",
@@ -229,12 +236,9 @@ describe("a pick's handing kept for the call", () => {
         assert.deepEqual([sum, row, isRef], reference ? [40, 4, true] : [alone, alone, false], call);
         assert.deepEqual(answers([`=IFERROR(${call},77)`]), answers([`=SUM(IFERROR(${call},77))`]), call);
         assert.equal(callsOf("RAND", `=SUM(IFERROR(${call},RAND()))`), callsOf("RAND", `=IFERROR(${call},RAND())`), call);
+        assert.deepEqual(answers([`=COUNTA(${call})`, `=IFERROR(COUNTA(${call}),RAND())`]), [1, 1], call);
+        assert.equal(callsOf("RAND", `=IFERROR(COUNTA(${call}),RAND())`), 0, call);
       }),
     );
-  });
-
-  it("reads a one-cell range of lookup values as a range, lifted, not as its cell", () => {
-    const call = "XLOOKUP(A1:A1,A1,A4,99)";
-    assert.deepEqual(answers([`=ROW(${call})`, `=ISREF(${call})`, `=COUNTBLANK(${call})`]), ["#VALUE!", false, 0]);
   });
 });
