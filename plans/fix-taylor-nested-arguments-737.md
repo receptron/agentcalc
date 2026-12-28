@@ -13,8 +13,10 @@ e^700·2^−1100: the argument's x coefficient, 2^−1100, rounded to 0, and EXP
   bounded view, from the same reading (`SeriesView.trusted` and `bounds()`).
 - Every output coefficient from the first lost argument coefficient on is checked against that bound
   (`boundKeepsPlain`), normal ones included. A failed check refuses the call. A kept coefficient is carried through its
-  bound unless it is exact there, or a normal double the bound rounds to: a function's normal coefficient is read as
-  exact, as its own view reads it, unless the lost argument moved it.
+  bound unless it is exactly that bound: a normal one the bound rounds to may still be off by the bound's width, which a
+  later cancellation and lift would expose (`2^100*(EXP(x+2^-550*2^-550*x^2)-(1+x+0.5*x^2))`, Codex round 1).
+- A plain 0 whose bound holds 0 and reaches normal sizes is read as the call's own view reads it (#796's cancellation,
+  `showsLoss`, now shared from `rangeKeptRecurrence.ts`): `EXP(2^-550*2^-550*x+x^2-0.5*x^4)` keeps its x⁴.
 - Coefficients before the first loss are read through the call's own view (`functionView`), as before.
 - Only an argument whose start is trusted has a route. A lost start (`1E300*SIN(2^-550*2^-550+x)`) changes every
   coefficient and needs its own enclosure; it stays outstanding on #737. A route that bounds nothing fails closed.
@@ -38,6 +40,7 @@ e^700·2^−1100: the argument's x coefficient, 2^−1100, rounded to 0, and EXP
 ## Tests
 
 - `tests/engine/test_taylorNestedBounds.ts`: the bounded recurrences read exact argument bounds as before; nestedCallKept
-  refuses a lift, keeps and carries an unlifted loss, keeps a structural zero, reads a kept normal coefficient as exact,
-  reads earlier coefficients through the call's view, fails closed, and has no route for a lost start.
+  refuses a lift, keeps and carries an unlifted loss (a normal one included, refused after a cancellation and lift),
+  keeps a structural zero and #796's cancellation zero, carries a loss to a later index, reads earlier coefficients
+  through the call's view, fails closed, and has no route for a lost start.
 - Integration: Codex's fixtures 6.1–6.7, 6.10–6.12 as formulas.

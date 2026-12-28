@@ -8,8 +8,9 @@ import assert from "node:assert/strict";
 import { exact, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { hasNestedRoute, nestedCallKept, nestedRouteName } from "../../src/engine/functions/taylor-nested-bounds.ts";
-import { plainView, type SeriesView } from "../../src/engine/functions/taylor-rational-bounds.ts";
-import { boundedExpSeries, boundedSineCosine, expSeries, sineCosine, type Series } from "../../src/engine/functions/taylor-series-math.ts";
+import { plainView, rangeKeptOperation, type SeriesView } from "../../src/engine/functions/taylor-rational-bounds.ts";
+import { functionView } from "../../src/engine/functions/taylor-function-bounds.ts";
+import { boundedExpSeries, boundedSineCosine, constantSeries, expSeries, sineCosine, type Series } from "../../src/engine/functions/taylor-series-math.ts";
 
 /** 2^power within its own rounding: what a product that underflowed to 0 or a subnormal carries for it. */
 const lost = (mantissa: number, power: number): Bounded => ({ value: scaledOf(mantissa, power), uncertainty: scaledOf(1, power - 52) });
@@ -64,12 +65,51 @@ describe("nestedCallKept: a call checked and carried on its argument's bounds (#
     assert.deepEqual(kept?.view.trusted, [true, true]);
   });
 
-  it("reads a normal coefficient its bound keeps and rounds to as exact", () => {
-    const a = [1e-300, 0, 2];
-    const cosine = sineCosine(a, true).cosine;
-    const kept = nestedCallKept("COSH", cosine, argumentView(a, { 1: lost(1, -1329) }), plainView(cosine));
-    assert.deepEqual(kept?.strictAnswer, cosine);
-    assert.equal(kept?.view.trusted[2], true);
+  it("carries a kept normal coefficient the loss moved within its rounding, so a later cancellation and lift refuses", () => {
+    const a = [0, 1, 0];
+    const plain = expSeries(a);
+    const kept = nestedCallKept("EXP", plain, argumentView(a, { 2: LOST }), plainView(plain));
+    assert.deepEqual(kept?.strictAnswer, plain);
+    assert.equal(kept?.view.trusted[2], false);
+    const twin = [1, 1, 0.5];
+    const difference = rangeKeptOperation("-", [0, 0, 0], [kept?.view ?? plainView(plain), plainView(twin)]);
+    const lifted = rangeKeptOperation("*", [0, 0, 0], [plainView(constantSeries(2 ** 100, 3)), difference.view]);
+    assert.equal(lifted.strictAnswer, null);
+  });
+
+  it("reads a plain 0 whose bound holds 0 at normal sizes as the call's own view does (#796)", () => {
+    const a = [0, 0, 1, 0, -0.5];
+    const plain = expSeries(a);
+    const own = functionView("EXP", [a], plain) ?? plainView(plain);
+    const kept = nestedCallKept("EXP", plain, argumentView(a, { 1: LOST }), own);
+    assert.deepEqual(kept?.strictAnswer, plain);
+    assert.equal(kept?.view.trusted[4], own.trusted[4]);
+  });
+
+  it("carries a loss to a later index, which a lift then refuses", () => {
+    const a = [0, 0, 1, 0];
+    const cosine = sineCosine(a, false).cosine;
+    const kept = nestedCallKept("COS", cosine, argumentView(a, { 1: lost(1, -1329) }), plainView(cosine));
+    assert.equal(kept?.view.trusted[3], false);
+    assert.notEqual(kept?.view.bounds()[3]?.value.mantissa, 0);
+    const lifted = rangeKeptOperation(
+      "*",
+      cosine.map((c) => c * 1e300),
+      [plainView(constantSeries(1e300, 4)), kept?.view ?? plainView(cosine)],
+    );
+    assert.equal(lifted.strictAnswer, null);
+  });
+
+  it("carries the lost linear centre through SIN and SINH, and a subnormal EXP coefficient its bound keeps", () => {
+    [false, true].forEach((hyperbolic) => {
+      const a = [0, 0];
+      const sine = sineCosine(a, hyperbolic).sine;
+      assert.deepEqual(nestedCallKept(hyperbolic ? "SINH" : "SIN", sine, argumentView(a, { 1: LOST }), plainView(sine))?.view.bounds()[1]?.value, LOST.value);
+    });
+    const a = [0, 2 ** -1074];
+    const kept = nestedCallKept("EXP", expSeries(a), argumentView(a, { 1: lost(0.75, -1074) }), plainView(expSeries(a)));
+    assert.deepEqual(kept?.strictAnswer, expSeries(a));
+    assert.equal(kept?.view.trusted[1], false);
   });
 
   it("reads a coefficient before the first loss through the call's own view", () => {
