@@ -382,9 +382,10 @@ describe("hasBoundedRoute", () => {
       "ACOS",
       "ASINH",
       "ACOSH",
+      "TANH",
     ];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
-    assert.deepEqual(["IF", "TANH", "ABS", "toString", "constructor"].filter(hasBoundedRoute), []);
+    assert.deepEqual(["IF", "ABS", "SIGN", "toString", "constructor"].filter(hasBoundedRoute), []);
   });
 
   // Every generation is a reading of its own: dropping one would drop the refusals only it makes.
@@ -402,6 +403,7 @@ describe("hasBoundedRoute", () => {
       ["POWER"],
       ["ATAN", "ATANH"],
       ["ASIN", "ACOS", "ASINH", "ACOSH"],
+      ["TANH"],
     ]);
   });
 
@@ -411,7 +413,7 @@ describe("hasBoundedRoute", () => {
 
 describe("functionView", () => {
   it("is null for a rule with no bounded route, a call of another arity or a series with nothing below the normal doubles", () => {
-    assert.equal(functionView("TANH", [[0, 1, 0]], [0, 1, 0]), null);
+    assert.equal(functionView("ABS", [[0, 1, 0]], [0, 1, 0]), null);
     assert.equal(functionView("EXP", [], [1, 0]), null);
     assert.equal(
       functionView(
