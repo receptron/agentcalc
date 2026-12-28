@@ -11,6 +11,7 @@ import type { FormulaValue } from "./types";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { reachesOwnCell } from "./ownCellReach";
 import { namesMissingSheet } from "./rangeArguments";
+import { withSliceRangeEndsWritten } from "./sliceRangeEnds";
 import { withUnionMembersWritten, type MemberReading } from "./unionSliceMembers";
 
 /** How a union's member call is written as its reference in `context`. */
@@ -23,8 +24,13 @@ const memberReading = (context: EvaluatorContext): MemberReading => ({
   reachesOwnCell: (reference) => reachesOwnCell(reference, { cell: context.currentCell, sheet: context.currentSheet }),
 });
 
-/** `formula` with each union holding a literal member call written with its members' references. */
-export const unionMembersWrittenIn = (formula: string, context: EvaluatorContext): string => withUnionMembersWritten(formula, memberReading(context));
+/** `formula` with each range end and union member that is a literal slice call written as its reference, the chains
+ *  the range ends make bounded as a chain written so is. */
+export const unionMembersWrittenIn = (formula: string, context: EvaluatorContext): string => {
+  const reading = memberReading(context);
+  const sliced = withSliceRangeEndsWritten(formula, reading);
+  return withUnionMembersWritten(sliced === formula ? formula : withRangeChainsBoundedInEvaluatorForm(sliced), reading);
+};
 
 /** `inlined`, its literal unions already written, with its choice ranges and its OFFSET, INDIRECT and other reference
  *  calls replaced by the references they name (a TRIMRANGE's range read kept in `ranges`), and the unions those

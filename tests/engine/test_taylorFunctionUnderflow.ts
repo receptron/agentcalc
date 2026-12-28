@@ -6,7 +6,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { functionView, hasBoundedRoute, ROUTE_GENERATIONS } from "../../src/engine/functions/taylor-function-bounds.ts";
+import { functionView, hasBoundedRoute, ROUTE_GENERATIONS, VARYING_POWER } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { boundedQuotientSeries } from "../../src/engine/functions/taylor-rational-bounds.ts";
 import { exact, rounded, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { recoveryPowerSeries, reducedPowerStart, viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
@@ -383,6 +383,7 @@ describe("hasBoundedRoute", () => {
       "ASINH",
       "ACOSH",
       "TANH",
+      VARYING_POWER,
     ];
     assert.deepEqual(routed.filter(hasBoundedRoute), routed);
     assert.deepEqual(["IF", "ABS", "SIGN", "toString", "constructor"].filter(hasBoundedRoute), []);
@@ -404,6 +405,7 @@ describe("hasBoundedRoute", () => {
       ["ATAN", "ATANH"],
       ["ASIN", "ACOS", "ASINH", "ACOSH"],
       ["TANH"],
+      [VARYING_POWER],
     ]);
   });
 

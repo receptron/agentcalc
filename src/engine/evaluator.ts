@@ -23,7 +23,8 @@ import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, read
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { liftedOnce } from "./liftedOnce";
-import { argumentsAsReferences, blankAnswerFor, blankChosenBy, referencedOperands } from "./answeredReferences";
+import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
+import { withHandedArgumentsKept } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
@@ -394,7 +395,9 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   const resolved = withReferenceCallsResolved(inlined, context, ranges);
   const probe: UnionAnswer = (call) => chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
   const written: WrittenForms = { inlined, resolved, ranges, isCellPart: () => isCellPart(writtenFormula, givenContext) };
-  return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
+  return withHandedArgumentsKept(() =>
+    withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context)),
+  );
 }
 
 const standingFor = cellStanding(evaluateKeepingBlanks);
@@ -477,7 +480,7 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
         throw refusal;
       }
       const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
-      const args = argumentsAsReferences(normalizedFuncName, handedArgs, context);
+      const args = callArgumentsAsReferences(normalizedFuncName, handedArgs, context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {
@@ -550,12 +553,14 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
             getRangeGridCells: context.getRangeGridCells,
             valueOnlyRange: context.valueOnlyRange,
             isCellEmpty: context.isCellEmpty,
+            argumentsAsHanded: handingArguments(context).argumentsAsHanded,
             isBlankReference: (arg) => {
               const ref = loneReference(arg);
               return ref !== null && context.isCellEmpty?.(ref) === true;
             },
             preferDDMMYYYY: context.preferDDMMYYYY,
             monthFirstDates: context.monthFirstDates,
+            isCellFormula: isWholeCellCall(normalizedFuncName, written, context),
             currentCell: context.currentCell,
             currentSheet: context.currentSheet,
             cellFormula: context.cellFormula,

@@ -5,6 +5,7 @@
  * allowing modular organization and easy extension of formula capabilities.
  */
 
+import { emptyArgumentsAsRead } from "./emptyArgumentRefusal";
 import type { DateOrder } from "./timeText";
 
 import { FUNCTION_NAME_SOURCE } from "./functionName";
@@ -98,10 +99,14 @@ export interface FunctionContext {
   isCellEmpty?: ((ref: string) => boolean) | undefined;
   /** Whether an argument is nothing but a reference to a blank cell, which evaluating reads as 0. */
   isBlankReference?: ((arg: string) => boolean) | undefined;
+  /** A call's arguments as the evaluator hands them to its handler (answeredReferences.ts `pickedArguments`, as `callArgumentsAsReferences` hands the call). */
+  argumentsAsHanded?: ((name: string, args: string[]) => string[]) | undefined;
   /** Read an ambiguous `01/02/2020` as day-first, as the sheet's own dates are. */
   preferDDMMYYYY?: boolean | undefined;
   /** Read formula date text month first, as en-US Excel does (timeText.ts `DateOrderFlags`). */
   monthFirstDates?: boolean | undefined;
+  /** Whether this call is the cell's whole formula as written: no caller in the cell reads what it answers. */
+  isCellFormula?: boolean | undefined;
   /** The cell whose formula is being calculated, 0-based; absent outside a sheet (`ROW()`). */
   currentCell?: CellCoordinates | undefined;
   /** The name of the sheet that cell is on. */
@@ -479,6 +484,16 @@ export const isCallableName = (name: string): boolean => FUNCTION_NAME.test(name
  *  without a call, it is that function as a value. */
 export const isFunctionValueName = (name: string): boolean =>
   FUNCTION_NAME.test(name) && functionRegistry.hasFunction(name) && functionRegistry.get(name)?.internal !== true;
+
+/** The arguments the handler of the function named `name` is given for `written`: empty places read as it reads them
+ *  (`emptyArgumentsAsRead`), a trailing empty one dropped as `handedArguments` drops it; as written for no function. */
+export function argumentsAsRead(name: string, written: string[]): string[] {
+  const definition = functionRegistry.get(name);
+  return definition === undefined ? written : handedArguments(emptyArgumentsAsRead(name, written), definition);
+}
+
+/** Whether `name` is a built-in function a formula may write, the engine's own internal ones left out. */
+export const isPublicBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name) && functionRegistry.get(name)?.internal !== true;
 
 /**
  * Lenient numeric coercion for range aggregation: anything unreadable is 0.
