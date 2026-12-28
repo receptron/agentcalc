@@ -37,6 +37,7 @@ import {
   isCallableName,
   isFunctionValueName,
   answersChosenArgument,
+  liftingOperands,
   tooFewArgumentsError,
   type FunctionDefinition,
 } from "./registry";
@@ -592,7 +593,7 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
 
   // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
   // A range waiting on a call's answer is no array: the calls are evaluated in turn below and the range then decided.
-  const operands = rangeAwaitsCall(formula) ? [] : arrayOperands(formula, CALL_NAMES);
+  const operands = rangeAwaitsCall(formula) ? [] : liftingOperands(arrayOperands(formula, CALL_NAMES));
   if (operands.length > 0) {
     const withReferences = referencedOperands(formula, operands, context);
     if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);

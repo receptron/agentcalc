@@ -188,6 +188,25 @@ const NAME_INSIDE: readonly ((name: string) => string)[] = [
   (name) => `ROWS(IF(ISERROR(COLUMN(${name}+1)),RANDARRAY(2),RANDARRAY(3)))`,
 ];
 
+const HELD_ERRORS = ["NA()"];
+
+const DRAW_AFTER_NAME: readonly ((name: string) => string)[] = [
+  (name) => `SUM(IFERROR(ABS(${name}+RAND())+{1;2},RAND()))`,
+  (name) => `ROWS(IF(ABS(${name}+RAND())+A1:A9,1,0))`,
+  (name) => `SUM(ABS(${name}+RAND())+{1;2})`,
+];
+
+describe("a draw after a LET name, inside a call beside a table", () => {
+  it("answers and draws as the binding's text written in place", () => {
+    [...HELD_ERRORS, ...BOUND.map(([binding]) => binding), ...TABLE_CAPABLE].forEach((binding) =>
+      DRAW_AFTER_NAME.forEach((formulaOf) => {
+        const formula = `=LET(t,${binding},${formulaOf("t")})`;
+        assert.deepEqual(measured(formula), measured(`=${formulaOf(`(${binding})`)}`), formula);
+      }),
+    );
+  });
+});
+
 describe("a second LET name bound to a calculation over a one-value name", () => {
   it("decides a choice as the calculation's value written in place", () => {
     expectAnswers([

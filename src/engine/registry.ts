@@ -348,7 +348,7 @@ export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
 const isLiftingOperand = ({ text }: ArrayOperand): boolean => !isOneValueHold(text);
 
 /** `operands` where one of them may answer a table, and none otherwise. */
-const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => (operands.some(isLiftingOperand) ? operands : []);
+export const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => (operands.some(isLiftingOperand) ? operands : []);
 
 /** Whether a choosing function's `call` may answer a table: an argument holds an array operand that may. */
 const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(isLiftingOperand);
