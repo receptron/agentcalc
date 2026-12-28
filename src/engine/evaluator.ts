@@ -556,6 +556,7 @@ function evaluateReferenced(referenced: string, written: WrittenForms, context: 
             },
             preferDDMMYYYY: context.preferDDMMYYYY,
             monthFirstDates: context.monthFirstDates,
+            isCellFormula: isWholeCellCall(normalizedFuncName, written, context),
             currentCell: context.currentCell,
             currentSheet: context.currentSheet,
             cellFormula: context.cellFormula,
