@@ -11,6 +11,7 @@ export const READINGS: Readonly<Record<string, Reading>> = {
   "through OFFSET": (row) => `=OFFSET(B${row + 1},1,-1)`,
   "through INDIRECT": (row) => `=INDIRECT("A${row + 2}")`,
   "through nested calls": (row) => `=SUM(SUM(SUM(A${row + 2})+0)+0)+0`,
+  "through nested LETs": (row) => `=LET(x,1,LET(y,2,LET(z,3,A${row + 2})))`,
 };
 
 /** A1's value on a sheet whose first `cells` rows each read the next as `reading` does, the row past them holding `last`. */

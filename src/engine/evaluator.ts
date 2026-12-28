@@ -316,7 +316,7 @@ function answeredEarly(inlined: string, context: EvaluatorContext): FormulaValue
 /** What `callsEvaluated` reads: the answer, where one is settled ahead of the cell references, or the expression left. */
 type ReferencedReading = { answer: FormulaValue } | { expr: string };
 
-/** What `evaluateNamed` reads ahead of `evaluateReferenced`: the answer, where reading settles one, or the forms read on. */
+/** What `evaluateNamed` reads ahead of the formula's calls: the answer, where reading settles one, or the forms read on. */
 type NamedReading = { answer: FormulaValue } | { resolved: string; probe: UnionAnswer; written: WrittenForms; context: EvaluatorContext };
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
@@ -328,18 +328,21 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   // Entered in this frame, and a LET probe's holding only where one may be held: a chain of cells nests these per cell.
   const evaluation = enterHandedEvaluation();
   try {
-    // Not through `evaluateReferenced`: its frame would stay under every call and every cell the formula reads.
+    // Calls, then references, read in sequence here: a frame calling both would stay under every call and cell read.
     if (!mayHoldLetProbes(resolved)) {
       const read = callsEvaluated(spreadUnionArguments(resolved, probe), written, context);
       return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
     }
-    return withLetProbesHolding(resolved, context, probe, (answer) => evaluateReferenced(spreadUnionArguments(resolved, answer), written, context));
+    return withLetProbesHolding(resolved, context, probe, (answer) => {
+      const read = callsEvaluated(spreadUnionArguments(resolved, answer), written, context);
+      return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
+    });
   } finally {
     leaveHandedEvaluation(evaluation);
   }
 }
 
-/** `writtenFormula` read as `evaluateNamed` reads it ahead of `evaluateReferenced`. */
+/** `writtenFormula` read as `evaluateNamed` reads it ahead of the formula's calls. */
 function namedReading(writtenFormula: string, givenContext: EvaluatorContext): NamedReading {
   const firstRead = namedFormRead(writtenFormula, givenContext);
   const early = answeredEarly(firstRead, givenContext);
@@ -367,12 +370,6 @@ function namedReading(writtenFormula: string, givenContext: EvaluatorContext): N
 }
 
 const standingFor = cellStanding(evaluateKeepingBlanks);
-
-/** `evaluateNamed` past the union reading: `referenced` is the resolved formula with its unions read. */
-function evaluateReferenced(referenced: string, written: WrittenForms, context: EvaluatorContext): FormulaValue {
-  const read = callsEvaluated(referenced, written, context);
-  return "answer" in read ? read.answer : referencesEvaluated(read.expr, context);
-}
 
 /** `expr`, its calls evaluated, with its cell references read: its answer. */
 function referencesEvaluated(evaluated: string, context: EvaluatorContext): FormulaValue {

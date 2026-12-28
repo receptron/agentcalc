@@ -9,10 +9,22 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { chainedValue, LAST_VALUE, READINGS, type Reading } from "./cellChains.ts";
 
 // The frames one chained cell holds in each reading; one more per cell shortens the longest chain.
-const CELL_FRAMES: Readonly<Record<string, number>> = { plainly: 12, "through OFFSET": 13, "through INDIRECT": 13, "through nested calls": 72 };
+const CELL_FRAMES: Readonly<Record<string, number>> = {
+  plainly: 12,
+  "through OFFSET": 13,
+  "through INDIRECT": 13,
+  "through nested calls": 72,
+  "through nested LETs": 58,
+};
 // A chain each reading answers in a process of its own: just short of 1.4.1's shortest reading, and nested calls between
-// the longest the code before reached and this code's; a frame more per cell is the frame limits' to catch.
-const CHAIN_CELLS: Readonly<Record<string, number>> = { plainly: 350, "through OFFSET": 350, "through INDIRECT": 350, "through nested calls": 63 };
+// the longest the code before reached and this code's, nested LETs too; a frame more per cell is the frame limits' to catch.
+const CHAIN_CELLS: Readonly<Record<string, number>> = {
+  plainly: 350,
+  "through OFFSET": 350,
+  "through INDIRECT": 350,
+  "through nested calls": 63,
+  "through nested LETs": 89,
+};
 const SHORT_CHAIN = 10;
 const LONG_CHAIN = 30;
 const PROBE = "CHAINSTACKPROBE";
