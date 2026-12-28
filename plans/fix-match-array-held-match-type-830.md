@@ -17,6 +17,12 @@ call then read 2 with one lookup value, `#N/A`.
 - A callback's element (`MAP`, the cells of a table handed to a LAMBDA) is held marked as one value
   (functions/let-lambda.ts, `tableSource`): an element of a table is one value, as its value written in place is. A
   row or column handed whole (`BYROW`) stays a table.
+- The lookup value is asked the same way: a lookup value held as one value is one lookup value, so
+  `=LET(k,25,m,2,MATCH(k,{10;20;30},m))` stays `#N/A` as written in place; one held as `{25}` is rewritten.
+- A drawing match type that fails is told to answer only values with its holds written in place, so an element's
+  `IF(RAND()<0.7,1/0,z)` answers its error from one draw instead of being drawn again.
+- A held error reads as its written error literal: `LET(z,NA(),…z+RAND()…)` draws as `#N/A+RAND()` does.
+- A `SCAN` or `REDUCE` accumulator is not marked as one value (it may hold a table) and reads as before.
 - A text match type keeps its reading: `MATCH({25},{10;20;30},"2")` is `#N/A`, and so is the LET form, though the
   issue's table lists 2 for it; the issue's own column is "as written inline".
 

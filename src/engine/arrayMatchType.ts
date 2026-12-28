@@ -11,6 +11,7 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { renderOperand } from "./expressionText";
 import { bracketedOperand } from "./numberOperand";
 import { answersOnlyValues } from "./valueAnswer";
+import { withOneValueHoldsWritten } from "./oneValueHolds";
 
 const LOOKUP_VALUE_PLACE = 0;
 const MATCH_TYPE_PLACE = 2;
@@ -48,13 +49,16 @@ export interface LiftedCall {
 
 /** The MATCH call with its match type written as calculated (`writtenMatchType`), when its lookup value is an
  *  array and its match type not written as -1, 0 or 1; null to evaluate the call as written. */
-export function matchCallOverArray({ name, args, liftsAt, liftsBeyondHeldValuesAt, evaluate, writableAsValue, isPublicBuiltIn }: LiftedCall): string | null {
+export function matchCallOverArray({ name, args, liftsBeyondHeldValuesAt, evaluate, writableAsValue, isPublicBuiltIn }: LiftedCall): string | null {
   const matchTypeText = (args[MATCH_TYPE_PLACE] ?? "").trim();
   if (args.length !== MATCH_ARGUMENT_COUNT || matchTypeText === "" || WRITTEN_AS_READ.has(matchTypeText)) return null;
-  if (!liftsAt(LOOKUP_VALUE_PLACE) || liftsBeyondHeldValuesAt(MATCH_TYPE_PLACE)) return null;
+  if (!liftsBeyondHeldValuesAt(LOOKUP_VALUE_PLACE) || liftsBeyondHeldValuesAt(MATCH_TYPE_PLACE)) return null;
   const matchType = evaluate(matchTypeText);
   if (typeof matchType !== "number" && !writableAsValue(matchTypeText)) return null;
-  const readType = writtenMatchType(matchType, isSpreadsheetErrorValue(matchType) && answersOnlyValues(matchTypeText, isPublicBuiltIn));
+  const readType = writtenMatchType(
+    matchType,
+    isSpreadsheetErrorValue(matchType) && answersOnlyValues(withOneValueHoldsWritten(matchTypeText), isPublicBuiltIn),
+  );
   if (readType === null || readType === matchTypeText) return null;
   return `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${readType})`;
 }

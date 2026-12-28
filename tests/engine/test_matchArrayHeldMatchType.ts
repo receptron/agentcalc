@@ -58,6 +58,35 @@ describe("MATCH over an array of lookup values with a held match type", () => {
     assert.equal(answer("=LET(m,{2},MATCH({25},{10;20;30},m))"), answer("=MATCH({25},{10;20;30},{2})"));
   });
 
+  it("keeps a lookup value held as one value a scalar lookup, as written in place", () => {
+    assert.equal(answer("=LET(k,25,m,2,MATCH(k,{10;20;30},m))"), "#N/A");
+    assert.equal(answer("=MAP({25},LAMBDA(z,MATCH(z,{10;20;30},z/10)))"), "#N/A");
+    assert.equal(answer("=LET(k,{25},m,2,MATCH(k,{10;20;30},m))"), 2);
+  });
+
+  it("draws an element's drawing match type once, an error it picks included", () => {
+    const pair = (formula: string) => withScriptedDraws([0.6, 0.9], () => answer(formula));
+    assert.deepEqual(pair("=MAP({1},LAMBDA(z,MATCH({25},{10;20;30},IF(RAND()<0.7,1/0,z))))"), { answer: "#DIV/0!", draws: 1 });
+    assert.deepEqual(pair("=MAP({1},LAMBDA(z,SUM(MATCH({25;15},{10;20;30},z*4*RAND()))))"), pair("=SUM(MATCH({25;15},{10;20;30},1*4*RAND()))"));
+  });
+
+  it("reads a held error as its written error literal", () => {
+    const triple = (formula: string) => withScriptedDraws([0.6, 0.1, 0.9], () => answer(formula));
+    assert.deepEqual(
+      triple("=LET(z,NA(),IFERROR(SUM(MATCH({25;15},{10;20;30},z+RAND())),RAND()))"),
+      triple("=IFERROR(SUM(MATCH({25;15},{10;20;30},#N/A+RAND())),RAND())"),
+    );
+  });
+
+  it("reads an element as one value wherever a one-value hold is read, as written in place", () => {
+    [
+      ["=MAP({0},LAMBDA(z,ROWS(IF(z,{1;2;3},{1;2}))))", "=ROWS(IF(0,{1;2;3},{1;2}))"],
+      ["=MAP({0},LAMBDA(z,ROWS(CHOOSE(z+1,{1;2},{1;2;3}))))", "=ROWS(CHOOSE(0+1,{1;2},{1;2;3}))"],
+      ["=MAP({0},LAMBDA(z,ROWS(IFERROR(z,{1;2}))))", "=ROWS(IFERROR(0,{1;2}))"],
+      ["=MAP({1},LAMBDA(z,SUM(z>0)))", "=SUM(1>0)"],
+    ].forEach(([element, written]) => assert.equal(answer(element ?? ""), answer(written ?? ""), element));
+  });
+
   it("draws a held drawing match type once", () => {
     const drawn = withScriptedDraws([0.6], () => answer("=LET(m,4*RAND(),MATCH({25},{10;20;30},m+0))"));
     assert.deepEqual(drawn, { answer: 2, draws: 1 });
