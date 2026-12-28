@@ -17,6 +17,8 @@ const PUBLIC_EVALUATIONS = 2000;
 const CURVED_SCALE = 1e9;
 const CURVED_SLOPE = 1e4;
 const CURVED_TARGET = 1e-7;
+// On the row, the wall is WALL·z², whose minimum is z = 0.
+const WALL = 1e24;
 const FREE = { lower: -Infinity, upper: Infinity };
 
 // Trial 30 of test_minimizeConstraints.ts's scaled programs at MINIMIZE_SLSQP_SEED=934845: x = D·y, f scaled by s.
@@ -75,6 +77,21 @@ describe("MINIMIZE's SLSQP across a step the differenced gradient cannot resolve
     });
     assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify(found));
     assert.equal(found.x[0], CURVED_TARGET);
+  });
+
+  // At the minimum, a rounding-taught B's length stop is kept where the identity's step finds no fall of the penalty.
+  it("keeps a feasible minimum that the identity's step cannot leave", () => {
+    const walled = ([x = 0, z = 0]: number[]): number =>
+      CURVED_SCALE * x * x + CURVED_SLOPE * x + CURVED_SCALE + WALL * (Math.max(0, x - CURVED_TARGET + z) ** 2 + Math.max(0, x - CURVED_TARGET - z) ** 2);
+    const found = constrainedMinimum({
+      objective: walled,
+      start: [0, 0],
+      box: [FREE, FREE],
+      constraints: { linearInequalities: NO_ROWS, linearEqualities: { coefficients: [[1, 0]], rhs: [CURVED_TARGET] } },
+      evaluations: PUBLIC_EVALUATIONS,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify(found));
+    assert.deepEqual(found.x, [CURVED_TARGET, 0]);
   });
 });
 

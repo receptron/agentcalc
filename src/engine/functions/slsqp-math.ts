@@ -239,6 +239,8 @@ interface Found {
   values: Values;
   // A trial before this point was rejected where a constraint LAMBDA failed.
   rejectedTrial: boolean;
+  // The penalty fell by its share here; otherwise this is Kraft's last trial, taken whatever it did.
+  sufficient: boolean;
 }
 
 /** No point along d was taken: d is no descent direction for the penalty, or the budget ended the search; and whether
@@ -254,7 +256,7 @@ const MISSED: Missed = { missed: true, rejectedTrial: false };
  *  Kraft's search does, the minimum of the quadratic through both, and no less than SHRINK_FLOOR. */
 const nextShare = (expected: number, change: number): number => Math.max(expected / (2 * (expected - change)), SHRINK_FLOOR);
 
-interface Trial extends Omit<Found, "rejectedTrial" | "s"> {
+interface Trial extends Omit<Found, "rejectedTrial" | "s" | "sufficient"> {
   change: number;
 }
 
@@ -287,8 +289,9 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
     const last = index === KRAFT_TRIALS - 1;
     // A rejected trial is never taken, not even as the last: it shrinks the step as an unbounded change would.
     if (trial === null && (last || search.malformed)) return { missed: true, rejectedTrial: true };
-    if (trial !== null && (trial.change <= progress.expected / KRAFT_SUFFICIENT_DIVISOR || last))
-      return { x: trial.x, s: progress.s, value: trial.value, values: trial.values, rejectedTrial: progress.rejectedTrial };
+    const sufficient = trial !== null && trial.change <= progress.expected / KRAFT_SUFFICIENT_DIVISOR;
+    if (trial !== null && (sufficient || last))
+      return { x: trial.x, s: progress.s, value: trial.value, values: trial.values, rejectedTrial: progress.rejectedTrial, sufficient };
     progress.rejectedTrial ||= trial === null;
     progress.share = trial === null ? SHRINK_FLOOR : nextShare(progress.expected, trial.change);
   }
@@ -358,13 +361,7 @@ type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 const isFixedAndMissed = (problem: ConstrainedProblem, values: Values): boolean =>
   freeCount(problem.box, problem.start.length) === 0 && !(values.inequality.every((value) => value <= 0) && values.equality.every((value) => value === 0));
 
-const afresh = (state: State): State => ({
-  ...state,
-  curvature: identityFactor(state.at.x.length),
-  updates: 0,
-  roundingTaught: false,
-  settledOnRounding: false,
-});
+const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0, roundingTaught: false });
 
 /** A subproblem with no solution: #NUM! from the identity, which always has one, or where a constraint LAMBDA's learned
  *  curvature fails scipy's least-squares test (scipy stops there, status 5 or 7); otherwise B starts afresh. */
@@ -389,29 +386,39 @@ function advance(search: Search, state: State, last = false): Outcome {
   if (isSpreadsheetErrorValue(step)) return unsolved(search, state, last);
   const feasible = isFeasible(search.problem, at);
   if (!lambdaRows && isLinearisationUnmet(step.relaxation, feasible)) return restoredOrUnmet(search, state);
-  if (feasible && kraftHolds(state, step, last)) return stoppedOrAfresh(state, step, last);
+  if (feasible && kraftHolds(state, step, last)) return verifiedStop(search, state, step, last);
   if (last) return { done: false };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
 }
 
-/** Kraft's stop at a feasible point, except where only the length of a step a rounding-taught B chose holds it: B
- *  starts afresh there instead. */
-function stoppedOrAfresh(state: State, step: Step, last: boolean): Outcome {
-  if (!state.settledOnRounding) return { done: convergedAt(state) };
-  const unsettled = { ...state, settled: false, settledOnRounding: false };
-  if (kraftHolds(unsettled, step, last)) return { done: convergedAt(state) };
-  return last ? { done: false } : { next: afresh(unsettled) };
+/** Kraft's stop at a feasible point. Where only the length of a step that a rounding-taught B chose holds it, the
+ *  identity's step from there decides: a sufficient fall of the penalty moves on, anything else stops there. */
+function verifiedStop(search: Search, state: State, step: Step, last: boolean): Outcome {
+  const stop = { done: convergedAt(state) };
+  if (!state.settledOnRounding) return stop;
+  const fresh = afresh({ ...state, settled: false, settledOnRounding: false });
+  if (last || kraftHolds(fresh, step, last)) return stop;
+  const identityStep = subproblemStep(subproblemOf(search, fresh));
+  if (isSpreadsheetErrorValue(identityStep) || kraftHolds(fresh, identityStep, last)) return stop;
+  const penalties = updatedPenalties(fresh.penalties, identityStep);
+  const found = searched(search, fresh, identityStep, penalties);
+  if (isMissed(found) || !found.sufficient) return stop;
+  return movedTo(search, fresh, identityStep, penalties, found);
 }
 
 const differencedEnd = (at: Iterate): DifferencedEnd => ({ value: at.value, steps: at.gradientWidths });
 
 /** The next state along the step, B updated by damped BFGS; Missed when the search takes no point. */
 function moved(search: Search, state: State, step: Step): Outcome | Missed {
-  const { at } = state;
   const penalties = updatedPenalties(state.penalties, step);
   const found = searched(search, state, step, penalties);
-  if (isMissed(found)) return found;
+  return isMissed(found) ? found : movedTo(search, state, step, penalties, found);
+}
+
+/** The state at the point the search found, B updated by damped BFGS. */
+function movedTo(search: Search, state: State, step: Step, penalties: Values, found: Found): Outcome {
+  const { at } = state;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
   const lambdaRows = hasLambdaRows(search.problem);

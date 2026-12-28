@@ -21,13 +21,22 @@ programs that converge correctly today, and a seed sweep turned them into unconv
 than √ε and every slope change is within a few units of f's rounding over the width each end's slope was actually
 differenced over (`differencedGradient` now reports those widths, fallback probes included). On linear rows the state
 records that B has learned from such a step since it last started afresh; a B that starts afresh, including where BFGS
-itself resets it, has not. A step shorter than Kraft's accuracy that such a B chose is marked. Where Kraft's tests
-would then stop at a feasible point only because of that mark, B starts afresh from that point instead; a stop that
-also holds on |Δf|, or on the first-order test, is unchanged, and so is every iteration at an infeasible point. The
-constraint-LAMBDA path, which reproduces slsqp.c's arithmetic, is untouched.
+itself resets it, has not. A step shorter than Kraft's accuracy that such a B chose is marked, and the mark survives B
+starting afresh.
+
+Where Kraft's tests would stop at a feasible point only because of that mark, the stop is accepted only once the
+identity's step from that point finds no sufficient fall of the penalty (Kraft's search ends on its last trial, or
+misses). Where the identity's search does find one, the search moves on from the point it found, with B the identity.
+A stop that also holds on |Δf| or on the first-order test is unchanged, and so is every iteration at an infeasible
+point. The constraint-LAMBDA path, which reproduces slsqp.c's arithmetic, is untouched. A marked stop that the budget
+leaves no room to verify ends unconverged, as any search the budget cuts short does.
+
+Resetting B and carrying on without that check was tried and rejected: from a true minimum, the identity's search can
+take a worsening last trial and answer worse than main, or spend the iteration limit.
 
 ## Tests
 
 `test_minimizeUnresolvedStep.ts` pins the failing program (MINIMIZE now answers QUADPROG's optimum), a strongly curved
-equality search that must still stop at once within MINIMIZE's budget, the width of a fallback probe, and covers
+equality search that must still stop at once within MINIMIZE's budget, a feasible minimum the identity's step cannot
+leave, the width of a fallback probe, and covers
 `isUnresolvedStep` both ways. A seeded sweep of the generated-program properties, main against this branch, is in the PR.
