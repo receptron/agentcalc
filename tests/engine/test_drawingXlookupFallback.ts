@@ -1,6 +1,6 @@
 // An XLOOKUP that surely finds its value leaves a drawing one-cell OFFSET written as its if_not_found undrawn, in a
-// cell's formula or in any part of it read on its own; every other formula draws as on main (6f6a9b91), whose answers
-// and draw counts the rows below record.
+// cell's formula or in any part of it read on its own; so does a whole formula holding its fallback unread
+// (heldOccurrences.ts). Every other formula draws as on main (6f6a9b91), whose answers and draw counts the rows record.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -43,18 +43,19 @@ describe("draws taken before a later draw", () => {
     [`ABS(${xlookup("1", "OFFSET(A1,RAND(),0)")})`, 0],
     [xlookup("99", "OFFSET(A1,RAND(),0)"), 1],
     // Every shape below keeps main's reading ahead, so its draw is taken on a hit too.
-    [xlookup("A1:A2", BLANK_FALLBACK), 1],
-    [xlookup("A3:A4", BLANK_FALLBACK), 1],
     [xlookup("ABS(1)", BLANK_FALLBACK), 1],
     [xlookup("(1)", BLANK_FALLBACK), 1],
     [xlookup("1", "OFFSET(A1,OFFSET(A1,RAND(),0),0)"), 1],
     [xlookup("1", 'OFFSET(INDIRECT("A1"),RAND(),0)'), 1],
     [xlookup("1", "OFFSET(A1,RAND(),0,1,1)"), 1],
     [xlookup("1", "OFFSET(A1,RAND()*10%,0)"), 1],
-    ["XLOOKUP(A11,A11:A12,B1:B2,OFFSET(A1,RAND()*0+1,0))", 1],
-    ["XLOOKUP(1,A1:A12,A1:A12,OFFSET(A1,RAND(),0))", 1],
-    ["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RANDBETWEEN(0,1),0),0,1)", 1],
+    // A whole formula holding its fallback unread (heldOccurrences.ts) draws it only when nothing is found.
+    ["XLOOKUP(A11,A11:A12,B1:B2,OFFSET(A1,RAND()*0+1,0))", 0],
+    ["XLOOKUP(1,A1:A12,A1:A12,OFFSET(A1,RAND(),0))", 0],
+    ["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RANDBETWEEN(0,1),0),0,1)", 0],
     ["XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0),RAND()*0)", 2],
+    [xlookup("A1:A2", BLANK_FALLBACK), 0],
+    [xlookup("A3:A4", BLANK_FALLBACK), 1],
   ];
   cases.forEach(([formula, count]) => {
     it(`${formula} takes ${count}`, () => assert.equal(drawsBefore(formula), count));
@@ -80,7 +81,8 @@ describe("answers as on main", () => {
       [`=${xlookup("99", "OFFSET(A1,RAND()*0+1,1)")}`, 12],
       [`=${xlookup("99", "OFFSET(E8,RAND()*0,0)")}`, 75],
       [`=${xlookup("99", "OFFSET(A1,RAND()*0,-1)")}`, "#REF!"],
-      ["=XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0),RAND()*0)", 1],
+      // The drawn match mode is decided before the fallback it leaves read (heldOccurrences.ts).
+      ["=XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*2,0),RAND()*0)", 11],
       ["=XLOOKUP(A11,A11:A12,B1:B2,OFFSET(A1,RAND()*0+1,0))", 2],
     ]);
   });
@@ -143,12 +145,13 @@ describe("on a sheet of one row", () => {
     ["=XLOOKUP(-1E-310,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))", [-1e-310, 2, 3, 4], 4],
     ["=XLOOKUP(-1E-310,B1:C1,D1:E1,OFFSET(D1,RAND()*0,-3))", [-1e-310, 2, 3, 4], "#REF!"],
     ['=XLOOKUP(1E-310,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [1e-310, 2, 3, 4], `3|${second}`],
-    ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [-1e-310, 2, 3, 4], `3|${second}`],
+    // A whole formula holding its fallback unread (heldOccurrences.ts) leaves it undrawn on a hit, however it is found.
+    ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [-1e-310, 2, 3, 4], `3|${first}`],
     ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [-1, 2, 3, 4], `3|${first}`],
     ['=ISERROR([}]+XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))&"|"&RAND()', [1, 2, 3, 4], `FALSE|${second}`],
-    // Every character the evaluator reads as a line break keeps main's reading.
-    ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2028RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
-    ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2029RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
+    // A line break inside a held fallback goes with it, so the unread fallback draws nothing.
+    ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2028RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
+    ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2029RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1,2,3),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:XFD1048576,B1,OFFSET(B1,RAND(),0))", [1, 2, 3, 4], "#VALUE!"],
@@ -158,12 +161,12 @@ describe("on a sheet of one row", () => {
   });
 });
 
-describe("on a sheet, read as on main", () => {
-  it("a lookup range missing a cell of its row is not written values", () => {
+describe("on a sheet", () => {
+  it("a lookup range missing a cell of its row finds its value, leaving a held fallback undrawn", () => {
     const row: (string | number)[] = ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', 1];
     row[3] = 3;
     row[4] = 4;
-    assert.equal(calculated([row]).values[0]?.[0], `3|${second}`);
+    assert.equal(calculated([row]).values[0]?.[0], `3|${first}`);
   });
 
   it("a formula breaking a line reads as the same formula with a space there (#501)", () => {

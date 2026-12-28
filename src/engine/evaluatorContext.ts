@@ -55,6 +55,9 @@ export interface EvaluatorContext {
   /** Whether the referenced cell holds nothing. `getCellValue` reads such a cell as 0, which
    *  is right for arithmetic and wrong for `&`, where a blank cell joins as "". */
   isCellEmpty?: ((ref: string) => boolean) | undefined;
+  /** Whether the referenced cell may hold nothing, told without calculating a table that could spill into it
+   *  (cellEmptiness.ts). */
+  mayBeCellEmpty?: ((ref: string) => boolean) | undefined;
   currentCell?: CellCoordinates | undefined;
   currentSheet?: string | undefined;
   /** The formula a referenced cell holds; see FunctionContext. */
@@ -88,6 +91,9 @@ export interface EvaluatorContext {
   /** The cell's own formula as handed to the evaluator, when no defined name or table was written into it; a part of it,
    *  or a text rewritten from it, is told apart by not being this text. */
   rootFormula?: string | undefined;
+  /** The text the cell's formula, or a call written at its top, was rewritten into whole, its references read
+   *  (`referencedOperands`): it stands for that formula. */
+  cellRewrite?: string | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
   /** Attach a preferred number format to the formula's cell; see FunctionContext. */

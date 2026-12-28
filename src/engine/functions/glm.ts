@@ -153,6 +153,13 @@ function orientedFit(name: FamilyName, model: GlmModel, glmData: GlmData, succes
   return successSide(chosen, chosen.reflected?.constant ?? first.reflected?.constant ?? null, successes, glmData.weights);
 }
 
+/** The failure shares from the counts where a share near 1 keeps them only there: the binomial's log and share links;
+ *  the successes too under the log link, whose summary reads them. */
+function failuresOf(model: GlmModel, successes: number[], trials: readonly number[]): Pick<GlmData, "failures" | "successes"> {
+  if (model.fittedFailure !== undefined) return { failures: failureShares(successes, trials), successes };
+  return model.shareTerms === undefined ? {} : { failures: failureShares(successes, trials) };
+}
+
 // GLM(known_y, [known_x], [family], [link], [const], [has_header], [summary], [trials_or_alpha])
 const glmHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, 5, 4);
@@ -171,8 +178,7 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(observed)) return observed;
   const exponentOf = model.countRange === true ? losslessNearOneExponent : nearOneExponent;
   const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
-  // Under the binomial's log link a mean near 1 keeps its failure share only where the counts give it.
-  const failures = model.fittedFailure === undefined ? {} : { failures: failureShares(read.data.ys, trials) };
+  const failures = failuresOf(model, read.data.ys, trials);
   const glmData = { ...observed, design: data.design, ...failures };
   const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
   const oriented = orientedFit(name, model, glmData, read.data.ys, frame);

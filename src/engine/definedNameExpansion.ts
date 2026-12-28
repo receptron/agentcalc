@@ -12,6 +12,7 @@ import { isOnExcelGrid } from "./excelGrid";
 import { stripOuterParens } from "./outerParens";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
+import { namesDrawOrLet } from "./drawingArgument";
 import { CELL_FORM, EVALUATOR_FORM, type TextForm } from "./textForm";
 import {
   hasNames,
@@ -65,6 +66,8 @@ interface Expansion {
   stack: DefinedName[];
   reached: Set<string>;
   form: TextForm;
+  /** Whether this is a name's definition written into another text, where a call's place is not yet known. */
+  nested?: boolean;
 }
 
 /** Whether `defined` is being written out already, noted as reached when it is. */
@@ -98,7 +101,7 @@ function expandedDefinition(defined: DefinedName, expansion: Expansion): string 
   const scope = { ...expansion.scope, seen: namesSeenBy(expansion.scope.table, defined) };
   const reached = new Set<string>();
   const body = expansion.form.fromCell(defined.body);
-  const text = expandedText(body, { scope, stack: [...expansion.stack, defined], reached, form: expansion.form });
+  const text = expandedText(body, { scope, stack: [...expansion.stack, defined], reached, form: expansion.form, nested: true });
   const onCycle = reached.size > 0;
   reached.delete(key);
   reached.forEach((outer) => expansion.reached.add(outer));
@@ -161,7 +164,13 @@ function expandedText(text: string, expansion: Expansion): string {
   const hidden = hiddenBindings(tokens, expansion);
   if (used.length === 0 && hidden.length === 0) return text;
   const bound = [...expansion.scope.seen.values()].filter((defined) => used.includes(defined));
-  const written = bound.filter((defined) => !isOpen(defined, expansion)).map((defined) => bindingOf(defined, expansion));
+  // Only the formula itself places a call; a formula binding the name LET or a drawing function's would rebind the LET a
+  // call binding its draws is written as.
+  const bindsDraws = expansion.nested !== true && !namesDrawOrLet(text, expansion.form.quotes);
+  const written = bound
+    .filter((defined) => !isOpen(defined, expansion))
+    .map((defined) => bindingOf(defined, expansion))
+    .map((binding) => ("lambda" in binding ? { ...binding, bindsDraws } : binding));
   return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, expansion), expansion), [...hidden, ...written], expansion.form);
 }
 

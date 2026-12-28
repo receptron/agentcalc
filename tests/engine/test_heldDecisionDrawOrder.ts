@@ -32,7 +32,9 @@ describe("a choice decided by a draw after a direct draw", () => {
   });
 
   it("keeps a blank pick after a direct draw", () => {
-    assert.deepEqual(measured(`SUM(RANDBETWEEN(1,1),IF(RANDBETWEEN(1,1),A11,A1)&"!")`), [1, 2]);
+    assert.deepEqual(measured(`SUM(RANDBETWEEN(1,1),LEN(IF(RANDBETWEEN(1,1),A11,A1)&"!"))`), [2, 2]);
+    // The joined text is one value written as an argument, as `IF(TRUE,A11,A1)&"!"` is: #VALUE!, not a skipped cell.
+    assert.deepEqual(measured(`SUM(RANDBETWEEN(1,1),IF(RANDBETWEEN(1,1),A11,A1)&"!")`), ["#VALUE!", 2]);
   });
 
   it("keeps an aggregate's reading of a scalar written as an expression", () => {

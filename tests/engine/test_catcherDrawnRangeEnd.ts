@@ -148,7 +148,6 @@ describe("a catcher beside `:` left to its own reading, as on main", () => {
 
   it("leaves a catcher lifted over a table to its own reading, answering as on main", () => {
     [
-      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "#VALUE!"],
       ["=SUM(IFERROR(SEQUENCE(2)*RANDBETWEEN(1,1)/0,A2):A3)", "#VALUE!"],
       ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1:A2):A3)", "#VALUE!"],
       ["=SUM(A3:IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1:A2))", "#VALUE!"],
@@ -182,5 +181,34 @@ describe("a catcher beside `:` left to its own reading, as on main", () => {
         formula,
       ),
     );
+  });
+});
+
+describe("a catcher beside `:` whose first argument folds a draw by REDUCE into one value", () => {
+  it("reads a fold failing to one error as the direct draw failing so, the catcher passing its fallback", () => {
+    const rows = [[1], [2], [3]];
+    const withRows = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.3], () => shown(valueBelow(rows, formula)));
+    assert.deepEqual(withRows("=SUM(IFERROR(REDUCE(2,{1},RANDBETWEEN),A2):A3)"), withRows("=SUM(IFERROR(RANDBETWEEN(2,1),A2):A3)"));
+    assert.equal(withRows("=SUM(IFERROR(REDUCE(2,{1},RANDBETWEEN),A2):A3)").answer, 5);
+  });
+
+  it("reads a draw folded by REDUCE into one value as the direct draw, from one calculation, as LET binding it where it answers a value", () => {
+    [
+      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "=LET(d,REDUCE(1,{1},RANDBETWEEN),SUM(IFERROR(d/0,A2):A3))"],
+      ["=SUM(IFERROR(REDUCE(1,1,RANDBETWEEN)/0,A2):A3)", "=LET(d,REDUCE(1,1,RANDBETWEEN),SUM(IFERROR(d/0,A2):A3))"],
+      ["=SUM(A2:IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A3))", "=LET(d,REDUCE(1,{1},RANDBETWEEN),SUM(A2:IFERROR(d/0,A3)))"],
+      ["=ROWS(IFERROR(REDUCE(1,{1;1;1},RANDBETWEEN)/0,A2):A3)", "=LET(d,REDUCE(1,{1;1;1},RANDBETWEEN),ROWS(IFERROR(d/0,A2):A3))"],
+      ["=SUM(IFNA(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "=LET(d,REDUCE(1,{1},RANDBETWEEN),SUM(IFNA(d/0,A2):A3))"],
+    ].forEach(([folded = "", bound = ""]) => assert.deepEqual(drawsWhile(folded), drawsWhile(bound), folded));
+    assert.deepEqual(drawsWhile("=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)"), { draws: 1, answer: 0 });
+  });
+
+  it("leaves a fold beside another draw, a fold through a LAMBDA and a fold not caught to their own reading", () => {
+    [
+      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0+RAND(),A2):A3)", "#VALUE!"],
+      ["=SUM(IFERROR(REDUCE(1,{1},LAMBDA(a,b,RANDBETWEEN(a,b)))/0,A2):A3)", "#VALUE!"],
+      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN),A2):A3)", "#VALUE!"],
+      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A1:A2):A3)", "#VALUE!"],
+    ].forEach(([formula = "", answer]) => assert.equal(drawsWhile(formula).answer, answer, formula));
   });
 });
