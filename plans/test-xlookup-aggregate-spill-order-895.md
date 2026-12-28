@@ -15,5 +15,6 @@ and on main they agree for every aggregate and reader.
 ## Change
 
 Test only: `tests/engine/test_xlookupAggregateSpillOrder.ts` pins, for the fallback and mode written bare, through
-`IFNA`/`IFERROR`, `IF(TRUE,…)` and `LET`, that every aggregate and reader lays out the sheet as the call alone does and
-answers alike.
+`IFNA`/`IFERROR`, `IF(TRUE,…)` and `LET`, that every listed aggregate and reader lays out B1:D2 as the call alone does,
+and that the aggregates keeping a one value's value (`SUM`, `AVERAGE`, `MIN`, `MAX`, `PRODUCT`) answer the call's value;
+`COUNT`, `COUNTA`, `ROWS` and `ISREF` are compared on the grid only.

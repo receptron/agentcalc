@@ -38,7 +38,7 @@ describe("competing spills read by XLOOKUP's if_not_found and match mode", () =>
   it("answers under a one-value aggregate what the call alone answers", () => {
     CALLS.forEach((call) => {
       const [alone] = sheetOf(`=${call}`)[0] ?? [];
-      ["SUM", "MIN", "MAX", "PRODUCT"].forEach((reader) => assert.equal(sheetOf(`=${reader}(${call})`)[0]?.[0], alone, `${reader}(${call})`));
+      ["SUM", "AVERAGE", "MIN", "MAX", "PRODUCT"].forEach((reader) => assert.equal(sheetOf(`=${reader}(${call})`)[0]?.[0], alone, `${reader}(${call})`));
     });
   });
 });
