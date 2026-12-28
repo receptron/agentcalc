@@ -181,10 +181,18 @@ const keepsReadValue = (text: string, value: FormulaValue, read: OperandRead | u
   return (oneCell || drawn) && (!isSpreadsheetErrorValue(lone) || drawn || readsAlike(text, read));
 };
 
-/** Whether an operand the probe read fails or errs alike when read again: the probe's reading of it took no draw (a
- *  callback may take one by name, which the text does not show), and it names no clock or draw, called or bare. */
+/** Whether an operand the probe read fails or errs alike when read again: the probe's reading of it took no draw, its
+ *  text names no clock or draw, and it hands no function by name (a workbook function may keep state). */
 const readsAlike = (text: string, read: OperandRead | undefined): boolean =>
-  read !== undefined && !read.drew && !namesBeyondSheets(blankedLiterals(text)).some(answersAnew);
+  read !== undefined && !read.drew && !namesBeyondSheets(blankedLiterals(text)).some(answersAnew) && handsNoFunction(text);
+
+/** Whether every bare name in `text` is one a LET or LAMBDA in it binds, spelled as no built-in. */
+function handsNoFunction(text: string): boolean {
+  const scopes = bindingScopes(text);
+  return writtenNames(text).every(
+    (written) => !isBareName(written) || (isBoundAt(scopes, written.name.toUpperCase(), written.start) && !functionRegistry.isBuiltIn(written.name)),
+  );
+}
 
 /** The failures of call operands a lift's probe read, by key, each thrown again where the call reads that operand. */
 export type KeptFailures = Map<string, unknown>;

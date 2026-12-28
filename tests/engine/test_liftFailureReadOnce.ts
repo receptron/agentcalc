@@ -6,6 +6,9 @@ import { describe, it } from "node:test";
 import "../../src/engine/functions/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { operandKeeper, withComputedRanges, type KeptFailures } from "../../src/engine/computedRangeReads.ts";
+import { evaluateCallOverArrays, type OperandRead } from "../../src/engine/arrayEvaluation.ts";
+import type { ArrayOperand } from "../../src/engine/arrayExpression.ts";
+import { callsBefore } from "../../src/engine/randomCalls.ts";
 import { unknownError } from "../../src/engine/formulaError.ts";
 import { DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
@@ -72,12 +75,53 @@ const DRAWN_BY_CALLBACK = [
   ["=ABS(LET(x,REDUCE(1,{100},RANDBETWEEN),IF(x<50,#N/A,7)))", 7],
 ] as const;
 
-describe("an operand whose probe took a draw", () => {
-  it("is read again, failure or error alike, as on main", () =>
-    DRAWN_BY_CALLBACK.forEach(([formula, expected]) => assert.deepEqual(handlerRuns("RANDBETWEEN", formula), { answer: expected, runs: 2 }, formula)));
+// A function handed by name to a helper is called again where the operand is read again, as on main.
+const CALLED_BY_NAME = ["=ABS(LET(x,REDUCE(1,{1},LHS),IF(x<2,#N/A,7)))", '=ABS(INT(LET(x,REDUCE(1,{1},LHS),IF(x<2,"!",7))))'];
+
+describe("an operand whose probe took a draw, or that hands a function by name", () => {
+  it("is read again, failure or error alike, as on main", () => {
+    DRAWN_BY_CALLBACK.forEach(([formula, expected]) => assert.deepEqual(handlerRuns("RANDBETWEEN", formula), { answer: expected, runs: 2 }, formula));
+    CALLED_BY_NAME.forEach((formula) => assert.equal(handlerRuns("LHS", formula).runs, 2, formula));
+  });
 });
 
-const ARGS = ["ABS(x)", "A1"];
+const PROBED_CELL = { row: 0, col: 0 };
+const FAILING_CALL = "F(x)";
+const probedOperand: ArrayOperand = { kind: "call", start: "ABS(".length, end: "ABS(F(x)".length, text: FAILING_CALL };
+
+/** What a lifted `ABS(F(x))` hands its keeper when reading `F(x)` answers `answerOf`, taking a draw where `draws`. */
+function probedRead(draws: boolean, answerOf: () => FormulaValue): OperandRead | undefined {
+  const handed: { read?: OperandRead } = {};
+  const evaluate = (): FormulaValue => {
+    if (draws) callsBefore(PROBED_CELL);
+    return answerOf();
+  };
+  const probeContext: EvaluatorContext = { ...failingContext, currentCell: PROBED_CELL, evaluateKeepingBlanks: evaluate };
+  try {
+    evaluateCallOverArrays("ABS(F(x))", [probedOperand], probeContext, "answer", undefined, (_text, _value, _after, read) => (handed.read = read));
+  } catch {
+    // The probe's failure is thrown on after it is handed over.
+  }
+  return handed.read;
+}
+
+describe("the probe of a lifted call", () => {
+  const failure = unknownError("fails");
+  const fail = (): never => {
+    throw failure;
+  };
+
+  it("tells the keeper whether reading the operand took a draw, answered or failed", () =>
+    [true, false].forEach((draws) => {
+      assert.deepEqual(
+        probedRead(draws, () => VALUE_ERROR),
+        { drew: draws },
+      );
+      assert.deepEqual(probedRead(draws, fail), { drew: draws, failure });
+    }));
+});
+
+const ARGS = ["ABS(A2)", "A1"];
 
 /** What `operandKeeper` keeps for the call `name` over `args` when the probe hands `text` its `value`, `failure` and
  *  whether it `drew`. */
@@ -92,27 +136,29 @@ describe("the keeper of a failed probe", () => {
   const failure = unknownError("fails");
 
   it("keeps the failure of an operand that draws nothing, and no value for it", () =>
-    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(x)", VALUE_ERROR, failure), { values: [], failures: [["ABS(x)", failure]] }));
+    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(A2)", VALUE_ERROR, failure), { values: [], failures: [["ABS(A2)", failure]] }));
 
   it("keeps an error the probe answered without failing", () =>
-    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(x)", VALUE_ERROR), { values: [["ABS(x)", VALUE_ERROR]], failures: [] }));
+    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(A2)", VALUE_ERROR), { values: [["ABS(A2)", VALUE_ERROR]], failures: [] }));
 
   it("keeps a drawing operand's error as its value, as before", () =>
     assert.deepEqual(keptBy("ROUND", ["RAND()/0", "A1"], "RAND()/0", DIV_ZERO_ERROR, failure), { values: [["RAND()/0", DIV_ZERO_ERROR]], failures: [] }));
 
-  it("keeps no failure or error where the probe took a draw, or a clock is handed by name", () => {
+  it("keeps no failure or error where the probe took a draw, or the operand hands a function or a clock by name", () => {
     const none = { values: [], failures: [] };
-    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(x)", VALUE_ERROR, failure, true), none);
-    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(x)", VALUE_ERROR, undefined, true), none);
+    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(A2)", VALUE_ERROR, failure, true), none);
+    assert.deepEqual(keptBy("ROUND", ARGS, "ABS(A2)", VALUE_ERROR, undefined, true), none);
+    const byName = "REDUCE(1,{1},MYADD)";
+    assert.deepEqual(keptBy("ROUND", [byName, "A1"], byName, VALUE_ERROR, failure), none);
     const clockByName = "IF(MAP({1},NOW)>1,NA())";
     assert.deepEqual(keptBy("ROUND", [clockByName, "A1"], clockByName, VALUE_ERROR, failure), none);
   });
 
   it("keeps nothing where the operand is written twice, beside a callback, in a Database function, or naming a chart", () => {
     const none = { values: [], failures: [] };
-    assert.deepEqual(keptBy("ROUND", ["ABS(x)", "ABS(x)+1"], "ABS(x)", VALUE_ERROR, failure), none);
-    assert.deepEqual(keptBy("ROUND", ["ABS(x)", "LAMBDA(y,y)"], "ABS(x)", VALUE_ERROR, failure), none);
-    assert.deepEqual(keptBy("DSUM", ["ABS(x)", "A1", "A2"], "ABS(x)", VALUE_ERROR, failure), none);
+    assert.deepEqual(keptBy("ROUND", ["ABS(A2)", "ABS(A2)+1"], "ABS(A2)", VALUE_ERROR, failure), none);
+    assert.deepEqual(keptBy("ROUND", ["ABS(A2)", "LAMBDA(y,y)"], "ABS(A2)", VALUE_ERROR, failure), none);
+    assert.deepEqual(keptBy("DSUM", ["ABS(A2)", "A1", "A2"], "ABS(A2)", VALUE_ERROR, failure), none);
     assert.deepEqual(keptBy("ROUND", ["SPARKLINE(x)", "A1"], "SPARKLINE(x)", VALUE_ERROR, failure), none);
   });
 });
@@ -132,12 +178,12 @@ const failingContext: EvaluatorContext = {
 
 describe("a kept failure", () => {
   const failure = unknownError("fails");
-  const readers = withComputedRanges(failingContext, new Map(), undefined, new Map([["ABS(x)", failure]]));
+  const readers = withComputedRanges(failingContext, new Map(), undefined, new Map([["ABS(A2)", failure]]));
 
   it("is thrown again by every reader of its operand, brackets around it included", () =>
     [readers.evaluateFormula, readers.evaluateValue, readers.evaluateKeepingBlanks, readers.getRangeGrid].forEach((read) =>
       assert.throws(
-        () => read?.("(ABS(x))"),
+        () => read?.("(ABS(A2))"),
         (thrown) => thrown === failure,
       ),
     ));

@@ -19,13 +19,16 @@ Every lift decision stays as on main; only how often a probed operand is calcula
   error already was.
 - Both only where the probe's reading of that operand took no draw (`arrayEvaluation.ts` notes it per operand from
   `randomCallsMade`: a callback can take a draw by name, as `REDUCE(1,{100},RANDBETWEEN)` does, which the text does not
-  show) and its text names no clock or draw, called or bare; and only where `operandKeeper` already keeps a value: a
+  show), its text names no clock or draw, called or bare, and every bare name in it is one a `LET` or `LAMBDA` in it binds,
+  spelled as no built-in (a function handed by name, such as a workbook function, may keep state); and only where `operandKeeper` already keeps a value: a
   whole argument written once, no other argument that may hand a callback, a call `keptCall` permits, `keepsOperand`
   permitting the text. Anything else reads as on main: a drawing operand keeps its error value as before, and one whose
   probe drew is read again.
 
-An operand that took no draw and names no clock answers alike when read again, so handing the call the probe's outcome
-changes no answer and no draw.
+Such an operand answers alike when read again, so handing the call the probe's outcome changes no answer and no draw,
+except where a second reading would see a later clock inside a built-in (`QUERY`'s `now()`, a yearless date read by
+`DATEVALUE` or `VALUE` across New Year). Main already keeps a successful value of those same operands under the same
+gate, so this applies main's existing policy to errors too; naming every clock-reading built-in is an open list.
 
 ## Verification
 
