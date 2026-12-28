@@ -186,6 +186,16 @@ const NAME_INSIDE: readonly ((name: string) => string)[] = [
   (name) => `SUM(IF(NOT(${name}),RANDARRAY(3),RANDARRAY(2)))`,
 ];
 
+describe("a second LET name bound to a calculation over a one-value name", () => {
+  it("decides a choice as the calculation's value written in place", () => {
+    expectAnswers([
+      ["=LET(d,1,t,COUNTIF(A1:A3,d),ROWS(IF(t,{1;2},{1;2;3})))", 2],
+      ["=LET(s,1>2,t,NOT(s),ROWS(IF(t,{1;2},{1;2;3})))", 2],
+      ["=ROWS(IF(NOT(1>2),{1;2},{1;2;3}))", 2],
+    ]);
+  });
+});
+
 describe("a LET name inside another call of a choice, or beside it, beside the name's text written in its place", () => {
   it("answers and draws alike", () => {
     [...BOUND.map(([binding]) => binding), ...TABLE_CAPABLE].forEach((binding) =>

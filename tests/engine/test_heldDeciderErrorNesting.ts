@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answersTable, functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
+import { withHoldingScope } from "../../src/engine/functions/let-lambda.ts";
 
 const DEPTH = 12;
 
@@ -83,6 +84,15 @@ describe("a failing calculation over a held decider's choice of references, nest
   it("asks once about a call nested in choices, as main does", () => {
     const formula = `${"IF(TRUE,".repeat(DEPTH)}ABS(1)${",0)".repeat(DEPTH)}`;
     assert.equal(tableQuestions("ABS", formula), 1);
+  });
+
+  it("asks once about a call beside a range and a held one value, nested in choices", () => {
+    withHoldingScope((holdValue) => {
+      const held = holdValue(1, "1");
+      const formula = `${"IF(TRUE,".repeat(DEPTH)}ABS(1)+A1:A3+${held}${",0)".repeat(DEPTH)}`;
+      assert.equal(tableQuestions("ABS", formula), 1);
+      return 0;
+    });
   });
 
   it("still lifts a choice whose answer is a range", () => {

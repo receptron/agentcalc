@@ -37,7 +37,7 @@ import { isElementwise } from "./elementwiseFunctions";
 import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArgumentNumber";
 import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
-import { withOneValueHoldsWritten } from "./oneValueHolds";
+import { isOneValueHold } from "./oneValueHolds";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -343,26 +343,22 @@ const isWholeArgument = (call: string, operand: ArrayOperand): boolean => stripO
 export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
   argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !(isOneCellRange(operand) && isWholeArgument(call, operand)));
 
-/** Whether `operand` may answer a table with each held value marked as answering one value written as one value, as its
- *  text written in place would be: such a hold, or a call over it alone (`ABS(d)`), answers none. */
-function liftsWithHoldsWritten({ text }: ArrayOperand): boolean {
-  const written = withOneValueHoldsWritten(text);
-  return written === text || arrayOperands(written, CALL_NAMES).length > 0;
-}
+/** Whether `operand` may answer a table: a held value marked as answering one value answers none, as its text written in
+ *  place would not; a call over such holds alone (`ABS(d)`) is no operand at all, since its own lift is declined here. */
+const isLiftingOperand = ({ text }: ArrayOperand): boolean => !isOneValueHold(text);
 
-/** `operands` where one of them may answer a table with the marked holds written in place, and none otherwise. */
-const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => (operands.some(liftsWithHoldsWritten) ? operands : []);
+/** `operands` where one of them may answer a table, and none otherwise. */
+const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => (operands.some(isLiftingOperand) ? operands : []);
 
-/** Whether a choosing function's `call` may answer a table: an argument holds an array operand that still may with the
- *  marked holds written in place. */
-const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(liftsWithHoldsWritten);
+/** Whether a choosing function's `call` may answer a table: an argument holds an array operand that may. */
+const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(isLiftingOperand);
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return liftingOperands(argumentArrayOperands(call, CALL_NAMES));
   if (answersChosenArgument(name)) {
     // A held value marked as answering one value decides as its text written in place would: without a lift.
-    return decidingOperands(name, call).some(liftsWithHoldsWritten) ? argumentArrayOperands(call, CALL_NAMES) : [];
+    return decidingOperands(name, call).some(isLiftingOperand) ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
   if (positions === undefined) return [];

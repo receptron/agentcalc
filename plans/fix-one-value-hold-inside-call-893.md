@@ -11,9 +11,10 @@ argument, answering the paired shape where the binding's text written in place a
 ## Rule
 
 Each lift decision in `registry.ts` (an elementwise or partly elementwise function, a choice's deciding arguments, a
-choice answering a table) now asks of each array operand whether it may still answer a table with every marked hold
-written as one value (`withOneValueHoldsWritten`), as its text written in place would be. A call lifts only where one of
-its operands does, and then over the same operands as before. The mark is still read only in the lift decisions;
+choice answering a table) skips an array operand that is a held value marked as answering one value, as its text written
+in place would be no array operand. A call lifts only where another of its operands may, and then over the same operands
+as before. Since the decision is recursive, a call over such holds alone (`ABS(d)`) is itself no array operand of the
+call around it, so the rule reaches every level without rescanning. The mark is still read only in the lift decisions;
 `CALL_NAMES.answersTable` for `LET.VALUE` itself is unchanged, since how `SUM` or `AGGREGATE` reads a name written whole
 as an argument depends on it (#764).
 
@@ -23,7 +24,9 @@ as an argument depends on it (#764).
   choice, and alone, bound to a literal and to a draw, nested in `ABS` and `INT`: the wrapper's handler runs as often
   as with the value written in place, which is once a level.
 - `tests/engine/test_heldDeciderShape.ts`: the same placements under shape readers answer and draw as the binding's text
-  written in place, for one-value and table-capable bindings.
+  written in place, for one-value and table-capable bindings; a second name bound to `COUNTIF(A1:A3,d)` or `NOT(s)`
+  decides a choice as its value written in place.
+- `test_heldDeciderErrorNesting.ts` also asks once about a call beside a range and a held value nested in choices.
 
 - `tests/engine/test_catcherValueRangeEnd.ts`: a draw beside an elementwise call of a name (`RAND()/SQRT(d)`) in a
   catcher beside `:` was pinned as main held it back; it now draws as with the value written in place, beside the bare
