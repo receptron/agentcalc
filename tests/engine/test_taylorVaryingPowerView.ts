@@ -39,6 +39,13 @@ describe("TAYLOR of a power whose exponent varies, bounded as f^m·EXP((g − m)
 
   it("leaves the root's own recovery as it was", () => assert.deepEqual(answerOf("(1E-200+x)^(2+x)", 1), [0, 2e-200]));
 
+  // f^(1+x³) = f·EXP(x³·LN f) for f = 1 + a·x has x³ exactly 0; the plain route's subnormal residue is no lost 0.
+  it("refuses a nonzero plain coefficient the bound proves exactly 0, and leaves the root's 0", () => {
+    assert.deepEqual(answerOf("1E300*(1+27E-102*x)^(1+x^3)", 3), NUM);
+    assert.deepEqual(answerOf("1*POWER(1+27E-102*x,1+x^3)", 3), NUM);
+    assert.deepEqual(answerOf("(1+27E-102*x)^(1+x^3)", 3), [1, 2.7e-101, 0, 0]);
+  });
+
   // A later route's bound can vouch for a lift an earlier one refused, so the varying power is a generation of its own.
   it("keeps a refusal the earlier readings make", () => assert.deepEqual(answerOf("1E300*((1+2^-1074*x)^0.25+(1+2^-1074*x)^(0.75+x))", 1), NUM));
 });

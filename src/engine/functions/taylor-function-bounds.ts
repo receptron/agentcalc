@@ -235,9 +235,11 @@ const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
   scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
 // A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
 const showsLoss = (bound: Bounded): boolean => isBounded(bound) && !isExactZero(bound) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));
+// A bound proving a coefficient exactly 0 vouches for a plain 0 only: a nonzero plain value there is a rounding residue.
+const contradictsZero = (value: number, bound: Bounded): boolean => value !== 0 && isExactZero(bound);
 // A coefficient may stand without a bound only where the rule's own range says so; a fail-closed rule needs a finite one.
 const standsAsExact = (value: number, bound: Bounded, failsClosed: boolean): boolean =>
-  !mayHaveLost(value) || ((!failsClosed || isBounded(bound)) && !showsLoss(bound));
+  !mayHaveLost(value) || ((!failsClosed || isBounded(bound)) && !showsLoss(bound) && !contradictsZero(value, bound));
 // The power route's start and weights reach past its carried exponents for a huge exponent, so it vouches only by a bound.
 const FAILS_CLOSED: ReadonlySet<string> = new Set(["POWER", VARYING_POWER]);
 

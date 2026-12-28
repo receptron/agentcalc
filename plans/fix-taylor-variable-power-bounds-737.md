@@ -31,3 +31,7 @@ In `tests/engine/test_taylorVaryingPowerView.ts` (the generations in `test_taylo
 - A kept subnormal whose bound comes from Q₂, and a fail-closed refusal where the route bounds nothing.
 - `viewRuleName`; `boundedVariablePower`'s nulls; P's coefficients carried exactly.
 - The generations.
+
+## A bound that proves a coefficient exactly 0
+
+A nonzero plain coefficient below the normal doubles whose bound is exactly 0 is a rounding residue, not a lost 0, so the view refuses it rather than keep it as exact. `f^(1+x³)` for `f = 1 + a·x` has an x³ that is exactly 0, while the plain route leaves a subnormal residue there. The rule sits in `standsAsExact`, which every routed family shares; the earlier families' generator seeds give the same answers with it.
