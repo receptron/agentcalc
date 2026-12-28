@@ -103,7 +103,7 @@ describe("matchCallOverArray", () => {
 
   it("leaves a call with one lookup value, an array match type, or no match type", () => {
     assert.equal(matchCallOverArray(call({ liftsAt: () => false })), null);
-    assert.equal(matchCallOverArray(call({ liftsAt: () => true })), null);
+    assert.equal(matchCallOverArray(call({ liftsAt: () => true, liftsBeyondHeldValuesAt: () => true })), null);
     assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3"] })), null);
     assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3", " "] })), null);
   });
