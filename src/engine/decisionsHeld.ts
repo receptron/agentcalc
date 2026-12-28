@@ -15,6 +15,7 @@ import { withHoldingScope } from "./functions/let-lambda";
 import { decisionReader } from "./decisionReader";
 import { mayHoldDecisions } from "./heldDecisionVeto";
 import { alikeReferenceOf } from "./functions/chosenArgument";
+import { handingArguments } from "./answeredReferences";
 import { isSoleReference } from "./spillCandidate";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
@@ -36,7 +37,7 @@ export function evaluatedWithDecisionsHeld(formula: string, context: EvaluatorCo
 const pickedReferenceOf =
   (context: EvaluatorContext) =>
   (text: string): string | null => {
-    const reference = alikeReferenceOf({ ...context, functionName: "LET" })(text);
+    const reference = alikeReferenceOf({ ...handingArguments(context), functionName: "LET" })(text);
     return reference !== null && isSoleReference(reference) ? reference : null;
   };
 
