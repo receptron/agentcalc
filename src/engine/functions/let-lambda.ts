@@ -36,6 +36,7 @@ import { alikeReferenceOf } from "./chosenArgument";
 import { initialReference } from "./accumulatorStart";
 import {
   CALC_ERROR,
+  isSpreadsheetError,
   isSpreadsheetErrorValue,
   NA_ERROR,
   NAME_ERROR,
@@ -53,6 +54,10 @@ import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
 import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
+import { isHeldReference } from "../heldReferenceText";
+import { resolvedHeldReference } from "../heldReferenceResolution";
+import { isWholeOffset, namesDrawOrLet } from "../drawingArgument";
+import { EVALUATOR_QUOTES } from "../stringLiterals";
 import { committedOccurrence, releaseOccurrence, reserveReference, type ReferenceResolver } from "../heldOccurrences";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
@@ -171,6 +176,8 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (union !== null) return { name, text: union.trim() };
   const reference = boundReference(decided, context);
   if (reference !== null) return { name, text: reference };
+  const drawn = drawnBinding(name, decided, context, holdings);
+  if (drawn !== null) return drawn;
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
   if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
   return { name, text: hold(shapedValueOf(decided, context), holdings, decided) };
@@ -212,6 +219,20 @@ function boundReference(written: string, context: FunctionContext): string | nul
   return reference !== null && isSoleReference(reference) ? reference : null;
 }
 
+// A cell or a bounded range, on a sheet or not: a whole row or column is bound as its value, as before.
+const BOUNDED_REFERENCE = /^(?:(?:'(?:[^']|'')+'|[^!:(),]+)!)?\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/i;
+
+/** The binding of one whole drawing OFFSET (heldReferenceText.ts) resolved once now: the cell or bounded range it names,
+ *  the error code it fails with, or the value of any other reference; null for any other text, an INDIRECT included,
+ *  whose text may name a whole row the held resolution does not read. */
+function drawnBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
+  const reference = stripOuterParens(written).trim();
+  if (!isWholeOffset(reference, EVALUATOR_QUOTES) || !isHeldReference(reference)) return null;
+  const resolved = resolvedHeldReference(reference, context);
+  if (isSpreadsheetError(resolved) || BOUNDED_REFERENCE.test(resolved)) return { name, text: resolved };
+  return { name, text: hold(shapedValueOf(resolved, context), holdings, resolved) };
+}
+
 // LET(name1, value1, [name2, value2, …], calculation): each value may use the names before it.
 const letHandler: FunctionHandler = (args, context) => {
   if (args.length < 3 || args.length % 2 === 0) return VALUE_ERROR;
@@ -219,9 +240,13 @@ const letHandler: FunctionHandler = (args, context) => {
   if (!pairs.every(({ name, written }) => isValidName(name) && !hasInvalidParameter(written))) return NAME_ERROR;
   // Excel takes no LET without its calculation: one written empty is the call left too short.
   if (isWrittenEmpty(args.at(-1) ?? "")) throw tooFewArgumentsError(context.functionName, args.length);
+  // A caller reading this LET again (SUMIF's sum range) would draw again what a LAMBDA call binds once; a LET binding
+  // the name LET or a drawing function's would rebind the LET that call is written as.
+  const bindsDraws = context.isCellFormula === true && !args.some((arg) => namesDrawOrLet(arg, EVALUATOR_QUOTES));
   return withHoldings((holdings) => {
     const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => {
-      bound.push(bindingFor(name, substituteNames(written, bound), context, holdings));
+      const binding = bindingFor(name, substituteNames(written, bound), context, holdings);
+      bound.push("lambda" in binding ? { ...binding, bindsDraws } : binding);
       return bound;
     }, []);
     return shapedValueOf(substituteNames(args.at(-1) ?? "", bindings), context);
