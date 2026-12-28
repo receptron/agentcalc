@@ -34,10 +34,14 @@ import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
-import { calledReferenceOf, passingReader } from "./answeredReferences";
+import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredReferences";
+import { reachesOwnCell } from "./ownCellReach";
+import { namesMissingSheet } from "./rangeArguments";
+import { isLiteralMemberCall } from "./unionSliceMembers";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
+import { mayWriteLetBeside } from "./writtenLetEnd";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -62,6 +66,9 @@ interface ReadAhead {
   calls: boolean;
   anew: boolean;
   value: boolean;
+  /** Whether a LET's names may be written in place: only where the call ends a range beside one cell in the cell's own
+   *  formula, nothing glued to it (no intersection, union or chain), with only plain readers around it (writtenLetEnd.ts). */
+  lets: boolean;
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
@@ -72,11 +79,20 @@ function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext,
   const answer = passedThrough(text, reader, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
-  const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
+  const cell = indexCallReference(chosen, context, "area") ?? called ?? sliceReference(chosen, context) ?? chosen;
   if (isSpreadsheetError(cell) || isSoleReference(cell)) return cell;
   const settled =
     around !== null && reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
   return settled ? decidedValueEnd(text, chosen, reader) : null;
+}
+
+/** The reference a TAKE or DROP of a written reference at literal positions answers (`TAKE(A1:A2,1)` → `A1`), as a
+ *  union member or a range end written so reads it; null for any other text, and for one on a missing sheet. */
+function sliceReference(chosen: string, context: EvaluatorContext): string | null {
+  const ownCell = { cell: context.currentCell, sheet: context.currentSheet };
+  if (!isLiteralMemberCall(chosen, (reference) => reachesOwnCell(reference, ownCell))) return null;
+  const reference = boundReferenceOf(context)(chosen);
+  return reference === null || namesMissingSheet(reference, context.sheetNames) ? null : reference;
 }
 
 /** For a plain decision (`isPlainDecision`) already decided, whose chosen argument is one value: the error the range
@@ -122,7 +138,7 @@ function readsCallAhead(text: string, blanked: string, start: number, close: num
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
  *  INDIRECT it chooses where the call may be read ahead and draws nothing, and an argument answering anew where it may
  *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
-function readAhead(text: string, blanked: string, start: number, close: number, opening: string): ReadAhead {
+function readAhead(text: string, blanked: string, start: number, close: number, opening: string): Omit<ReadAhead, "lets"> {
   const permitted = readsCallAhead(text, blanked, start, close);
   const anew = permitted && !/\s\($/.test(opening);
   return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value: anew && !standsUnread(blanked, start) };
@@ -150,7 +166,9 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
     cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
       ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
       : null;
-  const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]), around);
+  const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
+  const ahead = { ...readAhead(text, blanked, start, close, match[0]), lets };
+  const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 

@@ -7,8 +7,7 @@
 import { cellFormulaDepth, leaveCellFormulas } from "./drawingOffsetBase";
 import { mayBeEmptyReader } from "./cellEmptiness";
 import { lineBreaksAsSpaces } from "./lineBreaks";
-import { withCellHolding } from "./heldDecisionVeto";
-import { withCellHandings } from "./handedArgumentsKept";
+import { enterCellScope, leaveCellScope } from "./heldDecisionVeto";
 import { catchesUntoldIn } from "./answeredReferences";
 import { withDrawnIndexAreaDecided } from "./drawnIndexArea";
 import { cellMayHoldDecisions } from "./decisionReader";
@@ -26,6 +25,9 @@ import { parseNumericString } from "./numericCoercion";
 import { isCodeText } from "./codeText";
 import { TEXT_FORMAT } from "./writtenEntry";
 import { splitSheetReference } from "./sheetReference";
+import { readSheetQualifier } from "./readSheetQualifier";
+import { answersAlikeAhead } from "./referenceCalls";
+import { callsOnlyPureFunctions } from "./computedRangeReads";
 import { sheetNameMatching } from "./sheetNames";
 import { answeredAheadOfMissingOperand, missingSheetOperand } from "./missingSheetOperands";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
@@ -60,7 +62,7 @@ import { sheetSpills } from "./sheetSpills";
 import { arrayFormulaRanges } from "./arrayFormulaRanges";
 import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
-import { sheetEvaluation } from "./sheetEvaluation";
+import { sheetEvaluation, type CellAnswer } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
 import { tableSetOf } from "./tables";
 import { withStructuredReferences } from "./structuredReferences";
@@ -136,6 +138,16 @@ function calculatedAsIs(sheet: SheetData, allSheets: SheetData[] | undefined, op
   if (iteration) return iteratedSheet({ sheet, allSheets, options, knownReach: settled.reach }, loops, iteration);
   const calculateTraced = (laterTrace: ReadTrace): CalculatedSheet => calculateKnowing(laterTrace, settled.reach).calculated;
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
+}
+
+/** A formula cell's text as its answer reads it (`body`), its written source when it is read as written, the scope its answer is
+ *  entered in, and the operand it names on a missing sheet. */
+interface CellForms {
+  readonly body: string;
+  readonly missing: string | undefined;
+  readonly writtenSource: string | null;
+  readonly holds: boolean;
+  readonly catches: boolean;
 }
 
 /** What a calculation of `sheet` is given. */
@@ -332,6 +344,23 @@ function openSheet(
     }
   };
 
+  /** A formula cell's text read as its answer reads it, with what the cell's scope holds and the operand on a missing sheet. */
+  const cellForms = (formulaText: string, row: number, col: number): CellForms => {
+    // drop the leading "="; the literals are read as Excel writes them
+    const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
+    const source = lineBreaksAsSpaces(formulaText.substring(1));
+    const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
+    const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+    // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
+    const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
+    const writtenLiterals = internalLiterals(written);
+    const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
+    const missing = missingSheetOperand(source, sheetNames);
+    const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
+    return { body, missing, writtenSource: resolved === source ? source : null, holds, catches: catchesUntoldIn(writtenLiterals) };
+  };
+  const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
+
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
   // error value in the cell — never a swallowed bare string/number (#2359).
@@ -355,27 +384,22 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     const formulaDepth = cellFormulaDepth();
     try {
-      // drop the leading "="; the literals are read as Excel writes them
-      const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
-      const source = lineBreaksAsSpaces(formulaText.substring(1));
-      const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
-      const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
-      // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
-      const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
-      const writtenLiterals = internalLiterals(written);
-      const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
-        withCellHolding(cellMayHoldDecisions(resolved, writtenLiterals, sheetNames), catchesUntoldIn(writtenLiterals), () =>
-          withCellHandings(() =>
-            evaluateAnswer(
-              withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-              { row, col },
-              arrayRanges.has(positionKey),
-              resolved === source ? source : null,
-            ),
-          ),
-        ),
-      );
+      // Read in a call that has returned, then entered and answered in this frame, not a closure's: a chain of cells each
+      // reading the next holds only this frame's few values per cell.
+      const forms = cellForms(formulaText, row, col);
+      const enclosing = enterCellScope(forms.holds, forms.catches);
+      let answered: CellAnswer;
+      try {
+        answered =
+          forms.missing === undefined
+            ? evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.writtenSource)
+            : answeredAheadOfMissingOperand(forms.missing, () =>
+                evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.writtenSource),
+              );
+      } finally {
+        leaveCellScope(enclosing);
+      }
+      const { value, refusal } = answered;
       const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;
       return result;
@@ -507,7 +531,10 @@ function openSheet(
   // caller picks the terminal action (#REF! for a single cell, [] for a range). Values read across
   // sheets are RAW: an opened sheet is never formatted, so a date reads as its serial, not "03/04/2025".
   const resolveSheetData = (fullRef: string): ResolvedSheetRef | null => {
-    const qualified = splitSheetReference(fullRef);
+    const qualified = readSheetQualifier(fullRef, {
+      isSheet: (name) => sheetNameMatching(workbookSheetNames, name) !== null,
+      calculatesAlikeAgain: (text) => answersAlikeAhead(text) && callsOnlyPureFunctions(text),
+    });
     if (!qualified) return { sheetData: calculated, ref: fullRef, read: getRawValue, sheet: self };
     const name = sheetNamed(qualified.sheetName);
     const target = opened.get(name) ?? openOther(name);

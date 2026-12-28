@@ -57,6 +57,12 @@ interface EvaluationSources {
   pivotTableAt: (ref: string) => PivotFound | null;
 }
 
+/** A cell formula's answer, and why its table cannot spill, when that was decided before building it. */
+export interface CellAnswer {
+  readonly value: FormulaValue;
+  readonly refusal: string | null;
+}
+
 /** How a formula of the opened sheet `sources` describes is evaluated. */
 export function sheetEvaluation(sources: EvaluationSources) {
   const {
@@ -178,12 +184,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
    *  fitted to its range, so its own shape is never refused. */
-  const evaluateAnswer = (
-    formula: string,
-    anchor: CellCoordinates,
-    fitsRange = false,
-    writtenSource: string | null = null,
-  ): { value: FormulaValue; refusal: string | null } => {
+  const evaluateAnswer = (formula: string, anchor: CellCoordinates, fitsRange = false, writtenSource: string | null = null): CellAnswer => {
     const found: { refusal: string | null } = { refusal: null };
     const refusesTable = (shape: TableShape): boolean => {
       if (fitsRange) return false;
