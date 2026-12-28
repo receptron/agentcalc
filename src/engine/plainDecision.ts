@@ -23,7 +23,7 @@ const CELL_AFTER = /^\$?[A-Z]{1,3}\$?\d+/i;
 const OPENS = ["(", ","];
 const CLOSES = [")", ","];
 // The calls a range standing as their whole argument is read by alone, before any other argument's error matters.
-const READERS: ReadonlySet<string> = new Set(["SUM", "ROWS", "COLUMNS", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"]);
+export const READERS: ReadonlySet<string> = new Set(["SUM", "ROWS", "COLUMNS", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"]);
 const CALL_NAME_BEFORE = /(?<![\w.])[A-Z][\w.]*$/i;
 
 /** Whether `arg` is a written value or one cell. */

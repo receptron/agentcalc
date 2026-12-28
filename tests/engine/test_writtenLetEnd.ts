@@ -43,17 +43,24 @@ describe("mayWriteLetInPlace", () => {
 });
 
 describe("mayWriteLetBeside", () => {
-  const answersAlike = (text: string): boolean => !text.includes("RAND");
+  const let_ = "LET(x,IF(TRUE,A2,A1),x)";
 
-  it("permits a formula that answers alike and writes no array", () => {
-    ["=SUM(A1:\u0000)", "=SUM(A1:\u0000)+ROWS(A1:A3)", '=SUM(A1:\u0000)&"{"'].forEach((text) =>
-      assert.equal(mayWriteLetBeside(text, answersAlike), true, text),
+  it("permits plain readers and the LET's own calls over cells and ranges", () => {
+    [`=SUM(A1:${let_})`, `=ROWS(${let_}:A5)`, `=SUM(A1:${let_},MAX(A1:A3))`, `=IF(A1>0,SUM(A1:${let_}),COUNT(A1:A2))`].forEach((text) =>
+      assert.equal(mayWriteLetBeside(text, isFunctionName), true, text),
     );
   });
 
-  it("refuses a draw elsewhere, an array, or both", () => {
-    ["=SUM(A1:\u0000)+SUM(IF(RAND()>0.5,1,A1):A3)", "=SUM({1,\u0000:A5,2})", "=COUNTA({RAND(),\u0000:A5})", "=SUM(A1:\u0000)+SUM({1;2})"].forEach((text) =>
-      assert.equal(mayWriteLetBeside(text, answersAlike), false, text),
-    );
+  it("refuses a draw, a sampler handed by name, a clock read, a chart, an array, text or arithmetic around it", () => {
+    [
+      `=SUM(A1:${let_})+SUM(IF(RAND()>0.5,1,A1):A3)`,
+      `=SUM(A1:${let_},SUM(IF(REDUCE(1,A1,LHS)>0,1,A1):A3))`,
+      `=SUM(A1:${let_},SUM(IF(YEAR(DATEPARSE("5.3","d.m"))>2000,1,1):A3))`,
+      `=SUM(A1:${let_},SUM(IF(COUNTA(SPARKLINE(A1:A2))=0,1,1):A3))`,
+      `=SUM({1,${let_}:A5,2})`,
+      `=SUM(A1:${let_})&"x"`,
+      `=SUM(A1:${let_})*2`,
+      `=SUM(A1:${let_},S!A1)`,
+    ].forEach((text) => assert.equal(mayWriteLetBeside(text, isFunctionName), false, text));
   });
 });

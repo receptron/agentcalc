@@ -171,6 +171,20 @@ describe("a LET range end in a formula around it writtenLetEnd.ts does not permi
     assert.deepEqual(after, drawingAbove(HALF_DRAW_ABOVE, `=${sibling}+SUM(A1:IF(TRUE,A2,A1))`));
   });
 
+  it("calls a sampler, a date parse or a chart in a sibling range end as often as main, in either order", () => {
+    const conditions = [
+      ["LHS", "REDUCE(1,A1,LHS)>0"],
+      ["DATEPARSE", 'YEAR(DATEPARSE("5.3","d.m"))>2000'],
+      ["SPARKLINE", "COUNTA(SPARKLINE(A1:A2))=0"],
+    ];
+    conditions.forEach(([name = "", condition = ""]) => {
+      const sibling = `SUM(IF(${condition},1,A1):A3)`;
+      assert.equal(callsOf(name, `=SUM(A1:LET(x,IF(TRUE,A2,A1),x))+${sibling}`), 1, name);
+      // Main calls it as often beside the same choice written without LET; that count is not this rule's.
+      assert.equal(callsOf(name, `=${sibling}+SUM(A1:LET(x,IF(TRUE,A2,A1),x))`), callsOf(name, `=${sibling}+SUM(A1:IF(TRUE,A2,A1))`), name);
+    });
+  });
+
   it("is read as on main inside an array", () => {
     assert.deepEqual(answers(["=SUM({1,LET(x,IF(TRUE,A2,A1),x):A5,2})", "=SUM({1,A1:LET(x,IF(TRUE,A2,A1),x),2})"]), ["#VALUE!", "#VALUE!"]);
   });
