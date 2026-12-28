@@ -53,7 +53,7 @@ import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
-import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
+import { isOneValueHold, markFailedHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
 import { isHeldReference } from "../heldReferenceText";
 import { resolvedHeldReference } from "../heldReferenceResolution";
 import { isWholeOffset, namesDrawOrLet } from "../drawingArgument";
@@ -104,6 +104,7 @@ function hold(value: FormulaValue, holdings: Holdings, written?: string): string
   const number = reservedNumber(holdings);
   heldValues.set(number, value);
   if (written !== undefined && writesOneValue(written, value)) markOneValueHold(number);
+  if (isSpreadsheetErrorValue(value)) markFailedHold(number);
   return `${HELD_VALUE}(${number})`;
 }
 

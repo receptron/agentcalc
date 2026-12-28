@@ -188,7 +188,7 @@ const NAME_INSIDE: readonly ((name: string) => string)[] = [
   (name) => `ROWS(IF(ISERROR(COLUMN(${name}+1)),RANDARRAY(2),RANDARRAY(3)))`,
 ];
 
-const HELD_ERRORS = ["NA()"];
+const HELD_ERRORS = ["#N/A", "#VALUE!", '"a"*1'];
 
 const DRAW_AFTER_NAME: readonly ((name: string) => string)[] = [
   (name) => `SUM(IFERROR(ABS(${name}+RAND())+{1;2},RAND()))`,
@@ -196,10 +196,21 @@ const DRAW_AFTER_NAME: readonly ((name: string) => string)[] = [
   (name) => `SUM(ABS(${name}+RAND())+{1;2})`,
 ];
 
+const DRAW_AFTER_ERROR: readonly ((name: string) => string)[] = [(name) => `IFERROR(${name}+RAND(),RAND())`, (name) => `IFERROR(ABS(${name}+RAND()),RAND())`];
+
 describe("a draw after a LET name, inside a call beside a table", () => {
   it("answers and draws as the binding's text written in place", () => {
-    [...HELD_ERRORS, ...BOUND.map(([binding]) => binding), ...TABLE_CAPABLE].forEach((binding) =>
+    [...BOUND.map(([binding]) => binding), ...TABLE_CAPABLE].forEach((binding) =>
       DRAW_AFTER_NAME.forEach((formulaOf) => {
+        const formula = `=LET(t,${binding},${formulaOf("t")})`;
+        assert.deepEqual(measured(formula), measured(`=${formulaOf(`(${binding})`)}`), formula);
+      }),
+    );
+  });
+
+  it("takes the draw after a held written error, as the error written in place does", () => {
+    HELD_ERRORS.forEach((binding) =>
+      DRAW_AFTER_ERROR.forEach((formulaOf) => {
         const formula = `=LET(t,${binding},${formulaOf("t")})`;
         assert.deepEqual(measured(formula), measured(`=${formulaOf(`(${binding})`)}`), formula);
       }),

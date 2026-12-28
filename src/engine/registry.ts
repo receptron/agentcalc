@@ -38,7 +38,7 @@ import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArg
 import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { isOneValueHold } from "./oneValueHolds";
+import { isLiftFreeHold, isOneValueHold } from "./oneValueHolds";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -348,20 +348,24 @@ export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
 
 /** Whether `operand` may answer a table: a held value marked as answering one value answers none, as its text written in
  *  place would not; a call over such holds alone (`ABS(d)`) is no operand at all, since its own lift is declined here. */
-const isLiftingOperand = ({ text }: ArrayOperand): boolean => !isOneValueHold(text);
+const isLiftingOperand = ({ text }: ArrayOperand): boolean => !isLiftFreeHold(text);
 
 /** `operands` where one of them may answer a table, and none otherwise. */
-export const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => (operands.some(isLiftingOperand) ? operands : []);
+const liftingOperands = (operands: ArrayOperand[]): ArrayOperand[] => (operands.some(isLiftingOperand) ? operands : []);
+
+/** Whether `operand` may answer a table read by a choosing function, a held error included: a choice decided by one
+ *  answers that error, as written in place. */
+const isChoosingOperand = ({ text }: ArrayOperand): boolean => !isOneValueHold(text);
 
 /** Whether a choosing function's `call` may answer a table: an argument holds an array operand that may. */
-const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(isLiftingOperand);
+const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(isChoosingOperand);
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return liftingOperands(argumentArrayOperands(call, CALL_NAMES));
   if (answersChosenArgument(name)) {
     // A held value marked as answering one value decides as its text written in place would: without a lift.
-    return decidingOperands(name, call).some(isLiftingOperand) ? argumentArrayOperands(call, CALL_NAMES) : [];
+    return decidingOperands(name, call).some(isChoosingOperand) ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
   if (positions === undefined) return [];
