@@ -7,7 +7,8 @@
 Writes tests/engine/fixtures/log-beta-large-shapes-reference.json, which tests/engine/test_betaLargeShapeFront.ts
 compares logBeta against to a few ulps of ln B itself. Each value is ln Γ(a) + ln Γ(b) − ln Γ(a + b) at enough digits
 to carry the cancellation: the working precision grows with the digits of a + b.
-Regenerate with:  uv run tests/tools/generate_log_beta_large_shapes_reference.py
+Regenerate with:  uv run tests/tools/generate_log_beta_large_shapes_reference.py,
+then:  npx prettier --write tests/engine/fixtures/log-beta-large-shapes-reference.json
 """
 
 import json
