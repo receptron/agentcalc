@@ -7,6 +7,7 @@
 import { formulaTokens, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { wholeCall } from "./heldDecisions";
 import { blankedLiterals } from "./percentOperator";
+import { isInvocation } from "./rangeOperandBrackets";
 import { rangeChains, type RangeChain, type RangeOperand } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { isLiteralMemberCall, MEMBER_NAME_BOUND, type MemberReading } from "./unionSliceMembers";
@@ -64,7 +65,7 @@ export function withSliceRangeEndsWritten(formula: string, reading: MemberReadin
   const tokens = formulaTokens(blanked, SPREADSHEET_ERRORS);
   const starts = tokenStarts(tokens.map((token) => token.text));
   const operandRewrite = ({ first, last }: RangeOperand): Rewrite[] => {
-    const rewrite = sliceRewrite(formula, starts[first] ?? 0, starts[last + 1] ?? 0, reading);
+    const rewrite = isInvocation(tokens, first) ? null : sliceRewrite(formula, starts[first] ?? 0, starts[last + 1] ?? 0, reading);
     return rewrite === null ? [] : [rewrite];
   };
   if (spacesOperands(tokens)) return formula;

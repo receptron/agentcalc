@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { withSliceRangeEndsWritten } from "../../src/engine/sliceRangeEnds.ts";
 import type { MemberReading } from "../../src/engine/unionSliceMembers.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const READING: MemberReading = {
@@ -43,6 +44,8 @@ describe("withSliceRangeEndsWritten", () => {
       "=SUM (TAKE(A1:A2,1)):A3",
       "=SUM TAKE(A1:A2,1):A3",
       "=ROWS((TAKE(A1:A2,1):A3) A1:A2)",
+      "=SUM(LET(f,LAMBDA(x,A2),f)(TAKE(A1:A2,1)):A3)",
+      "=SUM(LET(f,LAMBDA(x,A2),f)TAKE(A1:A2,1):A3)",
       "=COUNT(1:2:TAKE(A1:A2,1))",
       "=COUNT(TAKE(A1:A2,1):B:B)",
       "",
@@ -134,5 +137,15 @@ describe("a range ending at a slice in a sheet", () => {
   // Main's answer: a slice ending a range inside the right-hand end of another range is not read as a range end.
   it("leaves a slice ending a range nested in another range's right-hand end as written", () => {
     assert.equal(answer("SUM(A1:INDEX(TAKE(A1,1):A3,2))"), "#VALUE!");
+  });
+});
+
+/** What `formula` answers below the rows and how many draws it takes, RAND answering a script. */
+const drawn = (formula: string): unknown => withScriptedDraws([0.3, 0.8], () => valueBelow(ROWS, `=${formula}`));
+
+describe("draws in a range ending at a slice", () => {
+  it("draws a calculated position once, and a drawing choice beside a slice as often as written out", () => {
+    assert.deepEqual(drawn("SUM(TAKE(A1:A2,1+0*RAND()):A3)"), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(drawn("SUM(TAKE(A1:A2,1):IF(RAND()<2,A3,A2))"), drawn("SUM(A1:IF(RAND()<2,A3,A2))"));
   });
 });

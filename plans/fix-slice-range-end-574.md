@@ -11,7 +11,7 @@ same, at either end. An `INDEX` there already reads as its reference, and #874 g
   (`rangeOperands.ts` `rangeChains`) whose every operand is on the formula's own sheet, written bare, a written end
   being a cell, each operand that is a `TAKE` or `DROP` of one written reference at literal positions
   (`unionSliceMembers.ts` `isLiteralMemberCall`, the rule the union members follow) and answers bare cells is written
-  as that reference
+  as that reference, unless it is an invocation's argument (`f)(TAKE(…))`, `rangeOperandBrackets.ts` `isInvocation`)
   (`TAKE(A1:A2,1):A3` → `A1:A3`). This is stated as what is permitted: such a chain, once written, needs nothing more
   than bounding to read as the range written out. A formula binding either name is left as written.
 - `unionMemberReading.ts` `unionMembersWrittenIn` writes such range ends before the unions, bounding the chains they make
