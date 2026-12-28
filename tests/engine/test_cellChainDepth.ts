@@ -11,7 +11,7 @@ import { chainedValue, LAST_VALUE, READINGS, type Reading } from "./cellChains.t
 // The frames one chained cell holds, plainly and through a call; one more per cell shortens the longest chain.
 const PLAIN_CELL_FRAMES = 14;
 const CALLED_CELL_FRAMES = 15;
-// Longer than any chain answered with a wrapper's frames per cell scope, shorter than any answered without them.
+// Past the longest chain answered with every per-cell scope wrapped, within this code's; one added frame is the frame limits' to catch.
 const CHAIN_CELLS = 270;
 const SHORT_CHAIN = 10;
 const LONG_CHAIN = 30;
