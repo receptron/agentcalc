@@ -219,6 +219,14 @@ describe("a pick's handing kept for the call", () => {
 });
 
 describe("an if_not_found reaching a missing sheet", () => {
+  it("leaves a missing-sheet fallback a miss picks to the call's own reading, under every reader", () => {
+    ["Missing!A1,0,1,", "Missing!A1,0,1", "IF(TRUE,Missing!A1:A2),0,1,", 'INDIRECT("Missing!A1"),0'].forEach((rest) => {
+      const call = `XLOOKUP(1,IFNA(A4,0),B4,${rest})`;
+      assert.deepEqual(answers([`=${call}`, `=SUM(${call})`, `=ROW(${call})`, `=COUNTA(${call})`]), ["#REF!", "#REF!", "#REF!", 1], call);
+      assert.equal(callsOf("RAND", `=IFERROR(COUNTA(${call}),RAND())`), 0, call);
+    });
+  });
+
   it("hands a fallback reaching a missing sheet as the call's own evaluation does, under every reader", () => {
     const fallbacks = [
       "IFNA(Missing!A1,0)",

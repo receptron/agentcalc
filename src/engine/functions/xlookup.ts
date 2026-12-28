@@ -176,7 +176,9 @@ function pickedFromHanded(args: string[], context: FunctionContext): string | nu
   const returnBounds = writesMissingSheet(returnReference, context.sheetNames) ? null : writtenBounds(returnReference);
   if (returnBounds === null) return null;
   const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context.sheetNames));
-  return pickedArgument(searched, readingOnce(context), returnBounds);
+  const picked = pickedArgument(searched, readingOnce(context), returnBounds);
+  // A fallback naming a missing sheet is the call's own to read: its reader reads the #REF! it answers.
+  return picked !== null && writesMissingSheet(picked, context.sheetNames) ? null : picked;
 }
 
 /** Whether a call written with `args` may be picked: the evaluator lifts it over no lookup value (a range or a table),

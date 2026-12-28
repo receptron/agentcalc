@@ -22,7 +22,9 @@ The picker no longer reconstructs the evaluator's decision; it is handed the sam
   one dropped by `handedArguments`), then hands each as `argumentsAsReferences` did (`handedArgument`). A place the
   call reads only when needed (XLOOKUP's if_not_found) is handed too where it answers alike again, as the call's own
   evaluation hands it ahead of its handler: a fallback whose handing fails (a choice reaching a missing sheet) fails the
-  pick as it fails the call. One that may draw is left as written, its draw the call's to take in its turn.
+  pick as it fails the call. One that may draw is left as written, its draw the call's to take in its turn. A handing
+  that fails declines the pick (`pickedOrNone` around the whole probe), and so does a picked fallback naming a missing
+  sheet: the reader then reads the call's own `#REF!` (`COUNTA` counts it, as on main).
 - `xlookup.ts` `xlookupChosenArgument` asks for the handed arguments only after `mayPick` has declined, from the text
   alone, a lookup value answering a table (the call alone is lifted before anything is handed) and a return array
   that answers a value by its grammar (`answersValueByGrammar`), so neither is decided ahead.
