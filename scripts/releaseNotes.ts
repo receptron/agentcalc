@@ -6,22 +6,24 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 // A closing fence carries nothing after its marker but spaces.
 const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
-/** Each line's heading text, or null for a line that is no heading or sits in a fenced code block. */
-const headingsOutsideFences = (lines: string[]): (string | null)[] => {
+/** Whether each line is part of a fenced code block: its opening fence, its body, or its closing fence. */
+const linesInFences = (lines: string[]): boolean[] => {
   const state = { fence: "" };
   return lines.map((line) => {
     if (state.fence !== "") {
       const closing = CLOSING_FENCE.exec(line)?.[1];
       if (closing !== undefined && closing[0] === state.fence[0] && closing.length >= state.fence.length) state.fence = "";
-      return null;
+      return true;
     }
-    const marker = FENCE.exec(line)?.[1];
-    if (marker !== undefined) {
-      state.fence = marker;
-      return null;
-    }
-    return SECTION_HEADING.exec(line)?.[1] ?? null;
+    state.fence = FENCE.exec(line)?.[1] ?? "";
+    return state.fence !== "";
   });
+};
+
+/** Each line's heading text, or null for a line that is no heading or sits in a fenced code block. */
+const headingsOutsideFences = (lines: string[]): (string | null)[] => {
+  const inFence = linesInFences(lines);
+  return lines.map((line, index) => (inFence[index] === true ? null : (SECTION_HEADING.exec(line)?.[1] ?? null)));
 };
 
 /** The body of `## <version>` in a ChangeLog, blank lines at either end dropped; null when there is no such section or it is empty. */
@@ -61,6 +63,53 @@ export const relativeLinkTargets = (section: string): string[] =>
     .map((match) => match[1] ?? "")
     .filter((target) => !ABSOLUTE_OR_ANCHOR.test(target));
 
-/** The release notes: the version's ChangeLog section, then the npm link. */
-export const releaseNotes = (section: string, packageName: string, version: string): string =>
-  [section, "", `📦 npm: [\`${packageName}@${version}\`](https://www.npmjs.com/package/${packageName}/v/${version})`, ""].join("\n");
+// GitHub refuses a release body longer than this, in characters.
+export const GITHUB_RELEASE_BODY_LIMIT = 125_000;
+// Kept free below the limit, as GitHub may count a character differently from a UTF-16 code unit.
+const RELEASE_BODY_HEADROOM = 5_000;
+export const RELEASE_NOTES_BUDGET = GITHUB_RELEASE_BODY_LIMIT - RELEASE_BODY_HEADROOM;
+
+const npmLine = (packageName: string, version: string): string =>
+  `📦 npm: [\`${packageName}@${version}\`](https://www.npmjs.com/package/${packageName}/v/${version})`;
+
+/** The release notes in full: the version's ChangeLog section, then the npm link. */
+export const fullReleaseNotes = (section: string, packageName: string, version: string): string =>
+  [section, "", npmLine(packageName, version), ""].join("\n");
+
+/** The anchor GitHub gives a Markdown heading: lower case, punctuation dropped, each space a hyphen. */
+export const githubAnchor = (heading: string): string =>
+  heading
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, "")
+    .replace(/\s/g, "-");
+
+// An entry starts at an unindented line: a list item, a heading or a paragraph at the top level of the section.
+const ENTRY_START = /^\S/;
+
+/** The line index after each top-level entry of a section; a fenced block never splits. */
+const entryEnds = (lines: string[]): number[] => {
+  const inFence = linesInFences(lines);
+  const starts = lines.flatMap((line, index) => (index > 0 && inFence[index] !== true && ENTRY_START.test(line) ? [index] : []));
+  return [...starts, lines.length];
+};
+
+/** The longest run of whole entries from the top of the section that `fits` accepts, or "" when not even the first does. */
+export const leadingEntries = (section: string, fits: (body: string) => boolean): string => {
+  const lines = section.split(/\r?\n/);
+  const bodies = entryEnds(lines).map((end) => lines.slice(0, end).join("\n").trimEnd());
+  return bodies.findLast(fits) ?? "";
+};
+
+/** Notes that fit the budget: a link to the full section, the entries from the top that fit, and the npm link. */
+const shortenedReleaseNotes = (section: string, packageName: string, version: string, changelogUrl: string, budget: number): string => {
+  const pointer = `The ${version} notes are longer than a GitHub release allows; the full list is in the [ChangeLog](${changelogUrl}). The first entries follow.`;
+  const notesWith = (body: string): string => [pointer, body, npmLine(packageName, version)].filter((part) => part !== "").join("\n\n") + "\n";
+  return notesWith(leadingEntries(section, (body) => notesWith(body).length <= budget));
+};
+
+/** The release notes: in full when they fit the budget, else shortened to entries from the top and a link to the ChangeLog. */
+export const releaseNotes = (section: string, packageName: string, version: string, changelogUrl: string, budget = RELEASE_NOTES_BUDGET): string => {
+  const full = fullReleaseNotes(section, packageName, version);
+  return full.length <= budget ? full : shortenedReleaseNotes(section, packageName, version, changelogUrl, budget);
+};

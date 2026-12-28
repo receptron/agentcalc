@@ -3,10 +3,11 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { changelogSection, relativeLinkTargets, releaseNotes } from "./releaseNotes.ts";
+import { changelogSection, fullReleaseNotes, githubAnchor, relativeLinkTargets, RELEASE_NOTES_BUDGET, releaseNotes } from "./releaseNotes.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CHANGELOG = path.join(ROOT, "docs", "ChangeLog.md");
+const REPOSITORY_URL = "https://github.com/receptron/agentcalc";
 
 function fail(message: string): never {
   console.error(message);
@@ -26,4 +27,8 @@ if (relative.length > 0)
   fail(
     `the ${manifest.version} section links ${relative.map((target) => `"${target}"`).join(", ")}: write each link inline, as an absolute URL, which resolves on the release page too`,
   );
-process.stdout.write(releaseNotes(section, manifest.name, manifest.version));
+// Reported on stderr, not as a failure: the release workflow writes stdout into the notes and still publishes.
+if (fullReleaseNotes(section, manifest.name, manifest.version).length > RELEASE_NOTES_BUDGET)
+  console.error(`the ${manifest.version} notes exceed ${RELEASE_NOTES_BUDGET} characters; the release gets the entries that fit and a link to the ChangeLog`);
+const changelogUrl = `${REPOSITORY_URL}/blob/${tag}/docs/ChangeLog.md#${githubAnchor(manifest.version)}`;
+process.stdout.write(releaseNotes(section, manifest.name, manifest.version, changelogUrl));

@@ -2,7 +2,16 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { changelogSection, relativeLinkTargets, releaseNotes } from "../../scripts/releaseNotes.ts";
+import {
+  changelogSection,
+  fullReleaseNotes,
+  GITHUB_RELEASE_BODY_LIMIT,
+  githubAnchor,
+  leadingEntries,
+  RELEASE_NOTES_BUDGET,
+  relativeLinkTargets,
+  releaseNotes,
+} from "../../scripts/releaseNotes.ts";
 
 const CHANGELOG = ["# ChangeLog", "", "## 1.1.0", "", "- New.", "", "## 1.0.10", "", "- Ten.", "", "## 1.0.1", "- One.", "", "## 1.0.0", "", "First."].join(
   "\n",
@@ -88,8 +97,69 @@ describe("relativeLinkTargets", () => {
   });
 });
 
+const URL = "https://github.com/o/r/blob/v1.1.0/docs/ChangeLog.md#110";
+const NPM = "📦 npm: [`agentcalc@1.1.0`](https://www.npmjs.com/package/agentcalc/v/1.1.0)";
+const POINTER = `The 1.1.0 notes are longer than a GitHub release allows; the full list is in the [ChangeLog](${URL}). The first entries follow.`;
+// Longer than the pointer to the ChangeLog, so that dropping this entry is what brings the notes within a budget.
+const LONG_ENTRY_LENGTH = 1000;
+const ENTRIES = ["- First entry.", "  continued.", "- Second.", "", "  ```", "- not an entry", "  ```", `- Third ${"x".repeat(LONG_ENTRY_LENGTH)}.`];
+const SECTION = ENTRIES.join("\n");
+const shortened = (body: string): string => [POINTER, body, NPM].filter((part) => part !== "").join("\n\n") + "\n";
+
 describe("releaseNotes", () => {
   it("appends the npm link for the version", () => {
-    assert.equal(releaseNotes("- New.", "agentcalc", "1.1.0"), "- New.\n\n📦 npm: [`agentcalc@1.1.0`](https://www.npmjs.com/package/agentcalc/v/1.1.0)\n");
+    assert.equal(releaseNotes("- New.", "agentcalc", "1.1.0", URL), `- New.\n\n${NPM}\n`);
+  });
+  it("leaves notes within the budget whole, up to exactly the budget", () => {
+    const full = fullReleaseNotes(SECTION, "agentcalc", "1.1.0");
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, full.length), full);
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL), full);
+    assert.equal(releaseNotes("", "agentcalc", "1.1.0", URL), `\n\n${NPM}\n`);
+  });
+  it("past the budget, keeps whole entries from the top, the ChangeLog link and the npm link", () => {
+    const full = fullReleaseNotes(SECTION, "agentcalc", "1.1.0");
+    const firstTwo = ENTRIES.slice(0, 7).join("\n");
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, full.length - 1), shortened(firstTwo));
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, shortened(firstTwo).length), shortened(firstTwo));
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, shortened(firstTwo).length - 1), shortened(ENTRIES.slice(0, 2).join("\n")));
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, 0), shortened(""));
+  });
+  it("at every budget, is the full notes exactly when they fit, and otherwise fits whenever the pointer and npm link alone do", () => {
+    const full = fullReleaseNotes(SECTION, "agentcalc", "1.1.0");
+    Array.from({ length: full.length + 1 }, (_, budget) => budget).forEach((budget) => {
+      const notes = releaseNotes(SECTION, "agentcalc", "1.1.0", URL, budget);
+      assert.equal(notes === full, full.length <= budget, `budget ${budget}`);
+      if (notes !== full) assert.ok(notes.length <= budget || notes === shortened(""), `budget ${budget}`);
+    });
+  });
+  it("budgets below GitHub's limit, so a section of any length makes a body GitHub accepts", () => {
+    assert.ok(RELEASE_NOTES_BUDGET < GITHUB_RELEASE_BODY_LIMIT);
+    const long = Array.from({ length: GITHUB_RELEASE_BODY_LIMIT / 10 }, (_, index) => `- Entry ${index}.`).join("\n");
+    const notes = releaseNotes(long, "agentcalc", "1.1.0", URL);
+    assert.ok(notes.length <= RELEASE_NOTES_BUDGET);
+    assert.ok(notes.startsWith(`${POINTER}\n\n- Entry 0.\n`) && notes.endsWith(`\n\n${NPM}\n`));
+  });
+});
+
+describe("leadingEntries", () => {
+  it("cuts only between top-level entries, never inside one or inside a fenced block", () => {
+    const cuts = new Set(Array.from({ length: SECTION.length + 1 }, (_, length) => leadingEntries(SECTION, (body) => body.length <= length)));
+    assert.deepEqual([...cuts], ["", ENTRIES.slice(0, 2).join("\n"), ENTRIES.slice(0, 7).join("\n"), SECTION]);
+  });
+  it("answers \"\" for an empty section or when nothing fits", () => {
+    assert.equal(leadingEntries("", () => true), "");
+    assert.equal(leadingEntries(SECTION, () => false), "");
+  });
+  it("keeps a top-level fence and the lines inside it with the entry before it", () => {
+    assert.equal(leadingEntries("- a\n```\n- b\n```\n- c", (body) => !body.includes("- c")), "- a\n```\n- b\n```");
+  });
+});
+
+describe("githubAnchor", () => {
+  it("drops punctuation, lowers case and turns spaces into hyphens, as GitHub's heading ids do", () => {
+    assert.equal(githubAnchor("1.5.0"), "150");
+    assert.equal(githubAnchor("2.0.0-beta.1"), "200-beta1");
+    assert.equal(githubAnchor(" Unreleased Changes "), "unreleased-changes");
+    assert.equal(githubAnchor(""), "");
   });
 });
