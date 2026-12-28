@@ -21,7 +21,7 @@ describe("mayResolveComputedOffset", () => {
     ].forEach((text) => assert.equal(mayResolveComputedOffset(text, isFunctionName), true, text));
   });
 
-  it("refuses a cell or name it decides by, which may read a circle or coerce text against the clock", () => {
+  it("refuses a cell or name it decides by, or a value or comparison it answers, which may read a circle or coerce text", () => {
     [
       "OFFSET(IF(C1,A1,A2),1,0)",
       "OFFSET(IF(A1>0,A1,A2),0,0)",
@@ -33,6 +33,11 @@ describe("mayResolveComputedOffset", () => {
       "OFFSET(SWITCH(B1,1,A1,A2),0,0)",
       "OFFSET(IF(NOT(B1),A1,A2),0,0)",
       "OFFSET(IF(LOG10,A1,A2),0,0)",
+      "OFFSET(LET(x,C1>0,A1),0,0)",
+      "OFFSET(LET(x,IF(TRUE,C1>0),A1),0,0)",
+      "OFFSET(IF(TRUE,C1>0),0,0)",
+      "OFFSET(IF(TRUE,1),0,0)",
+      "OFFSET(IF(TRUE,(A1,A2>0)),0,0)",
     ].forEach((text) => assert.equal(mayResolveComputedOffset(text, isFunctionName), false, text));
   });
 

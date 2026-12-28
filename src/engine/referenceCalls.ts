@@ -816,6 +816,13 @@ const leftTrimRange = (name: string, text: string, start: number, close: number,
   return name.toUpperCase() === "TRIMRANGE" && (leftForItsScope(trimmed, context) || leftForItsScope(trimmed, context, PLAIN_INDEX_READING));
 };
 
+/** Whether a call beside a choosing call, read as `replacement`, is left as written: an OFFSET whose reference a call
+ *  computes and that names no single reference, so OFFSET's own evaluation answers its error as on main. */
+const leftForOwnEvaluation = (call: string, replacement: string): boolean =>
+  !isSoleReference(replacement) && WHOLE_OFFSET_CALL.test(call) && computesAnOffsetBase(blankedLiterals(call));
+
+const WHOLE_OFFSET_CALL = /^OFFSET\s*\(/i;
+
 /** `formula` with each OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, but one left as written. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, reading: CallReading): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
@@ -830,6 +837,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     const beside = besideRangeOperator(text, match.index ?? 0, close + 1);
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange, !beside);
+    if (namesChoice && leftForOwnEvaluation(text.slice(match.index, close + 1), replacement)) return text;
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = beside ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;

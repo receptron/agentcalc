@@ -251,8 +251,13 @@ describe("an OFFSET whose computed reference computedOffsetRule.ts does not perm
     expectAnswers([["=IF(TRUE,42,SUM(A1:OFFSET(IF(A13,A1,A2),1,0)))", 42]]);
   });
 
-  it("keeps a failed left end's error, reading no cell the right end decides by", () => {
-    expectAnswers([["=SUM(OFFSET(A1,1/0,0):OFFSET(IF(A13,A1,A2),1,0))", "#DIV/0!"]]);
+  it("keeps a failed left end's error, reading no cell the right end decides by or binds", () => {
+    expectAnswers([
+      ["=SUM(OFFSET(A1,1/0,0):OFFSET(IF(A13,A1,A2),1,0))", "#DIV/0!"],
+      ["=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,A13>0,A1),0,0))", "#DIV/0!"],
+      ["=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,IF(TRUE,A13>0),A1),0,0))", "#DIV/0!"],
+    ]);
+    assert.equal(callsOf("SUM", "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,A13>0,A1),0,0))"), 1);
   });
 
   it("calls a sampler or a chart as often as main", () => {
@@ -278,6 +283,22 @@ describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638
     assert.deepEqual(answer(twice), answer("=SUM(A1:A2)+SUM(A1:A2)"));
     assert.equal(callsOf("NOT", twice), 2);
     assert.equal(callsOf("NOT", "=OFFSET(IF(NOT(FALSE),A1,A2),0,0)"), 1);
+  });
+
+  // Each answer is origin/main's: these computed references answer no reference, so OFFSET's own evaluation answers.
+  it("is left to OFFSET's own evaluation where its permitted reference names none", () => {
+    expectAnswers([
+      ["=SUM(A1:OFFSET(IFS(FALSE,A1),0,0))", "#N/A"],
+      ["=SUM(A1:OFFSET(SWITCH(1,2,A1),0,0))", "#N/A"],
+      ["=SUM(A1:OFFSET(IF(TRUE,unknown),0,0))", "#NAME?"],
+      ["=COUNTBLANK(OFFSET(IF(FALSE,A1),0,0))", 0],
+      ["=OFFSET(IFS(FALSE,A1),0,0)", "#N/A"],
+    ]);
+  });
+
+  it("runs what follows a corrected range as the formula written out does", () => {
+    const [computed, written] = ["=SUM(A1:OFFSET(IF(TRUE,A1),1,0))+SUM(REDUCE(1,A1,LHS))", "=SUM(A1:A2)+SUM(REDUCE(1,A1,LHS))"];
+    assert.equal(callsOf("LHS", computed), callsOf("LHS", written));
   });
 
   it("is not resolved in a call refused for its argument count, which reads no argument", () => {

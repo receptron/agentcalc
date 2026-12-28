@@ -5,7 +5,8 @@
  * SWITCH, LET, INDEX, OFFSET) and logical ones (AND, OR, NOT), so it draws, reads the clock, charts and calls back
  * nothing; every value it decides by (a condition, an index, a position, a move) is written, logicals, numbers and
  * comparisons only, so it reads no cell's value, which could close a circle or coerce text against the clock's year;
- * cells and other names stand only where they are answered as references; it holds no text, array or arithmetic and
+ * what they answer is only a cell, range, name, bracketed union or permitted call, never a value or comparison; it holds
+ * no text, array or arithmetic and
  * names no sheet, so a missing sheet keeps its #REF!. Pure: whether a name is a function's is injected.
  */
 
@@ -30,25 +31,16 @@ const DECIDING_ARGUMENTS: Readonly<Record<string, DecidesAt>> = {
 const REFUSED_CHARACTERS = /[!"{+\-*/^%&]|[^\x20-\x7e]/;
 // A name with its `$` anchors, so `A$2` is read whole as a cell.
 const WRITTEN_NAME = /(?<![\w.$])\$?[A-Za-z_\\][\w.$]*/g;
-const ANCHOR = /\$/g;
 const OPENS_CALL = /^\s*\(/;
-const LOGICAL = /^(?:TRUE|FALSE)$/;
-const CELL_OR_LOGICAL = /^(?:[A-Z]{1,3}\d+|TRUE|FALSE)$/;
+const LOGICAL = /^(?:TRUE|FALSE)$/i;
+const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
+// A call written whole from its first character: its name and the `(` opening it.
+const CALL_START = /^([A-Za-z_\\][\w.]*)\s*\(/;
+// A cell, range or name with its anchors, written alone.
+const REFERENCE_TEXT = /^\$?[A-Za-z_\\][\w.$]*(?::\$?[A-Za-z_\\][\w.$]*)?$/;
 const BRACKET_STEP: Readonly<Record<string, number>> = { "(": 1, ")": -1 };
 
-/** A name written in `text`: its spelling without anchors, upper-cased, and whether a call opens after it. */
-interface WrittenName {
-  readonly name: string;
-  readonly calls: boolean;
-  readonly open: number;
-}
-
-const writtenNames = (text: string): WrittenName[] =>
-  [...text.matchAll(WRITTEN_NAME)].map((match) => {
-    const end = match.index + match[0].length;
-    const calls = OPENS_CALL.test(text.slice(end));
-    return { name: match[0].replace(ANCHOR, "").toUpperCase(), calls, open: calls ? text.indexOf("(", end) : -1 };
-  });
+type IsFunctionName = (name: string) => boolean;
 
 /** Index of the `)` closing the bracket opening at `open` of text holding no literal, or -1. */
 function closeOf(text: string, open: number): number {
@@ -60,28 +52,43 @@ function closeOf(text: string, open: number): number {
   return close === -1 ? -1 : open + close;
 }
 
-/** Whether a deciding argument is written values alone: no name but a logical or a permitted call. */
+/** Whether a deciding argument is written values alone: every name in it a logical or a permitted call's, so it holds
+ *  no cell or other name, and every call in it answers a value. */
 const isWrittenDecision = (arg: string): boolean =>
-  writtenNames(arg).every(({ name, calls }) => (calls ? Object.hasOwn(DECIDING_ARGUMENTS, name) : LOGICAL.test(name)));
+  [...arg.matchAll(WRITTEN_NAME)].every((match) => {
+    const name = match[0].toUpperCase();
+    return OPENS_CALL.test(arg.slice(match.index + match[0].length)) ? Object.hasOwn(DECIDING_ARGUMENTS, name) : LOGICAL.test(name);
+  });
 
-/** Whether the permitted call opening at `open` of `text` decides by written values alone. */
-function decidesByWrittenValues(text: string, name: string, open: number): boolean {
-  const close = closeOf(text, open);
-  if (close === -1) return false;
-  const args = parseFunctionArgs(text.slice(open + 1, close));
-  const decides = DECIDING_ARGUMENTS[name];
-  return decides !== undefined && args.every((arg, at) => !decides(at, args.length) || isWrittenDecision(arg));
+/** The name and arguments of the call `text` is, whole, or null. */
+function wholeCall(text: string): { name: string; args: string[] } | null {
+  const start = CALL_START.exec(text);
+  const open = text.indexOf("(");
+  if (start === null || closeOf(text, open) !== text.length - 1) return null;
+  return { name: (start[1] ?? "").toUpperCase(), args: parseFunctionArgs(text.slice(open + 1, -1)) };
 }
 
-/** Whether the name is permitted where it stands: a permitted call deciding by written values, a cell, a logical or a
- *  name no function has. */
-function isPermittedName(text: string, written: WrittenName, isFunctionName: (name: string) => boolean): boolean {
-  if (written.calls) return decidesByWrittenValues(text, written.name, written.open);
-  return CELL_OR_LOGICAL.test(written.name) || !isFunctionName(written.name);
+/** Whether an answered argument can only answer a reference: a cell, or a name no function has; a range or bracketed
+ *  union of them; or a permitted call, judged in turn. No value or comparison in it reads a cell. */
+function answersReference(written: string, isFunctionName: IsFunctionName): boolean {
+  const arg = written.trim();
+  if (arg.startsWith("(") && closeOf(arg, 0) === arg.length - 1)
+    return parseFunctionArgs(arg.slice(1, -1)).every((piece) => answersReference(piece, isFunctionName));
+  if (REFERENCE_TEXT.test(arg)) return arg.split(":").every((name) => CELL.test(name) || !isFunctionName(name.toUpperCase()));
+  const call = wholeCall(arg);
+  return call !== null && isPermittedCall(call.name, call.args, isFunctionName);
+}
+
+/** Whether the call `name(args)` is permitted: one of DECIDING_ARGUMENTS, deciding by written values alone and answering
+ *  only references. */
+function isPermittedCall(name: string, args: readonly string[], isFunctionName: IsFunctionName): boolean {
+  const decides = DECIDING_ARGUMENTS[name];
+  if (decides === undefined || !Object.hasOwn(DECIDING_ARGUMENTS, name)) return false;
+  return args.every((arg, at) => (decides(at, args.length) ? isWrittenDecision(arg) : answersReference(arg, isFunctionName)));
 }
 
 /** Whether the OFFSET call `text` may be resolved ahead, as the header says. */
-export function mayResolveComputedOffset(text: string, isFunctionName: (name: string) => boolean): boolean {
-  if (REFUSED_CHARACTERS.test(text)) return false;
-  return writtenNames(text).every((written) => isPermittedName(text, written, isFunctionName));
+export function mayResolveComputedOffset(text: string, isFunctionName: IsFunctionName): boolean {
+  const call = REFUSED_CHARACTERS.test(text) ? null : wholeCall(text.trim());
+  return call?.name === "OFFSET" && isPermittedCall(call.name, call.args, isFunctionName);
 }
