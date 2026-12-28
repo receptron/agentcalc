@@ -23,7 +23,7 @@ import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { correctedVariablePower, recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
 import { functionView, ROUTE_GENERATIONS, viewRuleName } from "./taylor-function-bounds";
-import { nestedCallKept, nestedRouteName } from "./taylor-nested-bounds";
+import { nestedCallKept, nestedRouteName, readsLostArgument } from "./taylor-nested-bounds";
 import { negatedSeries, plainView, rangeKeptOperation, rangeKeptPower, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 
 interface TaylorPoint {
@@ -311,7 +311,10 @@ function keptOf(node: Expr, plain: Series, reading: KeptReading): RangeKept | nu
 function nestedKeptOf(node: Expr, plain: Series, { viewOf, routes, evaluate }: KeptReading): RangeKept | null {
   const argument = node.kind === "call" && node.args.length === 1 ? node.args[0] : undefined;
   if (node.kind !== "call" || argument === undefined || !routes.includes(nestedRouteName(node.name))) return null;
-  return nestedCallKept(node.name, plain, viewOf(argument), calledView(node, plain, evaluate, routes) ?? plainView(plain));
+  const argumentView = viewOf(argument);
+  // Checked first, so a call with nothing lost does not work its own bounded view in this reading too.
+  if (!readsLostArgument(argumentView)) return null;
+  return nestedCallKept(node.name, plain, argumentView, calledView(node, plain, evaluate, routes) ?? plainView(plain));
 }
 
 /** A constant exponent's whole value from 0 to MOST_BOUNDED_POWER, or null. */
