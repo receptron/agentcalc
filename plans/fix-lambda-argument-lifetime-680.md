@@ -52,6 +52,14 @@ drawn once per use: `LAMBDA(x,x+x)(RAND())` drew twice, and
   (`XLOOKUP`, `INDEX`, `INDIRECT`, unions) or names a bound name (a recursive call's `n-1+RAND()`), a function handed
   by name (`REDUCE(1,{1},RANDBETWEEN)`), and a curried call.
 
+## Compatibility change beyond LAMBDA calls
+
+- A nested `LET`/`LAMBDA` that defined-name substitution leaves unchanged keeps its written slice. On main it was
+  rejoined with comma-spaces, so a compact formula whose scope shadows a defined name lost its cell's-own-formula
+  reading while the spaced spelling kept it: the range settlement after a draw (`rangeSettlement.ts`,
+  `earlierScalarDraws.ts`) and the deferred range reading (`rangeArguments.ts`) now read the compact spelling as they
+  read the spaced one and the formula with no such name. Pinned with named-workbook rows in the test.
+
 ## Deferred, settled with Codex in review
 
 - A drawn reference landing on the formula's own cell: the retry reads it as the explicit `LET` already does on main

@@ -150,6 +150,22 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
   });
 });
 
+describe("a formula whose scope shadows a defined name reads as the cell's own formula, however it is spaced", () => {
+  it("reads a drawn criterion's error, and a drawn criteria range, as the formula with no such name reads them", () => {
+    expectNamed([
+      ["COUNTIFS(A1,RAND(),RAND(),LET(x,1,x))", 0, 2],
+      ["COUNTIFS(A1,RAND(),RAND(),LET(x, 1, x))", 0, 2],
+      ["COUNTIFS(A1,RAND(),RAND(),LET(y,1,y))", 0, 2],
+      ["SUMIFS(A1,A1,RAND(),RAND(),LET(x,1,x))", 0, 2],
+      ["COUNTIFS(A1,RAND(),IF(RAND()<0.5,1/0,NA()),LET(x,1,x))", "#N/A", 2],
+      ["COUNTIFS(A1,RAND(),RAND(),SUM(MAP({1},LAMBDA(x,x))))", 0, 2],
+      ["SUMIF(RANDARRAY(2),LET(x,1,x),1/0)", "#DIV/0!", 1],
+      ["SUMIF(RANDARRAY(2),LET(y,1,y),1/0)", "#DIV/0!", 1],
+      ["COUNTIFS(RANDARRAY(2),LET(x,1,x),1/0,1)", "#DIV/0!", 1],
+    ]);
+  });
+});
+
 describe("a LAMBDA call reads as before where a LET would rebind a name", () => {
   it("leaves names a LET would rebind", () => {
     expectMeasured([
