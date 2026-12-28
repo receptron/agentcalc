@@ -73,8 +73,7 @@ const npmLine = (packageName: string, version: string): string =>
   `📦 npm: [\`${packageName}@${version}\`](https://www.npmjs.com/package/${packageName}/v/${version})`;
 
 /** The release notes in full: the version's ChangeLog section, then the npm link. */
-export const fullReleaseNotes = (section: string, packageName: string, version: string): string =>
-  [section, "", npmLine(packageName, version), ""].join("\n");
+export const fullReleaseNotes = (section: string, packageName: string, version: string): string => [section, "", npmLine(packageName, version), ""].join("\n");
 
 /** The anchor GitHub gives a Markdown heading: lower case, punctuation dropped, each space a hyphen. */
 export const githubAnchor = (heading: string): string =>

@@ -146,12 +146,21 @@ describe("leadingEntries", () => {
     const cuts = new Set(Array.from({ length: SECTION.length + 1 }, (_, length) => leadingEntries(SECTION, (body) => body.length <= length)));
     assert.deepEqual([...cuts], ["", ENTRIES.slice(0, 2).join("\n"), ENTRIES.slice(0, 7).join("\n"), SECTION]);
   });
-  it("answers \"\" for an empty section or when nothing fits", () => {
-    assert.equal(leadingEntries("", () => true), "");
-    assert.equal(leadingEntries(SECTION, () => false), "");
+  it('answers "" for an empty section or when nothing fits', () => {
+    assert.equal(
+      leadingEntries("", () => true),
+      "",
+    );
+    assert.equal(
+      leadingEntries(SECTION, () => false),
+      "",
+    );
   });
   it("keeps a top-level fence and the lines inside it with the entry before it", () => {
-    assert.equal(leadingEntries("- a\n```\n- b\n```\n- c", (body) => !body.includes("- c")), "- a\n```\n- b\n```");
+    assert.equal(
+      leadingEntries("- a\n```\n- b\n```\n- c", (body) => !body.includes("- c")),
+      "- a\n```\n- b\n```",
+    );
   });
 });
 
