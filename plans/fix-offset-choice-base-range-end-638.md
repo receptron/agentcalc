@@ -16,7 +16,8 @@ Stated as what is permitted; any other formula is read as on main.
   by (a condition, a CHOOSE index, SWITCH's value and cases, INDEX and OFFSET positions and moves, all of AND/OR/NOT)
   is read whole as numbers, logicals, comparisons, brackets and permitted calls, so no cell or name can hide in it;
   every argument they answer (a branch, a choice, a LET binding or calculation, INDEX's area, OFFSET's reference) is
-  only a cell, a range of two cells, a name no function has or a permitted call, never a value or comparison, and a
+  only a cell, a range of two cells, a name the LET around it binds (letters and underscores only) or a permitted call,
+  never a value, comparison or other name, and a
   bracketed union only as INDEX's area, where INDEX picks one of it; and it names no sheet and holds no text, array or
   arithmetic.
   Such a call reads no cell's value (so no circle closes and no text is coerced against the clock's year), draws
@@ -25,7 +26,8 @@ Stated as what is permitted; any other formula is read as on main.
   base, when a reader (`referenceOf`) is given and every outermost OFFSET whose reference a call computes is permitted
   and stands where the evaluator reads it: not in an argument read only when needed (`heldBackPositions`), nor in a
   call refused for its argument count (`standsUnread`).
-- `computedOffsetResolution.ts`: those OFFSETs are resolved first, innermost first, each once; only then are the other
+  A formula holding an OFFSET run on from another name (`$OFFSET(`, `1OFFSET(`) is read as on main.
+- `computedOffsetResolution.ts`: the outermost such OFFSETs are resolved first, each whole and once; only then are the other
   reference calls resolved. Where any of them names no single reference (an unmatched IFS or SWITCH, an unknown name,
   an untaken IF with no other branch, a move off the sheet), the whole formula is left as written, so it answers as on
   main and no other reference call is read ahead.
@@ -46,6 +48,8 @@ Stated as what is permitted; any other formula is read as on main.
   `AREAS` and `COUNTBLANK`, on two grids (one with a text date and a cell reading the formula's own cell), old against
   new: every changed answer equals the formula with the base's reference written out; no draw or clock read is added;
   where an answer is unchanged, only the permitted calls are called more often.
+- Review round 5's repros keep main's answers and counts: a LET binding to a name run on with a cell, taken or in an
+  untaken branch; an outer OFFSET failing over a computed inner one beside other calls; an OFFSET run on from a name.
 - Review round 4's repros keep main's answers and counts: a failed or held computed OFFSET beside a successful one or
   beside other reference calls, a chosen union or a range of a name in a LET binding, and a cell run on from a digit or
   dot in a condition.

@@ -2,9 +2,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { mayResolveComputedOffset } from "../../src/engine/computedOffsetRule.ts";
 
-const FUNCTIONS = new Set(["IF", "CHOOSE", "INDEX", "OFFSET", "LET", "RAND", "LHS", "SAMPLE", "SPARKLINE", "INDIRECT", "SUM", "TRUE", "FALSE", "LOG10"]);
-const isFunctionName = (name: string): boolean => FUNCTIONS.has(name);
-
 describe("mayResolveComputedOffset", () => {
   it("permits choosing, logical and reference calls deciding by written values over cells and bound names", () => {
     [
@@ -13,15 +10,16 @@ describe("mayResolveComputedOffset", () => {
       "OFFSET(INDEX(A1:A4,IF(TRUE,2)),0,0)",
       "OFFSET(OFFSET(IF(TRUE,A1),1,0),1,0)",
       "OFFSET(LET(x,B2,x),1,0)",
+      "OFFSET(LET(a,A1,b_c,IF(TRUE,a),b_c),1,0)",
       "OFFSET(INDEX((A1:A2,A3:A4),1,1,IF(1<0.5,1,2)),0,0)",
       "OFFSET(IF(NOT(FALSE),$A2,A$3),0,0,2,1)",
       "OFFSET(IFS(FALSE,A1,AND(TRUE,1<2),A2),0,0)",
       "OFFSET(SWITCH(2,1,A1,2,A2,A3),IF(TRUE,1),0)",
       "OFFSET(IF(TRUE,LOG10),0,0)",
-    ].forEach((text) => assert.equal(mayResolveComputedOffset(text, isFunctionName), true, text));
+    ].forEach((text) => assert.equal(mayResolveComputedOffset(text), true, text));
   });
 
-  it("refuses a cell or name it decides by, a value, comparison, chosen union or named range it answers, which may read a cell", () => {
+  it("refuses a cell or name it decides by; a value, comparison, chosen union or named range it answers", () => {
     [
       "OFFSET(IF(C1,A1,A2),1,0)",
       "OFFSET(IF(A1>0,A1,A2),0,0)",
@@ -44,7 +42,7 @@ describe("mayResolveComputedOffset", () => {
       "OFFSET(IF(1$A$13,A1,A1),0,0)",
       "OFFSET(IF(1A13,A1,A1),0,0)",
       "OFFSET(IF(.A13,A1,A1),0,0)",
-    ].forEach((text) => assert.equal(mayResolveComputedOffset(text, isFunctionName), false, text));
+    ].forEach((text) => assert.equal(mayResolveComputedOffset(text), false, text));
   });
 
   it("refuses a draw, a sampler or chart, a catcher, any other call, a sheet, text, an array or arithmetic", () => {
@@ -63,6 +61,23 @@ describe("mayResolveComputedOffset", () => {
       "OFFSET(IF(TRUE,税率),0,0)",
       "OFFSET(IF(TRUE,LHS),0,0)",
       "OFFSET(IF(TRUE,A1),0,0",
-    ].forEach((text) => assert.equal(mayResolveComputedOffset(text, isFunctionName), false, text));
+    ].forEach((text) => assert.equal(mayResolveComputedOffset(text), false, text));
+  });
+});
+
+describe("mayResolveComputedOffset over names", () => {
+  it("refuses a name no LET binds, a LET name a cell could be read in, and any name run on with a cell", () => {
+    [
+      "OFFSET(LET(x,A13foo,A1),0,0)",
+      "OFFSET(LET(x,_A13,A1),0,0)",
+      "OFFSET(LET(x,foo.A13,A1),0,0)",
+      "OFFSET(LET(x,A13_,A1),0,0)",
+      "OFFSET(LET(x,\\A13,A1),0,0)",
+      "OFFSET(LET(x,IF(TRUE,foo.A13),A1),0,0)",
+      "OFFSET(IF(TRUE,rate),0,0)",
+      "OFFSET(LET(x1,A1,x1),0,0)",
+      "OFFSET(LET(x,A1,y),0,0)",
+      "OFFSET(LET(x,y,A1,y,A2,x),0,0)",
+    ].forEach((text) => assert.equal(mayResolveComputedOffset(text), false, text));
   });
 });

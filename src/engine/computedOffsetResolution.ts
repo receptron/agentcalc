@@ -11,12 +11,12 @@ import { blankedLiterals } from "./percentOperator";
 import { computesAnOffsetBase, heldBackPositions } from "./pieceByPieceCalls";
 import { joinedOnSheets } from "./rangeOperandBrackets";
 import { besideRangeOperator } from "./rangeOperandValues";
-import { closingBracket, closingBrackets, resolvedCall } from "./referenceCalls";
+import { closingBrackets, resolvedCall } from "./referenceCalls";
 import type { ReferenceOf } from "./referenceOf";
-import { functionRegistry } from "./registry";
 import { isSoleReference } from "./spillCandidate";
 
 const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
+const OFFSET_RUN_ON = /[\w.$\\]OFFSET\s*\(/i;
 
 /** The OFFSET calls in `formula` whose reference a call computes, each with where it starts and ends. */
 function computedOffsetCalls(formula: string, blanked: string): { start: number; end: number; call: string }[] {
@@ -27,32 +27,38 @@ function computedOffsetCalls(formula: string, blanked: string): { start: number;
     .filter(({ call }) => computesAnOffsetBase(blankedLiterals(call)));
 }
 
-/** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead
- *  (computedOffsetRule.ts, which judges those inside it) and is read where it stands: not in an argument read only when
- *  needed, nor in a call refused for its argument count. */
-export function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
+/** The computed OFFSET calls in `formula` not inside another, each resolved whole with what it holds. */
+function outermostComputedOffsets(formula: string, blanked: string): { start: number; end: number; call: string }[] {
   const calls = computedOffsetCalls(formula, blanked);
-  const held = heldBackPositions(blanked);
-  const outermost = calls.filter(({ start, end }) => !calls.some((other) => other.start < start && end <= other.end));
-  return outermost.every(({ start, call }) => {
-    const readsHere = held[start] !== true && !standsUnread(blanked, start);
-    return readsHere && mayResolveComputedOffset(call, (name) => functionRegistry.hasFunction(name));
-  });
+  return calls.filter(({ start, end }) => !calls.some((other) => other.start < start && end <= other.end));
 }
 
-/** `formula` with each OFFSET whose reference a call computes replaced by the reference it names, innermost first, read
- *  through `referenceOf`; null where any names no single reference, so the whole formula is read as before (#N/A,
- *  #NAME?, an error its other calls would otherwise answer ahead of it). */
+/** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead
+ *  (computedOffsetRule.ts, which judges those inside it) and is read where it stands: not in an argument read only when
+ *  needed, nor in a call refused for its argument count. An OFFSET run on from another name is never one of them, so its
+ *  formula is refused. */
+export function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
+  const held = heldBackPositions(blanked);
+  return (
+    !OFFSET_RUN_ON.test(blanked) &&
+    outermostComputedOffsets(formula, blanked).every(({ start, call }) => {
+      const readsHere = held[start] !== true && !standsUnread(blanked, start);
+      return readsHere && mayResolveComputedOffset(call);
+    })
+  );
+}
+
+/** `formula` with each outermost OFFSET whose reference a call computes replaced by the reference it names, read through
+ *  `referenceOf`, last first so earlier places hold; null where any names no single reference, so the whole formula is
+ *  read as before (#N/A, #NAME?, an error its other calls would otherwise answer ahead of it). */
 export function withComputedOffsetsResolved(formula: string, context: EvaluatorContext, referenceOf: ReferenceOf): string | null {
-  const starts = matchesStartingNames(blankedLiterals(formula), OFFSET_CALL);
-  return starts.reduceRight<string | null>((text, { index = 0, 0: opening }) => {
-    const open = index + opening.length - 1;
-    const close = text === null ? -1 : closingBracket(blankedLiterals(text), open);
-    if (text === null || close === -1 || !computesAnOffsetBase(blankedLiterals(text.slice(index, close + 1)))) return text;
-    const reference = resolvedCall("OFFSET", text.slice(open + 1, close), context, referenceOf);
+  const calls = outermostComputedOffsets(formula, blankedLiterals(formula));
+  return calls.reduceRight<string | null>((text, { start, end, call }) => {
+    if (text === null) return null;
+    const reference = resolvedCall("OFFSET", call.slice(call.indexOf("(") + 1, -1), context, referenceOf);
     if (!isSoleReference(reference)) return null;
-    const [before, after] = [text.slice(0, index), text.slice(close + 1)];
-    const onSheets = besideRangeOperator(text, index, close + 1) ? joinedOnSheets(before, reference, after, context.currentSheet ?? null) : null;
+    const [before, after] = [text.slice(0, start), text.slice(end)];
+    const onSheets = besideRangeOperator(text, start, end) ? joinedOnSheets(before, reference, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + reference + after;
   }, formula);
 }

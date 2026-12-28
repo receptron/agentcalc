@@ -5,9 +5,10 @@
  * SWITCH, LET, INDEX, OFFSET) and logical ones (AND, OR, NOT), so it draws, reads the clock, charts and calls back
  * nothing; every value it decides by (a condition, an index, a position, a move) is written, logicals, numbers and
  * comparisons only, so it reads no cell's value, which could close a circle or coerce text against the clock's year;
- * what they answer is only a cell, a range of two cells, a name or a permitted call, never a value or comparison, and a
+ * what they answer is only a cell, a range of two cells, a LET's own name or a permitted call, never a value, comparison
+ * or other name (which could read a cell where no reference is bound to it), and a
  * bracketed union only as INDEX's area, so no binding reads one as a value; it holds no text, array or arithmetic and
- * names no sheet, so a missing sheet keeps its #REF!. Pure: whether a name is a function's is injected.
+ * names no sheet, so a missing sheet keeps its #REF!. Pure.
  */
 
 import { parseFunctionArgs } from "./expressionText";
@@ -35,12 +36,13 @@ const DECISION_PIECE = /\s+|\d+(?:\.\d+)?(?![\w.$])|(?:TRUE|FALSE)(?![\w.$(])|([
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
 // A call written whole from its first character: its name and the `(` opening it.
 const CALL_START = /^([A-Za-z_\\][\w.]*)\s*\(/;
-// A name written alone, no anchors: a cell, or a LET's or other name.
-const BARE_NAME = /^[A-Za-z_\\][\w.]*$/;
+// A LET name: letters and underscores only, so no cell can be read in it.
+const LET_NAME = /^[A-Za-z_]+$/;
 const RANGE_OPERATOR = ":";
 const BRACKET_STEP: Readonly<Record<string, number>> = { "(": 1, ")": -1 };
 
-type IsFunctionName = (name: string) => boolean;
+// The LET names in scope, upper-cased.
+type Names = ReadonlySet<string>;
 
 /** Index of the `)` closing the bracket opening at `open` of text holding no literal, or -1. */
 function closeOf(text: string, open: number): number {
@@ -76,38 +78,51 @@ function wholeCall(text: string): { name: string; args: string[] } | null {
   return { name: (start[1] ?? "").toUpperCase(), args: parseFunctionArgs(text.slice(open + 1, -1)) };
 }
 
-/** Whether a reference written alone is a cell, a range of two cells, or a name no function has. */
-function isWrittenReference(arg: string, isFunctionName: IsFunctionName): boolean {
+/** Whether a reference written alone is a cell, a range of two cells, or a LET name in scope. */
+function isWrittenReference(arg: string, names: Names): boolean {
   const ends = arg.split(RANGE_OPERATOR);
   if (ends.length > 1) return ends.length === 2 && ends.every((end) => CELL.test(end));
-  return CELL.test(arg) || (BARE_NAME.test(arg) && !isFunctionName(arg.toUpperCase()));
+  return CELL.test(arg) || names.has(arg.toUpperCase());
 }
 
 /** Whether an answered argument can only answer a reference: a written reference, a bracketed one, a bracketed union
  *  of them where INDEX picks its area (`unions`), or a permitted call, judged in turn. No value or comparison in it reads
  *  a cell, and no chosen union is read as a value. */
-function answersReference(written: string, isFunctionName: IsFunctionName, unions = false): boolean {
+function answersReference(written: string, names: Names, unions = false): boolean {
   const arg = written.trim();
   if (arg.startsWith("(") && closeOf(arg, 0) === arg.length - 1) {
     const pieces = parseFunctionArgs(arg.slice(1, -1));
-    return (pieces.length === 1 || unions) && pieces.every((piece) => answersReference(piece, isFunctionName));
+    return (pieces.length === 1 || unions) && pieces.every((piece) => answersReference(piece, names));
   }
-  if (isWrittenReference(arg, isFunctionName)) return true;
+  if (isWrittenReference(arg, names)) return true;
   const call = wholeCall(arg);
-  return call !== null && isPermittedCall(call.name, call.args, isFunctionName);
+  return call !== null && isPermittedCall(call.name, call.args, names);
+}
+
+/** Whether `LET(args)` is permitted: each name a LET_NAME, each binding and the calculation answering only references,
+ *  read with the names bound before it. */
+function isPermittedLet(args: readonly string[], names: Names): boolean {
+  const bound = new Set(names);
+  return args.every((written, at) => {
+    const arg = written.trim();
+    if (at % 2 === 1 || at === args.length - 1) return answersReference(arg, bound);
+    bound.add(arg.toUpperCase());
+    return LET_NAME.test(arg);
+  });
 }
 
 /** Whether the call `name(args)` is permitted: one of DECIDING_ARGUMENTS, deciding by written values alone and answering
  *  only references. */
-function isPermittedCall(name: string, args: readonly string[], isFunctionName: IsFunctionName): boolean {
+function isPermittedCall(name: string, args: readonly string[], names: Names): boolean {
   const decides = DECIDING_ARGUMENTS[name];
   if (decides === undefined || !Object.hasOwn(DECIDING_ARGUMENTS, name)) return false;
+  if (name === "LET") return isPermittedLet(args, names);
   const unionsAt = (at: number): boolean => name === "INDEX" && at === 0;
-  return args.every((arg, at) => (decides(at, args.length) ? isWrittenDecision(arg) : answersReference(arg, isFunctionName, unionsAt(at))));
+  return args.every((arg, at) => (decides(at, args.length) ? isWrittenDecision(arg) : answersReference(arg, names, unionsAt(at))));
 }
 
 /** Whether the OFFSET call `text` may be resolved ahead, as the header says. */
-export function mayResolveComputedOffset(text: string, isFunctionName: IsFunctionName): boolean {
+export function mayResolveComputedOffset(text: string): boolean {
   const call = REFUSED_CHARACTERS.test(text) ? null : wholeCall(text.trim());
-  return call?.name === "OFFSET" && isPermittedCall(call.name, call.args, isFunctionName);
+  return call?.name === "OFFSET" && isPermittedCall(call.name, call.args, new Set());
 }

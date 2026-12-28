@@ -299,6 +299,27 @@ describe("an OFFSET whose computed reference computedOffsetRule.ts does not perm
   });
 });
 
+describe("an OFFSET failing over a computed reference, run on from a name, or bound to an unbound name (#638)", () => {
+  // Each answer is origin/main's: an outer OFFSET failing over a computed inner one, or an OFFSET run on from a name.
+  it("reads no other reference call ahead beside a failing outer OFFSET or an OFFSET run on from a name", () => {
+    expectAnswers([
+      ["=SUM(A1:INDEX(A1:A4,2),OFFSET(OFFSET(IF(TRUE,A1),0,0),0,0,0))", "#VALUE!"],
+      ["=SUM(A1:INDEX(A1:A4,2),IF(TRUE,1,$OFFSET(IFS(FALSE,A1),0,0)))", "#VALUE!"],
+      ["=SUM(A1:INDEX(A1:A4,2),IF(TRUE,1,.OFFSET(IFS(FALSE,A1),0,0)),OFFSET(IF(TRUE,A1),0,0))", "#VALUE!"],
+    ]);
+    assert.equal(callsOf("SPARKLINE", "=SUM(OFFSET(OFFSET(IF(TRUE,A1),0,0),0,0,0):OFFSET(A1,SPARKLINE(A1:A2),0))"), 0);
+    assert.equal(callsOf("SUM", "=SUM(OFFSET(OFFSET(IF(TRUE,A1),0,0),0,0,0):OFFSET(A1,A13,0))"), 1);
+  });
+
+  it("keeps a failed left end's error past a LET binding to a name no LET binds, taken or not", () => {
+    ["=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,A13foo,A1),0,0))", "=SUM(OFFSET(A1,1/0,0):OFFSET(LET(x,IF(TRUE,foo.A13),A1),0,0))"].forEach((formula) => {
+      assert.deepEqual(answer(formula), "#DIV/0!", formula);
+      assert.equal(callsOf("SUM", formula), 1, formula);
+    });
+    assert.deepEqual(answer("=SUM(A1:OFFSET(IF(TRUE,A1,OFFSET(LET(x,A13foo,A1),0,0)),0,0))"), "#VALUE!");
+  });
+});
+
 describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638)", () => {
   it("reads the formula's own cell (A13) as a reference only, as written out", () => {
     assert.deepEqual(answer("=ROWS(OFFSET(IF(TRUE,A13),0,0):A13)"), answer("=ROWS(A13:A13)"));
