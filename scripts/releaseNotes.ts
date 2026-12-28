@@ -6,24 +6,22 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 // A closing fence carries nothing after its marker but spaces.
 const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
-/** Whether each line is part of a fenced code block: its opening fence, its body, or its closing fence. */
-const linesInFences = (lines: string[]): boolean[] => {
+/** Each line's heading text, or null for a line that is no heading or sits in a fenced code block. */
+const headingsOutsideFences = (lines: string[]): (string | null)[] => {
   const state = { fence: "" };
   return lines.map((line) => {
     if (state.fence !== "") {
       const closing = CLOSING_FENCE.exec(line)?.[1];
       if (closing !== undefined && closing[0] === state.fence[0] && closing.length >= state.fence.length) state.fence = "";
-      return true;
+      return null;
     }
-    state.fence = FENCE.exec(line)?.[1] ?? "";
-    return state.fence !== "";
+    const marker = FENCE.exec(line)?.[1];
+    if (marker !== undefined) {
+      state.fence = marker;
+      return null;
+    }
+    return SECTION_HEADING.exec(line)?.[1] ?? null;
   });
-};
-
-/** Each line's heading text, or null for a line that is no heading or sits in a fenced code block. */
-const headingsOutsideFences = (lines: string[]): (string | null)[] => {
-  const inFence = linesInFences(lines);
-  return lines.map((line, index) => (inFence[index] === true ? null : (SECTION_HEADING.exec(line)?.[1] ?? null)));
 };
 
 /** The body of `## <version>` in a ChangeLog, blank lines at either end dropped; null when there is no such section or it is empty. */
@@ -85,12 +83,15 @@ export const githubAnchor = (heading: string): string =>
 
 // An entry starts at an unindented list item or heading; any other line, a lazy continuation or a quote, stays with the entry above.
 const ENTRY_START = /^(?:[-*+]|\d{1,9}[.)]|#{1,6})(?:[ \t]|$)/;
+// A line that may open a block running on past a cut: a fence marker anywhere in it, or an HTML block or comment.
+const BLOCK_OPENER = /`{3}|~{3}|^\s*</;
 
-/** The line index after each top-level entry of a section; a fenced block never splits. */
-const entryEnds = (lines: string[]): number[] => {
-  const inFence = linesInFences(lines);
-  const starts = lines.flatMap((line, index) => (index > 0 && inFence[index] !== true && ENTRY_START.test(line) ? [index] : []));
-  return [...starts, lines.length];
+/** The line index after each entry of the leading run of entries none of whose lines may open a block: the only places a cut cannot leave one open. */
+const cutPoints = (lines: string[]): number[] => {
+  const starts = [0, ...lines.flatMap((line, index) => (index > 0 && ENTRY_START.test(line) ? [index] : []))];
+  const ends = [...starts.slice(1), lines.length];
+  const firstUnplain = starts.findIndex((start, entry) => lines.slice(start, ends[entry]).some((line) => BLOCK_OPENER.test(line)));
+  return firstUnplain === -1 ? ends : ends.slice(0, firstUnplain);
 };
 
 /** The largest index below `count` that `accepted` holds for, or -1; `accepted` must hold for every index below one it holds for. */
@@ -107,7 +108,7 @@ const lastAccepted = (count: number, accepted: (index: number) => boolean): numb
 /** The longest run of whole entries from the top that `fits` accepts, or "" when not even the first does; `fits` must accept any shorter run. */
 export const leadingEntries = (section: string, fits: (body: string) => boolean): string => {
   const lines = section.split(/\r?\n/);
-  const ends = entryEnds(lines);
+  const ends = cutPoints(lines);
   // Built per probe rather than all at once: every prefix of a long section together runs to gigabytes.
   const bodyTo = (index: number): string => lines.slice(0, ends[index]).join("\n").trimEnd();
   const last = lastAccepted(ends.length, (index) => fits(bodyTo(index)));

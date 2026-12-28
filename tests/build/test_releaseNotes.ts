@@ -106,7 +106,21 @@ const NPM = "📦 npm: [`agentcalc@1.1.0`](https://www.npmjs.com/package/agentca
 const POINTER = `The full notes for 1.1.0 are in the [ChangeLog](${URL}).`;
 // Longer than the pointer to the ChangeLog, so that dropping this entry is what brings the notes within a budget.
 const LONG_ENTRY_LENGTH = 1000;
-const ENTRIES = ["- First entry.", "  continued.", "- Second.", "", "  ```", "- not an entry", "  ```", `- Third ${"x".repeat(LONG_ENTRY_LENGTH)}.`];
+const ENTRIES = [
+  "- First entry.",
+  "  continued.",
+  "- Second.",
+  "> quoted",
+  `- Third ${"x".repeat(LONG_ENTRY_LENGTH)}.`,
+  "  ```",
+  "  code",
+  "  ```",
+  "- Fourth.",
+];
+const FIRST = ENTRIES.slice(0, 2).join("\n");
+const FIRST_TWO = ENTRIES.slice(0, 4).join("\n");
+// The limit GitHub's refusal states ("maximum is 125000 characters"), kept apart from the constant under test.
+const GITHUB_STATED_LIMIT = 125_000;
 const SECTION = ENTRIES.join("\n");
 // Enough that every prefix held at once would run to gigabytes; four characters per entry.
 const DENSE_ENTRIES = 40_000;
@@ -124,10 +138,9 @@ describe("releaseNotes", () => {
   });
   it("past the budget, keeps whole entries from the top, the ChangeLog link and the npm link", () => {
     const full = fullReleaseNotes(SECTION, "agentcalc", "1.1.0");
-    const firstTwo = ENTRIES.slice(0, 7).join("\n");
-    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, full.length - 1), shortened(firstTwo));
-    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, shortened(firstTwo).length), shortened(firstTwo));
-    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, shortened(firstTwo).length - 1), shortened(ENTRIES.slice(0, 2).join("\n")));
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, full.length - 1), shortened(FIRST_TWO));
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, shortened(FIRST_TWO).length), shortened(FIRST_TWO));
+    assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, shortened(FIRST_TWO).length - 1), shortened(FIRST));
     assert.equal(releaseNotes(SECTION, "agentcalc", "1.1.0", URL, 0), shortened(""));
   });
   it("at every budget, is the full notes exactly when they fit, and otherwise fits whenever the pointer and npm link alone do", () => {
@@ -139,7 +152,7 @@ describe("releaseNotes", () => {
     });
   });
   it("budgets below GitHub's limit, so a section of any length makes a body GitHub accepts", () => {
-    assert.ok(RELEASE_NOTES_BUDGET < GITHUB_RELEASE_BODY_LIMIT);
+    assert.ok(RELEASE_NOTES_BUDGET < GITHUB_RELEASE_BODY_LIMIT && GITHUB_RELEASE_BODY_LIMIT <= GITHUB_STATED_LIMIT);
     const long = Array.from({ length: GITHUB_RELEASE_BODY_LIMIT / 10 }, (_, index) => `- Entry ${index}.`).join("\n");
     const notes = releaseNotes(long, "agentcalc", "1.1.0", URL);
     assert.ok(notes.length <= RELEASE_NOTES_BUDGET);
@@ -148,9 +161,13 @@ describe("releaseNotes", () => {
 });
 
 describe("leadingEntries", () => {
-  it("cuts only between top-level entries, never inside one or inside a fenced block", () => {
+  it("cuts only between top-level entries, and never past the first that may open a block", () => {
     const cuts = new Set(Array.from({ length: SECTION.length + 1 }, (_, length) => leadingEntries(SECTION, (body) => body.length <= length)));
-    assert.deepEqual([...cuts], ["", ENTRIES.slice(0, 2).join("\n"), ENTRIES.slice(0, 7).join("\n"), SECTION]);
+    assert.deepEqual([...cuts], ["", FIRST, FIRST_TWO]);
+    assert.equal(
+      leadingEntries(SECTION, () => true),
+      FIRST_TWO,
+    );
   });
   it('answers "" for an empty section or when nothing fits', () => {
     assert.equal(
@@ -166,7 +183,7 @@ describe("leadingEntries", () => {
     const upTo = (limit: number) => (body: string) => body.length <= limit;
     assert.equal(leadingEntries("- one\ncontinued\n- two", upTo("- one\ncontinued".length)), "- one\ncontinued");
     assert.equal(leadingEntries("- one\ncontinued\n- two", upTo("- one\ncontinued".length - 1)), "");
-    assert.equal(leadingEntries("> ~~~\n> - code\n> ~~~\n- next", upTo("> ~~~\n> - code\n> ~~~".length)), "> ~~~\n> - code\n> ~~~");
+    assert.equal(leadingEntries("> quote\n> - inner\n- next", upTo("> quote\n> - inner".length)), "> quote\n> - inner");
     assert.equal(leadingEntries("- a\n> quoted\n\n1. b\n## H\n* c", upTo("- a\n> quoted\n\n1. b".length)), "- a\n> quoted\n\n1. b");
   });
   it("finds the cut in a section of very many short entries", () => {
@@ -176,10 +193,23 @@ describe("leadingEntries", () => {
       lines.slice(0, DENSE_ENTRIES / 4).join("\n"),
     );
   });
-  it("keeps a top-level fence and the lines inside it with the entry before it", () => {
+  it("never cuts after an entry with a fence marker or an HTML block, nested, quoted or inline", () => {
+    for (const section of [
+      "- first\n\n    ~~~\n    code\n  ~~~\n\n~~~\n- inside\n~~~\n- last",
+      "> ~~~\n> - code\n> ~~~\n- next",
+      "- a ``` b\n\n```\n- inside\n```\n- last",
+      "```\n- inside\n```\n- last",
+      "<details>\n\n- inside\n\n</details>\n- last",
+    ]) {
+      assert.equal(
+        leadingEntries(section, () => true),
+        "",
+        section,
+      );
+    }
     assert.equal(
-      leadingEntries("- a\n```\n- b\n```\n- c", (body) => !body.includes("- c")),
-      "- a\n```\n- b\n```",
+      leadingEntries("- a\n- first\n\n<!--\n- hidden\n-->\n- next", () => true),
+      "- a",
     );
   });
 });
