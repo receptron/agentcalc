@@ -23,6 +23,13 @@ tracker (a read noted per place for a table being calculated, a probe that calcu
 as before; bounding that needs an area-level note in the spill tracker. A missing sheet is also still asked place by
 place (`blankPastSheet` answers null for it). Both stay on #936.
 
+What is bounded is the number of checks: at most a few skip checks and past-sheet questions per row of the reference,
+plus one per stored place, where main asked one per place. The cost of each check is as on main and depends on the
+rest of the workbook: the spill-candidate lookup behind `blankPastSheet` and `ensureSpillsReaching` grows with the
+formulas that may spill, and the sheet-name resolution behind `rowHidingReader` with the workbook's sheets. Bounding
+those is a change to `sheetSpills.ts` and to sheet-name resolution, left on #936. The cell being calculated is matched
+apart by its coordinates alone, which can add a check or two to a row of another sheet, never change one.
+
 ## Change
 
 - `subtotalRanges.ts` `rangesWithout(ref, isSkipped, blankAt)`: per row, when `blankAt` holds at the row's last place
