@@ -131,6 +131,13 @@ const LIFTED = [
   "=IF(@,RAND(),0)",
   "=@*RAND()",
 ];
+// What the spill refusal answers and draws for each of LIFTED, as on main before the layout refusal existed: the first
+// element read once, a loop through the cell found there or in a range read, any other failure left to its element.
+const [LOOP, SPILL] = ["#REF!", "#SPILL!"];
+const SPILL_REFUSALS = [LOOP, LOOP, SPILL, SPILL, SPILL, LOOP, SPILL, SPILL, SPILL, SPILL].map((answer, at) => ({
+  answer,
+  draws: at === LIFTED.indexOf("=ROUND(@,RAND())") || at === LIFTED.indexOf("=@*RAND()") ? 1 : 0,
+}));
 const STORED: SheetData = { name: "S", data: [[0, 1]] };
 
 /** What `formula` answers in row `row` of sheet F, `@` written as `reference` and `~` as its own cell, and its draws. */
@@ -148,8 +155,7 @@ describe("what comes before the layout refusal", () => {
       refused,
       spilled.map(({ answer, draws }) => ({ answer: answer === "#SPILL!" ? NUM : answer, draws })),
     );
-    assert.ok(refused.some(({ answer }) => answer === NUM) && refused.some(({ answer }) => answer === "#REF!"));
-    assert.ok(refused.some(({ draws }) => draws > 0));
+    assert.deepEqual(spilled, SPILL_REFUSALS);
   });
 
   it("a sheet the workbook lacks answers #REF! when read whole or as the formula's own operand", () => {
