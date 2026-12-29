@@ -19,8 +19,10 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("Q1!A1>0", "Data!"), "Q1!A2>0");
   });
 
-  it("a 3-D span and a book's sheet", () => {
-    assert.equal(shiftedOne("SUM(Q1:Q3!B2)"), "SUM(Q1:Q3!B3)");
+  it("a 3-D span the engine reads, its ends bare or quoted, and a book's sheet", () => {
+    assert.equal(shiftedOne("SUM(Jan:Mar!B2)"), "SUM(Jan:Mar!B3)");
+    assert.equal(shiftedOne("SUM('Data A1':End!B2)", "Data!"), "SUM('Data A1':End!B3)");
+    assert.equal(shiftedOne("SUM(Jan:'End A1'!B2)", "Data!"), "SUM(Jan:'End A1'!B3)");
     assert.equal(shiftedOne("[Book1]Q1!B2"), "[Book1]Q1!B3");
   });
 
@@ -28,11 +30,17 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("SUM(Plain!A1:Plain!A1)"), "SUM(Plain!A2:Plain!A2)");
     assert.equal(shiftedOne("Q1!B2:Q1!B3", "Data!"), "Q1!B3:Q1!B4");
     assert.equal(shiftedOne("A1:B1:Plain!C1"), "A2:B2:Plain!C2");
+    assert.equal(shiftedOne("SUM(C2:Data!C2)", "Data!"), "SUM(Data!C3:Data!C3)");
+  });
+
+  it("a span start spelled as a cell, which the engine reads as a cell", () => {
+    assert.equal(shiftedOne("SUM(Q1:Q3!B2)"), "SUM(Q2:Q3!B3)");
   });
 
   it("a quoted sheet name, with an apostrophe written twice or a quote inside", () => {
     assert.equal(shiftedOne("'Data A1'!$A$1>0"), "'Data A1'!$A$1>0");
     assert.equal(shiftedOne("'It''s A1'!A1", "Data!"), "'It''s A1'!A2");
+    assert.equal(shiftedOne("'A1''B2'!C3"), "'A1''B2'!C4");
     assert.equal(shiftedOne("'A1'!B2+'Q1:Q3'!C3"), "'A1'!B3+'Q1:Q3'!C4");
     assert.equal(shiftedOne(`'a"b A1'!B2+C3`), `'a"b A1'!B3+C4`);
   });
@@ -54,14 +62,17 @@ describe("shiftRelativeRows still moves cells", () => {
     assert.equal(shiftedOne("SUM(T[Q'#1])+C2", "Data!"), "SUM(T[Q'#1])+Data!C3");
     assert.equal(shiftedOne("T[Q'#1]+'Data A1'!C2"), "T[Q'#1]+'Data A1'!C3");
     assert.equal(shiftedOne("A1&'B2"), "A2&'B3");
+    assert.equal(shiftedOne(`SUM(T[Q'#1])+C2+LEN("'!")+D2`, "Data!"), `SUM(T[Q'#1])+Data!C3+LEN("'!")+Data!D3`);
+    assert.equal(shiftedOne("T[A1!]"), "T[A2!]");
+    assert.equal(shiftedOne(`'abc "A1" B2`), `'abc "A1" B3`);
   });
 });
 
 const COLUMNS = ["A", "Q", "R", "AB", "XFD"] as const;
 const LAST_ROW = 20;
-const SHEETS = ["Q1", "A1", "R1C1", "XFD1048576", "Data", "Q1:Q3", "'Data A1'", "'It''s A1'", "'A1'", "'Q1:Q3'"] as const;
-// A 3-D span after a range's `:` (`A1:Q1:Q3!B2`) reads as the cells main moved, so a range's ends name one sheet each.
-const ONE_SHEET = SHEETS.filter((sheet) => !/^[^']*:/.test(sheet));
+const SHEETS = ["Q1", "A1", "R1C1", "XFD1048576", "Data", "Jan:Mar", "'Data A1':End", "Jan:'End A1'", "'Data A1'", "'It''s A1'", "'A1'", "'Q1:Q3'"] as const;
+// A range's ends name one sheet each: a 3-D span after a range's `:` is not one the engine reads.
+const ONE_SHEET = SHEETS.filter((sheet) => !sheet.replace(/'[^']*'/g, "").includes(":"));
 const TEXTS = ['"A1"', '"Q1!A1"', `"it's A1"`, "T[Q'#1]"] as const;
 const JOINS = ["+", ">", "&", ",", " "] as const;
 const MOST_PARTS = 5;
@@ -90,6 +101,11 @@ function qualifiedRangePart(random: Random): Part {
   return { written: `${first.written}:${last.written}`, moved: (rows) => `${first.moved(rows)}:${last.moved(rows)}` };
 }
 
+function endQualifiedRangePart(random: Random): Part {
+  const [first, last] = [cellPart(random), sheetCellPart(random, ONE_SHEET)];
+  return { written: `${first.written}:${last.written}`, moved: (rows) => `${first.moved(rows)}:${last.moved(rows)}` };
+}
+
 function rangePart(random: Random): Part {
   const [first, last] = [cellPart(random), cellPart(random)];
   return { written: `${first.written}:${last.written}`, moved: (rows) => `${first.moved(rows)}:${last.moved(rows)}` };
@@ -100,7 +116,7 @@ function textPart(random: Random): Part {
   return { written: text, moved: () => text };
 }
 
-const partOf = (random: Random): Part => pick(random, [cellPart, sheetCellPart, rangePart, qualifiedRangePart, textPart])(random);
+const partOf = (random: Random): Part => pick(random, [cellPart, sheetCellPart, rangePart, qualifiedRangePart, endQualifiedRangePart, textPart])(random);
 
 describe("shiftRelativeRows over generated criteria", () => {
   const seed = Number(process.env["CRITERIA_SHIFT_SEED"] ?? Date.now() % 1_000_000);

@@ -15,14 +15,19 @@ qualifier, bare or quoted, matched as a cell.
 
 ## Fix
 
-- The formula is scanned in pieces, as `bracketContents.ts` does. Kept as written: a text literal (`""`
-  inside), a quoted sheet name followed by its `!` (`''` or a `"` inside), and a bare sheet name that
-  `bareSheetNameAt` reads, before its `!` or opening a 3-D span (`Q1:Q3!`).
-- A bare name that opens a 3-D span right after a `!` or a range's `:` is a cell, not a sheet:
-  `Plain!A1:Plain!A2` and `A1:B1:Plain!C1` move both cells, as on main.
-- Any other `'`, such as a table column's escape (`T[Q'#1]`), is code, as on main.
-- Every other match is moved and prefixed exactly as before. One scan marks the kept offsets, so the work
-  stays linear in the formula's length.
+The rule is stated as what is kept, not as the forms that must move (round 2 was the third finding on one
+rule). The formula is scanned once, in pieces; a piece is kept as written only when it is:
+
+- a text literal (`""` inside);
+- a sheet qualifier: a sheet name directly before its `!`, bare (`Q1!`) or quoted (`'Data A1'!`, `''` or a
+  `"` inside); or a 3-D span the engine itself reads (`Jan:Mar!`, `'Data A1':End!`, `Jan:'End'!`), whose
+  bare ends are not spelled as cells (`isCellLikeSpanEnd`, the rule `threeDReferences.ts` applies, now in
+  `sheetReference.ts`).
+
+Everything else is code and moves exactly as before, so `Q1:Q3!B2` moves `Q1` (the engine reads it as a
+cell), `C2:Data!C2` and `Plain!A1:Plain!A2` move both cells, and a table's brackets (`T[Q'#1]`, `T[A1!]`)
+are code read whole, their `'` an escape. Where each `'` closes is computed once from the end, and a `[`
+that never closes stops bracket searches, so the scan stays linear in the formula's length.
 
 ## Scope
 
@@ -34,6 +39,7 @@ Only `shiftRelativeRows`; its one caller (`computedTest` in `database.ts`) is un
 - Old and new side by side over generated criteria: identical on every formula without a sheet name; on
   formulas with sheet names, new equals old run with each sheet name swapped for a harmless name and swapped
   back.
-- `tests/engine/test_criteriaShift.ts`: sheet names kept (bare `Q1`, `A1`, `R1C1`, `XFD1048576`, 3-D and book
-  forms, quoted with `''` and `"`), cells still moved (qualified range ends, chained ranges, table escapes),
+- `tests/engine/test_criteriaShift.ts`: sheet names kept (bare `Q1`, `A1`, `R1C1`, `XFD1048576`, 3-D spans with
+  bare or quoted ends, book forms, quoted with `''` and `"`), cells still moved (qualified and partly
+  qualified range ends, chained ranges, a cell-like span start, table escapes, an unclosed `'`),
   a generated check against an independent oracle built from the parts, and the DSUM case end to end. The kept-name tests and the generated check fail on main.
