@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { rangeChainCallEnds } from "../../src/engine/rangeChainCallEnds.ts";
+import { readsInTurn } from "../../src/engine/rangeChainReadAhead.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -132,6 +133,64 @@ describe("a range chain ending at a drawn reference call (#823)", () => {
   });
 });
 
+describe("a formula a range chain read in turn shares with other readings (#823)", () => {
+  const picked = "A1:INDEX(A1:A4,1+INT(3*RAND()))";
+  const chosen = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
+  const offset = "OFFSET(A1,INT(3*RAND()),0)";
+  const SCRIPT = [0.9, 0.1, 0.6, 0.2];
+  const expectAnswers = (rows: readonly (readonly [string, CellValue, number])[]): void =>
+    rows.forEach(([formula, answer, draws]) => assert.deepEqual(answerOf(formula, SCRIPT), { answer, draws }, formula));
+
+  it("reads a chain a call lifts over once, before the lift", () => {
+    expectAnswers([
+      [`=SUM(ABS(${picked}))+RAND()`, 6.1, 2],
+      [`=SUM(INT(A1:${offset}))+RAND()`, 6.1, 2],
+    ]);
+  });
+
+  it("keeps the read-ahead for a chain inside a union and for a drawing call no reader takes in turn", () => {
+    expectAnswers([
+      [`=SUM((${picked},A1))+RAND()`, 7.1, 2],
+      [`=SUM((A1:${offset},A1))`, 7, 1],
+      [`=SUM(${picked},FILTER(A1:A4,0,${offset}))`, 7, 2],
+      [`=SUM(${picked},XLOOKUP(9,A1:A4,A1:A4,${offset}))`, 7, 2],
+    ]);
+  });
+
+  it("reads a drawing reference call written as a whole argument in its turn, its own reference calls with it", () => {
+    expectAnswers([
+      [`=SUM(${picked},OFFSET(${offset},0,0))`, 7, 2],
+      [`=SUM(${picked},OFFSET(A1,0,0,1,${offset}))`, 7, 2],
+      [`=SUM(${picked},TRIMRANGE(A1:A4,INT(3*RAND())))`, 16, 2],
+    ]);
+  });
+
+  it("reads a chain after an earlier draw as its reference whatever the call boundary read", () => {
+    expectAnswers([
+      [`=SUM(${chosen},RAND(),A1:INDEX(A1:A4,2))`, 9.1, 2],
+      [`=SUM(${chosen},RAND(),A1:OFFSET(A1,2,0))`, 12.1, 2],
+      [`=SUM(${chosen},RAND(),A1:INDEX((A1:A4),0))`, 16.1, 2],
+    ]);
+  });
+
+  it("takes an INDEX end's drawn row before its drawn area, in written order", () => {
+    const formula = "=SUM(A1:INDEX((A1:A2,A3:A4),IF(RAND()<0.5,1,2),1,IF(RAND()<0.5,1,2)))";
+    assert.deepEqual(answerOf(formula, SCRIPT), { answer: 3, draws: 2 });
+    assert.deepEqual(answerOf(formula, [0.1, 0.9]), { answer: 6, draws: 2 });
+  });
+
+  it("reads a chain whose end hands a drawing function on by name, or is written with a space before its bracket", () => {
+    expectAnswers([
+      ["=SUM(A1:INDEX(A1:A4,IF(TRUE,SUM(MAP({2},{2},RANDBETWEEN)),1)))+1", 4, 1],
+      [`=COUNTA(A1:OFFSET (A1,2,0),${chosen})`, 6, 1],
+    ]);
+  });
+
+  it("leaves a range ending at a choice's pick as before", () => {
+    expectAnswers([['=SUM(A1:IF(TRUE,INDIRECT(IF(RAND()<0.5,"A1","A3")),A1)+1)', "#VALUE!", 1]]);
+  });
+});
+
 describe("rangeChainCallEnds", () => {
   it("finds a whole chain ending at a reference call, its ends in written order", () => {
     assert.deepEqual(rangeChainCallEnds("A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))"), [
@@ -165,5 +224,36 @@ describe("rangeChainCallEnds", () => {
       "SUM(A1:INDEX(A1:A4,2))",
     ];
     refused.forEach((text) => assert.equal(rangeChainCallEnds(text), null, text));
+  });
+});
+
+describe("readsInTurn", () => {
+  /** The calls of `formula` left for their reader, as written from their start to their name's end. */
+  const leftIn = (formula: string): string[] => {
+    const inTurn = readsInTurn(formula);
+    return [...formula.matchAll(/(?:INDEX|OFFSET|INDIRECT|TRIMRANGE)\(/g)].filter(({ index }) => inTurn(index)).map(({ index }) => `${index}`);
+  };
+  const at = (formula: string, piece: string): string[] => [`${formula.indexOf(piece)}`];
+
+  it("leaves a drawing chain's ends written as a whole argument, and a drawing reference call written so beside it", () => {
+    const chain = "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())))";
+    assert.deepEqual(leftIn(chain), at(chain, "INDEX("));
+    const both = "=SUM(INDEX(A1:A4,9):INDEX(A1:A4,1+INT(3*RAND())),OFFSET(A1,INT(2*RAND()),0))";
+    assert.deepEqual(leftIn(both), [`${both.indexOf("INDEX(")}`, `${both.indexOf("INDEX(A1:A4,1")}`, `${both.indexOf("OFFSET(")}`]);
+  });
+
+  it("leaves nothing where no drawing chain is a whole argument read in its turn", () => {
+    [
+      "=SUM(A1:INDEX(A1:A4,3))",
+      "=SUM(RAND(),A1:A4,OFFSET(A1,INT(2*RAND()),0))",
+      "=SUM((A1:INDEX(A1:A4,1+INT(3*RAND())),A1))",
+      "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())))+A1:INDEX(A1:A4,1+INT(3*RAND()))",
+      "=IF(TRUE,SUM(A1:INDEX(A1:A4,1+INT(3*RAND()))),0)",
+      "=SUM(ABS(A1:INDEX(A1:A4,1+INT(3*RAND()))))",
+      "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())),FILTER(A1:A4,0,OFFSET(A1,INT(3*RAND()),0)))",
+      "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())),1+OFFSET(A1,INT(2*RAND()),0))",
+      "",
+      "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())",
+    ].forEach((formula) => assert.deepEqual(leftIn(formula), [], formula));
   });
 });

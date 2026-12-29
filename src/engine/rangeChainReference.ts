@@ -5,7 +5,7 @@
  */
 
 import { calledReferenceOf } from "./answeredReferences";
-import { drawnEndName, isDrawnRangeChain, rangeChainCallEnds, type ChainEnd } from "./rangeChainCallEnds";
+import { draws, drawnEndName, isDrawnRangeChain, rangeChainCallEnds, type ChainEnd } from "./rangeChainCallEnds";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { isFormulaError } from "./formulaError";
@@ -13,14 +13,37 @@ import { joinedEnds } from "./heldReferenceResolution";
 import { namesMissingSheet } from "./rangeArguments";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { answersAlikeAhead, indexCallReference, resolvedCall } from "./referenceCalls";
-import { REF_ERROR, VALUE_ERROR, isSpreadsheetError } from "./spreadsheet-errors";
+import { REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { parseFunctionArgs } from "./expressionText";
+import type { CellValue } from "./types";
 
 const INDEX_NAME = "INDEX";
+// INDEX(reference, row, column, area): the area's place among the positions after the reference.
+const AREA_PLACE = 2;
+
+/** `value` written as a literal a position reads alike; a blank one reads as 0. */
+function literalOf(value: CellValue): string {
+  if (typeof value === "number") return String(value);
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (typeof value === "string") return `"${value.replaceAll('"', '""')}"`;
+  return isSpreadsheetErrorValue(value) ? value.code : "0";
+}
+
+/** The INDEX call `call` with each drawing position written as the value it answers, the draws taken in written order,
+ *  when its area draws: INDEX itself reads its area before its row and column. */
+function withPositionsDecided(call: string, context: EvaluatorContext): string {
+  const open = call.indexOf("(");
+  const [reference = "", ...positions] = parseFunctionArgs(call.slice(open + 1, -1));
+  // An area that draws nothing is read first as INDEX reads it, failing before any position draws.
+  if (!draws(positions[AREA_PLACE] ?? "")) return call;
+  const decided = positions.map((position) => (draws(position) ? literalOf(context.evaluateFormula(position)) : position));
+  return `${call.slice(0, open + 1)}${[reference, ...decided].join(",")})`;
+}
 
 /** The reference the call end `text`, named `name`, answers, or the error code it fails with. */
 function callEndReference(text: string, name: string, context: EvaluatorContext): string {
   try {
-    if (name === INDEX_NAME) return indexCallReference(text, context, "area") ?? VALUE_ERROR.code;
+    if (name === INDEX_NAME) return indexCallReference(withPositionsDecided(text, context), context, "area") ?? VALUE_ERROR.code;
     return resolvedCall(name, text.slice(text.indexOf("(") + 1, -1), context, calledReferenceOf(context));
   } catch (failure) {
     if (isFormulaError(failure)) return failure.display;
@@ -65,8 +88,10 @@ export function rangeChainReference(arg: string, context: EvaluatorContext): str
  *  written turn, and none an argument read only when needed holds (a choice's branch, a LET or LAMBDA); none where an
  *  argument names a missing sheet, or no chain draws (`rangeChainReader`). */
 export function withRangeChainsRead(name: string, args: readonly string[], context: EvaluatorContext): string[] {
-  // A sheet the workbook lacks fails the whole call before any argument is read.
-  if (rangeChainReader(args, context) === undefined || args.some((arg) => namesMissingSheet(arg, context.sheetNames))) return [...args];
+  if (rangeChainReader(args, context) === undefined) return [...args];
+  // A sheet the workbook lacks fails the whole call before any other argument is read: a chain naming one is its #REF!.
+  if (args.some((arg) => namesMissingSheet(arg, context.sheetNames)))
+    return args.map((arg) => (rangeChainCallEnds(arg) !== null && namesMissingSheet(arg, context.sheetNames) ? REF_ERROR.code : arg));
   const readable = args.map((arg, place) => !readsArgumentWhenNeeded(name, place) && rangeChainCallEnds(arg) !== null);
   const barrier = args.findIndex((arg, place) => readable[place] !== true && !answersAlikeAhead(arg));
   const readsAt = (place: number): boolean => readable[place] === true && (barrier === -1 || place < barrier);
