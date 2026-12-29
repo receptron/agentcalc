@@ -213,15 +213,24 @@ describe("callFoundAt", () => {
   it("finds a called name written inside a longer one, named from its start", () => {
     assert.deepEqual(callFoundAt("XSUM(1)", 1, isCallableName), { insideName: "XSUM" });
     assert.deepEqual(callFoundAt("税SUM(1)", 1, isCallableName), { insideName: "税SUM" });
-    assert.deepEqual(callFoundAt("A..B(1)", 3, () => false), { insideName: "A..B" });
+    assert.deepEqual(
+      callFoundAt("A..B(1)", 3, () => false),
+      { insideName: "A..B" },
+    );
   });
   it("passes a name with no ( after it whole", () => {
     assert.deepEqual(callFoundAt("Sheet1!A1", 0, isCallableName), { next: 6 });
     assert.deepEqual(callFoundAt("SUM (1)", 0, isCallableName), { next: 3 });
-    assert.deepEqual(callFoundAt("A..B(1)", 0, () => false), { next: 1 });
+    assert.deepEqual(
+      callFoundAt("A..B(1)", 0, () => false),
+      { next: 1 },
+    );
   });
   it("reads on by one character past a name it cannot call, or where no name starts", () => {
-    assert.deepEqual(callFoundAt("FOO(1)", 0, () => false), { next: 1 });
+    assert.deepEqual(
+      callFoundAt("FOO(1)", 0, () => false),
+      { next: 1 },
+    );
     assert.deepEqual(callFoundAt("1+2", 1, isCallableName), { next: 2 });
   });
 });
@@ -250,7 +259,32 @@ function scanTrace(text: string, find: (at: number) => CallFound): string[] {
   return trace;
 }
 
-const SCAN_PIECES = ["A", "b", "M", "1", "_", ".", "..", "(", ")", "!", "+", " ", "é", "税", "𠮷", "$", "SUM", "sum", "T.DIST", "STDEV.S", "FOO", "X_1", "A1", "Sheet1"];
+const SCAN_PIECES = [
+  "A",
+  "b",
+  "M",
+  "1",
+  "_",
+  ".",
+  "..",
+  "(",
+  ")",
+  "!",
+  "+",
+  " ",
+  "é",
+  "税",
+  "𠮷",
+  "$",
+  "SUM",
+  "sum",
+  "T.DIST",
+  "STDEV.S",
+  "FOO",
+  "X_1",
+  "A1",
+  "Sheet1",
+];
 const LONGEST_SCAN_TEXT = 30;
 const LONGEST_RUN = 40;
 const RUN_CHANCE = 0.15;
@@ -273,7 +307,11 @@ describe(`callFoundAt over generated text (seed ${seed}; rerun with CALL_SCAN_SE
       forTrials(seed, SCAN_TRIALS, (random) => {
         const text = scanText(random);
         const expected = scanTrace(text, (at) => foundReadingEveryIndex(text, at, isCallable));
-        assert.deepEqual(scanTrace(text, (at) => callFoundAt(text, at, isCallable)), expected, text);
+        assert.deepEqual(
+          scanTrace(text, (at) => callFoundAt(text, at, isCallable)),
+          expected,
+          text,
+        );
       });
     });
   });
