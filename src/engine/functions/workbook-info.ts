@@ -38,8 +38,7 @@ const sheetNamesOf = (context: FunctionContext): readonly string[] => context.sh
 const currentSheetOf = (context: FunctionContext): string => context.currentSheet ?? sheetNamesOf(context)[0] ?? "";
 
 // A missing sheet's shadow is no sheet of the workbook: it is not counted, and a reference on it has no sheet number.
-const countedSheetNamesOf = (context: FunctionContext): readonly string[] =>
-  sheetNamesOf(context).filter((name) => !isShadowSheetIn(context.shadowReading, name));
+const countedSheetNamesOf = (context: FunctionContext): readonly string[] => context.shadowReading?.tabsOf(sheetNamesOf(context)) ?? sheetNamesOf(context);
 const onShadowSheet = (areas: readonly string[], context: FunctionContext): boolean =>
   areas.some((area) => isShadowSheetIn(context.shadowReading, sheetOfArea(area, currentSheetOf(context))));
 

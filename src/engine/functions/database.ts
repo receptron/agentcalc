@@ -20,8 +20,6 @@ import { readThroughReference } from "./referencedError";
 import { rowCountOf } from "../sparseRows";
 import type { SparseGrid } from "../sparseCells";
 import { blankElementRead } from "../blankElement";
-import { caughtMissingSheetAreas } from "../caughtMissingReferences";
-import { sheetNameMatching } from "../sheetNames";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -90,11 +88,10 @@ const criteriaCellKey = (ref: string, context: FunctionContext): string => (ref.
 /** How each record's shifted criteria `formula` is read: on missing sheets' shadows where IFERROR catches their cells,
  *  unless a record's shift moves such a cell, which may then lie past the shadow's cells; as written then. */
 function criteriaRead(formula: string, sheetPrefix: string, context: FunctionContext): (shifted: string) => string {
-  const read = context.shadowReading?.read;
-  if (read === undefined) return (shifted) => shifted;
-  const isSheet = (name: string): boolean => sheetNameMatching(context.sheetNames ?? [], name) !== null;
-  const caughtAreas = (text: string): string => JSON.stringify(caughtMissingSheetAreas(text, isSheet));
-  return caughtAreas(formula) === caughtAreas(shiftRelativeRows(formula, 1, sheetPrefix)) ? read : (shifted) => shifted;
+  const reading = context.shadowReading;
+  if (reading === undefined) return (shifted) => shifted;
+  const caughtAreas = (text: string): string => JSON.stringify(reading.caughtAreas(text));
+  return caughtAreas(formula) === caughtAreas(shiftRelativeRows(formula, 1, sheetPrefix)) ? reading.read : (shifted) => shifted;
 }
 
 /** A computed criteria formula calculated for the record at `index`; a failure lets it through never.

@@ -252,6 +252,23 @@ describe("missingSheetShadows within its caps", () => {
     assert.ok(performance.now() - started < BUDGET_MS);
   });
 
+  it("fills and checks overlapping rectangles once a cell", () => {
+    const NESTED = 16_000;
+    const data = Array.from({ length: NESTED }, (_, at) => [{ v: `=IFERROR(COUNT(Missing!A1:A${at + 1}),7)` }]);
+    const started = performance.now();
+    const shadows = missingSheetShadows([{ name: "S", data }]);
+    const covering = coveringShadowOf(shadows);
+    const covered = Array.from({ length: NESTED }, (_, at) => covering({ sheet: "Missing", startRow: 1, endRow: at + 1, startColumn: 1, endColumn: 1 }));
+    const BUDGET_MS = 2_000;
+    assert.ok(performance.now() - started < BUDGET_MS);
+    assert.equal(shadows[0]?.data.length, NESTED);
+    assert.equal(
+      covered.every((name) => name === shadows[0]?.name),
+      true,
+    );
+    assert.equal(covering({ sheet: "Missing", startRow: 1, endRow: NESTED + 1, startColumn: 1, endColumn: 1 }), null);
+  });
+
   it("reads a long formula's sheet prefixes in one pass", () => {
     const LONG = 200_000;
     const sheets: SheetData[] = [{ name: "S", data: [Array.from({ length: 10 }, () => ({ v: `=IFERROR(S!A1,"${"a".repeat(LONG)}")+IFERROR(#REF!,0)` }))] }];

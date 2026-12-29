@@ -195,6 +195,7 @@ function keptPieceEnd(formula: string, start: number): number {
 /** `formula` with the text inside each `[…]` run blanked, its length kept: a table's column (`T[Q'#1]`) may write a
  *  quote the tokens would otherwise read as a sheet name running past the bracket. */
 export function withBracketRunsBlanked(formula: string): string {
+  if (!formula.includes("[")) return formula;
   const pieces: string[] = [];
   const cursor = { at: 0 };
   while (cursor.at < formula.length) {

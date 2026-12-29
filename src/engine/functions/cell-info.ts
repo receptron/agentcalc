@@ -107,7 +107,10 @@ const cellHandler: FunctionHandler = (args, context) => {
 };
 
 const INFO_ANSWERS: Record<string, (context: FunctionContext) => CellValue> = {
-  numfile: (context) => (context.sheetNames ?? [currentSheetOf(context)]).filter((name) => !isShadowSheetIn(context.shadowReading, name)).length,
+  numfile: (context) => {
+    const names = context.sheetNames ?? [currentSheetOf(context)];
+    return (context.shadowReading?.tabsOf(names) ?? names).length;
+  },
   recalc: () => "Automatic",
 };
 const INFO_NOT_KEPT = new Set(["directory", "origin", "osversion", "release", "system"]);

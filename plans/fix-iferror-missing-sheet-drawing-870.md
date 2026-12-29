@@ -21,11 +21,12 @@ TRUE.
 Every reader gets what the oracle gives it, so they agree by construction:
 
 - `missingSheetShadows.ts`: before a sheet is calculated, the workbook gains one private shadow sheet per missing sheet
-  whose cells a cell's formula (a pivot's included) catches, after the user's sheets. A 3-D span runs over the
-  workbook's own tabs, never a shadow. Each caught cell holds its own
+  whose cells a cell's formula catches, after the user's sheets; the sheet calculated is read even when the list
+  given leaves it out. A 3-D span runs over the workbook's own tabs, never a shadow. Overlapping caught rectangles are
+  filled and checked through prefix sums (`gridRectangles.ts`), each cell once. Each caught cell holds its own
   reference (`=Missing!A1`, written plainly), so it is filled and answers `#REF!`; a cell only an uncaught reference
   names stays blank. Shadows are known by the names the calculation built, never by spelling: a workbook whose sheet
-  names, formulas or defined names write the shadows' mark character gets none, and INDIRECT text writing it answers
+  names, formulas, defined names or pivots write the shadows' mark character gets none, and INDIRECT text writing it answers
   `#REF!`. A reported error names the missing sheet, never its shadow. A
   workbook whose formulas never write IFERROR, or catch no missing sheet, gets none and is calculated as given.
 - `caughtMissingReferences.ts`: in a cell's formula as written, before names and tables are written in, a reference

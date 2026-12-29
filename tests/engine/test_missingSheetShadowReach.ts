@@ -71,6 +71,13 @@ describe("a missing sheet's reference where the shadow stops", () => {
     assert.equal(overCap, 7);
   });
 
+  it("reads the sheet calculated for the mark even when the list given leaves it out", () => {
+    const calculated: SheetData = { name: "S", data: [[{ v: `=FORMULATEXT('${SHADOW_OF_MISSING}'!A1)` }]] };
+    const other: SheetData = { name: "T", data: [[{ v: "=IFERROR(Missing!A1,1)" }]] };
+    assert.equal(new SpreadsheetEngine().calculate(calculated, [other]).data[0]?.[0], "#REF!");
+    assert.equal(new SpreadsheetEngine().calculate(calculated, [calculated, other]).data[0]?.[0], "#REF!");
+  });
+
   it("keeps a pivot whose source names a shadow off it", () => {
     const pivot = {
       anchor: { row: 2, col: 0 },

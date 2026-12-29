@@ -11,6 +11,7 @@ import { normalizeData } from "./normalizeData";
 import { nameSpecsOf } from "./definedNames";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { caughtMissingSheetAreas, withBracketRunsBlanked, type MissingSheetArea } from "./caughtMissingReferences";
+import { coveredCells, filledRectangles } from "./gridRectangles";
 import { folded, writtenSheetPrefix } from "./sheetNames";
 
 // Written nowhere in a workbook that has shadows (none is built where a sheet name or formula writes it), so only the
@@ -21,7 +22,11 @@ const SHADOW_MARK = "\uFFFF";
  *  and whether a sheet name is a shadow's, which no sheet count, sheet number or text naming a sheet reaches. */
 export interface ShadowReading {
   read: (formula: string) => string;
+  /** The areas `read` would read on shadows if they were built, whether or not they are. */
+  caughtAreas: (formula: string) => MissingSheetArea[];
   isShadowSheet: (name: string) => boolean;
+  /** `names` without the shadows', worked out once for each list. */
+  tabsOf: (names: readonly string[]) => readonly string[];
   /** Text a calculation reports, a shadow named there as its missing sheet. */
   unread: (text: string) => string;
 }
@@ -90,9 +95,19 @@ function mayNameMissingSheet(written: string, isSheet: (name: string) => boolean
   return false;
 }
 
-/** Whether a sheet name, formula or defined name writes the shadows' mark, which a shadow's name would then not keep apart. */
+/** Whether a sheet's pivots write the shadows' mark anywhere, a source or a field; any that cannot be read count as writing it. */
+function pivotsWriteShadowMark(sheet: SheetData): boolean {
+  try {
+    return writesShadowMark(JSON.stringify(sheet.pivots ?? null));
+  } catch {
+    return true;
+  }
+}
+
+/** Whether a sheet name, formula, defined name or pivot writes the shadows' mark, which a shadow's name would then not keep apart. */
 const sheetsWriteShadowMark = (sheets: readonly SheetData[]): boolean =>
-  sheets.some((sheet) => typeof sheet.name !== "string" || writesShadowMark(sheet.name)) || someText(workbookTexts(sheets), writesShadowMark);
+  sheets.some((sheet) => typeof sheet.name !== "string" || writesShadowMark(sheet.name) || pivotsWriteShadowMark(sheet)) ||
+  someText(workbookTexts(sheets), writesShadowMark);
 
 /** One missing sheet's caught areas, each once, under the first spelling of its name. */
 interface CaughtSheet {
@@ -106,7 +121,7 @@ function caughtAreasBySheet(sheets: readonly SheetData[]): Map<string, CaughtShe
   const isSheet = (name: string): boolean => names.has(folded(name));
   const bySheet = new Map<string, CaughtSheet>();
   for (const formula of cellFormulas(sheets)) {
-    if (!mayNameMissingSheet(formula, isSheet)) continue;
+    if (!MAY_CATCH.test(formula) || !mayNameMissingSheet(formula, isSheet)) continue;
     caughtMissingSheetAreas(formula, isSheet).forEach((area) => {
       const group = bySheet.get(folded(area.sheet)) ?? { missing: area.sheet, areas: new Map() };
       group.areas.set(areaKey(area), area);
@@ -142,19 +157,16 @@ function withinCap(bySheet: ReadonlyMap<string, CaughtSheet>): [string, MissingS
   return kept;
 }
 
-/** The cells of `areas`, all on one missing sheet, each holding its own reference on `missing`. */
+/** The cells of `areas`, all on one missing sheet, each holding its own reference on `missing`; each cell visited once. */
 function shadowData(missing: string, areas: readonly MissingSheetArea[]): SourceCell[][] {
-  const rows: SourceCell[][] = Array.from({ length: farthestCell(areas).row }, () => []);
+  const far = farthestCell(areas);
+  const isCaught = coveredCells(areas, far.row, far.column);
   const prefix = writtenSheetPrefix([missing]);
-  areas.forEach((area) => {
-    for (let row = area.startRow; row <= area.endRow; row += 1) {
-      for (let column = area.startColumn; column <= area.endColumn; column += 1) {
-        const cells = rows[row - 1] ?? [];
-        cells[column - 1] = { v: `=${prefix}${indexToColumn(column - 1)}${row}` };
-      }
-    }
+  const cellAt = (row: number, column: number): SourceCell => (isCaught(row, column) ? { v: `=${prefix}${indexToColumn(column - 1)}${row}` } : null);
+  return Array.from({ length: far.row }, (_, index) => {
+    const cells = Array.from({ length: far.column }, (__, at) => cellAt(index + 1, at + 1));
+    return cells.slice(0, cells.findLastIndex((cell) => cell !== null) + 1);
   });
-  return rows.map((cells) => Array.from(cells, (cell) => cell ?? null));
 }
 
 /** The shadow sheets of the missing sheets whose cells `sheets`' cell formulas catch; none when no formula catches one. */
@@ -163,27 +175,22 @@ export function missingSheetShadows(sheets: readonly SheetData[]): SheetData[] {
   return withinCap(caughtAreasBySheet(sheets)).map(([missing, areas]) => ({ name: shadowSheetName(missing), data: shadowData(missing, areas) }));
 }
 
-/** Whether every cell of `area` is filled in `shadow`. */
-function covers(shadow: SheetData, area: MissingSheetArea): boolean {
-  for (let row = area.startRow; row <= area.endRow; row += 1) {
-    for (let column = area.startColumn; column <= area.endColumn; column += 1) {
-      if (formulaOf(shadow.data[row - 1]?.[column - 1]) === null) return false;
-    }
-  }
-  return true;
+/** Whether every cell of an area is filled in `shadow`, its cells counted once. */
+function coverageOf(shadow: SheetData): (area: MissingSheetArea) => boolean {
+  const rows = normalizeData(shadow.data);
+  const columns = rows.reduce((widest, cells) => Math.max(widest, Array.isArray(cells) ? cells.length : 0), 0);
+  return filledRectangles((row, column) => formulaOf(rows[row - 1]?.[column - 1]) !== null, rows.length, columns);
 }
 
-/** The shadow among `shadows` whose cells cover all of an area, by name, null where none does; each area told once. */
+/** The shadow among `shadows` whose cells cover all of an area, by name; null where none does. */
 export function coveringShadowOf(shadows: readonly SheetData[]): (area: MissingSheetArea) => string | null {
   const byName = new Map(shadows.map((shadow) => [folded(shadow.name), shadow]));
-  const told = new Map<string, string | null>();
+  const coverage = new Map<string, (area: MissingSheetArea) => boolean>();
   return (area) => {
-    const key = `${folded(area.sheet)}!${areaKey(area)}`;
-    const known = told.get(key);
-    if (known !== undefined) return known;
     const shadow = byName.get(folded(shadowSheetName(area.sheet)));
-    const name = shadow !== undefined && covers(shadow, area) ? shadow.name : null;
-    told.set(key, name);
-    return name;
+    if (shadow === undefined) return null;
+    const covers = coverage.get(shadow.name) ?? coverageOf(shadow);
+    coverage.set(shadow.name, covers);
+    return covers(area) ? shadow.name : null;
   };
 }
