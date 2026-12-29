@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankChosen } from "../../src/engine/blankChoice.ts";
 import { invalidRefError } from "../../src/engine/formulaError.ts";
+import { isRecord } from "../../src/engine/guards.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, SourceCell } from "../../src/engine/types.ts";
@@ -45,12 +46,13 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
     );
   });
 
-  it("still answers #REF! where nothing catches it, the first argument may answer a table, or the cell may draw", () => {
+  it("still answers #REF! where nothing catches it", () => {
+    const formulas = ["=SUM(IFNA(Missing!A1,IF(TRUE,7,C1)))", "=SUM(IF(TRUE,Missing!A1,C1))", "=SUM(IF(FALSE,Missing!A1,7))", "=IFNA(Missing!A1,C1)"];
+    formulas.forEach((formula) => C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)));
+  });
+
+  it("answers as over the cell holding the #REF! where the first argument may answer a table, or the cell may draw (#870)", () => {
     const formulas = [
-      "=SUM(IFNA(Missing!A1,IF(TRUE,7,C1)))",
-      "=SUM(IF(TRUE,Missing!A1,C1))",
-      "=SUM(IF(FALSE,Missing!A1,7))",
-      "=IFNA(Missing!A1,C1)",
       "=SUM(IFERROR(IF({FALSE,TRUE},Missing!A1,7),11))",
       "=SUM(B1:IFERROR(Missing!A1,C1))",
       "=ISBLANK(IFERROR(IF(RAND()<1,Missing!A1,1),B1))",
@@ -62,31 +64,52 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
       "=SUM(IFERROR(Missing!A1,1))+NOW()",
       "=SUM(CHOOSE(2,B1,IFERROR(Missing!A1,1)))",
     ];
-    formulas.forEach((formula) => C1_STATES.forEach((c1) => assert.equal(answerOf(formula, c1), "#REF!", formula)));
+    formulas.forEach((formula) =>
+      C1_STATES.forEach((c1) => {
+        const drawn = (written: string) => withScriptedDraws([0.9, 0.1], () => answerOf(written, c1));
+        assert.deepEqual(drawn(formula), drawn(formula.replaceAll("Missing!A1", "D1")), `${formula} C1=${c1}`);
+      }),
+    );
   });
 });
 
-describe("IFERROR over a missing sheet where the cell's calculation may draw (#847)", () => {
-  const drawnIn = (data: SourceCell[][], at: readonly [number, number], names = [{ name: "MyDraw", refersTo: "=RAND()" }]) =>
-    withScriptedDraws([0.9, 0.1], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names }])[0]?.data[at[0]]?.[at[1]] ?? null);
+const ERROR_CELLS = { name: "Err", data: [[{ v: "=Missing!A1" }]] };
+const drawnIn = (data: SourceCell[][], at: readonly [number, number], names = [{ name: "MyDraw", refersTo: "=RAND()" }]) =>
+  withScriptedDraws([0.9, 0.1], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names }, ERROR_CELLS])[0]?.data[at[0]]?.[at[1]] ?? null);
+/** `data` drawn as `drawnIn` draws it, and again with each missing sheet's cell read on the cell holding its #REF!. */
+const drawnBoth = (data: SourceCell[][], at: readonly [number, number]) => {
+  const onErrorCells = data.map((cells) =>
+    cells.map((cell): SourceCell => {
+      const text: unknown = isRecord(cell) ? cell["v"] : undefined;
+      return typeof text === "string" ? { v: text.replaceAll("Missing!", "Err!") } : cell;
+    }),
+  );
+  return [drawnIn(data, at), drawnIn(onErrorCells, at)];
+};
 
-  it("answers as before through a defined name that draws", () => {
-    assert.deepEqual(drawnIn([[{ v: "=SUM(IFERROR(Missing!A1,1),MyDraw)" }]], [0, 0]), { answer: "#REF!", draws: 0 });
-    assert.deepEqual(drawnIn([[{ v: "=SUM(IFERROR(Missing!A1,7))" }]], [0, 0]), { answer: 7, draws: 0 });
+describe("IFERROR over a missing sheet where the cell's calculation may draw (#870)", () => {
+  it("answers the issue's rows", () => {
+    assert.deepEqual(drawnIn([[{ v: "=SUM(IFERROR(Missing!A1,1),RAND())" }]], [0, 0]), { answer: 1.9, draws: 1 });
+    assert.deepEqual(drawnIn([[{ v: "=IFERROR(Missing!A1,1)+RAND()" }]], [0, 0]), { answer: 1.9, draws: 1 });
+    assert.deepEqual(drawnIn([[{ v: "=LET(x,1,SUM(IFERROR(Missing!A1,x)))" }]], [0, 0]), { answer: 1, draws: 0 });
   });
 
-  it("answers as before where a draw follows a literal ending in a backslash", () => {
-    assert.deepEqual(drawnIn([[{ v: '=SUM(IFERROR(Missing!A1,1),LEN("C:\\"),RAND())' }]], [0, 0]), { answer: "#REF!", draws: 0 });
+  it("answers as over the cell holding the #REF! through a defined name that draws, or after a literal ending in a backslash", () => {
+    ["=SUM(IFERROR(Missing!A1,1),MyDraw)", "=SUM(IFERROR(Missing!A1,7))", '=SUM(IFERROR(Missing!A1,1),LEN("C:\\"),RAND())'].forEach((formula) => {
+      const [written, oracle] = drawnBoth([[{ v: formula }]], [0, 0]);
+      assert.deepEqual(written, oracle, formula);
+    });
   });
 
-  it("answers as before beside a database call or a chart", () => {
+  it("answers as over the cell holding the #REF! beside a database call or a chart", () => {
     const beside = (formula: string): SourceCell[][] => [[{ v: "amount" }, { v: "test" }], [{ v: 10 }, { v: "=RAND()>0.5" }], [{ v: 20 }], [{ v: formula }]];
-    ["=SUM(IFERROR(Missing!A1,1),DSUM(A1:A3,1,B1:B2))", "=IF(SUM(IFERROR(Missing!A1,1)),SPARKLINE(A2:A3),0)"].forEach((formula) =>
-      assert.deepEqual(drawnIn(beside(formula), [3, 0]), { answer: "#REF!", draws: 1 }, formula),
-    );
+    ["=SUM(IFERROR(Missing!A1,1),DSUM(A1:A3,1,B1:B2))", "=IF(SUM(IFERROR(Missing!A1,1)),SPARKLINE(A2:A3),0)"].forEach((formula) => {
+      const [written, oracle] = drawnBoth(beside(formula), [3, 0]);
+      assert.deepEqual(written, oracle, formula);
+    });
   });
 
-  it("answers as before where a bound name may stand for a built-in, or a sampler is written", () => {
+  it("answers as over the cell holding the #REF! where a bound name may stand for a built-in, or a sampler is written", () => {
     [
       "=SUM(IFERROR(Missing!A1,1),LET(PI,SUM,PI(LHS(1,1))))",
       "=SUM(IFERROR(Missing!A1,1),LAMBDA(PI,PI(LHS(1,1)))(SUM))",
@@ -95,7 +118,10 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
       "=SUM(IFERROR(Missing!A1,1),IFERROR(ABS(SAMPLE({1;2},1),2),0))",
       '=SUM(IFERROR(Missing!A1,1),IFERROR(ABS(RANDOM.DRAW("normal",{0,1},1),2),0))',
       "=INDEX((B1:B2,C1:C2),{1;2},1,SUM(IFERROR(Missing!A1,1),IFERROR(ABS(LHS(1,1),2),0)))",
-    ].forEach((formula) => assert.deepEqual(drawnIn([[{ v: formula }]], [0, 0]), { answer: "#REF!", draws: 0 }, formula));
+    ].forEach((formula) => {
+      const [written, oracle] = drawnBoth([[{ v: formula }]], [0, 0]);
+      assert.deepEqual(written, oracle, formula);
+    });
   });
 
   it("calculates a chain of cells as deep as before", () => {
@@ -104,14 +130,15 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
     assert.equal(new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[0], CHAIN_LENGTH);
   });
 
-  it("answers as before in a database call's computed criteria", () => {
+  it("answers as over the cell holding the #REF! in a database call's computed criteria", () => {
     const data = [
       [{ v: "amount" }, { v: "test" }],
       [{ v: 10 }, { v: "=SUM(IFERROR(Missing!$A$1,1),RAND())>1.5" }],
       [{ v: 20 }],
       [{ v: "=DSUM(A1:A3,1,B1:B2)" }],
     ];
-    assert.deepEqual(drawnIn(data, [3, 0]), { answer: 0, draws: 0 });
+    const [written, oracle] = drawnBoth(data, [3, 0]);
+    assert.deepEqual(written, oracle);
   });
 });
 

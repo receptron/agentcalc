@@ -132,6 +132,8 @@ export interface FunctionContext {
   rowHiding?: ((ref: string) => RowHiding) | undefined;
   /** The pivot table whose drawn area holds the one cell a reference names, or null (GETPIVOTDATA). */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
+  /** A formula with each missing sheet's cell IFERROR catches read on its shadow, as a cell's own formula is read (caughtMissingReferences.ts). */
+  caughtMissingSheetsRead?: ((formula: string) => string) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
   /** Attach a preferred number format to the formula's cell, shown where the cell has none of its own; null removes it (FORMATNUMBER). */

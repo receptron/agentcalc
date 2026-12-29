@@ -76,6 +76,8 @@ import { workbookIterationSettings, type IterationSettings } from "./iterationSe
 import { iterated, passOrder, type IterationPass, type LoopValues } from "./iterativeCalculation";
 import { withTablesFor, type SheetCalculation } from "./dataTableFill";
 import { normalizeData } from "./normalizeData";
+import { isShadowSheetName, missingSheetShadows, shadowCovering } from "./missingSheetShadows";
+import { withCaughtMissingSheetsShadowed, type MissingSheetArea } from "./caughtMissingReferences";
 
 // `skipFormatting` is internal, not a public knob: a cross-sheet reference
 // computes its target sheet only to READ values, so the display-formatting pass
@@ -116,7 +118,8 @@ export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], option
 }
 
 /** `sheet` calculated with its data tables, if any, already filled (dataTableFill.ts). */
-function calculatedAsIs(sheet: SheetData, allSheets: SheetData[] | undefined, options: SheetCalculateOptions): CalculatedSheet {
+function calculatedAsIs(sheet: SheetData, givenSheets: SheetData[] | undefined, options: SheetCalculateOptions): CalculatedSheet {
+  const allSheets = withMissingSheetShadows(sheet, givenSheets);
   const calculateKnowing = (trace: ReadTrace, knownReach: TableReach): ReachedSheet => {
     const reach = new Map<string, ReadArea>();
     const calculated = openSheet(sheet, allSheets, options, { opened: new Map(), trace, inProgress: newCalculationInProgress(), knownReach, reach }).finish();
@@ -138,6 +141,13 @@ function calculatedAsIs(sheet: SheetData, allSheets: SheetData[] | undefined, op
   if (iteration) return iteratedSheet({ sheet, allSheets, options, knownReach: settled.reach }, loops, iteration);
   const calculateTraced = (laterTrace: ReadTrace): CalculatedSheet => calculateKnowing(laterTrace, settled.reach).calculated;
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
+}
+
+/** The workbook with the shadows of the missing sheets its formulas write (missingSheetShadows.ts) after its sheets; as given when there are none. */
+function withMissingSheetShadows(sheet: SheetData, allSheets: SheetData[] | undefined): SheetData[] | undefined {
+  const sheets = allSheets ?? [sheet];
+  const shadows = missingSheetShadows(sheets);
+  return shadows.length === 0 ? allSheets : [...sheets, ...shadows];
 }
 
 /** A formula cell's text as its answer reads it (`body`), its written source when it is read as written, the scope its answer is
@@ -231,6 +241,10 @@ function openSheet(
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
+  const isWorkbookSheet = (written: string): boolean => sheetNameMatching(workbookSheetNames, written) !== null;
+  const shadows = processedAllSheets?.filter((each) => isShadowSheetName(each.name)) ?? [];
+  const shadowOf = (area: MissingSheetArea): string | null => shadowCovering(shadows, area);
+  const caughtMissingSheetsRead = (formula: string): string => withCaughtMissingSheetsShadowed(formula, isWorkbookSheet, shadowOf);
   // Header cells as stored, before dates are read in them: a header is the column's name, as Excel keeps it.
   const { tables } = tableSetOf(allSheets ?? [sheet]);
   /** A formula's body with its structured references written as A1 references, before Excel's reading of it. */
@@ -349,15 +363,16 @@ function openSheet(
     // drop the leading "="; the literals are read as Excel writes them
     const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
     const source = lineBreaksAsSpaces(formulaText.substring(1));
-    const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
+    const named = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
+    const resolved = caughtMissingSheetsRead(named);
     const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
     // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
-    const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
+    const written = named === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
     const writtenLiterals = internalLiterals(written);
     const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
     const missing = missingSheetOperand(source, sheetNames);
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
-    return { body, missing, writtenSource: resolved === source ? source : null, holds, catches: catchesUntoldIn(writtenLiterals) };
+    return { body, missing, writtenSource: named === source ? resolved : null, holds, catches: catchesUntoldIn(writtenLiterals) };
   };
   const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
 
@@ -596,6 +611,7 @@ function openSheet(
     rowHiding: rowHidingReader(sheet, processedAllSheets, sheetNamed),
     nameScope,
     pivotTableAt,
+    caughtMissingSheetsRead,
   });
 
   const self: OpenSheet = {

@@ -55,6 +55,7 @@ interface EvaluationSources {
   /** The defined names the sheet's formulas see; null when the workbook defines none. */
   nameScope: NameScope | null;
   pivotTableAt: (ref: string) => PivotFound | null;
+  caughtMissingSheetsRead: (formula: string) => string;
 }
 
 /** A cell formula's answer, and why its table cannot spill, when that was decided before building it. */
@@ -92,6 +93,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     rowHiding,
     nameScope,
     pivotTableAt,
+    caughtMissingSheetsRead,
   } = sources;
 
   const {
@@ -162,6 +164,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     spillAreaOf,
     rowHiding,
     pivotTableAt,
+    caughtMissingSheetsRead,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     attachFormat: (format) => preferredFormats.attach(cellsBeingCalculated.at(-1), format),
     definedNames: nameScope ?? undefined,

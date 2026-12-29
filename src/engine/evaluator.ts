@@ -654,6 +654,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         spillAreaOf: context.spillAreaOf,
         rowHiding: context.rowHiding,
         pivotTableAt: context.pivotTableAt,
+        caughtMissingSheetsRead: context.caughtMissingSheetsRead,
         drawSparkline: context.drawSparkline,
         attachFormat: context.attachFormat,
         refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,

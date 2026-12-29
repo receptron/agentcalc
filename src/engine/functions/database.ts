@@ -85,13 +85,16 @@ const criteriaCellsBeingCalculated = new Set<string>();
  *  cell's. Another spelling of the same cell costs one more level before the same text meets itself. */
 const criteriaCellKey = (ref: string, context: FunctionContext): string => (ref.includes("!") ? ref : `${context.currentSheet ?? ""}!${ref}`);
 
+// Shifted first, so a record's reference is read on a missing sheet's shadow only where the shadow holds that cell.
+const caughtMissingSheetsRead = (formula: string, context: FunctionContext): string => context.caughtMissingSheetsRead?.(formula) ?? formula;
+
 /** A computed criteria formula calculated for the record at `index`; a failure lets it through never.
  *  Reached again while it is being calculated, it is a circular read, which reads 0. */
 function computedTest(formula: string, cell: CriteriaCell, criteriaArg: string, context: FunctionContext): RecordTest {
   const sheetPrefix = parseRangeBounds(criteriaArg.trim())?.sheetPrefix ?? "";
   const key = criteriaCellKey(criteriaCellRef(criteriaArg, cell.row, cell.column) ?? "", context);
   const calculate = (index: number): boolean =>
-    computedAnswerPasses(context.evaluateFormula(shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix)));
+    computedAnswerPasses(context.evaluateFormula(caughtMissingSheetsRead(shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix), context)));
   return (_record, index) => {
     try {
       return unlessReentered(

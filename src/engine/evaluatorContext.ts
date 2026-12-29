@@ -81,6 +81,8 @@ export interface EvaluatorContext {
   rowHiding?: ((ref: string) => RowHiding) | undefined;
   /** The pivot table holding a referenced cell; see FunctionContext. */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
+  /** A formula read as a cell's own formula is for the missing sheets IFERROR catches; see FunctionContext. */
+  caughtMissingSheetsRead?: ((formula: string) => string) | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the
    *  whole formula, cannot spill from the cell (spillRefusal.ts). Asked before building the table,
    *  which is then not built: the formula answers #SPILL!. */
