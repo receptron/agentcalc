@@ -116,9 +116,10 @@ function rowSpans(row: number, startRow: number, startCol: number, endCol: numbe
 
 /** The runs of kept cells along one row, as ranges. */
 function rowRuns(sheetPrefix: string, row: number, spans: Span[], isSkipped: (ref: string) => boolean): string[] {
+  const skipped = spans.map((span) => cellName(sheetPrefix, span.first, row)).map(isSkipped);
   const runs: Span[][] = [];
-  spans.forEach((span) => {
-    if (isSkipped(cellName(sheetPrefix, span.first, row))) return runs.push([]);
+  spans.forEach((span, index) => {
+    if (skipped[index] === true) return runs.push([]);
     const last = runs.at(-1);
     return last === undefined ? runs.push([span]) : last.push(span);
   });

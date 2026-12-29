@@ -30,7 +30,11 @@ place (`blankPastSheet` answers null for it). Both stay on #936.
   places from it on are asked once, at that first place, split around the cell being calculated. Every other place
   is asked as before, in the same order, and the ranges handed on are the same strings. With no `pastSheet` every
   place is asked. The checks run directly under `Array.some`, so a chain of AGGREGATE cells reading each other holds
-  no more stack per cell than before.
+  no more stack per cell than before; in the second pass the names are mapped through the check before the runs are
+  built, for the same reason.
+- `rowSpanIndex.ts`: a sheet's hidden and filtered spans sorted and joined where they overlap, so a row's hiding is a
+  binary search; `hiddenRows.ts` `rowHidingReader` joins each sheet's spans once per reader. A sheet hiding every
+  other row otherwise costs a scan of its spans for each row of the reference.
 - `functions/keptSubtotalRanges.ts` `pastSheetOf`: the context's `blankPastSheet` and the cell being calculated;
   SUBTOTAL and AGGREGATE (both forms) hand it to `rangesWithout`.
 

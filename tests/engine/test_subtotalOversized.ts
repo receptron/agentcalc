@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { SheetData } from "../../src/engine/index.ts";
-import { onEmpty } from "./oversizedSheets.ts";
+import { HUGE, answerOn, onEmpty } from "./oversizedSheets.ts";
 import { generatedSheet, storedAgreesWithLaidOut, type Cell } from "./oversizedEquivalence.ts";
 import type { Random } from "./seededRandom.ts";
 
@@ -21,6 +21,11 @@ const HIDDEN_SPANS = [
   { first: 5000, last: 5001 },
 ];
 const HIDDEN_ODDS = 0.5;
+const SHEET_ROWS = 262_144;
+// Generous: the reference is cut row by row here, and looking up each row in every span took minutes.
+const FRAGMENTED_MS = 60_000;
+// Every other row of the sheet, hidden by hand or by a filter: as many spans as the reference has rows to check.
+const EVERY_OTHER_ROW = Array.from({ length: SHEET_ROWS / 2 }, (_, index) => ({ first: 2 * index, last: 2 * index }));
 
 const FORMULAS = [
   "SUBTOTAL(9,@V)",
@@ -55,6 +60,19 @@ describe("SUBTOTAL and AGGREGATE over a reference too large to lay out (#936)", 
       cases.map(([, answer]) => answer),
     );
     assert.ok(Date.now() - started < QUICK_MS, `took ${Date.now() - started} ms`);
+  });
+
+  it("answer at once on an empty sheet hiding every other row, by hand or by a filter", () => {
+    const started = Date.now();
+    const empty = (spans: Partial<SheetData>): SheetData[] => [{ name: "S", data: [], ...spans }];
+    assert.deepEqual(
+      [
+        answerOn(empty({ hiddenRows: EVERY_OTHER_ROW }), `=SUBTOTAL(109,${HUGE})`),
+        answerOn(empty({ filteredRows: EVERY_OTHER_ROW }), `=AGGREGATE(9,5,${HUGE})`),
+      ],
+      [0, 0],
+    );
+    assert.ok(Date.now() - started < FRAGMENTED_MS, `took ${Date.now() - started} ms`);
   });
 
   it("answer stored cells, nested totals and hidden rows as the same cells laid out", () => {
