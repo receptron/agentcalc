@@ -11,6 +11,7 @@ import type { TableShape } from "./arrayExpression";
 import { isFormulaError } from "./formulaError";
 import { parseRangeBounds } from "./formulaRefs";
 import { isAreaOnExcelGrid } from "./excelGrid";
+import { refusesTable } from "./layoutRefusal";
 
 /** A range's cells inside the sheet read, a failure left to the element that would have met it. */
 function readInsideSheet(range: string, context: EvaluatorContext): void {
@@ -50,5 +51,13 @@ export function refusesRangeAnswer(range: string, context: SpillRoomContext, sha
   const shape = context.refusesTable ? rangeShape(range) : null;
   if (!shape || context.refusesTable?.(shapeOf(shape)) !== true) return false;
   context.getFilledRangeValues?.(range);
+  return true;
+}
+
+/** Whether a table of `shape` over `ranges` holds more places than the engine lays out (layoutRefusal.ts). Each range's
+ *  cells inside the sheet are read first, so a loop through the cell is found and a missing sheet answers its #REF!. */
+export function refusesLayingOut(shape: TableShape, ranges: readonly string[], context: Pick<EvaluatorContext, "getFilledRangeValues">): boolean {
+  if (!refusesTable(shape)) return false;
+  ranges.forEach((range) => context.getFilledRangeValues?.(range));
   return true;
 }

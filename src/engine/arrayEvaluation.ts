@@ -14,7 +14,8 @@ import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
 import { isFormulaError, unknownError } from "./formulaError";
 import { isSpreadsheetErrorValue, NA_ERROR, SPILL_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
-import { refusesTableAnswer } from "./hugeTableAnswer";
+import { refusesLayingOut, refusesTableAnswer } from "./hugeTableAnswer";
+import { LAYOUT_REFUSAL } from "./layoutRefusal";
 import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
@@ -373,6 +374,7 @@ function evaluateOverTables(
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
   return byElements(context.currentCell, () => {
     if (refusesTableAnswer(shape, ranges, () => evaluateAt(0, 0), context)) return SPILL_ERROR;
+    if (refusesLayingOut(shape, ranges, context)) return LAYOUT_REFUSAL;
     const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
     const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
     return answerKeepingOneCell(table, keepsOneCell(tables, context));

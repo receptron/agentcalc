@@ -28,6 +28,7 @@ import { keptRangeReads, type RangeToRead } from "./keptRangeReads";
 import { builtOnSecondUse } from "./secondUseIndex";
 import { rowLocalTallRanges, type TallRanges } from "./rowLocalExpression";
 import { isFormulaError } from "./formulaError";
+import { areaReadRefusal, refusesAreaRead } from "./layoutRefusal";
 
 /** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`, or
  *  left out with `skipBlanks`). `emptyText` collects the read positions of the cells holding a
@@ -247,6 +248,12 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
   const keptAreaReads = keeper<AreaRead>(({ values, emptyText }) => ({ values: [...values], emptyText: [...emptyText] }));
   const keptSparseReads = keeper<SparseGrid | null>((grid) => grid && copiedSparseGrid(grid));
 
+  // The stored cells are read before the refusal, so a loop through the reading cell is still found.
+  const refuseAfterStoredCells = (range: string): never => {
+    collectRangeValues(range, { numericOnly: false, skipBlanks: true });
+    throw areaReadRefusal(range);
+  };
+
   const collectRangeValues = (range: string, rangeOptions: RangeReadOptions): CellValue[] => {
     if (answersTable(range)) return calledRangeValues(range, rangeOptions);
     const resolved = resolveSheetData(range);
@@ -256,6 +263,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     const area = rangeOrCellArea(rangeRef);
     if (!area) return [];
     ensureSpillsCovering(owner, area);
+    if (refusesAreaRead(area, rangeOptions)) refuseAfterStoredCells(range);
 
     const source = { sheetData, read, sourceRows: sourceSheetOf(range) };
     const { values, emptyText } = keptAreaReads(readKindKey(range, rangeOptions), rangeToRead(range, owner, area), () => areaRead(area, source, rangeOptions));

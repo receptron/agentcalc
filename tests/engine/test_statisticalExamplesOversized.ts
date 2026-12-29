@@ -1,6 +1,7 @@
 // Every Statistical function's registry example, with each of its ranges in turn swapped for a reference too large to
 // lay out on an empty sheet, answers something other than #ERROR!: its readers read such a reference as its stored
-// cells (#748). The sweep is generated from the registry, so a new function or example is swept too.
+// cells (#748), and a value laid out from one answers the layout cap's #NUM! (#736, #850). The sweep is generated
+// from the registry, so a new function or example is swept too.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -11,18 +12,6 @@ import { HUGE, onEmpty } from "./oversizedSheets.ts";
 const RANGE = /(?<![\w$.!])(?:[A-Za-z_][\w.]*!)?\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+(?![\w(!])/g;
 const UNKNOWN_ERROR = "#ERROR!";
 const EMPTY_SHEET = HUGE.slice(0, HUGE.indexOf("!"));
-
-// Swaps that still lay the reference out, each owned by another issue; they answer #ERROR! or run without answering.
-const LEFT_OUT: ReadonlyMap<string, string> = new Map([
-  ["INTERP(@, A2:A20, B2:B20)", "#736: x is one value, lifted element by element"],
-  ['SPLINE(@, A2:A20, B2:B20, "natural")', "#736: x is one value, lifted element by element"],
-  ['SPLINE(@, A2:A20, B2:B20, "pchip")', "#736: x is one value, lifted element by element"],
-  ['KDE(B2:B100, @, "silverman")', "#736: x is one value, lifted element by element"],
-  ["CUMPROD(1 + @)", "#850: an operator over the reference"],
-  ["@ / CUMMAX(B2:B100) - 1", "#850: an operator over the reference"],
-  ["RLE(@ > 0)", "#850: an operator over the reference"],
-  ["MMULT(MMULT(TRANSPOSE(@), COVMATRIX(B2:E100)), H2:H5)", "#850: a nested TRANSPOSE of the reference"],
-]);
 
 // The functions #748 found answering #ERROR!; each must be reached by a swap handing it the reference directly.
 const FOUND_IN_748 = [
@@ -93,17 +82,9 @@ function handsDirectly({ name, formula }: Swap): boolean {
 describe("Statistical registry examples on an empty reference too large to lay out (#748)", () => {
   const swaps = statisticalSwaps();
 
-  it("answers no #ERROR! in any swap but those left out", () => {
-    const failing = swaps.filter(({ formula, calculated }) => !LEFT_OUT.has(formula) && onEmpty(`=${calculated}`) === UNKNOWN_ERROR);
+  it("answers no #ERROR! in any swap", () => {
+    const failing = swaps.filter(({ calculated }) => onEmpty(`=${calculated}`) === UNKNOWN_ERROR);
     assert.deepEqual(failing, []);
-  });
-
-  it("leaves out only swaps the registry still writes", () => {
-    const written = new Set(swaps.map(({ formula }) => formula));
-    assert.deepEqual(
-      [...LEFT_OUT.keys()].filter((formula) => !written.has(formula)),
-      [],
-    );
   });
 
   it("swaps each written range once, and only a range", () => {
@@ -123,7 +104,7 @@ describe("Statistical registry examples on an empty reference too large to lay o
   });
 
   it("hands every function #748 found the reference directly in a swap it calculates", () => {
-    const reached = new Set(swaps.filter((swap) => !LEFT_OUT.has(swap.formula) && handsDirectly(swap)).map(({ name }) => name));
+    const reached = new Set(swaps.filter((swap) => handsDirectly(swap)).map(({ name }) => name));
     assert.deepEqual(
       FOUND_IN_748.filter((name) => !reached.has(name)),
       [],
