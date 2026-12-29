@@ -104,6 +104,14 @@ describe("an aggregate over a failing call naming a sheet", () => {
     assert.equal(answer("=SUM(NA(),SORT('Sheet2'!A1/0))"), "#N/A");
   });
 
+  it("reads a call whose only `!` ends an error, written or resolved, in its place too, as its LET form", () => {
+    ["FILTER(A1:A2,1/0,#VALUE!)", "FILTER(@A1:A2,1/0)", "SORT(1/0+#NUM!)"].forEach((call) => {
+      const formula = `=SUM(NA(),${call},RAND())`;
+      assert.deepEqual(drawn(formula), { answer: "#N/A", draws: 1 }, formula);
+      assert.deepEqual(drawn(formula), drawn(`=LET(b,${call},SUM(NA(),b,RAND()))`), formula);
+    });
+  });
+
   it("keeps a call naming a sheet failing the whole call in a formula that may name a missing sheet", () => {
     assert.equal(answer('=SUM(NA(),SORT(INDIRECT("ZZ!A1")))'), "#REF!");
     assert.deepEqual(drawn('=IFERROR(SUM(NA(),SORT(INDIRECT("ZZ!A1")),RAND()),RAND())'), { answer: DRAWN[0], draws: 1 });

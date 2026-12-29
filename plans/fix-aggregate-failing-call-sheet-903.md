@@ -23,18 +23,29 @@ earlier argument's error answers first, as the LET-bound form does. It left thre
 
 ## Fix
 
-`calledCellsOrFailure` (functions/statistical.ts) keeps #894's sheet test only in a cell whose formula may name a
-missing sheet: one that holds no drawn decision (`mayHoldDecisions()`, heldDecisionVeto.ts — its formula, names
-written in, mentions a sheet the workbook lacks, a span of sheets, `INDIRECT`, a `#REF!` literal or a bracket). The
-test is on the cell's written formula because the argument reaches the aggregate rewritten (`@XX!A1:A2` as `#VALUE!`,
-`INDIRECT("Sheet2!A1")` as `Sheet2!A1`). A `#REF!` failure still fails the whole call everywhere, as on main; no thrown
-`#REF!` was found in a formula naming only known sheets.
+`calledCellsOrFailure` (functions/statistical.ts) keeps #894's sheet test (no `!` outside the call's texts) only in a
+cell whose formula may name a missing sheet: one that holds no drawn decision (`mayHoldDecisions()`, heldDecisionVeto.ts
+— its formula, names written in, mentions a sheet the workbook lacks, a span of sheets, `INDIRECT`, a `#REF!` literal or
+a bracket). There #894's reading is unchanged. In every other cell a failing call is read in place, a `#REF!` failure
+aside, as on main; that includes a call whose only `!` ends an error, written (`FILTER(A1:A2,1/0,#VALUE!)`) or resolved
+(`@A1:A2` arrives as `#VALUE!`), which #894's text test caught though it names no sheet. Each such answer is its LET
+form's.
+
+The test is on the cell's written formula because the argument reaches the aggregate rewritten (`@XX!A1:A2` as
+`#VALUE!`, `INDIRECT("Sheet2!A1")` as `Sheet2!A1`). No thrown `#REF!` was found in a formula naming only known sheets.
+
+## Left out (pre-existing, Codex round 1 notes)
+
+- AVERAGEA and the other A-functions recount a returned one-cell error array (`emptyTextZeros`) and fail `#REF!` where
+  the LET form answers the earlier error.
+- MODE stops at a blank first argument before a later call draws, and binding a call by LET moves its draw first; the
+  LET form is not the reference for draw order there.
 
 ## Verification
 
 - `tests/engine/test_aggregateFailedCallOrder.ts`: the generated matrix gains sheet-naming bases and calls, each
   against its LET form; row 1 and its variants read in place; row 2, a formula naming a missing sheet beside the call,
-  and `@XX!` keep failing whole. Removing the cell test or the sheet test each turns a test red.
+  and `@XX!` keep failing whole; a call whose only `!` ends an error reads as its LET form. Removing the cell test or the sheet test each turns a test red.
 - A differential run of main against this branch over generated aggregate formulas (an argument beside × failing calls
   over known, missing and INDIRECT sheets × a missing-sheet tail): every changed answer is its LET form's, and none
   names a missing sheet or INDIRECT.
