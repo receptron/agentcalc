@@ -204,9 +204,11 @@ describe("BYROW and BYCOL over a reference too large to lay out (#937)", () => {
     assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,~))"), { answer: "#REF!", draws: 0 });
     assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,RAND()))"), { answer: NUM, draws: 1 });
     assert.deepEqual(builtIn("=BYCOL(@,LAMBDA(c,RAND()))"), { answer: NUM, draws: 1 });
-    // S holds 0 then 1 in its first row: only the first row sums to 1, and only the first column holds a number but sums to 0.
-    assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,IF(SUM(r)=1,RAND(),0)))"), { answer: NUM, draws: 1 });
-    assert.deepEqual(builtIn("=BYCOL(@,LAMBDA(c,IF(COUNT(c)-SUM(c)=1,RAND(),0)))"), { answer: NUM, draws: 1 });
+    // The LAMBDA draws only when handed exactly the first line, whole: S holds 0 then 1 in its first row.
+    const firstRow = "AND(ROWS(r)=1,COLUMNS(r)=16384,COUNT(r)=2,SUM(r)=1,INDEX(r,1,2)=1)";
+    const firstColumn = "AND(ROWS(c)=262144,COLUMNS(c)=1,COUNT(c)=1,SUM(c)=0,ISNUMBER(INDEX(c,1,1)))";
+    assert.deepEqual(builtIn(`=BYROW(@,LAMBDA(r,IF(${firstRow},RAND(),0)))`), { answer: NUM, draws: 1 });
+    assert.deepEqual(builtIn(`=BYCOL(@,LAMBDA(c,IF(${firstColumn},RAND(),0)))`), { answer: NUM, draws: 1 });
     assert.equal(onEmpty("=BYROW(Nope!A1:XFD262144,LAMBDA(r,1))"), "#REF!");
   });
 });
