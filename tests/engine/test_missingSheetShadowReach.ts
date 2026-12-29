@@ -71,6 +71,23 @@ describe("a missing sheet's reference where the shadow stops", () => {
     assert.equal(overCap, 7);
   });
 
+  it("keeps a pivot whose source names a shadow off it", () => {
+    const pivot = {
+      anchor: { row: 2, col: 0 },
+      source: `'${SHADOW_OF_MISSING}'!A1:B2`,
+      rows: ["x"],
+      columns: [],
+      values: ["y"],
+      functions: ["SUM"],
+      filters: [],
+    };
+    const sheet: SheetData = { name: "S", data: [[{ v: "=IFERROR(Missing!A1:B2,7)" }]] };
+    Reflect.set(sheet, "pivots", [pivot]);
+    assert.equal(shown([sheet], [2, 0]), "#REF!");
+  });
+});
+
+describe("a missing sheet's reference left as written, and the workbooks given beside it", () => {
   it("leaves a range whose end is wrapped in brackets or a read-away call as written", () => {
     const answerOf = (v: string): unknown => new SpreadsheetEngine().calculate({ name: "S", data: [[{ v }]] }).data[0]?.[0];
     assert.deepEqual(
@@ -109,21 +126,6 @@ describe("a missing sheet's reference where the shadow stops", () => {
     const other: SheetData = { name: "T", data: [[{ v: "=IFERROR(Missing!A1,1)" }]] };
     assert.equal(new SpreadsheetEngine().calculate(calculated, [other]).data[0]?.[0], "#REF!");
     assert.equal(new SpreadsheetEngine().calculate(calculated, [calculated, other]).data[0]?.[0], "#REF!");
-  });
-
-  it("keeps a pivot whose source names a shadow off it", () => {
-    const pivot = {
-      anchor: { row: 2, col: 0 },
-      source: `'${SHADOW_OF_MISSING}'!A1:B2`,
-      rows: ["x"],
-      columns: [],
-      values: ["y"],
-      functions: ["SUM"],
-      filters: [],
-    };
-    const sheet: SheetData = { name: "S", data: [[{ v: "=IFERROR(Missing!A1:B2,7)" }]] };
-    Reflect.set(sheet, "pivots", [pivot]);
-    assert.equal(shown([sheet], [2, 0]), "#REF!");
   });
 });
 
