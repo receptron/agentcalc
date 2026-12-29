@@ -90,6 +90,8 @@ const UNDECIDED: readonly string[] = [
   `MATCH(1,IF(RAND()<0.5,{A2},{3}),${LATER})`,
   `MATCH(1,IF(RAND()<0.5,{1+2},{3}),${LATER})`,
   `MATCH(1,IF(RAND()<0.5,{RAND()},{3}),${LATER})`,
+  `SMALL(IF(RAND()<0.5,{1,2;3,4}+RAND()+{5,6;7,8},{3,4;5,6;7,8}),${LATER})`,
+  `SMALL(IF(RAND()<0.5,{1;2,RAND()},{3;4}),${LATER})`,
   `INDEX(${TABLE},${LATER})`,
   `INDEX(${TABLE},${LATER},1+0*RAND())`,
   `F(${TABLE},${LATER})`,

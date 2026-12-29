@@ -10,7 +10,7 @@
  */
 import { argumentStarts, wholeCallIn } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
-import { parseArrayConstant } from "./arrayExpression";
+import { isWrittenArrayConstant, parseArrayConstant } from "./arrayExpression";
 import { isSucceedingOperand } from "./succeedingOperand";
 import type { ArrayOperand } from "./arrayExpression";
 
@@ -53,7 +53,7 @@ function isDrawnComparison(condition: string): boolean {
 
 /** The rows and columns of the array constant `text`, as `rows x columns`; null for anything else. */
 function constantShape(text: string): string | null {
-  const rows = parseArrayConstant(text.trim());
+  const rows = isWrittenArrayConstant(text.trim()) ? parseArrayConstant(text.trim()) : null;
   return rows === null || rows.length === 0 ? null : `${String(rows.length)}x${String(rows[0]?.length ?? 0)}`;
 }
 

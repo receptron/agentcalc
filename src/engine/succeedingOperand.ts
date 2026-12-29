@@ -1,15 +1,18 @@
 /**
  * Whether a drawing operand is written so that calculating it can neither fail nor overflow, whatever RAND() draws:
  * `SORT(sum)`, `INDEX(sum, 0)` or `INDEX(sum, 1)`, the sum built from `+`, `-` and `*` over RAND(), number literals no
- * larger than MAX_LITERAL, at most MAX_FACTORS of them, and at most one array constant of numbers, in brackets or not.
+ * larger than MAX_LITERAL, at most MAX_FACTORS of them, and at most one array constant of numbers, in brackets or not,
+ * written in at most MAX_SUM_LENGTH characters.
  * A list of what is permitted: anything else, safe or not, is not. Pure.
  */
-import { parseArrayConstant } from "./arrayExpression";
+import { isWrittenArrayConstant, parseArrayConstant } from "./arrayExpression";
 import { parseFunctionArgs } from "./expressionText";
 
 // Small enough that no product of MAX_FACTORS literals, nor a sum of them, leaves the doubles.
 const MAX_LITERAL = 1e15;
 const MAX_FACTORS = 16;
+// Room for MAX_FACTORS literals written out in full; a longer sum is refused before it is scanned, so the scan is short.
+const MAX_SUM_LENGTH = 512;
 const NUMBER = /^(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?/i;
 const DRAW = /^RAND\(\s*\)/i;
 const ARRAY = /^\{[^{}]*\}/;
@@ -34,7 +37,7 @@ function operandLength(rest: string, scan: Scan): number {
   const draw = DRAW.exec(rest)?.[0];
   if (draw !== undefined) return draw.length;
   const array = ARRAY.exec(rest)?.[0];
-  const values = array === undefined ? null : parseArrayConstant(array);
+  const values = array === undefined || !isWrittenArrayConstant(array) ? null : parseArrayConstant(array);
   if (array === undefined || values === null || !values.flat().every((value) => typeof value === "number")) return 0;
   scan.arrays += 1;
   scan.literals += values.flat().length;
@@ -64,7 +67,7 @@ function isPermittedSum(text: string): boolean {
     const length = tokenLength(rest, scan);
     return length > 0 && read(rest.slice(length).trimStart());
   };
-  return read(text.trim()) && !scan.expectsOperand && scan.depth === 0 && scan.arrays <= 1 && scan.literals <= MAX_FACTORS;
+  return text.length <= MAX_SUM_LENGTH && read(text.trim()) && !scan.expectsOperand && scan.depth === 0 && scan.arrays <= 1 && scan.literals <= MAX_FACTORS;
 }
 
 /** Whether `operand` is `SORT(sum)` or `INDEX(sum, 0 or 1)` over a permitted sum. */

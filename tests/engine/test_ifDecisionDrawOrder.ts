@@ -110,6 +110,8 @@ describe("an IF the rule does not decide ahead", () => {
       ['=INDEX(IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND()))&"|"&RAND()', `3|${String(THIRD_DRAW)}`],
       ['=INDEX(IF(RAND()<0.5,{1;2},{3;4}),INDEX(1+0*RAND()+{0},1))&"|"&RAND()', `3|${String(THIRD_DRAW)}`],
       ['=MATCH(ABS(1),IF(RAND()<0.5,{1;2},{2;1}),ABS(INDEX(0*RAND()+{0},1)))&"|"&RAND()', `2|${String(THIRD_DRAW)}`],
+      ['=SMALL(IF(RAND()<0.5,{1,2;3,4}+RAND()+{5,6;7,8},{3,4;5,6;7,8}),SORT(1+0*RAND()))&"|"&RAND()', `3|${String(THIRD_DRAW)}`],
+      [`=SMALL({1;2},SORT(${"0+".repeat(6500)}1+0*RAND()))`, "1"],
     ];
     cases.forEach(([formula, expected]) => assert.equal(String(answer(formula)), expected, formula));
   });
