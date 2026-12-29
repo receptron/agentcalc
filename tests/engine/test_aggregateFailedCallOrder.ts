@@ -1,6 +1,6 @@
 // An aggregate reading a call that may answer a table, whose calculation fails, reads that failure in the call's place:
-// an earlier argument's error still answers first, as the failure bound by LET gives, the call drawn once (#817). COUNT,
-// which passes over a written error, a call naming a sheet, and a #REF! failure keep failing the whole call.
+// an earlier argument's error still answers first, as the failure bound by LET gives, the call drawn once (#817). COUNT
+// passes over it as over a written error (#903). A call naming a sheet and a #REF! failure keep failing the whole call.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,7 +15,7 @@ const DRAWN = [0.4, 0.7];
 /** What `formula` answers and how many draws it takes, RAND answering `DRAWN` in turn. */
 const drawn = (formula: string) => withScriptedDraws(DRAWN, () => answer(formula));
 
-const AGGREGATES = ["SUM", "AVERAGE", "MAX", "MIN", "COUNTA", "PRODUCT", "MEDIAN", "STDEV", "AVERAGEA", "SUMSQ", "GEOMEAN"];
+const AGGREGATES = ["SUM", "COUNT", "AVERAGE", "MAX", "MIN", "COUNTA", "PRODUCT", "MEDIAN", "STDEV", "AVERAGEA", "SUMSQ", "GEOMEAN"];
 // A11 is blank; "x" is #VALUE! where a number is read.
 const BESIDE = ["NA()", "1/0", "1", "A1:A2", "A11", '"x"'];
 const FAILING_BASES = ["RAND()/0", "1/0", "NA()+RAND()"];
@@ -76,9 +76,7 @@ describe("an aggregate over a call that fails", () => {
     assert.equal(answer("=SUM(SORT(1/0),SORT(Nope!A1))"), "#REF!");
   });
 
-  it("keeps COUNT, a call naming a sheet and a #REF! failure failing the whole call", () => {
-    assert.deepEqual(drawn("=COUNT(1,SORT(1/0))"), { answer: "#DIV/0!", draws: 0 });
-    assert.deepEqual(drawn("=COUNT(SORT(1/0),RAND())"), { answer: "#DIV/0!", draws: 0 });
+  it("keeps a call naming a sheet and a #REF! failure failing the whole call", () => {
     assert.equal(answer("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0))"), "#DIV/0!");
     assert.equal(answer('=SUM(NA(),SORT(INDIRECT("ZZ!A1")))'), "#REF!");
   });
@@ -93,5 +91,14 @@ describe("an aggregate over a call that fails", () => {
       () => collectArgumentValues(["SORT(1/0)"], context, failing),
       (thrown: unknown) => thrown === sentinel,
     );
+  });
+});
+
+describe("COUNT over a call that fails", () => {
+  it("passes over the failure in COUNT, as over an error written in its place", () => {
+    assert.deepEqual(drawn("=COUNT(1,SORT(1/0))"), { answer: 1, draws: 0 });
+    assert.deepEqual(drawn("=COUNT(SORT(1/0),RAND())"), { answer: 1, draws: 1 });
+    assert.equal(answer("=COUNT(1,FILTER(A1:A2,1/0),INDEX(NA(),1))"), answer("=COUNT(1,1/0,NA())"));
+    assert.equal(answer("=COUNT(XLOOKUP(1,SEQUENCE(-1),B1,9))"), 0);
   });
 });
