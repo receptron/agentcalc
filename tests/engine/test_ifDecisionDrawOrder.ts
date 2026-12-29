@@ -7,13 +7,16 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { cellAt } from "./cellAccess.ts";
 
 const DIVIDING = { name: "D", data: [[{ v: "=1/0" }]] };
+const DRAWS_READ = 6;
+const SPILL_SIDE = 2;
 
 /** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
 const answer = (formula: string): CellValue => valuesOn([DIVIDING], [formula])[0] ?? null;
 
-const DRAWS = String(answer(`=${Array.from({ length: 5 }, () => "RAND()").join('&"|"&')}`))
+const DRAWS = String(answer(`=${Array.from({ length: DRAWS_READ }, () => "RAND()").join('&"|"&')}`))
   .split("|")
   .map(Number);
 const [FIRST_DRAW = 0, SECOND_DRAW = 0, THIRD_DRAW = 0] = DRAWS;
@@ -25,10 +28,12 @@ const choiceByFirstDraw = (taken: string, other: string): string => `IF(RAND()${
 /** The same choice, the first draw deciding it FALSE: `taken` is its third argument. */
 const falseByFirstDraw = (taken: string, other: string): string => `IF(RAND()${FIRST_DRAW > SECOND_DRAW ? "<" : ">"}${BETWEEN},${other},${taken})`;
 
-/** The first two rows `formula` spills alone in the first cell of the formula sheet. */
-function spilledRows(formula: string): CellValue[] {
+/** The first rows and columns `formula` spills alone in the first cell of the formula sheet, empty cells null. */
+function spilledRows(formula: string): (CellValue | null)[][] {
   const sheet = new SpreadsheetEngine().calculateWorkbook([DIVIDING, { name: "F", data: [[{ v: formula }]] }]).at(-1);
-  return [0, 1].map((row) => sheet?.data[row]?.[0] ?? null);
+  assert.ok(sheet, formula);
+  const rows = Array.from({ length: SPILL_SIDE }, (_, row) => row);
+  return rows.map((row) => rows.map((col) => (row < sheet.data.length && col < (sheet.data[row]?.length ?? 0) ? cellAt(sheet.data, row, col) : null)));
 }
 
 // Each call: `%T` the drawing table, `%O` the later argument the lift probe reads; the table the first draw takes is the
@@ -87,7 +92,8 @@ describe("a drawing IF table and a later argument the lift probe reads", () => {
 });
 
 // IFs the rule does not permit answer as on main, each value pinned from main's source: a condition overflowing to
-// #NUM!, an IF of one or four arguments, another draw in the later argument, a scalar IF where the call reads a range.
+// #NUM!, an IF of one or four arguments, a later argument that is not a whole argument, a scalar branch, branches of two
+// shapes, and a drawing argument after the later one.
 describe("an IF the rule does not decide ahead", () => {
   it("answers and draws as on main", () => {
     const cases: readonly (readonly [string, string])[] = [
@@ -98,7 +104,23 @@ describe("an IF the rule does not decide ahead", () => {
       ['=IFERROR(MATCH(1,IF(RAND()<1,1/0,{3;4}),SORT(1+0*RAND())+RAND()*0),99)&"|"&RAND()', `99|${String(DRAWS[4])}`],
       ['=IFERROR(COUNTIF(IF(RAND()<1,1,3),INDEX({1;2}+0*RAND(),0)),99)&"|"&RAND()', `0|${String(DRAWS[1])}`],
       ['=IFERROR(MATCH(1,IF(RAND()<1,1,3),INDEX({1;2}+0*RAND(),0)),99)&"|"&RAND()', `99|${String(DRAWS[3])}`],
+      ['=IFERROR(VLOOKUP(1,IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())/0,FALSE),99)&"|"&RAND()', `99|${String(DRAWS[2])}`],
+      ['=SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())+0)&"|"&RAND()', `3|${String(DRAWS[3])}`],
+      ["=SMALL(IF(RAND()<0.5,TRUE,{3;4}),SORT(1+0*RAND()))", "3"],
     ];
     cases.forEach(([formula, expected]) => assert.equal(String(answer(formula)), expected, formula));
+  });
+
+  it("spills as on main", () => {
+    const drawnAfter = '=IFERROR(INDEX(IF(RAND()<0.5,{1,2;3,4},{3,4;5,6}),INDEX({1;2}+0*RAND(),0),1+0*RAND()),99)&"|"&RAND()';
+    const last = String(DRAWS[DRAWS_READ - 1]);
+    assert.deepEqual(spilledRows(drawnAfter), [
+      [`3|${last}`, null],
+      [`5|${last}`, null],
+    ]);
+    assert.deepEqual(spilledRows("=INDEX(IF(RAND()<0.5,{1,2;3,4},{3;4}),SORT(1+0*RAND()))"), [
+      [3, null],
+      [null, null],
+    ]);
   });
 });

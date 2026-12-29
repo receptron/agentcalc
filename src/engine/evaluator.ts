@@ -21,7 +21,6 @@ import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, read
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { answersAlikeOnce, liftedOnce } from "./liftedOnce";
-import { answersNoReference } from "./drawnChoiceText";
 import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
 import { enterHandedEvaluation, leaveHandedEvaluation, type Handings } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
@@ -109,7 +108,6 @@ import {
   type DeferredReading,
   type RangeReading,
   namesMissingSheet,
-  rangeArgumentPlaces,
   readsFirstAt,
 } from "./rangeArguments";
 import { callsNothing } from "./valueCallRangeEnd";
@@ -487,17 +485,11 @@ function referencesEvaluated(evaluated: string, context: EvaluatorContext): Form
   return leftoverAnswer(expr);
 }
 
-const answersNoWrittenReference = (text: string): boolean => answersNoReference(text, (name) => functionRegistry.isBuiltIn(name));
+const DECISION_TESTS: DecisionTests = { answersAlike: answersAlikeOnce };
 
-/** `call` (of `name`, with `argCount` arguments) with the IF conditions `conditionsDecidedAhead` names calculated now,
- *  ahead of its lift over `lifted`. */
-function withIfDecisionsAhead(name: string, call: string, argCount: number, lifted: readonly ArrayOperand[], context: EvaluatorContext): string {
-  const tests: DecisionTests = {
-    answersAlike: answersAlikeOnce,
-    answersNoReference: answersNoWrittenReference,
-    rangePlaces: rangeArgumentPlaces(name, argCount),
-  };
-  const spans = conditionsDecidedAhead(call, lifted, tests);
+/** `call` with the IF conditions `conditionsDecidedAhead` names calculated now, ahead of its lift over `lifted`. */
+function withIfDecisionsAhead(call: string, lifted: readonly ArrayOperand[], context: EvaluatorContext): string {
+  const spans = conditionsDecidedAhead(call, lifted, DECISION_TESTS);
   if (spans.length === 0) return call;
   return withConditionsDecided(
     call,
@@ -553,7 +545,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
-      const decided = lifted.length > 0 ? withIfDecisionsAhead(normalizedFuncName, call, parseFunctionArgs(argsStr).length, lifted, context) : call;
+      const decided = lifted.length > 0 ? withIfDecisionsAhead(call, lifted, context) : call;
       if (decided !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, decided, rekeyedCall(funcName, argsStr, decided));
         return { answer: standingFor(isCellPart(), context)(decided) };

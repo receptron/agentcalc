@@ -1,22 +1,20 @@
 /**
  * Excel calculates a call's arguments in written order, as LET binds them, but the lift probe calculates a later call
  * operand that may answer anew ahead of the call. An IF argument written before it is decided first, at its place: its
- * condition is calculated and written in as the logical it answered. Permitted only: one IF written whole with two or
- * three arguments that answers no reference, its condition one comparison of RAND() and finite number literals, its
- * other arguments answering alike, and array constants where the call reads that place as a range; every other argument
- * before that operand answering alike, the rest of the operand's own argument answering alike, and no lifted operand
- * before it that may answer anew. Anything else, another choice included, is calculated as before. Pure.
+ * condition is calculated and written in as the logical it answered. Permitted only: each such argument one IF written
+ * whole as `IF(condition, array, array)`, the condition one comparison of RAND() and finite number literals and the two
+ * arrays constants of one shape; the operand a whole argument written once in the call, after them; every other argument
+ * answering alike. Anything else, another choice included, is calculated as before. This rejects some formulas that
+ * would be safe, on purpose. Pure.
  */
 import { argumentStarts, wholeCallIn } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
+import { blankedLiterals } from "./percentOperator";
 import type { ArrayOperand } from "./arrayExpression";
 
-/** What deciding asks of the call: whether a text answers alike when calculated again, whether it can answer no
- *  reference, and the places the call reads as a range. */
+/** What deciding asks of a text: whether it answers alike when calculated again. */
 export interface DecisionTests {
   answersAlike: (text: string) => boolean;
-  answersNoReference: (text: string) => boolean;
-  rangePlaces: readonly number[];
 }
 
 /** Where a condition is written in the call: `call.slice(start, end)`. */
@@ -31,7 +29,6 @@ const OPERAND = String.raw`\s*(RAND\(\s*\)|[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)
 const COMPARISON = new RegExp(String.raw`^${OPERAND}(?:<=|>=|<>|<|>|=)${OPERAND}$`, "i");
 const DRAW = /^RAND\(/i;
 const ARRAY_CONSTANT = /^\{[^{}]*\}$/;
-const OTHERS_ALLOWED = { fewest: 1, most: 2 };
 
 /** Whether `condition` is one comparison of RAND() and finite number literals, with a draw on at least one side. */
 function isDrawnComparison(condition: string): boolean {
@@ -39,22 +36,27 @@ function isDrawnComparison(condition: string): boolean {
   return sides.some((side) => DRAW.test(side)) && sides.every((side) => DRAW.test(side) || Number.isFinite(Number(side)));
 }
 
-/** Whether the IF's arguments after its condition, `others`, are permitted: one or two, each answering alike, and at a
- *  range place both written and array constants, so the call reads the IF it decides as it would read the table. */
-function othersPermitted(others: readonly string[], tests: DecisionTests, atRangePlace: boolean): boolean {
-  if (others.length < OTHERS_ALLOWED.fewest || others.length > OTHERS_ALLOWED.most || !others.every(tests.answersAlike)) return false;
-  return !atRangePlace || (others.length === OTHERS_ALLOWED.most && others.every((other) => ARRAY_CONSTANT.test(other.trim())));
+/** The rows and columns of the array constant `text`, as `rows x columns`; null for anything else or a ragged one. */
+function constantShape(text: string): string | null {
+  const blanked = blankedLiterals(text.trim());
+  if (!ARRAY_CONSTANT.test(blanked)) return null;
+  const widths = blanked
+    .slice(1, -1)
+    .split(";")
+    .map((row) => row.split(",").length);
+  return widths.every((width) => width === widths[0]) ? `${String(widths.length)}x${String(widths[0])}` : null;
 }
 
 /** Where the condition of `arg` is written in it, when `arg` is an IF decided ahead; null otherwise. */
-function conditionIn(arg: string, tests: DecisionTests, atRangePlace: boolean): ConditionSpan | null {
+function conditionIn(arg: string): ConditionSpan | null {
   const whole = wholeCallIn(arg.trim());
   const open = whole?.call.indexOf("(") ?? -1;
   if (whole === null || !IF_NAME.test(whole.call.slice(0, open))) return null;
-  const [condition, ...others] = parseFunctionArgs(whole.call.slice(open + 1, -1));
+  const [condition, taken, other, ...more] = parseFunctionArgs(whole.call.slice(open + 1, -1));
   const conditionStart = argumentStarts(whole.call)?.[0];
-  if (condition === undefined || conditionStart === undefined || !isDrawnComparison(condition)) return null;
-  if (!othersPermitted(others, tests, atRangePlace) || !tests.answersNoReference(arg)) return null;
+  if (condition === undefined || conditionStart === undefined || more.length > 0 || !isDrawnComparison(condition)) return null;
+  const shape = constantShape(taken ?? "");
+  if (shape === null || shape !== constantShape(other ?? "")) return null;
   const start = arg.length - arg.trimStart().length + whole.offset + conditionStart;
   return { start, end: start + condition.length };
 }
@@ -62,38 +64,40 @@ function conditionIn(arg: string, tests: DecisionTests, atRangePlace: boolean): 
 interface PlacedArgument {
   text: string;
   start: number;
-  place: number;
 }
 
-/** The arguments of `call`, each with where it starts and its place; null when `call` is not one call. */
+/** The arguments of `call`, each with where it starts; null when `call` is not one call. */
 function placedArguments(call: string): PlacedArgument[] | null {
   const starts = argumentStarts(call);
   if (starts === null) return null;
-  return parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1)).map((text, place) => ({ text, start: starts[place] ?? call.length, place }));
+  return parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1)).map((text, at) => ({ text, start: starts[at] ?? call.length }));
 }
 
-/** Whether the argument holding `operand` answers alike once `operand` is taken out of it: nothing else in it draws. */
-function restAnswersAlike(args: readonly PlacedArgument[], operand: ArrayOperand, tests: DecisionTests): boolean {
-  const holder = args.find(({ text, start }) => start <= operand.start && operand.end <= start + text.length);
-  if (holder === undefined) return false;
-  const [from, to] = [operand.start - holder.start, operand.end - holder.start];
-  return tests.answersAlike(`${holder.text.slice(0, from)}0${holder.text.slice(to)}`);
+/** Whether `operand` is the whole of an argument of `args` and its text is written nowhere else in them. */
+function isWholeArgumentOnce(args: readonly PlacedArgument[], operand: ArrayOperand): boolean {
+  const holder = args.find(({ text, start }) => start === operand.start && text.length === operand.text.length);
+  return (
+    holder !== undefined &&
+    args
+      .map(({ text }) => text)
+      .join("\u0000")
+      .split(operand.text).length === 2
+  );
 }
 
-/** The IF conditions of `call` decided ahead of its lift over `lifted`, in written order; none unless every argument
- *  written before the first lifted call operand that may answer anew is such an IF or answers alike, and nothing else in
- *  that operand's argument may answer anew. */
+/** The IF conditions of `call` decided ahead of its lift over `lifted`, in written order; none unless the first lifted
+ *  call operand that may answer anew is a whole argument written once, every IF decided is written before it, and every
+ *  other argument answers alike. */
 export function conditionsDecidedAhead(call: string, lifted: readonly ArrayOperand[], tests: DecisionTests): ConditionSpan[] {
   const firstDraw = [...lifted].sort((a, b) => a.start - b.start).find((operand) => !tests.answersAlike(operand.text));
   const args = firstDraw?.kind === "call" ? placedArguments(call) : null;
-  if (!args || !firstDraw || !restAnswersAlike(args, firstDraw, tests)) return [];
-  const before = args.filter(({ text, start }) => start + text.length <= firstDraw.start);
-  const conditions = before.map(({ text, start, place }) => {
-    const span = conditionIn(text, tests, tests.rangePlaces.includes(place));
+  if (!args || !firstDraw || !isWholeArgumentOnce(args, firstDraw)) return [];
+  const conditions = args.map(({ text, start }) => {
+    const span = start < firstDraw.start ? conditionIn(text) : null;
     return span && { start: start + span.start, end: start + span.end };
   });
-  const permitted = before.every(({ text }, at) => conditions[at] !== null || tests.answersAlike(text));
-  return permitted ? conditions.filter((span): span is ConditionSpan => span !== null) : [];
+  const others = args.filter(({ start }, at) => conditions[at] === null && start !== firstDraw.start);
+  return others.every(({ text }) => tests.answersAlike(text)) ? conditions.filter((span): span is ConditionSpan => span !== null) : [];
 }
 
 /** `call` with each condition in `spans` written as the logical `decided` holds for it. */
