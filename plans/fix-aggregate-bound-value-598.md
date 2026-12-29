@@ -26,13 +26,21 @@ holding its value ahead of the call in written order (`aggregateHandler`). It no
   with `#VALUE!` (`AGGREGATE(9,4,A1:A2,2)`, `"2"`, `A1&""`), as Excel's recorded answers have it;
 - it answers alike when read again (`evaluatesAlike` with built-ins only): no draw, clock or workbook function;
 - it is within Excel's nesting limit, hands no callback and calls only kept built-ins (no Database function);
-- it reads no cell and can answer only a value: every name it writes is a logical or a kept built-in call (no
-  reference, no `INDIRECT`, no chart), outside a range, spill, sheet, union or callable choice (`readsNoCell`; for one
-  `LET` call, each part with its names read as values, and no union).
+- it reads no cell and can answer only a value (`readsNoCell`): outside a range, spill, sheet, union or callable choice,
+  every name it writes is a logical word or a call of a built-in in a category that calculates from the values it is
+  handed alone (Mathematical, Text, Logical, Statistical, Engineering, Financial, Date & Time), and no reference,
+  `INDIRECT` or chart; for one `LET` call, each part with its names read as values, and no union. The rule lists what
+  is permitted, so Information (`CELL("contents")`, `INFO`, `ISREF`, `T`), Lookup & Reference (`CHOOSE`, `INDEX`),
+  Database and uncategorised functions are turned away, some of them safe, by choice.
 
 Such an argument has no effect but its value: it reads no cell, so binding it ahead of the options and the other
 arguments decides no spill and no other cell's answer. A failing call in it now reports its diagnostic in written
 order, as `LET` binding it does.
+
+Where the function number is written as digits naming functions 1–13 (`9`, not `9+0` or a cell), the form is known from
+the text, so the planned arguments (drawn ones included) are bound before the options are read, as `LET` binding them
+does: options that draw (`4+0*RAND()`) or are invalid no longer come first. A calculated function number, or one
+naming 14–19, reads the numbers first as before.
 
 These places are found first, so a drawing argument beside one (`AGGREGATE(9,4,LET(x,"2",x),IF(RAND()<2,"3"))`) is no
 longer turned away because the bound `LET`'s local name reads as a possible callback: both are bound, as `LET` binds

@@ -13,7 +13,7 @@ import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefus
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { closingBrackets } from "./referenceCalls";
 import { choosesCallables } from "./functionValues";
-import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
+import { categoryOf, functionRegistry, handedArguments, isFunctionValueName } from "./registry";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { letBoundParts } from "./letBoundParts";
 import { writesUnion } from "./unionArguments";
@@ -259,9 +259,20 @@ export function isBoundValue(arg: string): boolean {
   return parts === null ? readsNoCell(text) : !writesUnion(text) && parts.every(readsNoCell);
 }
 
-/** Whether `text` can answer only a value and every name it writes is one `namesNoReference` permits: it reads no
- *  cell, so calculating it ahead of the call's other readings decides no spill and no other cell's answer. */
-const readsNoCell = (text: string): boolean => valueNames(text)?.every(namesNoReference) === true;
+// The categories of built-ins that calculate from the values they are handed alone. Information (CELL, INFO, ISREF, …),
+// Lookup & Reference, Database and uncategorised functions may read a cell they are not handed, so they are turned away.
+const VALUE_CATEGORIES: ReadonlySet<string> = new Set(["Mathematical", "Text", "Logical", "Statistical", "Engineering", "Financial", "Date & Time"]);
+
+/** Whether a written name is a logical word or a call of a built-in in `VALUE_CATEGORIES`, and no reference. */
+function namesValueOnly(written: WrittenName): boolean {
+  if (!namesNoReference(written)) return false;
+  const definition = written.callOpen === -1 ? undefined : functionRegistry.get(written.name.toUpperCase());
+  return written.callOpen === -1 || (definition !== undefined && VALUE_CATEGORIES.has(categoryOf(definition)));
+}
+
+/** Whether `text` can answer only a value and every name it writes is one `namesValueOnly` permits: it reads no cell,
+ *  so calculating it ahead of the call's other readings decides no spill and no other cell's answer. */
+const readsNoCell = (text: string): boolean => valueNames(text)?.every(namesValueOnly) === true;
 
 /** The places of AGGREGATE's arguments (from `first`) that LET would bind ahead of the call, in written order: those
  *  `drawingPlaces` plans, and each other argument that is a bound value (`isBoundValue`), whose calculation has no

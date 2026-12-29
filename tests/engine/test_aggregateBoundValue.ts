@@ -21,7 +21,7 @@ describe("AGGREGATE over a calculated value", () => {
     [
       ["AGGREGATE(9,4,A1:A2,?)", 'IFERROR(GCD(1,),"2")', 12],
       ["AGGREGATE(9,4,A1:A2,?)", 'IF(TRUE,"2")', 12],
-      ["AGGREGATE(9,4,?,A1:A2)", 'CHOOSE(1,"x")', 12],
+      ["AGGREGATE(9,4,?,A1:A2)", 'IFS(TRUE,"x")', 12],
       ["AGGREGATE(9,6,A1:A2,?)", 'IF(TRUE,"x")', 12],
       ["AGGREGATE(1,4,A1:A2,?)", 'IF(TRUE,"2")', 6],
       ["AGGREGATE(2,4,A1:A2,?)", "IF(TRUE,TRUE)", 2],
@@ -44,6 +44,8 @@ describe("AGGREGATE over a calculated value", () => {
       ["=AGGREGATE(9,6,A1:A2,IF(TRUE,NA()))", 12],
       ["=AGGREGATE(9,4,A1:A2,IF(TRUE,A1))", 13],
       ['=AGGREGATE(9,4,A1:A2,ABS(A1)&"")', 13],
+      ['=AGGREGATE(9,4,CELL("contents"),1)', "#VALUE!"],
+      ['=AGGREGATE(9,4,A1:A2,CHOOSE(1,"x"))', "#VALUE!"],
       ["=AGGREGATE(9,4,A1:A2,2)", "#VALUE!"],
       ['=AGGREGATE(9,4,A1:A2,"2")', "#VALUE!"],
       ['=AGGREGATE(9,4,A1:A2,A1&"")', "#VALUE!"],
@@ -63,9 +65,26 @@ describe("AGGREGATE over a bound value beside a drawing argument", () => {
   });
 });
 
+describe("AGGREGATE written with a reference-form function number", () => {
+  it("binds its planned arguments before reading the options, as LET binding them", () => {
+    [
+      ["AGGREGATE(9,4+0*RAND(),ABS(),IF(SUM(),1,2))", "LET(a,ABS(),b,IF(SUM(),1,2),AGGREGATE(9,4+0*RAND(),a,b))"],
+      ["AGGREGATE(9,4+0*RAND(),A1:A2,RAND())", "LET(a,RAND(),AGGREGATE(9,4+0*RAND(),A1:A2,a))"],
+      ["AGGREGATE(9,99,A1:A2,RAND())", "LET(a,RAND(),AGGREGATE(9,99,A1:A2,a))"],
+    ].forEach(([inline, bound]) => assert.deepEqual(measured(String(inline)), measured(String(bound)), inline));
+  });
+
+  it("reads the options first where the function number is calculated or names the array form, as on main", () => {
+    [
+      ["AGGREGATE(9+0,4+0*RAND(),A1:A2,RAND())", 12.2, 2],
+      ["AGGREGATE(14,4+0*RAND(),A1:A3,RAND()*3)", "#NUM!", 2],
+    ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), { answer: expected, draws }, String(formula)));
+  });
+});
+
 describe("isBoundValue", () => {
   it("takes a call answering alike that can answer only a value", () => {
-    ['IF(TRUE,"2")', 'IFERROR(GCD(1,),"2")', 'ABS(-1)&""', "SEQUENCE(2)", 'LET(a,IF(TRUE,"2"),a)', ' T("x") '].forEach((text) =>
+    ['IF(TRUE,"2")', 'IFERROR(GCD(1,),"2")', 'ABS(-1)&""', "SEQUENCE(2)", 'LET(a,IF(TRUE,"2"),a)', ' UPPER("x") '].forEach((text) =>
       assert.equal(isBoundValue(text), true, text),
     );
   });
@@ -80,6 +99,11 @@ describe("isBoundValue", () => {
       "ISERROR(B2)",
       'LET(x,A1,x&"")',
       "SAMPLE({1;2},1,42)",
+      'CELL("contents")',
+      'INFO("directory")&""',
+      'T("x")',
+      'CHOOSE(1,"x")',
+      "ISREF(1)",
       "A1",
       "A1:A2",
       "IF(TRUE,A1)",
