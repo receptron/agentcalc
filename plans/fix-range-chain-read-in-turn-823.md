@@ -45,6 +45,8 @@ text, matrix and cash-flow readers. Two causes:
   takes the OFFSET's draw first): no range ends at it, and the read-ahead order there is pinned by other suites.
 - An INDEX picking from a range chain (`INDEX((A1:INDEX(…)),0)`) and a chain in FILTER's if_empty or XLOOKUP's
   if_not_found are read as before.
+- A reader that classifies its argument itself, reached after an earlier drawing argument (`=CONCAT(RAND(),R)`), still
+  answers `#VALUE!`: the reader boundary covers the readers that read through `chosenOf`.
 - A chain ending at a choosing call (`A1:IF(…,A1,A3)`) is read as before (it already answered as decided).
 
 ## Verification
