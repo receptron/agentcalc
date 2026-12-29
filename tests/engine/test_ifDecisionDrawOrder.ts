@@ -76,6 +76,17 @@ describe("a drawing IF table and a later argument the lift probe reads", () => {
     });
   });
 
+  it("spill over an array as the LET form does, the call failing or not", () => {
+    ["SORT(2-2*RAND())", "SORT(2*RAND())"].forEach((option) => {
+      const table = "IF(RAND()<0.5,{1;2},{3;4})";
+      assert.deepEqual(
+        spilledRows(`=SMALL(${table},${option})+{1;2}&"|"&RAND()`),
+        spilledRows(`=LET(t,${table},o,${option},SMALL(t,o)+{1;2})&"|"&RAND()`),
+        option,
+      );
+    });
+  });
+
   it("spill every row as the LET form does", () => {
     [choiceByFirstDraw("{1;2}", "{3;4}"), falseByFirstDraw("{1;2}", "{3;4}")].forEach((table) => {
       const option = "INDEX({1;2}+0*RAND(),0)";
@@ -96,8 +107,8 @@ describe("a drawing IF table and a later argument the lift probe reads", () => {
 // IFs the rule does not permit answer as on main, each value pinned from main's source: a condition overflowing to
 // #NUM!, an IF of one or four arguments, a later argument that is not a whole argument or may fail, a scalar or
 // reference branch, branches of two shapes, another lifted argument, a drawing argument after the later one, INDEX,
-// whose row read through LET answers one cell where the written call spills it, and a call within an argument another
-// call reads as a range.
+// whose row read through LET answers one cell where the written call spills it, and a call within an argument of
+// another call (read as a range, retried over an array, or caught).
 const FAILING = "SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(2-2*RAND()))";
 // Each range reader around a call the second draw makes fail, with main's answer: the call is calculated as on main.
 const RANGE_READERS: readonly (readonly [string, CellValue])[] = [
@@ -117,12 +128,26 @@ const RANGE_READERS: readonly (readonly [string, CellValue])[] = [
   [`HLOOKUP(1,${FAILING},1,FALSE)`, "#N/A"],
   [`XLOOKUP(1,${FAILING},{5},42)`, 42],
   [`XLOOKUP(1,${FAILING},{5})`, "#N/A"],
+  [`COUNTUNIQUEIFS({1},${FAILING},1)`, 0],
+  [`COUNTUNIQUEIFS({1},{1},1,${FAILING},1)`, 0],
 ];
 
 describe("an IF the rule does not decide ahead", () => {
   it("is left to a reader reading it as a range, as on main", () => {
     RANGE_READERS.forEach(([formula, expected]) => assert.equal(answer(`=${formula}`), expected, formula));
     assert.equal(answer(`=IFERROR(COUNTBLANK(${FAILING}+0),99)&"|"&RAND()`), `0|${String(THIRD_DRAW)}`);
+  });
+
+  it("is left to an enclosing call retrying it over an array, as on main", () => {
+    const rows = [`4|${String(THIRD_DRAW)}`, null];
+    ["INT", "TRUNC"].forEach((name) =>
+      assert.deepEqual(spilledRows(`=IFERROR(${name}(${FAILING})+{1;2},99)&"|"&RAND()`), [rows, [`5|${String(THIRD_DRAW)}`, null]], name),
+    );
+  });
+
+  it("is decided again once the reader around it is left", () => {
+    assert.equal(answer(`=COUNTBLANK(${FAILING})`), 0);
+    assert.equal(answer(`=${FAILING}`), answer(`=LET(t,IF(RAND()<0.5,{1;2},{3;4}),o,SORT(2-2*RAND()),SMALL(t,o))`));
   });
 
   it("answers and draws as on main", () => {

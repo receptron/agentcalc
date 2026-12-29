@@ -5,13 +5,12 @@
  * answering one value for one value read; each decided argument one IF written whole as `IF(condition, array, array)`,
  * the condition one comparison of RAND() and finite number literals and the two arrays constants of one shape; the
  * operand the call's only lifted one, a whole argument written once, after them, and written so it cannot fail
- * (`isSucceedingOperand`); every other argument answering alike; and the call not written within an argument another
- * call reads as a range (`undecidedArgumentsOf`). Anything else, another choice included, is calculated as before. This
- * rejects some formulas that would be safe, on purpose. Pure.
+ * (`isSucceedingOperand`); every other argument answering alike; and the call written within no argument of another
+ * call being calculated (`undecidedArgumentsOf`), only operators around it. Anything else, another choice included, is
+ * calculated as before. This rejects some formulas that would be safe, on purpose. Pure.
  */
 import { argumentStarts, wholeCallIn } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
-import { rangeArgumentPlaces } from "./rangeArguments";
 import { isWrittenArrayConstant, parseArrayConstant } from "./arrayExpression";
 import { isSucceedingOperand } from "./succeedingOperand";
 import type { ArrayOperand } from "./arrayExpression";
@@ -127,14 +126,12 @@ export function conditionsDecidedAhead(call: string, lifted: readonly ArrayOpera
 export const withConditionsDecided = (call: string, spans: readonly ConditionSpan[], decided: readonly boolean[]): string =>
   spans.reduceRight((text, { start, end }, at) => `${text.slice(0, start)}${decided[at] === true ? "TRUE" : "FALSE"}${text.slice(end)}`, call);
 
-/** The arguments of `formula` within which no call is decided ahead, as written: those `formula`, a call written whole,
- *  reads as a range (`rangeArgumentPlaces`), where a decided call failing fails the reader but the same arguments bound
- *  by LET are passed over; none for any other formula. */
+/** The arguments of `formula`, a call written whole, within which no call is decided ahead: every one, as written, as
+ *  an enclosing call may read its argument as a range, retry it, or catch it, and a decided call failing or drawn again
+ *  there answers otherwise than main; none for any other formula. */
 export function undecidedArgumentsOf(formula: string): string[] {
   const whole = wholeCallIn(formula.trim());
   const open = whole?.call.indexOf("(") ?? -1;
   if (whole === null || open < 0) return [];
-  const args = parseFunctionArgs(whole.call.slice(open + 1, -1));
-  const places = rangeArgumentPlaces(whole.call.slice(0, open).trim().toUpperCase(), args.length);
-  return args.filter((_, at) => places.includes(at)).map((arg) => arg.trim());
+  return parseFunctionArgs(whole.call.slice(open + 1, -1)).map((arg) => arg.trim());
 }

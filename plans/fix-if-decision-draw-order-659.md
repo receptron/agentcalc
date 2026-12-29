@@ -20,9 +20,10 @@ IFS, SWITCH, IFERROR, …) and every other drawing argument read ahead of the pr
   `MATCH`, `XMATCH`, `VLOOKUP`, `HLOOKUP`); each decided argument one IF written whole as `IF(condition, array, array)`,
   the condition one comparison of `RAND()` and finite number literals (a logical, never an error or a table), the two
   arrays constants of one shape; the call's only lifted operand a whole argument written once, after them, and written
-  so it cannot fail; every other argument answering alike; and the call not written within an argument another call
-  reads as a range (`undecidedArgumentsOf` over `rangeArgumentPlaces`, opened per reader in `undecidedReaders.ts`, fail
-  closed): a decided call failing there fails the reader, where the LET form is passed over. `withConditionsDecided` writes each condition as the logical
+  so it cannot fail; every other argument answering alike; and the call written within no argument of another call
+  being calculated, only operators around it (`undecidedArgumentsOf`, opened per call in `undecidedReaders.ts`, fail
+  closed): an enclosing call may read it as a range, retry it over an array or catch it, and a decided call failing or
+  drawn again there answers otherwise than main. `withConditionsDecided` writes each condition as the logical
   it answered.
 - `succeedingOperand.ts` (pure) `isSucceedingOperand`: `SORT(sum)` or `INDEX(sum, 0 or 1)`, the sum built from `+`,
   `-` and `*` over `RAND()`, bounded number literals and at most one numeric array constant.
@@ -44,7 +45,9 @@ decided call; the owner chose to leave a call read by COUNTBLANK as on main. Rou
 evaluator reads it (outer brackets, unary `+`, logicals and `%` rewritten). Round 7: the same failure leaked through a
 larger argument and through every other range reader. Answering the decided call's failure as a value was tried first
 and does not match: the reader fails on a drawing call's error value too, and main's call never failed (it read the
-other draw). So no call within any range argument of an enclosing reader is decided.
+other draw). So no call within any range argument of an enclosing reader is decided. Round 8: a range
+place the map lacks (COUNTUNIQUEIFS), and an enclosing call retried over an array (`INT(…)+{1;2}` under IFERROR)
+drawing the decision again; so no call written within any argument of another call is decided.
 
 A first version read the whole IF ahead into the call's kept operands; SMALL, LARGE and PERCENTILE read a choice by its
 decision, calculating the condition through the handed table reader, so the kept value was never asked for and the

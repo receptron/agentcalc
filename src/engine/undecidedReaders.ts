@@ -1,6 +1,6 @@
 /**
- * The range arguments, as written, of the readers being calculated, within which no call is decided ahead
- * (`undecidedArgumentsOf`): one entry per reader open, innermost last. A reader is entered in place and left in a
+ * The arguments, as written, of the calls being calculated, within which no call is decided ahead
+ * (`undecidedArgumentsOf`): one entry per call open, innermost last. A reader is entered in place and left in a
  * `finally`, as read-ahead scopes are, so a chain of readers across cells costs no more stack.
  */
 import { undecidedArgumentsOf } from "./ifDecisionsAhead";
@@ -18,7 +18,7 @@ const comparable = (text: string): string =>
     .replace(/\s+/g, "")
     .toUpperCase();
 
-/** Opens `formula` as a reader when it reads an argument as a range; whether one was opened. */
+/** Opens `formula` as a reader when it is a call with arguments; whether one was opened. */
 export function enterUndecidingReader(formula: string): boolean {
   const args = undecidedArgumentsOf(formula);
   if (args.length > 0) readers.push(args.map(comparable));
@@ -30,7 +30,7 @@ export function leaveUndecidingReader(): void {
   readers.pop();
 }
 
-/** Whether `call` is written within a range argument of a reader open, fail closed: any such argument holding its text. */
+/** Whether `call` is written within an argument of a reader open, fail closed: any such argument holding its text. */
 export const isUndecidedArgument = (call: string): boolean => {
   const written = comparable(call);
   return readers.some((args) => args.some((arg) => arg.includes(written)));
