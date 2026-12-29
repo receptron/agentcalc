@@ -145,11 +145,6 @@ describe("an IF the rule does not decide ahead", () => {
     );
   });
 
-  it("is decided again once the reader around it is left", () => {
-    assert.equal(answer(`=COUNTBLANK(${FAILING})`), 0);
-    assert.equal(answer(`=${FAILING}`), answer(`=LET(t,IF(RAND()<0.5,{1;2},{3;4}),o,SORT(2-2*RAND()),SMALL(t,o))`));
-  });
-
   it("answers and draws as on main", () => {
     const cases: readonly (readonly [string, string])[] = [
       ['=IFERROR(SMALL(IF(RAND()<1E309,{1;2},{3;4}),SORT(1+0*RAND())),99)&"|"&RAND()', `99|${String(DRAWS[2])}`],
@@ -190,5 +185,23 @@ describe("an IF the rule does not decide ahead", () => {
       [3, null],
       [null, null],
     ]);
+  });
+});
+
+describe("the readers a call is not decided within", () => {
+  it("is decided in a cell another cell reads whatever that caller writes", () => {
+    const decided = "SMALL(IF(RAND()<0.2,{1;2},{3;4}),SORT(1+0*RAND()))";
+    const read = `=${decided}+SMALL(IF(RAND()<0.3,{1;2},{3;4}),SORT(1+0*RAND()))&"|"&RAND()`;
+    const firstRow = (callerFormula: string): CellValue[] => {
+      const sheet = new SpreadsheetEngine().calculateWorkbook([DIVIDING, { name: "F", data: [[{ v: callerFormula }, { v: read }]] }]).at(-1);
+      return [cellAt(sheet?.data ?? [], 0, 0), cellAt(sheet?.data ?? [], 0, 1)];
+    };
+    const [, alone] = firstRow("1");
+    [`"${decided}"`, '""'].forEach((unused) => assert.deepEqual(firstRow(`=IF(TRUE,B1,${unused})`), [alone, alone], unused));
+  });
+
+  it("is decided again once the reader around it is left", () => {
+    assert.equal(answer(`=COUNTBLANK(${FAILING})`), 0);
+    assert.equal(answer(`=${FAILING}`), answer(`=LET(t,IF(RAND()<0.5,{1;2},{3;4}),o,SORT(2-2*RAND()),SMALL(t,o))`));
   });
 });
