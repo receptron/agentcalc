@@ -1,26 +1,28 @@
 /**
  * IFERROR's first argument written as one cell of a missing sheet, read as the `#REF!` that cell answers, so the call
- * answers its second argument as it would over a cell holding that reference. A formula is read so only as a whole and
- * only in this shape: every IFERROR is such a call, standing as a value at the top of the formula or as an argument of
- * SUM standing so; every missing sheet it names is such a cell; it names no IF, IFS, CHOOSE, SWITCH or IFNA, whose
- * drawn decisions a `#REF!` literal keeps from being held; and it holds no `[`. Any other formula is left as written.
- * Pure.
+ * answers its second argument as it would over a cell holding that reference. A formula is read so only as a whole,
+ * and only when it is written from these pieces alone: number literals, cells of its own sheet (`A1`, `$B$2`), the
+ * operators `+ - * / ^`, brackets, commas, spaces, and calls of `SUM`, `RAND` and `IFERROR`. Every IFERROR must be a
+ * caught call: `IFERROR(` with its whole first argument one cell, in A1 form, on a sheet the workbook lacks, written
+ * with a non-empty name, standing as a value at the top of the formula or as an argument of a SUM standing so. A
+ * `#REF!` literal is read apart from a cell holding it wherever main tells a missing sheet (held draws, range ends,
+ * reference arguments, the formula's text), so nothing else may stand beside it. Any other formula is left as
+ * written. Pure.
  */
 
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
-import { prefixAt, referenceAt, textOf, type FormulaReference } from "./formulaReferenceSpans";
-import { ANSWERS_AT } from "./heldDecisions";
+import { referenceAt, textOf, type FormulaReference } from "./formulaReferenceSpans";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 const CATCHER = "IFERROR";
 const VALUE_CALL = "SUM";
+const CALLS = new Set([CATCHER, VALUE_CALL, "RAND"]);
 const MAY_CATCH = /iferror/i;
 const CAUGHT_ERROR = "#REF!";
-// A `[` writes a table's column or another workbook, which this reading does not parse.
-const BRACKET = "[";
-const DECIDERS = new Set([...Object.keys(ANSWERS_AT), "IFNA"]);
-// The operators a value stands beside; a range, intersection, percent or spill operator reads an error literal apart.
-const VALUE_OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">"]);
+const OPERATORS = new Set(["+", "-", "*", "/", "^"]);
+const PUNCTUATION = new Set(["(", ")", ","]);
+// A quoted sheet name holding a bracket may name another workbook, which this reading does not parse.
+const BRACKETED = /[[\]]/;
 
 interface Call {
   readonly name: number;
@@ -29,7 +31,7 @@ interface Call {
   readonly parent: number | null;
 }
 
-interface CaughtCell {
+interface Span {
   readonly from: number;
   readonly to: number;
 }
@@ -56,7 +58,7 @@ const wordAt = (tokens: readonly FormulaToken[], index: number): string | null =
   return token?.kind === "word" ? token.text.toUpperCase() : null;
 };
 
-/** Each bracket pair of `tokens` by its `(`: the word naming it, if any, its `)` and the `(` enclosing it. */
+/** Each bracket pair of `tokens` by its `(`: its `)` and the `(` enclosing it; null where brackets do not pair. */
 function callsOf(tokens: readonly FormulaToken[]): Map<number, Call> | null {
   const calls = new Map<number, Call>();
   const open: { at: number; parent: number | null }[] = [];
@@ -70,64 +72,93 @@ function callsOf(tokens: readonly FormulaToken[]): Map<number, Call> | null {
   return unpaired || open.length > 0 ? null : calls;
 }
 
-/** Whether the token at `index` may stand beside a value: the formula's edge, a value operator, or `separator`. */
-const besideValue = (tokens: readonly FormulaToken[], index: number, separator: string): boolean => {
+/** Whether `reference` is one cell of the formula's own sheet. */
+const isOwnCell = (reference: FormulaReference | null): reference is FormulaReference =>
+  reference !== null && reference.end === null && reference.start.sheets.length === 0;
+
+/** Whether `reference` is one cell on one sheet, named and not bracketed, that `isSheet` refuses. */
+function isMissingCell(reference: FormulaReference | null, isSheet: (name: string) => boolean): reference is FormulaReference {
+  if (reference === null || reference.end !== null) return false;
+  const [sheet, ...more] = reference.start.sheets;
+  return sheet !== undefined && more.length === 0 && sheet !== "" && !BRACKETED.test(sheet) && !isSheet(sheet);
+}
+
+/** Whether the token at `index` may stand beside a value: the formula's edge, an operator, a comma or `bracket`. */
+const besideValue = (tokens: readonly FormulaToken[], index: number, bracket: string): boolean => {
   const token = tokens[index];
-  return token === undefined || isOther(token, separator) || isOther(token, ",") || (token.kind === "other" && VALUE_OPERATORS.has(token.text));
+  return token === undefined || isOther(token, bracket) || isOther(token, ",") || (token.kind === "other" && OPERATORS.has(token.text));
 };
 
-/** Whether `call` stands as a value at the formula's top, or as an argument of a SUM standing so. */
+/** Whether each call from `call` up stands as a value at the formula's top or as an argument of a SUM standing so. */
 function standsAsValue(tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>, call: Call): boolean {
-  const before = besideValue(tokens, solidBefore(tokens, call.name), "(");
-  const after = besideValue(tokens, solidAfter(tokens, call.close), ")");
-  if (!before || !after) return false;
-  if (call.parent === null) return true;
-  const parent = calls.get(call.parent);
-  return parent !== undefined && wordAt(tokens, parent.name) === VALUE_CALL && standsAsValue(tokens, calls, parent);
+  const at: { call: Call | undefined; first: boolean } = { call, first: true };
+  while (at.call !== undefined) {
+    const current: Call = at.call;
+    const placed = besideValue(tokens, solidBefore(tokens, current.name), "(") && besideValue(tokens, solidAfter(tokens, current.close), ")");
+    if (!placed || (!at.first && wordAt(tokens, current.name) !== VALUE_CALL)) return false;
+    if (current.parent === null) return true;
+    at.call = calls.get(current.parent);
+    at.first = false;
+  }
+  return false;
 }
 
-/** Whether `reference` is one cell on one sheet `isSheet` refuses, not a span, a range or a whole column or row. */
-function isMissingCell(reference: FormulaReference, isSheet: (name: string) => boolean): boolean {
-  const { start, end } = reference;
-  const [sheet, ...more] = start.sheets;
-  if (sheet === undefined || more.length > 0 || end !== null) return false;
-  return start.atom.row !== undefined && start.atom.column !== undefined && !isSheet(sheet);
-}
-
-/** IFERROR's first argument in `call` when it is exactly one missing sheet's cell and the call stands as a value. */
-function caughtCellOf(tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>, call: Call, isSheet: (name: string) => boolean): CaughtCell | null {
+/** The caught cell of the IFERROR named at `name`, when its whole first argument is one missing cell and it stands as a value. */
+function caughtCellAt(tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>, name: number, isSheet: (name: string) => boolean): Span | null {
+  const call = calls.get(name + 1);
+  if (call === undefined) return null;
   const from = solidAfter(tokens, call.open);
   const reference = referenceAt(tokens, from);
-  if (reference === null || !isMissingCell(reference, isSheet)) return null;
+  if (!isMissingCell(reference, isSheet)) return null;
   const to = from + reference.length;
   return isOther(tokens[solidAfter(tokens, to - 1)], ",") && standsAsValue(tokens, calls, call) ? { from, to } : null;
 }
 
-/** Whether a sheet prefix at `index`, outside every caught cell, names a sheet `isSheet` refuses. */
-const namesMissingApart = (tokens: readonly FormulaToken[], index: number, caught: readonly CaughtCell[], isSheet: (name: string) => boolean): boolean => {
-  if (caught.some(({ from, to }) => index >= from && index < to)) return false;
-  return prefixAt(tokens, index)?.sheets.some((name) => !isSheet(name)) ?? false;
-};
+/** The tokens' length a permitted piece at `index` takes outside the caught cells: 0 for none. */
+function pieceLength(tokens: readonly FormulaToken[], index: number): number {
+  const token = tokens[index];
+  if (token === undefined) return 0;
+  if (isWhitespace(token) || token.kind === "number") return 1;
+  if (token.kind === "other") return OPERATORS.has(token.text) || PUNCTUATION.has(token.text) ? 1 : 0;
+  if (CALLS.has(wordAt(tokens, index) ?? "") && isOther(tokens[index + 1], "(")) return 1;
+  const reference = referenceAt(tokens, index);
+  return isOwnCell(reference) ? reference.length : 0;
+}
 
-/** The caught cells of `tokens` when the formula is read whole in the permitted shape; null otherwise. */
-function caughtCellsIn(tokens: readonly FormulaToken[], isSheet: (name: string) => boolean): CaughtCell[] | null {
+/** Whether every token outside `caught` is a permitted piece, and every IFERROR there opens a caught call. */
+function piecesPermitted(tokens: readonly FormulaToken[], caught: readonly Span[], catchers: ReadonlySet<number>): boolean {
+  const at = { index: 0, span: 0 };
+  while (at.index < tokens.length) {
+    const span = caught[at.span];
+    if (span !== undefined && at.index === span.from) {
+      at.index = span.to;
+      at.span += 1;
+      continue;
+    }
+    const length = pieceLength(tokens, at.index);
+    if (length === 0 || (wordAt(tokens, at.index) === CATCHER && !catchers.has(at.index))) return false;
+    at.index += length;
+  }
+  return true;
+}
+
+/** The caught cells of `tokens` when the whole formula is written from the permitted pieces; null otherwise. */
+function caughtCellsIn(tokens: readonly FormulaToken[], isSheet: (name: string) => boolean): Span[] | null {
   const calls = callsOf(tokens);
   if (calls === null) return null;
-  const words = tokens.flatMap((token, index) => (token.kind === "word" ? [index] : []));
-  if (words.some((index) => DECIDERS.has(wordAt(tokens, index) ?? ""))) return null;
-  const catchers = words.filter((index) => wordAt(tokens, index) === CATCHER);
-  const caught = catchers.map((index) => {
-    const call = calls.get(index + 1);
-    return call === undefined ? null : caughtCellOf(tokens, calls, call, isSheet);
+  const catcherNames = tokens.flatMap((_, index) => (wordAt(tokens, index) === CATCHER ? [index] : []));
+  const caught = catcherNames.flatMap((index) => {
+    const cell = caughtCellAt(tokens, calls, index, isSheet);
+    return cell === null ? [] : [{ name: index, cell }];
   });
-  const cells = caught.filter((cell) => cell !== null);
-  if (cells.length === 0 || cells.length < caught.length) return null;
-  return tokens.some((_, index) => namesMissingApart(tokens, index, cells, isSheet)) ? null : cells;
+  if (caught.length === 0) return null;
+  const cells = caught.map(({ cell }) => cell);
+  return piecesPermitted(tokens, cells, new Set(caught.map(({ name }) => name))) ? cells : null;
 }
 
 /** `formula` with each caught missing sheet's cell read as `#REF!` when it is in the permitted shape; else as written. */
 export function withCaughtMissingCellsAsErrors(formula: string, isSheet: (name: string) => boolean): string {
-  if (!MAY_CATCH.test(formula) || formula.includes(BRACKET)) return formula;
+  if (!MAY_CATCH.test(formula)) return formula;
   const tokens = formulaTokens(formula, SPREADSHEET_ERRORS);
   const cells = caughtCellsIn(tokens, isSheet);
   if (cells === null) return formula;
