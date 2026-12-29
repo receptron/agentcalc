@@ -8,6 +8,7 @@ import { formulaTokens, isOther, isWhitespace, matchAt, otherText, QUOTED, type 
 import { closingBracket, isCellLike, pastBrackets, referenceAt, textOf, type FormulaReference, type ReferenceEnd } from "./formulaReferenceSpans";
 import { closingBracket as closingTextBracket } from "./structuredReferenceSyntax";
 import { sameSheetName, writtenSheetPrefix } from "./sheetNames";
+import { rangeJoinedTokens } from "./rangeJoinedTokens";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 /** A rectangle of cells on one missing sheet, rows and columns 1-based. */
@@ -23,9 +24,8 @@ const CATCHER = "IFERROR";
 const MAY_CATCH = /iferror/i;
 // Brackets in a sheet's name qualify it by another workbook (`'[Book.xlsx]Data'!A1`), which no sheet of this one is.
 const BOOK_QUALIFIED = /[[\]]/;
-// What may stand just before and just after a reference rewritten, besides a `:` opening a call (`A1:INDEX(…)`). Beside
-// anything else (`:`, `.`, `!`, `#`, a word) it may be one end of a longer reference, a span or a trimmed range, which is
-// left as written.
+// What may stand just before and just after a reference rewritten. Beside anything else (`:`, `.`, `!`, `#`, a word) it
+// may be one end of a longer reference, a span or a trimmed range, which is left as written; so is anything a `:` joins.
 const BEFORE_REFERENCE: ReadonlySet<string> = new Set(["(", ",", ";", "{", "+", "-", "*", "/", "^", "&", "=", "<", ">", "@"]);
 const AFTER_REFERENCE: ReadonlySet<string> = new Set([")", ",", ";", "}", "+", "-", "*", "/", "^", "&", "=", "<", ">", "%"]);
 const BLANK = "_";
@@ -72,50 +72,15 @@ function solidIndexAfter(tokens: readonly FormulaToken[], index: number): number
 
 const solidAfter = (tokens: readonly FormulaToken[], index: number): FormulaToken | undefined => tokens[solidIndexAfter(tokens, index)];
 
-/** Whether the token at `index` names a call no calculation reads away, a range's computed end and never part of a written reference. */
-function opensCall(tokens: readonly FormulaToken[], index: number): boolean {
-  const token = tokens[index];
-  return token?.kind === "word" && !READ_AWAY_CALL.test(token.text) && isOther(solidAfter(tokens, index), "(");
-}
-
-/** Whether the brackets closing at token `at` and after are followed by a `:`; read away, they would leave the reference one
- *  end of a range. */
-function closedBeforeColon(tokens: readonly FormulaToken[], at: number): boolean {
-  const next = { index: at };
-  while (isOther(tokens[next.index], ")")) next.index = solidIndexAfter(tokens, next.index);
-  return next.index !== at && isOther(tokens[next.index], ":");
-}
-
-/** Whether the operand ending before token `to` ends there: nothing, an operator or bracket not closing before a `:`, or a
- *  `:` opening a call follows. */
+/** Whether the operand ending before token `to` ends there: nothing, or an operator or bracket, follows. */
 function endsOperand(tokens: readonly FormulaToken[], to: number): boolean {
-  const at = solidIndexAfter(tokens, to - 1);
-  const after = tokens[at];
-  if (after === undefined) return true;
-  if (AFTER_REFERENCE.has(otherText(after) ?? "")) return !closedBeforeColon(tokens, at);
-  return isOther(after, ":") && opensCall(tokens, solidIndexAfter(tokens, at));
+  const after = tokens[solidIndexAfter(tokens, to - 1)];
+  return after === undefined || AFTER_REFERENCE.has(otherText(after) ?? "");
 }
 
 /** Whether tokens `from` up to `to` stand as a whole operand: an operator or bracket on each side. */
-// The call a calculation reads away as `@` (implicitIntersection.ts), leaving its argument where the call stood.
-const READ_AWAY_CALL = /^(?:_xlfn\.)?SINGLE$/i;
-
-/** Whether the token at `index` is a wrapper a calculation may read away: a `(`, an `@`, or SINGLE's name. */
-const wrapsNext = (tokens: readonly FormulaToken[], index: number): boolean => {
-  const token = tokens[index];
-  return isOther(token, "(") || isOther(token, "@") || (token?.kind === "word" && READ_AWAY_CALL.test(token.text) && isOther(solidAfter(tokens, index), "("));
-};
-
-/** Whether the wrappers opening just before token `from` follow a `:`; read away, they would leave the reference one
- *  end of a span or a range. */
-function wrappedAfterColon(tokens: readonly FormulaToken[], from: number): boolean {
-  const at = { index: solidIndexBefore(tokens, from) };
-  while (wrapsNext(tokens, at.index)) at.index = solidIndexBefore(tokens, at.index);
-  return isOther(tokens[at.index], ":");
-}
-
 const standsAlone = (tokens: readonly FormulaToken[], from: number, to: number): boolean =>
-  BEFORE_REFERENCE.has(otherText(tokens[solidIndexBefore(tokens, from)]) ?? "") && !wrappedAfterColon(tokens, from) && endsOperand(tokens, to);
+  BEFORE_REFERENCE.has(otherText(tokens[solidIndexBefore(tokens, from)]) ?? "") && endsOperand(tokens, to);
 
 /** The reference at `index` and the tokens it takes; a cell-like word just before `!` is its sheet (`Q1!A1`), as a calculation reads it. */
 function referenceFrom(tokens: readonly FormulaToken[], index: number): { reference: FormulaReference | null; length: number } {
@@ -238,7 +203,15 @@ function catchingSteps(formula: string, isSheet: (name: string) => boolean): { t
   const steps: ScanStep[] = [];
   for (let index = 0; index < tokens.length; index = steps[steps.length - 1]?.to ?? tokens.length)
     steps.push(stepAt(tokens, index, caught[index] === true, isSheet));
-  return { tokens, steps };
+  return { tokens, steps: withRangeJoinedLeft(tokens, steps) };
+}
+
+// A range whose ends are computed reads each end apart; one end on a shadow and the other on the missing sheet would be
+// a range across two sheets, so nothing a `:` joins is read on a shadow.
+function withRangeJoinedLeft(tokens: readonly FormulaToken[], steps: readonly ScanStep[]): ScanStep[] {
+  if (!steps.some((step) => step.area !== null)) return [...steps];
+  const joined = rangeJoinedTokens(tokens, steps);
+  return steps.map((step) => (step.area !== null && joined.slice(step.from, step.to).includes(true) ? { ...step, area: null } : step));
 }
 
 /** Every area IFERROR's first argument writes on a sheet `isSheet` refuses, as a whole operand naming one sheet's cells (standsAlone, soleSheetArea). */

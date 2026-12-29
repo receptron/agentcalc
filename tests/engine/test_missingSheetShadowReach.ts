@@ -230,3 +230,37 @@ describe("a workbook written past the sheet type, beside a caught missing sheet"
     );
   });
 });
+
+describe("a missing sheet's shadow, kept from what reads past a sheet's plain fields", () => {
+  it("keeps a pivot whose source a getter gives off a shadow", () => {
+    class GetterPivot {
+      anchor = { row: 2, col: 0 };
+      rows = ["x"];
+      columns: string[] = [];
+      values = ["y"];
+      functions = ["SUM"];
+      filters: unknown[] = [];
+      get source(): string {
+        return `'${SHADOW_OF_MISSING}'!A1:B2`;
+      }
+    }
+    const sheet: SheetData = { name: "S", data: [[{ v: "=IFERROR(Missing!A1:B2,7)" }]] };
+    Reflect.set(sheet, "pivots", [new GetterPivot()]);
+    assert.equal(shown([sheet], [2, 0]), "#REF!");
+  });
+
+  it("reads INDIRECT's text writing the mark as a missing sheet's reference, whether or not a cell catches one", () => {
+    const answers = (named: string, beside: string): unknown => {
+      const calculated = new SpreadsheetEngine().calculateWorkbook([
+        { name: "S", data: [[{ v: `=COUNTA(INDIRECT("'"&UNICHAR(65535)&"${named}'!A1"))` }, { v: beside }]] },
+      ])[0];
+      return [calculated?.data[0]?.[0], calculated?.errors?.length ?? 0];
+    };
+    ["Unrelated", "Missing", "missing"].forEach((named) => assert.deepEqual(answers(named, "=IFERROR(Missing!A1,7)"), answers(named, "1"), named));
+  });
+
+  it("leaves an implicit intersection over a range a call ends as written", () => {
+    assert.equal(alone("=IFERROR(ROWS(@Missing!A1:INDEX(Missing!A2,1)),7)"), 7);
+    assert.equal(alone("=IFERROR(COUNTA(@Missing!A1:INDEX(S!B1,1)),7)"), 2);
+  });
+});

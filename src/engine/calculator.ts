@@ -20,7 +20,7 @@ import { withTypedInternalNamesUnknown } from "./typedInternalCalls";
 import { isEngineName } from "./boundNames";
 import { tokensWithLiteralsAsRead } from "./literalDigits";
 import { withOffGridReferencesAsNames } from "./offGridReferences";
-import { isObj } from "./guards";
+import { isObj, isRecord } from "./guards";
 import { parseNumericString } from "./numericCoercion";
 import { isCodeText } from "./codeText";
 import { TEXT_FORMAT } from "./writtenEntry";
@@ -76,7 +76,7 @@ import { workbookIterationSettings, type IterationSettings } from "./iterationSe
 import { iterated, passOrder, type IterationPass, type LoopValues } from "./iterativeCalculation";
 import { withTablesFor, type SheetCalculation } from "./dataTableFill";
 import { normalizeData } from "./normalizeData";
-import { coveringShadowOf, missingSheetShadows, startsWithShadowMark, withShadowsUnread, type ShadowReading } from "./missingSheetShadows";
+import { coveringShadowOf, missingSheetShadows, startsWithShadowMark, withShadowsUnread, writesShadowMark, type ShadowReading } from "./missingSheetShadows";
 import { caughtMissingSheetAreas, withCaughtMissingSheetsShadowed } from "./caughtMissingReferences";
 
 // `skipFormatting` is internal, not a public knob: a cross-sheet reference
@@ -149,9 +149,20 @@ function calculatedAsIs(sheet: SheetData, givenSheets: SheetData[] | undefined, 
 function withMissingSheetShadows(sheet: SheetData, allSheets: SheetData[] | undefined): { allSheets: SheetData[] | undefined; shadowSheetNames: string[] } {
   const sheets = allSheets ?? [sheet];
   // The sheet calculated is read whether or not the list given holds it.
-  const shadows = missingSheetShadows(sheets.includes(sheet) ? sheets : [sheet, ...sheets]);
+  const shadows = missingSheetShadows(sheets.includes(sheet) ? sheets : [sheet, ...sheets], placedPivotFormulas);
   const shadowSheetNames = shadows.map((shadow) => shadow.name);
   return { allSheets: shadows.length === 0 ? allSheets : [...sheets, ...shadows], shadowSheetNames };
+}
+
+/** The formulas `sheet`'s pivots place at their anchors, as a calculation places them; none for a sheet without pivots. */
+function* placedPivotFormulas(sheet: SheetData): Generator<string> {
+  if (!Array.isArray(sheet.pivots) || sheet.pivots.length === 0) return;
+  for (const cells of withPivotAnchors(normalizeData(sheet.data), sheet.pivots, sheet.name)) {
+    for (const cell of Array.isArray(cells) ? cells : []) {
+      const value = isRecord(cell) ? cell["v"] : cell;
+      if (typeof value === "string") yield value;
+    }
+  }
 }
 
 /** A formula cell's text as its answer reads it (`body`), its written source when it is read as written, the scope its answer is
@@ -229,18 +240,23 @@ function shadowReadingOf(
   const shadowOf = coveringShadowOf(sheets.filter((each) => built.has(each.name)));
   const foldedShadowNames = new Set(shadowSheetNames.map(folded));
   const isShadowSheet = (name: string): boolean => startsWithShadowMark(name) && foldedShadowNames.has(folded(name));
-  const tabs = new WeakMap<readonly string[], readonly string[]>();
-  const tabsOf = (names: readonly string[]): readonly string[] => {
-    const known = tabs.get(names) ?? names.filter((name) => !isShadowSheet(name));
-    tabs.set(names, known);
-    return known;
-  };
   return {
     read: (formula) => withCaughtMissingSheetsShadowed(formula, isWorkbookSheet, shadowOf),
     caughtAreas: (formula) => caughtMissingSheetAreas(formula, isWorkbookSheet),
     isShadowSheet,
-    tabsOf,
-    unread: withShadowsUnread,
+    spellsShadow: (text) => writesShadowMark(text) && [...foldedShadowNames].some((name) => folded(text).includes(name)),
+    tabsOf: tabListsWithout(isShadowSheet),
+    unread: (text) => withShadowsUnread(text, shadowSheetNames),
+  };
+}
+
+/** Each list of names without those `isShadowSheet` tells, worked out once for each list. */
+function tabListsWithout(isShadowSheet: (name: string) => boolean): (names: readonly string[]) => readonly string[] {
+  const tabs = new WeakMap<readonly string[], readonly string[]>();
+  return (names) => {
+    const known = tabs.get(names) ?? names.filter((name) => !isShadowSheet(name));
+    tabs.set(names, known);
+    return known;
   };
 }
 

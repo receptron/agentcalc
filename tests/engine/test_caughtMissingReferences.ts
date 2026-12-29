@@ -32,7 +32,6 @@ describe("withCaughtMissingSheetsShadowed", () => {
     assert.equal(shadowed("=IFERROR(ROWS(Missing!A1:missing!B2),7)"), "=IFERROR(ROWS(Shade!A1:Shade!B2),7)");
     assert.equal(shadowed("=IFERROR(-Missing!A1^2&Missing!B1<>{1},1)"), "=IFERROR(-Shade!A1^2&Shade!B1<>{1},1)");
     assert.equal(shadowed("=IFERROR(@Missing!A1:A2,1)"), "=IFERROR(@Shade!A1:A2,1)");
-    assert.equal(shadowed("=IFERROR(COUNT(Missing!A1:INDEX(S!A:A,2)),1)"), "=IFERROR(COUNT(Shade!A1:INDEX(S!A:A,2)),1)");
   });
 });
 
@@ -51,6 +50,7 @@ describe("withCaughtMissingSheetsShadowed, references it does not rewrite", () =
       "=IFERROR(Missing!A1:Other!B2,1)",
       "=IFERROR(Other!A1:Missing!B2,1)",
       "=IFERROR(COUNT(Missing!A1 : (S!B2)),1)",
+      "=IFERROR(COUNT(Missing!A1:INDEX(S!A:A,2)),1)",
       "=IFERROR(COUNT(Missing!A1:(Missing!A2)),1)",
       "=IFERROR(COUNT((Missing!A1):Missing!A2),1)",
       "=IFERROR(COUNT(Missing!A1:SINGLE(Missing!A2)),1)",
@@ -95,6 +95,63 @@ describe("withCaughtMissingSheetsShadowed, what it leaves alone", () => {
       withCaughtMissingSheetsShadowed("=IFERROR(Missing!A1,1)", isSheet, () => null),
       "=IFERROR(Missing!A1,1)",
     );
+  });
+});
+
+// Operands a range operator may join, `~` standing for a missing sheet's cell: calls, brackets, prefixes, unions and
+// intersections, a call of a call's result.
+const RANGE_OPERANDS = [
+  "~",
+  "(~)",
+  "((~))",
+  "@~",
+  "@(~)",
+  "SINGLE(~)",
+  "_xlfn.SINGLE(~)",
+  "+~",
+  "-~",
+  "@+~",
+  "~%",
+  "IF(TRUE,~)",
+  "IF(FALSE,1,~)",
+  "CHOOSE(1,~)",
+  "INDEX(~,1)",
+  "OFFSET(~,0,0)",
+  "LET(x,~,x)",
+  "LAMBDA(x,x)(~)",
+  "LAMBDA(x,~)(1)",
+  "(~,~)",
+  "(~) ~",
+  "( ~ )",
+  "INDEX((~,~),1)",
+  "(~):~",
+  "SINGLE((~))",
+  "(INDEX(~,1))",
+  "(~+0)",
+  "~*1",
+  '~&""',
+  "S!B1",
+];
+const SEPARATORS = [":", " : "];
+
+describe("withCaughtMissingSheetsShadowed over operands a range operator joins", () => {
+  it("leaves every missing sheet's cell standing in an operand a `:` joins as written, whatever wraps it", () => {
+    // Two bare ends are one reference, read whole; `~*1:` joins only the 1, `:` binding first.
+    const oneReference = (left: string, right: string): boolean => left.endsWith("~") && right.startsWith("~");
+    const leftUnjoined = new Set(["~*1", '~&""']);
+    RANGE_OPERANDS.forEach((left) =>
+      RANGE_OPERANDS.filter((right) => !oneReference(left, right)).forEach((right) =>
+        SEPARATORS.forEach((separator) => {
+          const formula = `=IFERROR(COUNTA(${left.replaceAll("~", "Missing!A1")}${separator}${right.replaceAll("~", "missing!A2")}),7)`;
+          assert.equal(shadowed(formula), leftUnjoined.has(left) ? formula.replace("Missing!A1", "Shade!A1") : formula, formula);
+        }),
+      ),
+    );
+  });
+
+  it("still reads a missing sheet's cell or range no `:` joins, beside a range that one does", () => {
+    assert.equal(shadowed("=IFERROR(Missing!A1:B2+COUNTA(S!A1:INDEX(S!B1,1)),7)"), "=IFERROR(Shade!A1:B2+COUNTA(S!A1:INDEX(S!B1,1)),7)");
+    assert.equal(shadowed("=IFERROR(SUM((Missing!A1),S!A1:S!A2),7)"), "=IFERROR(SUM((Shade!A1),S!A1:S!A2),7)");
   });
 });
 
@@ -224,6 +281,21 @@ describe("missingSheetShadows over large or loosely written workbooks", () => {
     assert.equal(one([[{ v: 1 }]], { name: "N", refersTo: "=IFERROR(Missing!A1,1)" }), 0);
     assert.equal(one([[{ v: 1 }]], [{ name: "N", refersTo: "=IFERROR(Missing!A1,1)" }]), 0);
     assert.equal(one([[{ v: "=IFERROR(Missing!A1,1)" }]], [{ name: "N", refersTo: "IFERROR(Missing!XFD2,0)" }]), 1);
+  });
+});
+
+describe("missingSheetShadows, reading pivots only where it builds", () => {
+  it("places no pivot for a workbook catching no missing sheet, and checks the placed formulas where it does", () => {
+    const placed: string[] = [];
+    const pivotFormulasOf = (sheet: SheetData): string[] => (placed.push(sheet.name), ["=SUM(1)"]);
+    ["=IFERROR(1,7)", "=IFERROR(S!A1,7)", "=1"].forEach((v) => missingSheetShadows([{ name: "S", data: [[{ v }]] }], pivotFormulasOf));
+    assert.deepEqual(placed, []);
+    assert.equal(missingSheetShadows([{ name: "S", data: [[{ v: "=IFERROR(Missing!A1,7)" }]] }], pivotFormulasOf).length, 1);
+    assert.deepEqual(placed, ["S"]);
+    assert.deepEqual(
+      missingSheetShadows([{ name: "S", data: [[{ v: "=IFERROR(Missing!A1,7)" }]] }], () => ["=\uFFFFX!A1"]),
+      [],
+    );
   });
 });
 

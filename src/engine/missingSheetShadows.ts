@@ -25,6 +25,8 @@ export interface ShadowReading {
   /** The areas `read` would read on shadows if they were built, whether or not they are. */
   caughtAreas: (formula: string) => MissingSheetArea[];
   isShadowSheet: (name: string) => boolean;
+  /** Whether `text` spells a shadow's name, in any case, somewhere. */
+  spellsShadow: (text: string) => boolean;
   /** `names` without the shadows', worked out once for each list. */
   tabsOf: (names: readonly string[]) => readonly string[];
   /** Text a calculation reports, a shadow named there as its missing sheet. */
@@ -50,8 +52,13 @@ export const writesShadowMark = (text: string): boolean => text.includes(SHADOW_
 
 const shadowSheetName = (missing: string): string => SHADOW_MARK + missing;
 
-/** `text` with every shadow's name written as its missing sheet's: the mark dropped, the quotes kept. */
-export const withShadowsUnread = (text: string): string => text.replaceAll(SHADOW_MARK, "");
+/** `text` with each of `shadowNames` written as its missing sheet's, the mark dropped; any other mark kept, as a text
+ *  naming no shadow writes it. */
+export const withShadowsUnread = (text: string, shadowNames: readonly string[]): string =>
+  writesShadowMark(text) ? shadowNames.reduce((unread, name) => unread.replaceAll(name, name.slice(SHADOW_MARK.length)), text) : text;
+
+/** `text` with each mark doubled, so a name it spells is no shadow's (each shadow's name writes one mark) and no sheet's. */
+export const withShadowMarksDoubled = (text: string): string => text.replaceAll(SHADOW_MARK, SHADOW_MARK + SHADOW_MARK);
 
 /** A written cell's formula, null for anything else. */
 function formulaOf(cell: unknown): string | null {
@@ -102,19 +109,21 @@ function mayNameMissingSheet(written: string, isSheet: (name: string) => boolean
   return false;
 }
 
-/** Whether a sheet's pivots write the shadows' mark anywhere, a source or a field; any that cannot be read count as writing it. */
-function pivotsWriteShadowMark(sheet: SheetData): boolean {
-  try {
-    return writesShadowMark(JSON.stringify(sheet.pivots ?? null));
-  } catch {
-    return true;
-  }
+/** The formulas a sheet's pivots place in it, as a calculation places them. */
+export type PivotFormulasOf = (sheet: SheetData) => Iterable<string>;
+const NO_PIVOT_FORMULAS: PivotFormulasOf = () => [];
+
+/** Every formula the sheets' pivots place. */
+function* pivotFormulas(sheets: readonly SheetData[], pivotFormulasOf: PivotFormulasOf): Generator<string> {
+  for (const sheet of sheets) yield* pivotFormulasOf(sheet);
 }
 
-/** Whether a sheet name, formula, defined name or pivot writes the shadows' mark, which a shadow's name would then not keep apart. */
-const sheetsWriteShadowMark = (sheets: readonly SheetData[]): boolean =>
-  sheets.some((sheet) => typeof sheet.name !== "string" || writesShadowMark(sheet.name) || pivotsWriteShadowMark(sheet)) ||
-  someText(workbookTexts(sheets), writesShadowMark);
+/** Whether a sheet name, formula, defined name or placed pivot writes the shadows' mark, which a shadow's name would then
+ *  not keep apart. */
+const sheetsWriteShadowMark = (sheets: readonly SheetData[], pivotFormulasOf: PivotFormulasOf): boolean =>
+  sheets.some((sheet) => writesShadowMark(sheet.name)) ||
+  someText(workbookTexts(sheets), writesShadowMark) ||
+  someText(pivotFormulas(sheets, pivotFormulasOf), writesShadowMark);
 
 /** One missing sheet's caught areas, each once, under the first spelling of its name. */
 interface CaughtSheet {
@@ -178,10 +187,13 @@ function shadowData(missing: string, areas: readonly MissingSheetArea[]): Source
   });
 }
 
-/** The shadow sheets of the missing sheets whose cells `sheets`' cell formulas catch; none when no formula catches one. */
-export function missingSheetShadows(sheets: readonly SheetData[]): SheetData[] {
-  if (!someText(cellFormulas(sheets), (formula) => MAY_CATCH.test(formula)) || sheetsWriteShadowMark(sheets)) return [];
-  return withinCap(caughtAreasBySheet(sheets)).map(([missing, areas]) => ({ name: shadowSheetName(missing), data: shadowData(missing, areas) }));
+/** The shadow sheets of the missing sheets whose cells `sheets`' cell formulas catch; none when no formula catches one,
+ *  a sheet has no name, or anything the calculation reads writes the mark. */
+export function missingSheetShadows(sheets: readonly SheetData[], pivotFormulasOf: PivotFormulasOf = NO_PIVOT_FORMULAS): SheetData[] {
+  if (!someText(cellFormulas(sheets), (formula) => MAY_CATCH.test(formula)) || sheets.some((sheet) => typeof sheet.name !== "string")) return [];
+  const bySheet = caughtAreasBySheet(sheets);
+  if (bySheet.size === 0 || sheetsWriteShadowMark(sheets, pivotFormulasOf)) return [];
+  return withinCap(bySheet).map(([missing, areas]) => ({ name: shadowSheetName(missing), data: shadowData(missing, areas) }));
 }
 
 /** Whether every cell of an area is filled in `shadow`, its cells counted once. */

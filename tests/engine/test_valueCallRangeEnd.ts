@@ -159,9 +159,9 @@ describe("a range argument ending at a call that draws", () => {
 });
 
 describe("a range argument beside a missing sheet's cell IFERROR catches", () => {
-  it("reads a missing sheet's cell IFERROR catches as a cell holding its #REF!, the range end then drawing (#870)", () => {
+  it("leaves a missing sheet's cell a range operator joins as written, the range end drawing nothing as before (#870)", () => {
     ["COUNTBLANK(Absent!A1:SQRT(-RAND()))", "COUNTBLANK(A1:SUM(RAND(),Absent!A1))", "COUNTBLANK(A1:SUM(RAND(),'O''S'!A1))"].forEach((formula) =>
-      assert.equal(drawAfter(formula), SECOND_DRAW, formula),
+      assert.equal(drawAfter(formula), FIRST_DRAW, formula),
     );
   });
 });
