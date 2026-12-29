@@ -30,6 +30,11 @@ blanks, which are bounded by the stored cells). Two callers consult it:
   failure there left to the element that would have met it. So a refused lift finds the loops, draws and failures the
   spill refusal finds, no more and no fewer (a missing sheet inside a lift is #NUM!, as it is #SPILL! there).
 
+- `functions/let-lambda.ts`: `MAP`, `REDUCE` and `SCAN` hand a LAMBDA each element themselves, outside the lift. They
+  answer #NUM! through `elementsRefusal` once the LAMBDA has been checked and the elements' shape is too large to lay
+  out, after reading each range argument's stored cells (a missing sheet's #REF!, a loop). `BYROW` and `BYCOL` hand it
+  one line at a time and are left as they are.
+
 ## Tests
 
 - `tests/engine/test_layoutRefusal.ts`: the pure rule at and past the cap, for each read kind; the issues' formulas

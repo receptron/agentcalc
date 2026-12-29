@@ -87,6 +87,17 @@ describe("a reference too large to lay out on an empty sheet", () => {
     );
   });
 
+  it("answers #NUM! handed to a LAMBDA element by element, after the LAMBDA is checked (#736)", () => {
+    const formulas = ["=MAP(@,LAMBDA(x,x+1))", "=MAP({1,2},@,LAMBDA(x,y,x+y))", "=REDUCE(0,@,LAMBDA(a,x,a+x))", "=SCAN(0,@,LAMBDA(a,x,a+x))"];
+    assert.deepEqual(
+      formulas.map(onEmpty),
+      formulas.map(() => NUM),
+    );
+    assert.equal(onEmpty("=REDUCE(0,@,LAMBDA(a,a))"), "#VALUE!");
+    assert.equal(onEmpty("=REDUCE(0,S!A1:B2,LAMBDA(a,x,a+x+1))"), 4);
+    assert.equal(onEmpty("=ARRAYTOTEXT(MAP(S!A1:B2,LAMBDA(x,x+1)))"), "1, 1, 1, 1");
+  });
+
   it("passes the refusal on as a value a catcher catches", () => {
     assert.equal(onEmpty("=IFERROR(ROUND(1,@),7)"), 7);
     assert.equal(onEmpty("=ISERROR(SUM(TRANSPOSE(@)))"), true);
@@ -158,8 +169,8 @@ describe("what comes before the layout refusal", () => {
     assert.deepEqual(spilled, SPILL_REFUSALS);
   });
 
-  it("a sheet the workbook lacks answers #REF! when read whole or as the formula's own operand", () => {
-    const formulas = ["=Nope!A1:XFD262144", "=Nope!A1:XFD262144+1", "=PROB({1;2},{0.5;0.5},Nope!A1:XFD262144)"];
+  it("a sheet the workbook lacks answers #REF! when read whole, as the formula's own operand, or handed to a LAMBDA", () => {
+    const formulas = ["=Nope!A1:XFD262144", "=Nope!A1:XFD262144+1", "=PROB({1;2},{0.5;0.5},Nope!A1:XFD262144)", "=REDUCE(0,Nope!A1:XFD262144,LAMBDA(a,x,a+x))"];
     assert.deepEqual(
       formulas.map(onEmpty),
       formulas.map(() => "#REF!"),
@@ -167,7 +178,14 @@ describe("what comes before the layout refusal", () => {
   });
 
   it("a loop through the formula's own cell is still found", () => {
-    const formulas = ["=ROUND(1,A1:XFD262144)", "=A1:XFD262144+1", "=PROB({1;2},{0.5;0.5},A1:XFD262144)", "=ROWS(TRANSPOSE(A1:XFD262144))"];
+    const formulas = [
+      "=ROUND(1,A1:XFD262144)",
+      "=A1:XFD262144+1",
+      "=PROB({1;2},{0.5;0.5},A1:XFD262144)",
+      "=ROWS(TRANSPOSE(A1:XFD262144))",
+      "=MAP(A1:XFD262144,LAMBDA(x,x))",
+      "=REDUCE(0,A1:XFD262144,LAMBDA(a,x,a))",
+    ];
     const answers = formulas.map((formula) => new SpreadsheetEngine().calculateWorkbook([{ name: "F", data: [[{ v: formula }]] }])[0]?.data[0]?.[0]);
     assert.deepEqual(
       answers,
