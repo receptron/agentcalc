@@ -24,7 +24,8 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("SUM('Data A1':End!B2)", "Data!"), "SUM('Data A1':End!B3)");
     assert.equal(shiftedOne("SUM(Jan:'End A1'!B2)", "Data!"), "SUM(Jan:'End A1'!B3)");
     assert.equal(shiftedOne("SUM('A1' : End!$A$1)+B2"), "SUM('A1' : End!$A$1)+B3");
-    assert.equal(shiftedOne("SUM(Jan:Mar!A:A)+SUM(Jan:Mar!1:2)+B2"), "SUM(Jan:Mar!A:A)+SUM(Jan:Mar!1:2)+B3");
+    assert.equal(shiftedOne("SUM('A1':End!A:A)+SUM('A1':End!$1:$2)+B2"), "SUM('A1':End!A:A)+SUM('A1':End!$1:$2)+B3");
+    assert.equal(shiftedOne("SUM('A1':End!A : A)+SUM('A1':End!1 : 2)", "Data!"), "SUM('A1':End!A : A)+SUM('A1':End!1 : 2)");
     assert.equal(shiftedOne("[Book1]Q1!B2"), "[Book1]Q1!B3");
   });
 

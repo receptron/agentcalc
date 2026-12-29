@@ -13,8 +13,8 @@ const CELL_REFERENCE = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$])(\$?[A-Za
 const BARE_SHEET_NAME = new RegExp(UNQUOTED_SHEET_NAME, "uy");
 const SPACES = /\s*/y;
 const SURROGATE_PAIR = /[\uD800-\uDBFF][\uDC00-\uDFFF]/y;
-// What a 3-D span's `!` is followed by where the engine reads the span: a cell, an area, whole columns or rows.
-const SPAN_AREA = /\$?[A-Za-z]{1,3}\$?\d+|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+/y;
+// The areas after a 3-D span's `!` that the engine reads, which leaves spaces around `:` out.
+const SPAN_AREA = /\$?[A-Za-z]{1,3}\$?\d+|\$?[A-Za-z]{1,3}\s*:\s*\$?[A-Za-z]{1,3}|\$?\d+\s*:\s*\$?\d+/y;
 
 const QUOTE = '"';
 const APOSTROPHE = "'";

@@ -22,7 +22,7 @@ rule). The formula is scanned once, in pieces; a piece is kept as written only w
 - a sheet qualifier outside a table's brackets: a sheet name directly before its `!` (not `!=`, the engine's
   not-equal), bare (`Q1!`) or quoted (`'Data A1'!`, `''` or a `"` inside); or a 3-D span the engine itself
   reads (`Jan:Mar!B2`, `'Data A1' : End!B2`, `Jan:'End'!A:A`, spaces allowed around `:`): its `!` followed by
-  a cell, an area, whole columns or rows, and its bare ends not spelled as cells (`isCellLikeSpanEnd`, the rule `threeDReferences.ts` applies, now in
+  a cell, an area, whole columns or rows (spaces allowed around their `:`), and its bare ends not spelled as cells (`isCellLikeSpanEnd`, the rule `threeDReferences.ts` applies, now in
   `sheetReference.ts`).
 
 Everything else is code and moves exactly as before, so `Q1:Q3!B2` moves `Q1` (the engine reads it as a
