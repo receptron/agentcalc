@@ -27,6 +27,13 @@ describe("withCaughtMissingSheetsShadowed", () => {
     assert.equal(shadowed("=IFERROR(COUNT(Q1!A1:B2),7)"), "=IFERROR(COUNT(Shade!A1:B2),7)");
     assert.equal(shadowed("=IFERROR(T[Qty}]+COUNT(Missing!A1),7)"), "=IFERROR(T[Qty}]+COUNT(Shade!A1),7)");
     assert.equal(shadowed("=IFERROR(IFERROR(Missing!A1,Missing!B1),Missing!C1)"), "=IFERROR(IFERROR(Shade!A1,Shade!B1),Missing!C1)");
+    assert.equal(shadowed("=IFERROR(SUM(T[Q'#1])+COUNT(Missing!A1),7)"), "=IFERROR(SUM(T[Q'#1])+COUNT(Shade!A1),7)");
+    assert.equal(shadowed("=IFERROR(T[A']B]+Missing!A1%,7)"), "=IFERROR(T[A']B]+Shade!A1%,7)");
+    assert.equal(shadowed("=IFERROR(ROWS(Missing!A1:missing!B2),7)"), "=IFERROR(ROWS(Shade!A1:Shade!B2),7)");
+    assert.equal(shadowed("=IFERROR(-Missing!A1^2&Missing!B1<>{1},1)"), "=IFERROR(-Shade!A1^2&Shade!B1<>{1},1)");
+    assert.equal(shadowed("=IFERROR(@Missing!A1:A2,1)"), "=IFERROR(@Shade!A1:A2,1)");
+    assert.equal(shadowed("=IFERROR(COUNT(Missing!A1:INDEX(S!A:A,2)),1)"), "=IFERROR(COUNT(Shade!A1:INDEX(S!A:A,2)),1)");
+    assert.equal(shadowed("=IFERROR(COUNT(Missing!A1 : (S!B2)),1)"), "=IFERROR(COUNT(Shade!A1 : (S!B2)),1)");
   });
 
   it("leaves a reference outside IFERROR's first argument, on a known sheet, or not one sheet's cells as written", () => {
@@ -46,6 +53,17 @@ describe("withCaughtMissingSheetsShadowed", () => {
       "=IFERROR('[Book.xlsx]Missing'!A1,1)",
       "=IFERROR(Q1!A1:Q1!B2,1)",
       "=IFERROR(Q1:Missing!A1,1)",
+      "=IFERROR(COUNTA(First:Q1!A1),7)",
+      "=IFERROR(COUNT(Missing!A1:Q1!A1),7)",
+      "=IFERROR(ROWS('ß'!A1:'SS'!B2),7)",
+      "=IFERROR(ROWS(Missing!A1:.A2),7)",
+      "=IFERROR(ROWS(Missing!A1.:A2),7)",
+      "=IFERROR(ROWS(Missing!A1.:.A2),7)",
+      "=IFERROR(Missing!A1#,1)",
+      "=IFERROR(SUM(Other!A1:B2 Missing!A1),1)",
+      "=IFERROR(COUNT(Missing!A1:Q1!B2:B3),1)",
+      "=IFERROR(COUNT(Missing!A1:B),1)",
+      "=IFERROR(COUNT(INDEX(S!A:A,1):Missing!A1),1)",
       '=IFERROR("Missing!A1",1)',
       '=IFERROR(INDIRECT("Missing!A1"),1)',
       "=SUM(Missing!A1)",
@@ -55,7 +73,9 @@ describe("withCaughtMissingSheetsShadowed", () => {
     ].forEach((formula) => assert.equal(shadowed(formula), formula, formula));
     assert.equal(shadowed("=IFERROR(Missing!A1"), "=IFERROR(Shade!A1");
   });
+});
 
+describe("withCaughtMissingSheetsShadowed, what it leaves alone", () => {
   it("leaves a formula naming IFERROR other than as a call as written, a name there may stand for another function", () => {
     ["=LET(IFERROR,IFNA,IFERROR(Missing!A1,1))", "=LET(f,IFERROR,f(Missing!A1,1))+IFERROR(Missing!A1,1)", "=LAMBDA(IFERROR,IFERROR(Missing!A1,1))(2)"].forEach(
       (formula) => assert.equal(shadowed(formula), formula),
@@ -71,14 +91,31 @@ describe("withCaughtMissingSheetsShadowed", () => {
 });
 
 describe("withCaughtMissingSheetsShadowed over generated formulas", () => {
-  it("keeps the formula's tokens but the sheet names it rewrites", () => {
-    const parts = ["IFERROR(", "Missing!A1", "Other!B2", ",", ")", "SUM(", "1", "{1,2}", '"x"', "Missing!A1:B2", "+", " "];
-    const SEED_STEP = 7919;
-    Array.from({ length: 500 }, (_, seed) => {
-      const picks = Array.from({ length: 12 }, (_, at) => parts[(seed * SEED_STEP + at * at * 31) % parts.length] ?? "");
-      return `=${picks.join("")}`;
-    }).forEach((formula) => {
+  // A seeded generator (mulberry32), so a failure names the formula that shows it.
+  const randomFrom = (seed: number): (() => number) => {
+    const state = { value: seed };
+    return () => {
+      state.value = (state.value + 0x6d2b79f5) | 0;
+      const mixed = Math.imul(state.value ^ (state.value >>> 15), 1 | state.value);
+      return (mixed ^ (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ 0) >>> 0;
+    };
+  };
+  const OPERANDS = ["1", '"x"', "Other!B2", "{1,2}", "SUM(Other!A1)"];
+  const OPERATORS = ["+", "&", ",", "*"];
+  const SEEDS = 400;
+  const OPERAND_COUNT = 4;
+  const caughtFormula = (random: () => number): { formula: string; caught: number } => {
+    const pick = (list: readonly string[]): string => list[random() % list.length] ?? "";
+    const operands = Array.from({ length: OPERAND_COUNT }, () => (random() % 2 === 0 ? "Missing!A1" : pick(OPERANDS)));
+    const body = operands.map((operand, at) => (at === 0 ? operand : `${pick(OPERATORS)}${operand}`)).join("");
+    return { formula: `=IFERROR(SUM(${body}),Missing!A1)`, caught: operands.filter((operand) => operand === "Missing!A1").length };
+  };
+
+  it("rewrites every whole missing operand IFERROR's first argument writes, and changes nothing else", () => {
+    Array.from({ length: SEEDS }, (_, seed) => caughtFormula(randomFrom(seed))).forEach(({ formula, caught }) => {
       const after = shadowed(formula);
+      assert.equal(after.split("Shade!A1").length - 1, caught, formula);
+      assert.equal(after.endsWith(",Missing!A1)"), true, formula);
       assert.equal(after.replaceAll("Shade!", "Missing!"), formula, formula);
       assert.equal(formulaTokens(after).length, formulaTokens(formula).length, formula);
     });
@@ -113,9 +150,9 @@ describe("missingSheetShadows", () => {
       {
         name: "S",
         data: [[{ v: "=IFERROR(Missing!B2,1)" }, { v: "=IFERROR(missing!A1,1)+Missing!C3" }]],
-        names: [{ name: "N", refersTo: "=IFERROR('My Missing'!A1,1)" }],
+        names: [{ name: "N", refersTo: "=IFERROR(Named!A1,1)" }],
       },
-      { name: "Other", data: [[{ v: "=S!A1" }, "text", 5]] },
+      { name: "Other", data: [[{ v: "=S!A1" }, "text", 5, { v: "=IFERROR('My Missing'!A1,1)" }]] },
     ]);
     assert.deepEqual(
       shadows.map((shadow) => [writesShadowMark(shadow.name), shadow.data]),
@@ -140,6 +177,7 @@ describe("missingSheetShadows", () => {
     );
     assert.deepEqual(one([[{ v: "=IFERROR(SUM(Missing!A1:Z1000),1)" }]]), []);
     assert.deepEqual(one([[{ v: "=IFERROR(Missing!XFD2,1)+IFERROR(Missing!A1,1)" }]]), []);
+    assert.deepEqual(missingSheetShadows([{ name: "S", data: [[{ v: "=IFERROR(Missing!A1,1)" }]], names: [{ name: "N", refersTo: "=1+\uFFFF" }] }]), []);
     assert.deepEqual(one([[{ v: "=IFERROR(Missing!A1,1)" }, { v: '="\uFFFF"' }]]), []);
     assert.deepEqual(
       missingSheetShadows([
@@ -173,6 +211,29 @@ describe("missingSheetShadows over large or loosely written workbooks", () => {
     assert.equal(one([{ v: "=IFERROR(Missing!A1,1)" }, { v: 2 }]), 1);
     [null, undefined, 5, [[]], []].forEach((data) => assert.equal(one(data, [null, { name: "N", refersTo: "=1" }]), 0));
     assert.equal(one([[{ v: 1 }]], { name: "N", refersTo: "=IFERROR(Missing!A1,1)" }), 0);
-    assert.equal(one([[{ v: 1 }]], [{ name: "N", refersTo: "=IFERROR(Missing!A1,1)" }]), 1);
+    assert.equal(one([[{ v: 1 }]], [{ name: "N", refersTo: "=IFERROR(Missing!A1,1)" }]), 0);
+    assert.equal(one([[{ v: "=IFERROR(Missing!A1,1)" }]], [{ name: "N", refersTo: "IFERROR(Missing!XFD2,0)" }]), 1);
+  });
+
+  it("keeps the shadows together within the cap, the missing sheets first caught kept", () => {
+    const row = ["Gone0!A16384", "Gone1!A1", "Gone2!A16384", "Gone3!B1"].map((reference) => ({ v: `=IFERROR(${reference},7)` }));
+    assert.deepEqual(
+      missingSheetShadows([{ name: "S", data: [row] }]).map((shadow) => [shadow.name.slice(1), shadow.data.length]),
+      [["Gone0", 16_384]],
+    );
+    const small = ["Gone1!A1", "Gone0!A16384", "Gone3!B1"].map((reference) => ({ v: `=IFERROR(${reference},7)` }));
+    assert.deepEqual(
+      missingSheetShadows([{ name: "S", data: [small] }]).map((shadow) => shadow.name.slice(1)),
+      ["Gone1", "Gone3"],
+    );
+  });
+
+  it("reads a long formula's sheet prefixes in one pass", () => {
+    const LONG = 200_000;
+    const sheets: SheetData[] = [{ name: "S", data: [Array.from({ length: 10 }, () => ({ v: `=IFERROR(S!A1,"${"a".repeat(LONG)}")+IFERROR(#REF!,0)` }))] }];
+    const started = performance.now();
+    assert.deepEqual(missingSheetShadows(sheets), []);
+    const BUDGET_MS = 2_000;
+    assert.ok(performance.now() - started < BUDGET_MS);
   });
 });

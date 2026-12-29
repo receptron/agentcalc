@@ -21,14 +21,18 @@ TRUE.
 Every reader gets what the oracle gives it, so they agree by construction:
 
 - `missingSheetShadows.ts`: before a sheet is calculated, the workbook gains one private shadow sheet per missing sheet
-  whose cells a cell formula or a defined name catches, after the user's sheets. Each caught cell holds its own
+  whose cells a cell's formula catches, after the user's sheets. Each caught cell holds its own
   reference (`=Missing!A1`, written plainly), so it is filled and answers `#REF!`; a cell only an uncaught reference
   names stays blank. Shadows are known by the names the calculation built, never by spelling: a workbook whose sheet
-  names or formulas write the shadows' mark character gets none, and INDIRECT text writing it answers `#REF!`. A
+  names, formulas or defined names write the shadows' mark character gets none, and INDIRECT text writing it answers
+  `#REF!`. A reported error names the missing sheet, never its shadow. A
   workbook whose formulas never write IFERROR, or catch no missing sheet, gets none and is calculated as given.
-- `caughtMissingReferences.ts`: in a cell's formula, with names and tables written in, each reference to one missing
-  sheet's cell or rectangle inside IFERROR's first argument is rewritten onto the shadow. References elsewhere,
-  including the same cell outside the catch, stay as written.
+- `caughtMissingReferences.ts`: in a cell's formula as written, before names and tables are written in, a reference
+  inside IFERROR's first argument is rewritten onto the shadow only in the permitted shape: one missing sheet's cell or
+  rectangle, the second end naming no sheet or the same one, standing as a whole operand (an operator, bracket or comma
+  on each side; `@` before it, or a `:` opening a call after it, as in `A1:INDEX(…)`). Anything else is left as written, so a reference that may be one end of a longer one answers as
+  before. References elsewhere, including the same cell outside the catch, stay as written. A table's column is read
+  past whole, escapes included.
 - `calculator.ts`: the rewrite runs before Excel's reading, the hold veto and the evaluator, and the rewritten text
   is the evaluator's root formula. The Database computed-criteria path rewrites each record's shifted formula the same
   way (`shadowReading` on the context) when no record's shift moves a caught cell.
@@ -40,9 +44,13 @@ Every reader gets what the oracle gives it, so they agree by construction:
 - A missing reference bound outside IFERROR and reaching it through a `LET` / `LAMBDA` name, and IFERROR called
   through an alias (`LET(f,IFERROR,…)`): the reference is not written in the catch, so the cell answers as before. A
   formula that names IFERROR other than as a call is left whole, so a rebound name is never rewritten.
-- Whole columns and rows, 3-D spans and ranges whose ends name different sheets, other workbooks (bracketed, quoted
-  or not), `INDIRECT`, and a missing sheet whose caught cells reach past the build cap (`MAX_SHADOW_CELLS`, counted
-  from A1): as before.
+- Whatever the permitted shape leaves out answers as before: whole columns and rows, 3-D spans and ranges whose ends
+  name different sheets, other workbooks (bracketed, quoted or not), trimmed ranges (`A1:.A2`), a range repeating a
+  sheet named like a cell (`Q1!A1:Q1!B2`), a reference beside `#` or a space, and `INDIRECT`.
+- A missing reference reached through a defined name: names are written in after the rewrite, and the shadows are
+  built from the cells' formulas alone.
+- A missing sheet whose shadow would take the shadows together past `MAX_SHADOW_CELLS` (each counted from A1 to its
+  farthest caught cell; the sheets first caught are kept), since every opened sheet reads every shadow again.
 - A computed Database criterion whose records' shift moves a caught cell: the shifted cell may lie past the shadow's
   cells, so the criterion is read as written for every record.
 - Reading around a caught cell (`OFFSET`) reaches the cells other caught references fill on the same shadow, a

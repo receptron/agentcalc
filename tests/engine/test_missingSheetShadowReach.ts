@@ -26,6 +26,52 @@ describe("a missing sheet's reference no shadow reads", () => {
     assert.equal(alone("=IFERROR(COUNT(Missing!XFD1:XFD4096),7)"), 7);
   });
 
+  it("answers as before where the reference is one end of a longer one: a span, a trimmed range, a sheet repeated", () => {
+    assert.equal(besideFirst("=IFERROR(COUNTA(First:Q1!A1),7)"), 7);
+    assert.equal(
+      shown(
+        [
+          { name: "S", data: [[{ v: "=IFERROR(Else!A1,0)" }, { v: "=IFERROR(COUNTA(First:Q1!A1),7)" }]] },
+          { name: "First", data: [[{ v: 1 }]] },
+        ],
+        [0, 1],
+      ),
+      7,
+    );
+    ["=IFERROR(ROWS(Missing!A1:.A2),7)", "=IFERROR(ROWS(Missing!A1.:A2),7)", "=IFERROR(COUNT(Q1!A1:Q1!B2),7)", "=IFERROR(ROWS('ß'!A1:'SS'!B2),7)"].forEach(
+      (formula) => assert.equal(alone(formula), 7, formula),
+    );
+    assert.equal(shown([{ name: "S", data: [[{ v: "=IFERROR(ISBLANK(OFFSET(Missing!A1,0,1)),7)" }, { v: "=IFERROR(COUNT(Missing!A1:Q1!A1),7)" }]] }]), true);
+  });
+});
+
+describe("a missing sheet's reference on a shadow, and where the shadow stops", () => {
+  it("reads a range whose ends spell the missing sheet in two cases on its shadow", () => {
+    assert.equal(alone("=IFERROR(ROWS(Missing!A1:missing!B2),7)"), 2);
+  });
+
+  it("reads a defined name's missing reference as written, whatever else catches the missing sheet", () => {
+    const names = [{ name: "Foo", refersTo: "=Missing!A1" }];
+    assert.equal(shown([{ name: "S", names, data: [[{ v: "=IFERROR(COUNT(Foo),7)" }]] }]), 7);
+    assert.equal(shown([{ name: "S", names, data: [[{ v: "=IFERROR(COUNT(Foo),7)" }, { v: "=IFERROR(Missing!A1,1)" }]] }]), 7);
+  });
+
+  it("reads a caught cell after a table column written with escapes", () => {
+    const table = (header: string, written: string): SheetData[] => [
+      { name: "S", tables: [{ name: "T", range: "A1:A2" }], data: [[{ v: header }, { v: `=IFERROR(SUM(T[${written}])+COUNT(Missing!A1),7)` }], [{ v: 3 }]] },
+    ];
+    assert.equal(shown(table("Q#1", "Q'#1"), [0, 1]), 3);
+    assert.equal(shown(table("A]B", "A']B"), [0, 1]), 3);
+    const quoted: SheetData[] = [
+      {
+        name: "S",
+        tables: [{ name: "T", range: "A1:A2" }],
+        data: [[{ v: 'Size"' }, { v: '=IFERROR(SUM(T[Size"])+COUNT(Missing!B1),7)' }, { v: "=IFERROR(ISBLANK(OFFSET(Missing!A1,0,1)),7)" }], [{ v: 3 }]],
+      },
+    ];
+    assert.deepEqual([shown(quoted, [0, 1]), shown(quoted, [0, 2])], [3, false]);
+  });
+
   it("reads a missing sheet named like a cell as any other, and the sheet itself where it exists", () => {
     assert.equal(alone("=IFERROR(COUNT(Q1!A1),7)"), 0);
     assert.equal(
@@ -58,6 +104,13 @@ describe("a missing sheet's reference no shadow reads", () => {
 });
 
 describe("a missing sheet's shadow, kept apart from the workbook", () => {
+  it("names no shadow in a reported error", () => {
+    const sheets: SheetData[] = [{ name: "S", data: [[{ v: "=COUNTIF(IFERROR(Missing!A1,Other!A1)+RAND(),1)" }]] }];
+    const reported = JSON.stringify(new SpreadsheetEngine().calculateWorkbook(sheets));
+    assert.equal(reported.includes("IFERROR('Missing'!A1,Other!A1)"), true);
+    assert.equal(reported.includes("\uffff") || reported.includes(SHADOW_OF_MISSING.charAt(0)), false);
+  });
+
   it("is reached by no text naming it", () => {
     [`=ISREF(INDIRECT("'${SHADOW_OF_MISSING}'!A1"))`, `=ISREF(INDIRECT("'"&UNICHAR(65535)&"Missing'!A1"))`].forEach((formula) =>
       assert.equal(shown([{ name: "S", data: [[{ v: formula }, { v: "=IFERROR(Missing!A1,1)" }]] }]), false, formula),

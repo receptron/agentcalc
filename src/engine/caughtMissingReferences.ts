@@ -4,9 +4,10 @@
  * every reader sees a filled cell answering #REF!, as a cell holding `=Missing!A1` would. Pure.
  */
 
-import { formulaTokens, isOther, isWhitespace, nextSolidToken, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, isOther, isWhitespace, matchAt, otherText, QUOTED, type FormulaToken } from "./formulaTokens";
 import { closingBracket, isCellLike, pastBrackets, referenceAt, textOf, type FormulaReference, type ReferenceEnd } from "./formulaReferenceSpans";
-import { writtenSheetPrefix } from "./sheetNames";
+import { closingBracket as closingTextBracket } from "./structuredReferenceSyntax";
+import { sameSheetName, writtenSheetPrefix } from "./sheetNames";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 /** A rectangle of cells on one missing sheet, rows and columns 1-based. */
@@ -22,14 +23,19 @@ const CATCHER = "IFERROR";
 const MAY_CATCH = /iferror/i;
 // Brackets in a sheet's name qualify it by another workbook (`'[Book.xlsx]Data'!A1`), which no sheet of this one is.
 const BOOK_QUALIFIED = /[[\]]/;
+// What may stand just before and just after a reference rewritten, besides a `:` opening a call (`A1:INDEX(…)`). Beside
+// anything else (`:`, `.`, `!`, `#`, a word) it may be one end of a longer reference, a span or a trimmed range, which is
+// left as written.
+const BEFORE_REFERENCE: ReadonlySet<string> = new Set(["(", ",", ";", "{", "+", "-", "*", "/", "^", "&", "=", "<", ">", "@"]);
+const AFTER_REFERENCE: ReadonlySet<string> = new Set([")", ",", ";", "}", "+", "-", "*", "/", "^", "&", "=", "<", ">", "%"]);
+const BLANK = "_";
 
 /** The one sheet both ends of `reference` name, null for a span, another workbook's sheet, or a whole column or row. */
 function soleSheetArea(reference: FormulaReference): MissingSheetArea | null {
   const { start, end } = reference;
   const [sheet, ...more] = start.sheets;
   if (sheet === undefined || more.length > 0 || BOOK_QUALIFIED.test(sheet) || !isCellEnd(start)) return null;
-  if (end !== null && (!isCellEnd(end) || (end.sheets.length > 0 && (end.sheets.length > 1 || end.sheets[0]?.toUpperCase() !== sheet.toUpperCase()))))
-    return null;
+  if (end !== null && (!isCellEnd(end) || !endNamesSheet(end, sheet))) return null;
   const last = end ?? start;
   const rows = [start.atom.row?.index ?? 0, last.atom.row?.index ?? 0];
   const columns = [start.atom.column?.index ?? 0, last.atom.column?.index ?? 0];
@@ -37,6 +43,52 @@ function soleSheetArea(reference: FormulaReference): MissingSheetArea | null {
 }
 
 const isCellEnd = (end: ReferenceEnd): boolean => end.atom.row !== undefined && end.atom.column !== undefined;
+
+/** Whether a range's second end names no sheet or `sheet` alone, as the workbook matches names. */
+const endNamesSheet = (end: ReferenceEnd, sheet: string): boolean => {
+  const [named, ...more] = end.sheets;
+  return named === undefined || (more.length === 0 && sameSheetName(named, sheet));
+};
+
+/** The nearest token before `index` that is not whitespace, found without copying the tokens. */
+function solidBefore(tokens: readonly FormulaToken[], index: number): FormulaToken | undefined {
+  for (let at = index - 1; at >= 0; at -= 1) {
+    const token = tokens[at];
+    if (token !== undefined && !isWhitespace(token)) return token;
+  }
+  return undefined;
+}
+
+/** The index of the nearest token after `index` that is not whitespace, or the tokens' length; found without copying them. */
+function solidIndexAfter(tokens: readonly FormulaToken[], index: number): number {
+  const at = { index: index + 1 };
+  const blankAt = (position: number): boolean => {
+    const token = tokens[position];
+    return token !== undefined && isWhitespace(token);
+  };
+  while (blankAt(at.index)) at.index += 1;
+  return at.index;
+}
+
+const solidAfter = (tokens: readonly FormulaToken[], index: number): FormulaToken | undefined => tokens[solidIndexAfter(tokens, index)];
+
+/** Whether the token at `index` opens a bracket or a call, a range's computed end and never part of a written reference. */
+function opensCall(tokens: readonly FormulaToken[], index: number): boolean {
+  const token = tokens[index];
+  return isOther(token, "(") || (token?.kind === "word" && isOther(solidAfter(tokens, index), "("));
+}
+
+/** Whether the operand ending before token `to` ends there: nothing, an operator or bracket, or a `:` opening a call follows. */
+function endsOperand(tokens: readonly FormulaToken[], to: number): boolean {
+  const at = solidIndexAfter(tokens, to - 1);
+  const after = tokens[at];
+  if (after === undefined || AFTER_REFERENCE.has(otherText(after) ?? "")) return true;
+  return isOther(after, ":") && opensCall(tokens, solidIndexAfter(tokens, at));
+}
+
+/** Whether tokens `from` up to `to` stand as a whole operand: an operator or bracket on each side. */
+const standsAlone = (tokens: readonly FormulaToken[], from: number, to: number): boolean =>
+  BEFORE_REFERENCE.has(otherText(solidBefore(tokens, from)) ?? "") && endsOperand(tokens, to);
 
 /** The reference at `index` and the tokens it takes; a cell-like word just before `!` is its sheet (`Q1!A1`), as a calculation reads it. */
 function referenceFrom(tokens: readonly FormulaToken[], index: number): { reference: FormulaReference | null; length: number } {
@@ -55,7 +107,7 @@ const isCatcherWord = (token: FormulaToken | undefined): boolean => token?.kind 
 
 /** Whether IFERROR is named anywhere but as a call: bound or passed by a name, which a call by that name may then not reach. */
 const namesCatcherApart = (tokens: readonly FormulaToken[]): boolean =>
-  tokens.some((token, index) => isCatcherWord(token) && !isOther(nextSolidToken(tokens, index), "("));
+  tokens.some((token, index) => isCatcherWord(token) && !isOther(solidAfter(tokens, index), "("));
 
 /** The brackets open at a token, each marked when it opens IFERROR's first argument still being read; the last solid
  *  token; and the end of the `[…]` run being passed, whose text (a table's column, another workbook) opens nothing. */
@@ -113,14 +165,44 @@ function stepAt(tokens: readonly FormulaToken[], index: number, caught: boolean,
   if (isOther(tokens[index], "[")) return { from: index, to: pastBrackets(tokens, index), reference: null, area: null };
   if (!caught) return { from: index, to: index + 1, reference: null, area: null };
   const { reference, length } = referenceFrom(tokens, index);
-  const area = reference === null ? null : soleSheetArea(reference);
+  const area = reference === null || !standsAlone(tokens, index, index + length) ? null : soleSheetArea(reference);
   return { from: index, to: index + length, reference, area: area === null || isSheet(area.sheet) ? null : area };
+}
+
+/** The end of the piece of `formula` at `start` kept as written: a text or a quoted sheet name whole, else one character. */
+function keptPieceEnd(formula: string, start: number): number {
+  const quote = QUOTED[formula[start] ?? ""];
+  return start + (quote === undefined ? 1 : (matchAt(quote, formula, start)?.length ?? 1));
+}
+
+/** `formula` with the text inside each `[…]` run blanked, its length kept: a table's column (`T[Q'#1]`) may write a
+ *  quote the tokens would otherwise read as a sheet name running past the bracket. */
+export function withBracketRunsBlanked(formula: string): string {
+  const pieces: string[] = [];
+  const cursor = { at: 0 };
+  while (cursor.at < formula.length) {
+    const close = formula[cursor.at] === "[" ? closingTextBracket(formula, cursor.at) : -1;
+    const end = close < 0 ? keptPieceEnd(formula, cursor.at) : close + 1;
+    pieces.push(close < 0 ? formula.slice(cursor.at, end) : `[${BLANK.repeat(close - cursor.at - 1)}]`);
+    cursor.at = end;
+  }
+  return pieces.join("");
+}
+
+/** `formula`'s tokens, read with its bracket runs blanked and each token's text then taken from `formula` again. */
+function scannedTokens(formula: string): FormulaToken[] {
+  const cursor = { at: 0 };
+  return formulaTokens(withBracketRunsBlanked(formula), SPREADSHEET_ERRORS).map((token) => {
+    const text = formula.slice(cursor.at, cursor.at + token.text.length);
+    cursor.at += token.text.length;
+    return { ...token, text };
+  });
 }
 
 /** A formula's steps, or null for one calling no IFERROR or naming it other than as a call (a LET or LAMBDA name, a function passed). */
 function catchingSteps(formula: string, isSheet: (name: string) => boolean): { tokens: FormulaToken[]; steps: ScanStep[] } | null {
   if (!MAY_CATCH.test(formula)) return null;
-  const tokens = formulaTokens(formula, SPREADSHEET_ERRORS);
+  const tokens = scannedTokens(formula);
   const caught = caughtTokens(tokens);
   if (!caught.includes(true) || namesCatcherApart(tokens)) return null;
   const steps: ScanStep[] = [];
@@ -129,7 +211,7 @@ function catchingSteps(formula: string, isSheet: (name: string) => boolean): { t
   return { tokens, steps };
 }
 
-/** Every area IFERROR's first argument writes on a sheet `isSheet` refuses; spans, whole columns or rows and other workbooks' are left out. */
+/** Every area IFERROR's first argument writes on a sheet `isSheet` refuses, as a whole operand naming one sheet's cells (standsAlone, soleSheetArea). */
 export function caughtMissingSheetAreas(formula: string, isSheet: (name: string) => boolean): MissingSheetArea[] {
   return catchingSteps(formula, isSheet)?.steps.flatMap((step) => step.area ?? []) ?? [];
 }

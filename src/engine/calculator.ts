@@ -76,7 +76,7 @@ import { workbookIterationSettings, type IterationSettings } from "./iterationSe
 import { iterated, passOrder, type IterationPass, type LoopValues } from "./iterativeCalculation";
 import { withTablesFor, type SheetCalculation } from "./dataTableFill";
 import { normalizeData } from "./normalizeData";
-import { missingSheetShadows, shadowCovering, type ShadowReading } from "./missingSheetShadows";
+import { missingSheetShadows, shadowCovering, withShadowsUnread, type ShadowReading } from "./missingSheetShadows";
 import { withCaughtMissingSheetsShadowed, type MissingSheetArea } from "./caughtMissingReferences";
 
 // `skipFormatting` is internal, not a public knob: a cross-sheet reference
@@ -229,6 +229,7 @@ function shadowReadingOf(
   return {
     read: (formula) => withCaughtMissingSheetsShadowed(formula, isWorkbookSheet, shadowOf),
     isShadowSheet: (name) => sheetNameMatching(shadowSheetNames, name) !== null,
+    unread: withShadowsUnread,
   };
 }
 
@@ -298,7 +299,7 @@ function openSheet(
   /** An error reported, taken back if an early calculation that reported it is undone. */
   const reportError = (error: CalculationError): void => {
     const reportedBefore = errors.length;
-    errors.push(error);
+    errors.push(shadowReading === undefined ? error : { ...error, error: shadowReading.unread(error.error) });
     journal.note(() => {
       errors.length = Math.min(errors.length, reportedBefore);
     });
@@ -383,16 +384,18 @@ function openSheet(
     // drop the leading "="; the literals are read as Excel writes them
     const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
     const source = lineBreaksAsSpaces(formulaText.substring(1));
-    const named = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
-    const resolved = shadowReading?.read(named) ?? named;
+    // Read on shadows before names are written in, as the shadows are built from the cells' formulas alone.
+    const shadowed = shadowReading?.read(source) ?? source;
+    const resolved = withNamesAndTablesWritten(shadowed, typedNamesRead, (text) => withTables(text, { row, col }));
+    const asWritten = resolved === shadowed;
     const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
     // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
-    const written = named === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
+    const written = asWritten ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
     const writtenLiterals = internalLiterals(written);
     const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
     const missing = missingSheetOperand(source, sheetNames);
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
-    return { body, missing, writtenSource: named === source ? resolved : null, holds, catches: catchesUntoldIn(writtenLiterals) };
+    return { body, missing, writtenSource: asWritten ? resolved : null, holds, catches: catchesUntoldIn(writtenLiterals) };
   };
   const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
 
