@@ -8,7 +8,7 @@
  */
 
 import { sheetIndexMatching } from "./sheetNames";
-import { UNQUOTED_SHEET_NAME } from "./sheetReference";
+import { isCellLikeSpanEnd, UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { formulaTokens, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { loneSheetSpans, type Extent } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
@@ -21,8 +21,6 @@ const QUOTED_SPAN = String.raw`'((?:[^':\n]|'')+):((?:[^':\n]|'')+)'`;
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
 const AREA = String.raw`${CELL}(?::${CELL})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+`;
 const SPAN = new RegExp(String.raw`^(?:${QUOTED_SPAN}|(${NAME}):(${NAME}))!(${AREA})$`, "u");
-// An unquoted name that is a cell reference is one: Excel writes such a sheet name in quotes.
-const CELL_LIKE = /^\$?[A-Za-z]{1,3}\$?\d+$/;
 
 const REF_ERROR = "#REF!";
 const VALUE_ERROR = "#VALUE!";
@@ -42,7 +40,7 @@ interface Span {
 function spanOf(match: RegExpMatchArray): Span | null {
   const [, quotedFirst, quotedLast, plainFirst, plainLast, area = ""] = match;
   if (quotedFirst !== undefined && quotedLast !== undefined) return { first: quotedFirst.replaceAll("''", "'"), last: quotedLast.replaceAll("''", "'"), area };
-  if (plainFirst === undefined || plainLast === undefined || CELL_LIKE.test(plainFirst) || CELL_LIKE.test(plainLast)) return null;
+  if (plainFirst === undefined || plainLast === undefined || isCellLikeSpanEnd(plainFirst) || isCellLikeSpanEnd(plainLast)) return null;
   return { first: unquoted(plainFirst), last: unquoted(plainLast), area };
 }
 
