@@ -110,17 +110,17 @@ describe("a one-cell call operand of a function taking one value", () => {
     assert.deepEqual(answerOf("=MROUND(5,LET(x,TRUE,x))").cells, [["#VALUE!"]]);
   });
 
-  it("is read again where its value is an error, so the call reports the failure as before", () => {
+  it("is read once where its value is an error, and the call reports the failure as before", () => {
     const { answer, calls } = countedIn("=ROUND(LET(z,1/0,z),0)");
     assert.deepEqual(answer.cells, [[DIV_ZERO_ERROR.code]]);
-    assert.deepEqual(calls, ["LET", "LET"]);
+    assert.deepEqual(calls, ["LET"]);
     assert.deepEqual(
       answer.errors.map(({ error, type }) => [error, type]),
       [["Propagated error: #DIV/0!", "div_zero"]],
     );
     const caught = countedIn("=ISERROR(LET(z,1/0,z))");
     assert.equal(caught.answer.cells[0]?.[0], true);
-    assert.deepEqual(caught.calls, ["LET", "LET"]);
+    assert.deepEqual(caught.calls, ["LET"]);
   });
 
   it("answers as before where it lifts over several elements, or reads a blank cell", () => {

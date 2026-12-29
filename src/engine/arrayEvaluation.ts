@@ -21,6 +21,7 @@ import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./
 import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElement";
 import { noteDirectOperands, takeHandedOperands } from "./decidingOperands";
 import { caughtOperands } from "./caughtArgument";
+import { randomCallsMade } from "./randomCalls";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -35,6 +36,8 @@ interface OperandTable {
   value?: FormulaValue;
   /** A spread draw left in each element as written, read by each element that reads it. */
   unreadDraw?: boolean;
+  /** Whether reading a call operand here took a draw. */
+  drew?: boolean;
   /** The value at an element of a constant or a call's table. */
   valueAt?: (row: number, col: number) => CellValue;
 }
@@ -234,8 +237,15 @@ const tablesInWrittenOrder = (operands: ArrayOperand[], context: EvaluatorContex
 const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] =>
   tables.map(({ value, isArray }) => (isArray === true && value !== undefined && !isCellArray(value) ? [[value]] : value));
 
-/** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading. */
-export type KeepOperand = (text: string, value: FormulaValue, afterFailure?: boolean) => void;
+/** How a call operand was read here: whether it took a draw, and the failure it threw, if it failed. */
+export interface OperandRead {
+  drew: boolean;
+  failure?: unknown;
+}
+
+/** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading; a failed
+ *  reading hands its error, with the failure itself in `read`. */
+export type KeepOperand = (text: string, value: FormulaValue, afterFailure?: boolean, read?: OperandRead) => void;
 
 /** A call to a function that takes one value in each argument, evaluated element by element over the
  *  arrays in its arguments. A range always counts, one cell included (`A1:A1` is `A1`). Null when
@@ -261,7 +271,7 @@ export function evaluateCallOverArrays(
   if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return BLANK_ELEMENT;
   operands.forEach(({ kind, text }, index) => {
     const value = tables[index]?.value;
-    if (kind === "call" && value !== undefined) keep?.(text, value);
+    if (kind === "call" && value !== undefined) keep?.(text, value, false, { drew: tables[index]?.drew === true });
   });
   return null;
 }
@@ -323,7 +333,7 @@ function cellValue(reference: string, context: EvaluatorContext): FormulaValue |
 function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
   const read: OperandTable[] = [];
   try {
-    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => calledOperandTable(operand, context, errors, read))));
+    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, context, () => calledOperandTable(operand, context, errors, read))));
     return read;
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
@@ -334,16 +344,19 @@ function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, erro
 }
 
 /** A call operand's value handed to `keep`, which decides whether it may stand for the call's own reading. */
-function keepCall(keep: KeepOperand | undefined, operand: ArrayOperand | undefined, { value }: OperandTable): void {
-  if (operand?.kind === "call" && value !== undefined) keep?.(operand.text, value, true);
+function keepCall(keep: KeepOperand | undefined, operand: ArrayOperand | undefined, { value, drew }: OperandTable): void {
+  if (operand?.kind === "call" && value !== undefined) keep?.(operand.text, value, true, { drew: drew === true });
 }
 
-/** `read`, a call operand's formula error handed to `keep` as the value it fails with before it is thrown on. */
-function failureHandedTo(keep: KeepOperand | undefined, { kind, text }: ArrayOperand, read: () => OperandTable): OperandTable {
+/** `read`, noting whether it took a draw; a call operand's formula error handed to `keep` as the value it fails with
+ *  before it is thrown on. */
+function failureHandedTo(keep: KeepOperand | undefined, { kind, text }: ArrayOperand, context: EvaluatorContext, read: () => OperandTable): OperandTable {
+  const drawsBefore = randomCallsMade(context.currentCell);
+  const drew = (): boolean => randomCallsMade(context.currentCell) !== drawsBefore;
   try {
-    return read();
+    return { ...read(), drew: drew() };
   } catch (failure) {
-    if (kind === "call" && isFormulaError(failure)) keep?.(text, spreadsheetError(failure.display));
+    if (kind === "call" && isFormulaError(failure)) keep?.(text, spreadsheetError(failure.display), false, { drew: drew(), failure });
     throw failure;
   }
 }
