@@ -96,8 +96,35 @@ describe("a drawing IF table and a later argument the lift probe reads", () => {
 // IFs the rule does not permit answer as on main, each value pinned from main's source: a condition overflowing to
 // #NUM!, an IF of one or four arguments, a later argument that is not a whole argument or may fail, a scalar or
 // reference branch, branches of two shapes, another lifted argument, a drawing argument after the later one, INDEX,
-// whose row read through LET answers one cell where the written call spills it, and a call read by COUNTBLANK.
+// whose row read through LET answers one cell where the written call spills it, and a call within an argument another
+// call reads as a range.
+const FAILING = "SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(2-2*RAND()))";
+// Each range reader around a call the second draw makes fail, with main's answer: the call is calculated as on main.
+const RANGE_READERS: readonly (readonly [string, CellValue])[] = [
+  [`COUNTBLANK(${FAILING}+0)`, 0],
+  [`COUNTBLANK(--${FAILING})`, 0],
+  [`COUNTBLANK(${FAILING}%)`, 0],
+  [`COUNTBLANK(ABS(${FAILING}))`, 0],
+  [`COUNTIF(${FAILING},0)`, 0],
+  [`COUNTIFS(${FAILING},0)`, 0],
+  [`SUMIF(${FAILING},0)`, 0],
+  [`AVERAGEIF(${FAILING},0)`, "#DIV/0!"],
+  [`MAXIFS({1},${FAILING},1)`, 0],
+  [`MATCH(1,${FAILING},0)`, "#N/A"],
+  [`XMATCH(1,${FAILING})`, "#N/A"],
+  [`LOOKUP(1,${FAILING})`, "#N/A"],
+  [`VLOOKUP(1,${FAILING},1,FALSE)`, "#N/A"],
+  [`HLOOKUP(1,${FAILING},1,FALSE)`, "#N/A"],
+  [`XLOOKUP(1,${FAILING},{5},42)`, 42],
+  [`XLOOKUP(1,${FAILING},{5})`, "#N/A"],
+];
+
 describe("an IF the rule does not decide ahead", () => {
+  it("is left to a reader reading it as a range, as on main", () => {
+    RANGE_READERS.forEach(([formula, expected]) => assert.equal(answer(`=${formula}`), expected, formula));
+    assert.equal(answer(`=IFERROR(COUNTBLANK(${FAILING}+0),99)&"|"&RAND()`), `0|${String(THIRD_DRAW)}`);
+  });
+
   it("answers and draws as on main", () => {
     const cases: readonly (readonly [string, string])[] = [
       ['=IFERROR(SMALL(IF(RAND()<1E309,{1;2},{3;4}),SORT(1+0*RAND())),99)&"|"&RAND()', `99|${String(DRAWS[2])}`],

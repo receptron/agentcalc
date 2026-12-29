@@ -157,15 +157,18 @@ describe("withConditionsDecided", () => {
 });
 
 describe("undecidedArgumentsOf", () => {
-  it("names the arguments of a COUNTBLANK written whole", () => {
+  it("names the arguments a call written whole reads as a range", () => {
     assert.deepEqual(undecidedArgumentsOf(`COUNTBLANK(SMALL(${TABLE},${LATER}))`), [`SMALL(${TABLE},${LATER})`]);
     assert.deepEqual(undecidedArgumentsOf(` countblank( A1:A3 ) `), ["A1:A3"]);
-    assert.deepEqual(undecidedArgumentsOf(`(COUNTBLANK(SMALL(${TABLE},${LATER})))`), [`SMALL(${TABLE},${LATER})`]);
+    assert.deepEqual(undecidedArgumentsOf(`(COUNTBLANK(SMALL(${TABLE},${LATER})+0))`), [`SMALL(${TABLE},${LATER})+0`]);
+    assert.deepEqual(undecidedArgumentsOf(`MATCH(1,${TABLE},${LATER})`), [TABLE]);
+    assert.deepEqual(undecidedArgumentsOf(`XLOOKUP(1,A1:A2,B1:B2,42)`), ["A1:A2", "B1:B2"]);
+    assert.deepEqual(undecidedArgumentsOf(`SUMIFS(A1:A2,B1:B2,1)`), ["A1:A2", "B1:B2"]);
   });
 
   it("names none for any other formula", () => {
-    ["", "COUNTBLANK", `COUNTBLANK(A1)+1`, `COUNTBLANK(A1`, `COUNTA(SMALL(${TABLE},${LATER}))`, `XCOUNTBLANK(A1)`, `IFERROR(COUNTBLANK(A1),0)`].forEach(
-      (formula) => assert.deepEqual(undecidedArgumentsOf(formula), [], formula),
+    ["", "COUNTBLANK", `COUNTBLANK(A1)+1`, `COUNTBLANK(A1`, `SMALL(${TABLE},${LATER})`, `ABS(${TABLE})`, `XCOUNTBLANK(A1)`].forEach((formula) =>
+      assert.deepEqual(undecidedArgumentsOf(formula), [], formula),
     );
   });
 });
