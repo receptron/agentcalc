@@ -12,18 +12,25 @@ The owner settled the open question on #228 (how a scalar criteria range is clas
 
 ## Rule
 
-`getCriteriaRangeCells` (`src/engine/rangeReading.ts`), the reader every one of those functions' range places goes
-through (`readCriteriaCells`), already evaluates a call that answers a table and reads its cells. It now does the same
-for a text that names no area (`namesNoArea`): it resolves to a sheet but no cell or range, and it is no union. Its
-value is read as a table, one value as a one-cell table, as the held value a `LET` name stands for is.
+`wholeCells` (`src/engine/functions/criteriaRows.ts`), the reader every one of those functions' range places goes
+through (`readCriteriaCells`, `readCriteriaRange`), reads a calculated value (`isCalculatedValue`,
+`src/engine/criteriaRangeValue.ts`) as the table its value is, one value as a one-cell table, as the held value a
+`LET` name stands for is. The rule lists what is permitted: literals, operators, logical words and calls of built-ins
+in a category that reads no cell it is not handed (`isValueCategoryCall`, `src/engine/valueCategories.ts`: Mathematical,
+Text, Logical, Statistical, Engineering, Financial, Date & Time), answering alike, with no range, spill, sheet or error
+sign, no union and no table. Anything else is read as a reference, as before.
 
 Kept as before:
 
-- references and ranges (they name an area), tables, errors (the range-error check answers them first);
-- a union (`(A1,A2)`), which stays no cells or `#VALUE!` as on main;
-- a missing sheet, which `resolveSheetData` does not resolve, so the reader still throws `#REF!`.
+- references and ranges, tables, errors (the range-error check answers them first), unions, a missing sheet's `#REF!`;
+- a calculation that reads a cell (`A1+0`), or calls an Information, Lookup & Reference, Database or uncategorised
+  function (`CELL("row")`, `INDEX`), some of them safe, by choice.
 
-A draw at the range place is drawn once: the evaluator's kept reading of it (`withComputedRanges`) answers the read.
+A draw at the range place is drawn once: the evaluator's kept reading of it hands the call its value, which is then
+read as one cell. A `LAMBDA` call drawing the value answers as its `LET` form too.
+
+Left open: `COUNTIFS(RAND(),1,LET(x,RAND(),x/0),1)` now reads the drawn `LET`'s error as a cell holding it (0), where
+`LET` answers `#DIV/0!` and main answered `#VALUE!`; the drawn-range reading of a `LET` error is its own work.
 
 ## Proof
 

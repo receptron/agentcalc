@@ -152,7 +152,6 @@ describe("the issue's formulas", () => {
       "=COUNTIF(IF(RAND()<0,1,S!(A1)),1)",
       "=COUNTIF(IF(RAND()<0,1,S!1),1)",
       "=COUNTIF(IF(TRUE,1,#NUM!),1)",
-      '=COUNTIF(IF(TRUE,1,"!"),1)',
       "=COUNTIF(IF(TRUE,1,S!A1:T!A2),1)",
       "=COUNTIF(IF(TRUE,1,S!A1:Nope!A2),1)",
       "=COUNTIF(IF(TRUE,1,S:T!A1),1)",

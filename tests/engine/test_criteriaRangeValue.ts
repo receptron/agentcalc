@@ -1,5 +1,5 @@
-// A calculation at a criteria function's range place that names no area is read as the one cell its value is, as a
-// name LET binds to it: `COUNTIF(ABS(2),">0")` is 1, as `LET(a,ABS(2),COUNTIF(a,">0"))` is.
+// A calculated value at a criteria function's range place is read as the one cell its value is, as a name LET binds
+// to it: `COUNTIF(ABS(2),">0")` is 1, as `LET(a,ABS(2),COUNTIF(a,">0"))` is.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -22,13 +22,14 @@ describe("a calculated value at a criteria range place", () => {
       ['COUNTIF(?,">0")', "ABS(2)", 1],
       ['COUNTIF(?,">0")', "5", 1],
       ['SUMIF(?,">0")', "IF(TRUE,5)", 5],
-      ['AVERAGEIF(?,">0")', "A1+0", 1],
+      ["COUNTIF(?,1)", 'IF(TRUE,1,"!")', 1],
+      ['AVERAGEIF(?,">0")', "1+0", 1],
       ['SUMIF(A1,">0",?)', "5+0", 5],
       ['COUNTIFS(?,"<>")', 'IF(TRUE,"x")', 1],
       ['COUNTIFS(A1,"<>",?,"<>")', "(5)", 1],
       ['SUMIFS(?,A1,">0")', "ABS(2)", 2],
       ['MAXIFS(A1,?,"<>")', "ABS(2)", 1],
-      ['MINIFS(?,A1,"<>")', "-A2", -11],
+      ['MINIFS(?,A1,"<>")', "-ABS(11)", -11],
     ].forEach(([call, value, expected]) => {
       const [inline, bound] = inlineAndBound(String(call), String(value));
       assert.equal(answer(`=${bound}`), expected, bound);
@@ -44,7 +45,23 @@ describe("a calculated value at a criteria range place", () => {
     });
   });
 
-  it("keeps a reference, a table, an error, a union and a missing sheet as before", () => {
+  it("counts a value a LAMBDA call draws, as the LET binding it", () => {
+    [
+      ['LAMBDA(x,COUNTIF(1+x+0,">0")+0)(RAND())', 'LET(x,RAND(),LET(z,1+x+0,COUNTIF(z,">0"))+0)'],
+      ['SUMIF(1+LAMBDA(x,x+0)(RAND())+0,">0")', 'LET(z,1+LAMBDA(x,x+0)(RAND())+0,SUMIF(z,">0"))'],
+      ['COUNTIF(LAMBDA(x,x+0)(RAND()),">0")', 'LET(z,LAMBDA(x,x+0)(RAND()),COUNTIF(z,">0"))'],
+      ['LET(f,LAMBDA(x,x+0),COUNTIF(f(RAND()),">0"))', 'LET(f,LAMBDA(x,x+0),LET(z,f(RAND()),COUNTIF(z,">0")))'],
+      ['LET(f,LAMBDA(x,x+x),COUNTIF(LAMBDA(y,f(RAND()))(1),">0"))', 'LET(f,LAMBDA(x,x+x),LET(z,LAMBDA(y,f(RAND()))(1),COUNTIF(z,">0")))'],
+      ['LET(f,LAMBDA(x,y,x+COUNTIF(y,">0")+0),f(0,f(RAND(),A1)))', 'LET(z,RAND()+COUNTIF(A1,">0")+0,0+COUNTIF(z,">0")+0)'],
+    ].forEach(([inline = "", bound = ""]) => assert.deepEqual(measured(inline), measured(bound), inline));
+  });
+
+  // Left open: the drawn LET's error after an earlier drawn range is read as a cell, where LET answers #DIV/0!.
+  it("reads a drawn LET's error after an earlier drawn range as a cell holding it", () => {
+    assert.deepEqual(measured("COUNTIFS(RAND(),1,LET(x,RAND(),x/0),1)"), { answer: 0, draws: 2 });
+  });
+
+  it("keeps a reference, a table, an error, a union, a missing sheet and a calculation reading a cell as before", () => {
     [
       ['=COUNTIF(A1:A2,">0")', 2],
       ['=COUNTIF({5;6},">0")', 2],
@@ -55,6 +72,8 @@ describe("a calculated value at a criteria range place", () => {
       ['=MAXIFS(A1,(A1,A2),"<>")', "#VALUE!"],
       ['=COUNTIF(Missing!A1,">0")', "#REF!"],
       ['=COUNTIF(A11,"")', 1],
+      ['=COUNTIF(A1+0,">0")', 0],
+      ['=COUNTIF(CELL("row"),">0")', 0],
     ].forEach(([formula, expected]) => assert.equal(answer(String(formula)), expected, String(formula)));
   });
 });
