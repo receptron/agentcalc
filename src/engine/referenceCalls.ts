@@ -61,7 +61,7 @@ import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
 import { computedOffsetsResolveAhead, withComputedOffsetsResolved } from "./computedOffsetResolution";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
-import { readsInTurn } from "./rangeChainReadAhead";
+import { readsCellInTurn, readsInTurn } from "./rangeChainReadAhead";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -712,7 +712,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
   const isHeld = heldForItsPiece(formula, namesChoice);
   const scanned = scannedText();
   const writtenCloses = closingBrackets(blankedLiterals(formula));
-  const readInTurn = readsInTurn(formula);
+  const readInTurn = readsCellInTurn(context) ? readsInTurn(formula) : (): boolean => false;
   const resolved = starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
@@ -816,7 +816,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
   const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
   const isHeld = heldForItsPiece(formula, namesChoice);
   const scanned = scannedText();
-  const readInTurn = readsInTurn(formula);
+  const readInTurn = readsCellInTurn(context) ? readsInTurn(formula) : (): boolean => false;
   return starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;

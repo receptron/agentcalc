@@ -57,10 +57,16 @@ export function draws(text: string): boolean {
  *  than ahead; null for any other text. */
 export const drawnEndName = (call: string): string | null => (draws(call) ? referenceCallName(call) : null);
 
+/** `written` with each reference call's name written up against its bracket, text in literals left as it is. */
+function withCallsClosedUp(written: string): string {
+  const spaced = Array.from(blankedLiterals(written).matchAll(SPACED_CALL));
+  return spaced.reduceRight((text, { index, 0: call, 1: name = "" }) => `${text.slice(0, index)}${name}(${text.slice(index + call.length)}`, written);
+}
+
 /** The ends of `arg` when it is a range chain ending at a reference call, in written order; null for any other argument. */
 export function rangeChainCallEnds(written: string): ChainEnd[] | null {
   if (!written.includes(RANGE_OPERATOR)) return null;
-  const arg = written.replace(SPACED_CALL, "$1(");
+  const arg = withCallsClosedUp(written);
   const tokens = formulaTokens(arg, SPREADSHEET_ERRORS);
   if (!isRangeWithNonReference(tokens) || wholeChainAwaitingCall(tokens) === null) return null;
   const ends = referenceEnds(arg).map((text) => ({ text, call: referenceCallName(text) }));

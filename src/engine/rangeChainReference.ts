@@ -12,6 +12,7 @@ import { isFormulaError } from "./formulaError";
 import { joinedEnds } from "./heldReferenceResolution";
 import { namesMissingSheet } from "./rangeArguments";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { readsCellInTurn } from "./rangeChainReadAhead";
 import { answersAlikeAhead, indexCallReference, resolvedCall } from "./referenceCalls";
 import { REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { parseFunctionArgs } from "./expressionText";
@@ -51,9 +52,10 @@ function callEndReference(text: string, name: string, context: EvaluatorContext)
   }
 }
 
-/** The reference a drawing call end (`drawnEndName`) names, read now, or its error code; null for any other call. */
+/** The reference a drawing call end (`drawnEndName`) of a formula read in turn (`readsCellInTurn`) names, read now,
+ *  or its error code; null for any other call. */
 export function drawnEndReference(call: string, context: EvaluatorContext): string | null {
-  const name = drawnEndName(call);
+  const name = readsCellInTurn(context) ? drawnEndName(call) : null;
   return name === null ? null : callEndReference(call, name, context);
 }
 
@@ -99,8 +101,8 @@ export function withRangeChainsRead(name: string, args: readonly string[], conte
 }
 
 /** How the readers of a call with arguments `args` read a range chain argument in its turn (`rangeChainReference`):
- *  only a call with a drawn chain among its arguments, whose other chains beside it the evaluator no longer reads ahead;
- *  undefined for any other call, whose chains are read as before. */
+ *  only a call with a drawn chain among its arguments, in a cell formula read in turn (`readsCellInTurn`), whose other
+ *  chains beside it the evaluator no longer reads ahead; undefined for any other call, whose chains are read as before. */
 export function rangeChainReader(args: readonly string[], context: EvaluatorContext): ((arg: string) => string | null) | undefined {
-  return args.some(isDrawnRangeChain) ? (arg) => rangeChainReference(arg, context) : undefined;
+  return args.some(isDrawnRangeChain) && readsCellInTurn(context) ? (arg) => rangeChainReference(arg, context) : undefined;
 }

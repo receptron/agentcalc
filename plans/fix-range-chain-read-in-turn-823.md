@@ -22,31 +22,31 @@ text, matrix and cash-flow readers. Two causes:
   position itself a chain; OFFSET of a written reference or INDIRECT, none of whose arguments answers a table), its
   ends in written order, a call spelled with a space before its bracket read as the call. `draws` counts a drawing
   function handed on by name.
-- `rangeChainReadAhead.ts` (pure, `readsInTurn`): which reference calls the read-ahead passes leave for their reader. A
-  formula is read in turn only when a drawing chain is written as a whole argument and every drawing reference call in
-  it ends such a chain or sits in one written as a whole argument itself, each outside the arguments read only when
-  needed (`heldBackPositions`) and the places its call lifts over (`liftedOnce`). Any other formula keeps the
-  read-ahead: a call read ahead beside one left would draw first.
+- `rangeChainReadAhead.ts` (`readsInTurn`, `readsCellInTurn`): the one shape read in turn, stated as what is
+  permitted, so a shape nobody listed keeps the reading it had. Drawing chains written as whole arguments of one call,
+  outside the arguments that call reads only when needed (`heldBackPositions` of the call's own text) and the places
+  it lifts over (`liftedOnce`); a draw written before them only outside that call with the call at the top of the
+  formula, or in an earlier argument of an aggregate reading its arguments in written order; every drawing reference
+  call of the formula an end of such a chain or of one nested in its ends. Every entry point below reads in turn only
+  for a cell formula of that shape, so a refused formula reads as on main.
 - `rangeChainReference.ts`: the shared resolver. Each call end is read once, left to right (INDEX in area mode, its
   drawing positions decided in written order when its area draws; OFFSET and INDIRECT through `resolvedCall`); the
   first failure is the whole's; the ends are joined on their sheets (`joinedEnds`, now exported) and bounded as the
   evaluator bounds chains; a chain naming a missing sheet is #REF! with nothing drawn.
-- It is reached at two boundaries, for a call with a drawing chain among its written arguments (`rangeChainReader`):
-  the call boundary (`withRangeChainsRead` in evaluator.ts, every chain argument up to the first other argument that
-  may draw, never one read only when needed) and the reader boundary (`FunctionContext.readRangeChain`, read by
-  `chosenOf`).
-- The range operator path (`calledReference`) reads a written drawing end through the same resolver; a choice's pick
-  reads as before.
+- It is reached at three entry points, each only for such a cell formula: the call boundary (`withRangeChainsRead`,
+  every chain argument up to the first other argument that may draw), the reader boundary
+  (`FunctionContext.readRangeChain`, read by `chosenOf`), and the range operator path (`calledReference`, a written
+  drawing end only; a choice's pick reads as before).
 
 ## Left out
 
-- A drawing reference call read ahead in a formula with no drawing range chain read in turn
-  (`=SUM(RAND(),A1:A4,OFFSET(A1,INT(2*RAND()),0))`, the issue's last comment), and any formula the read-ahead scope
-  refuses (a chain in a union, under an operator, lifted over, or beside a drawing call in a fallback): they read as on
-  main.
+- Any formula the shape refuses reads as on main: a plain drawing reference call with no chain read in turn
+  (`=SUM(RAND(),A1:A4,OFFSET(A1,INT(2*RAND()),0))`, the issue's last comment), a drawing reference call beside a chain
+  that ends none (`=SUM(R,OFFSET(A1,INT(2*RAND()),0))`), chains in two calls, a chain in a union, under an operator,
+  lifted over, held back by its own call, or after a draw a reader may take out of order (`SUMIF`, `MATCH`).
+- A chain naming a missing sheet answers `#REF!`, but the kept-table reading ahead (computedRangeReads.ts) still draws
+  its position first, as on main.
 - A reader that classifies its argument itself, reached after an earlier drawing argument (`=CONCAT(RAND(),R)`).
-- A chain inside an argument read only when needed is read ahead as on main, so
-  `=IFERROR(SUM(Missing!A1:INDEX(Missing!A1:A4,IF(…))),RAND())` still draws for the missing sheet.
 - A non-drawing chain beside a choice (`=SUM(A1:INDEX(A1:A4,2),IF(TRUE,0,0))`) still answers `#VALUE!`.
 - An INDEX picking from a range chain (`INDEX((A1:INDEX(…)),0)`) and a chain ending at a choosing call (`A1:IF(…)`).
 

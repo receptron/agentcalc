@@ -76,7 +76,6 @@ describe("a union or bracketed range end among other draws", () => {
       [`=SUM(RAND(),${drawnEnd})`, 10.1, 3.9],
       [`=SUM(${drawnEnd},RAND())`, 3.9, 10.1],
       [`=SUM(${drawnEnd},A1:INDEX(A1:A4,1+INT(3*RAND())))`, 9, 11],
-      [`=SUM(${drawnEnd},OFFSET(A1,INT(2*RAND()),0))`, 5, 11],
       [`=SUM(${drawnEnd})+RAND()`, 3.9, 10.1],
       [`=RAND()+SUM(${drawnEnd})`, 10.1, 3.9],
       ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())+INT(RAND())))", 3, 10],
@@ -85,6 +84,12 @@ describe("a union or bracketed range end among other draws", () => {
       assert.deepEqual(drawnAnswer(formula, LOW_FIRST), { answer: low, draws: 2 }, formula);
       assert.deepEqual(drawnAnswer(formula, HIGH_FIRST), { answer: high, draws: 2 }, formula);
     });
+  });
+
+  it("keeps the reading as before beside a drawing reference call that ends no chain", () => {
+    const formula = "=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())),OFFSET(A1,INT(2*RAND()),0))";
+    assert.deepEqual(drawnAnswer(formula, LOW_FIRST), { answer: "#VALUE!", draws: 4 });
+    assert.deepEqual(drawnAnswer(formula, HIGH_FIRST), { answer: "#VALUE!", draws: 4 });
   });
 
   it("takes a choice's draw before a later sibling's, in written order", () => {
