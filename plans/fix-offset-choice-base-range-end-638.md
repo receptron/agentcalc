@@ -24,8 +24,13 @@ Stated as what is permitted; any other formula is read as on main.
   is not (review round 7: an alias bound in a LET binding read the formula's own cell as a value).
   Such a call reads no cell's value (so no circle closes and no text is coerced against the clock's year), draws
   nothing, charts nothing and calls nothing back.
-- `namesNoSheet` (same file): a formula naming a sheet anywhere is read as on main (review round 7: a sheet on the
-  range's other end was joined across sheets into `#VALUE!`).
+- `holdsNoSheetOrSpace` (same file): a formula naming a sheet anywhere (review round 7: a sheet on the range's other
+  end was joined across sheets into `#VALUE!`) or holding a space outside text (review round 8: an intersection is
+  read before the OFFSET is resolved) is read as on main. The tree reads only words spelled in ASCII, so no other
+  script's letter folds into a permitted name, and stops past Excel's nesting limit (review round 8).
+- `computedOffsetResolution.ts`: a formula holding a reference call (`OFFSET`, `INDIRECT`, `INDEX`, `TRIMRANGE`,
+  `ANCHORARRAY`, wherever it stands) outside its outermost computed OFFSETs is read as on main (review round 8: a
+  choice ending in such a call was left half read).
 - `referenceCalls.ts`: `readsAheadBesideChoice` reads the formula's reference calls ahead, as it would with no computed
   base, when a reader (`referenceOf`) is given and every outermost OFFSET whose reference a call computes is permitted
   and stands where the evaluator reads it: not in an argument read only when needed (`heldBackPositions`), nor in a
@@ -47,6 +52,9 @@ Stated as what is permitted; any other formula is read as on main.
 
 ## Checked
 
+- Round 9, as round 8 below plus intersections in either order, a choice ending in OFFSET or INDIRECT beside the
+  computed OFFSET, a choice ending in a cell, and a call spelled with a non-ASCII letter: the same results, and none
+  of the round-8 contexts changes an answer.
 - Round 8, the tree rule against origin/main over generated formulas (the earlier bases and places, plus LET aliases of
   the formula's own cell inside a LET binding, bracketed and spaced calls, chained comparisons, empty arguments, and
   places with `Sheet2!`, a quoted sheet or a missing sheet on the other end), on both grids: every changed answer equals

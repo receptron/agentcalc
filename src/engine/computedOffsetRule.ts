@@ -11,6 +11,7 @@
 
 import { offsetTree, type OffsetNode } from "./computedOffsetTree";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
+import type { FormulaToken } from "./formulaTokens";
 
 type DecidesAt = (at: number, count: number) => boolean;
 
@@ -56,8 +57,10 @@ export function mayResolveComputedOffset(text: string): boolean {
   return tree?.kind === "call" && tree.name === "OFFSET" && isPermittedReferenceCall(tree.name, tree.args);
 }
 
-/** Whether `formula` names no sheet anywhere: an end on a sheet beside a resolved OFFSET would be joined across sheets. */
-export const namesNoSheet = (formula: string): boolean =>
-  evaluatorFormTokens(formula).every(
-    (token) => token.kind !== "sheet" && (token.kind === "text" || token.kind === "error" || !token.text.includes(SHEET_MARK)),
-  );
+/** Whether a token is text, an error, or neither a sheet nor a space. */
+const isPlainToken = (token: FormulaToken): boolean =>
+  token.kind === "text" || token.kind === "error" || (token.kind !== "sheet" && !token.text.includes(SHEET_MARK) && token.text.trim() !== "");
+
+/** Whether `formula` names no sheet and holds no space outside text: an end on a sheet beside a resolved OFFSET would be
+ *  joined across sheets, and an intersection is read before the OFFSET is resolved. */
+export const holdsNoSheetOrSpace = (formula: string): boolean => evaluatorFormTokens(formula).every(isPlainToken);

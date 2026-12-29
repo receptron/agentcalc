@@ -19,9 +19,14 @@ export type OffsetNode =
 interface Reader {
   readonly tokens: readonly FormulaToken[];
   at: number;
+  depth: number;
 }
 
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
+// A call or logical spelled in ASCII, so no other script's letter folds into a permitted name when upper-cased.
+const ASCII_WORD = /^[A-Za-z_][A-Za-z0-9_.]*$/;
+// Excel's limit on nested calls; past it no tree is read, so deep text cannot exhaust the stack.
+const NESTING_LIMIT = 64;
 const LOGICALS: ReadonlySet<string> = new Set(["TRUE", "FALSE"]);
 // A call's name with its `(`, a `:` with the cell after it, or a two-character comparison.
 const TOKEN_PAIR = 2;
@@ -46,12 +51,15 @@ function stepped(reader: Reader, node: OffsetNode): OffsetNode {
 
 /** Expressions separated by commas up to the `)` closing them, which is consumed; null where any is none. */
 function listUntilClose(reader: Reader): OffsetNode[] | null {
+  if (reader.depth >= NESTING_LIMIT) return null;
+  reader.depth += 1;
   const items: OffsetNode[] = [];
   do {
     const item = expressionOf(reader);
     if (item === null) return null;
     items.push(item);
   } while (take(reader, ","));
+  reader.depth -= 1;
   return take(reader, ")") ? items : null;
 }
 
@@ -64,16 +72,18 @@ function cellOrRange(reader: Reader): OffsetNode | null {
   return { kind: "range" };
 }
 
-/** A word at the reader: a call opening its bracket straight after it, a logical, or a cell or range. */
+/** A word at the reader: a call opening its bracket straight after it or a logical, each spelled in ASCII, or a cell or
+ *  range. */
 function wordOf(reader: Reader): OffsetNode | null {
-  const word = peek(reader)?.text.toUpperCase() ?? "";
+  const written = peek(reader)?.text ?? "";
+  if (isCellWord(peek(reader))) return cellOrRange(reader);
+  if (!ASCII_WORD.test(written)) return null;
   if (isOtherAt(reader, "(", 1)) {
     reader.at += TOKEN_PAIR;
     const args = listUntilClose(reader);
-    return args === null ? null : { kind: "call", name: word, args };
+    return args === null ? null : { kind: "call", name: written.toUpperCase(), args };
   }
-  if (LOGICALS.has(word)) return stepped(reader, { kind: "value" });
-  return isCellWord(peek(reader)) ? cellOrRange(reader) : null;
+  return LOGICALS.has(written.toUpperCase()) ? stepped(reader, { kind: "value" }) : null;
 }
 
 /** One operand at the reader: a bracketed group, a number, or a word. */
@@ -106,7 +116,7 @@ function expressionOf(reader: Reader): OffsetNode | null {
 
 /** `text` read whole as one tree, or null where any of it is none of the forms. */
 export function offsetTree(text: string): OffsetNode | null {
-  const reader: Reader = { tokens: evaluatorFormTokens(text), at: 0 };
+  const reader: Reader = { tokens: evaluatorFormTokens(text), at: 0, depth: 0 };
   const tree = expressionOf(reader);
   return tree !== null && reader.at === reader.tokens.length ? tree : null;
 }

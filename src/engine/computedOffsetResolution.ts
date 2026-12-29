@@ -4,7 +4,7 @@
  */
 
 import { standsUnread } from "./answersAlike";
-import { mayResolveComputedOffset, namesNoSheet } from "./computedOffsetRule";
+import { holdsNoSheetOrSpace, mayResolveComputedOffset } from "./computedOffsetRule";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { blankedLiterals } from "./percentOperator";
@@ -17,6 +17,8 @@ import { isSoleReference } from "./spillCandidate";
 
 const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
 const ANY_OFFSET_CALL = /OFFSET\s*\(/gi;
+// Every call resolveReferenceCalls resolves, wherever it stands: one outside a computed OFFSET would be left half read.
+const ANY_REFERENCE_CALL = /(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY|INDEX)\s*\(/gi;
 // What may stand before an OFFSET call: the formula's start, a bracket, comma, colon, space or operator. Anything else (a
 // sheet, a digit of any script, a name) makes it a part this resolver cannot read, so the formula is read as before.
 const OPENS_A_CALL = /[\s(,:=<>+\-*/^&;]/;
@@ -40,16 +42,22 @@ function outermostComputedOffsets(formula: string, blanked: string): { start: nu
 const standsAsCalls = (blanked: string): boolean =>
   [...blanked.matchAll(ANY_OFFSET_CALL)].every(({ index = 0 }) => index === 0 || OPENS_A_CALL.test(blanked[index - 1] ?? ""));
 
+/** Whether every reference call in `blanked` lies inside one of `spans`. */
+const allInside = (blanked: string, spans: readonly { start: number; end: number }[]): boolean =>
+  [...blanked.matchAll(ANY_REFERENCE_CALL)].every(({ index = 0 }) => spans.some(({ start, end }) => start <= index && index < end));
+
 /** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead
  *  (computedOffsetRule.ts, which judges those inside it) and is read where it stands: not in an argument read only when
- *  needed, nor in a call refused for its argument count; every OFFSET stands as a call of its own; and the formula
- *  names no sheet. */
+ *  needed, nor in a call refused for its argument count; every OFFSET stands as a call of its own; the formula names
+ *  no sheet and holds no space (an intersection); and it holds no other reference call. */
 export function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
   const held = heldBackPositions(blanked);
+  const outermost = outermostComputedOffsets(formula, blanked);
   return (
     standsAsCalls(blanked) &&
-    namesNoSheet(formula) &&
-    outermostComputedOffsets(formula, blanked).every(({ start, call }) => {
+    holdsNoSheetOrSpace(formula) &&
+    allInside(blanked, outermost) &&
+    outermost.every(({ start, call }) => {
       const readsHere = held[start] !== true && !standsUnread(blanked, start);
       return readsHere && mayResolveComputedOffset(call);
     })

@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mayResolveComputedOffset, namesNoSheet } from "../../src/engine/computedOffsetRule.ts";
+import { holdsNoSheetOrSpace, mayResolveComputedOffset } from "../../src/engine/computedOffsetRule.ts";
+
+// Past Excel's limit on nested calls, which the tree also keeps to.
+const DEEP_NESTING = 3000;
 
 describe("mayResolveComputedOffset", () => {
   it("permits choosing, logical and reference calls deciding by written values over cells", () => {
@@ -103,15 +106,23 @@ describe("mayResolveComputedOffset over names and forms outside its tree", () =>
       "OFFSET(IF(TRUE,A1),0,0)+1",
       "OFFSET(IF(TRUE,A1),0,0) ",
       "IF(TRUE,OFFSET(A1,0,0))",
+      "OFFSET(IF(TRUE,A2,ıF(TRUE,A13)),0,0)",
+      "OFFSET(IF(FALſE,A13,A2),0,0)",
+      `OFFSET(IF(TRUE,A2,${"(".repeat(DEEP_NESTING)}A1${")".repeat(DEEP_NESTING)}),0,0)`,
+      `OFFSET(${"IF(TRUE,".repeat(DEEP_NESTING)}A1${")".repeat(DEEP_NESTING)},0,0)`,
     ].forEach((text) => assert.equal(mayResolveComputedOffset(text), false, text));
   });
 });
 
-describe("namesNoSheet", () => {
-  it("finds a sheet before a cell, plain or quoted, but not inside text or an error", () => {
-    assert.equal(namesNoSheet('=SUM(A1:OFFSET(IF(TRUE,A2),0,0),LEN("a!b"),IFERROR(#REF!,0))'), true);
-    ["=COUNTBLANK(Sheet2!A1:OFFSET(IF(TRUE,A2),0,0))", "=COUNTIF('Sheet2'!A1:OFFSET(IF(TRUE,A2),0,0),1)", "=SUM(Missing!A1:A2)"].forEach((formula) =>
-      assert.equal(namesNoSheet(formula), false, formula),
-    );
+describe("holdsNoSheetOrSpace", () => {
+  it("finds a sheet before a cell, plain or quoted, or a space, but not inside text or an error", () => {
+    assert.equal(holdsNoSheetOrSpace('=SUM(A1:OFFSET(IF(TRUE,A2),0,0),LEN("a!b"),IFERROR(#REF!,0))'), true);
+    [
+      "=COUNTBLANK(Sheet2!A1:OFFSET(IF(TRUE,A2),0,0))",
+      "=COUNTIF('Sheet2'!A1:OFFSET(IF(TRUE,A2),0,0),1)",
+      "=SUM(Missing!A1:A2)",
+      "=ROWS(A1:A3 A2:A3)",
+      "=SUM(A1:A3)\n",
+    ].forEach((formula) => assert.equal(holdsNoSheetOrSpace(formula), false, formula));
   });
 });

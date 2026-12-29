@@ -11,6 +11,7 @@ import { codeUnits } from "../../src/engine/codeUnits.ts";
 import { resolveChoiceRanges } from "../../src/engine/choiceRanges.ts";
 import { cellAt } from "./cellAccess.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { columnToIndex, indexToColumn } from "../../src/engine/parser.ts";
 import { B2_A11, GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -223,6 +224,13 @@ describe("an OFFSET whose reference a choice computes, as a range end (#638)", (
   });
 });
 
+// A context any read of which fails the test.
+const readsNothing = {
+  getCellValue: () => assert.fail("read"),
+  getRangeValues: () => assert.fail("read"),
+  evaluateFormula: () => assert.fail("evaluated"),
+};
+
 /** How often the function `name` is called while `formula` is calculated. */
 function callsOf(name: string, formula: string): number {
   const definition = functionRegistry.get(name);
@@ -355,6 +363,46 @@ describe("an OFFSET whose computed reference is bound by LET or beside a sheet (
   });
 });
 
+describe("an OFFSET whose computed reference stands beside an intersection or another reference call (#638)", () => {
+  // Each answer and count is origin/main's: a space (an intersection) or a reference call outside the computed OFFSET
+  // leaves the whole formula as main reads it.
+  it("keeps main's answer and work beside an intersection, in either order", () => {
+    expectAnswers([
+      ["=ROWS(A1:OFFSET(IF(TRUE,A3),0,0) A2:A3)", "#VALUE!"],
+      ["=ROWS(A2:A3 A1:OFFSET(IF(TRUE,A3),0,0))", "#VALUE!"],
+      ["=ROWS(A1:OFFSET(IF(TRUE,A3),0,0) B1:B3)", "#VALUE!"],
+    ]);
+    assert.equal(callsOf("SPARKLINE", "=ROWS(A1:OFFSET(IF(TRUE,A3),0,0) A2:A3)&SPARKLINE(A1:A2)"), 0);
+    assert.equal(callsOf("SUM", "=ROWS(A1:OFFSET(IF(TRUE,A3),0,0) A2:A3)+SUM(A13)"), 0);
+  });
+
+  it("keeps main's answer and work beside a choice ending in another reference call", () => {
+    expectAnswers([
+      ["=ROWS((A1:OFFSET(IF(TRUE,A3),0,0),A1:IF(TRUE,OFFSET(A1,1,0))))", "#VALUE!"],
+      ['=ROWS((A1:OFFSET(IF(TRUE,A3),0,0),A1:IF(TRUE,INDIRECT("A2"))))', "#VALUE!"],
+      ["=SUMIF(A1:IF(TRUE,OFFSET(A1,ABS(1),0)),1,A1:OFFSET(IF(TRUE,A13),0,0))", 0],
+    ]);
+    assert.equal(callsOf("ABS", "=SUMIF(A1:IF(TRUE,OFFSET(A1,ABS(1),0)),1,A1:OFFSET(IF(TRUE,A13),0,0))"), 1);
+    assert.equal(callsOf("REDUCE", "=ROWS(OFFSET(IF(TRUE,A13),0,0):IF(TRUE,OFFSET(A1,REDUCE(0,A1,LAMBDA(x,y,x+y)),0)))"), 0);
+  });
+
+  it("answers as written out beside a choice ending in a cell", () => {
+    expectAnswers([
+      ["=SUM(A1:OFFSET(IF(TRUE,A3),0,0),A1:IF(TRUE,A2))", answer("=SUM(A1:A3,A1:IF(TRUE,A2))")],
+      ["=SUM(OFFSET(IF(TRUE,A3),0,0):CHOOSE(1,A4))", answer("=SUM(A3:CHOOSE(1,A4))")],
+    ]);
+  });
+
+  it("keeps main's answer for a call spelled outside ASCII, and leaves a deeply nested formula as written", () => {
+    expectAnswers([["=SUM(A1:OFFSET(IF(TRUE,A2,ıF(TRUE,A13)),0,0))", "#VALUE!"]]);
+    const deep = `SUM(A1:OFFSET(IF(TRUE,A2,${"(".repeat(DEEP_NESTING)}A1${")".repeat(DEEP_NESTING)}),0,0))`;
+    assert.equal(
+      resolveReferenceCalls(deep, readsNothing, () => null),
+      deep,
+    );
+  });
+});
+
 describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638)", () => {
   it("reads the formula's own cell (A13) as a reference only, as written out", () => {
     assert.deepEqual(answer("=ROWS(OFFSET(IF(TRUE,A13),0,0):A13)"), answer("=ROWS(A13:A13)"));
@@ -399,6 +447,8 @@ describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638
 });
 
 const COMPUTED_OFFSET_TRIALS = 60;
+// Past Excel's limit on nested calls.
+const DEEP_NESTING = 3000;
 const COMPUTED_DEPTH = 3;
 const EVEN_CHANCE = 0.5;
 const CELLS = ["A1", "B2", "C3", "A4", "F1", "B5", "$C$2", "D$4"];
@@ -432,11 +482,19 @@ const moveOf = (random: Random): [string, string] => {
   return [random() < EVEN_CHANCE ? move : `IF(TRUE,${move})`, move];
 };
 
-/** A formula reading an OFFSET range end whose reference is computed, and the same with that reference written out. */
+/** `cell` moved `rows` down and `cols` right, written as a plain address. */
+function movedAddress(cell: string, rows: number, cols: number): string {
+  const [, letters = "", digits = ""] = /^\$?([A-Z]+)\$?(\d+)$/.exec(cell) ?? [];
+  return `${indexToColumn(columnToIndex(letters) + cols)}${Number(digits) + rows}`;
+}
+
+/** A formula reading an OFFSET range end whose reference is computed, and the same with the moved reference written out
+ *  as an address, so neither side passes through OFFSET. */
 function computedOffsetCase(random: Random): [string, string] {
   const [cell, place] = [pick(random, CELLS), pick(random, PLACES)];
   const [[rows, plainRows], [cols, plainCols]] = [moveOf(random), moveOf(random)];
-  return [`=${place(`OFFSET(${computedCell(random, cell)},${rows},${cols})`)}`, `=${place(`OFFSET(${cell},${plainRows},${plainCols})`)}`];
+  const written = movedAddress(cell, Number(plainRows), Number(plainCols));
+  return [`=${place(`OFFSET(${computedCell(random, cell)},${rows},${cols})`)}`, `=${place(written)}`];
 }
 
 describe("a reference call left for the piece holding it, or for its own evaluation", () => {
@@ -480,11 +538,6 @@ describe("a reference call left for the piece holding it, or for its own evaluat
 
 describe("text the resolver leaves unread beside a choosing call", () => {
   it("reads nothing for a call an argument read only when needed holds, in either pass", () => {
-    const readsNothing = {
-      getCellValue: () => assert.fail("read"),
-      getRangeValues: () => assert.fail("read"),
-      evaluateFormula: () => assert.fail("evaluated"),
-    };
     [
       "IF(FALSE,SUM(A1:INDEX(A1:A3,2)),1)",
       "IF(FALSE,A1:OFFSET(A1,1,0),1)",
