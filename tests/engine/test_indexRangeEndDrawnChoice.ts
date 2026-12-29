@@ -116,9 +116,9 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
     assert.deepEqual([...READS_INDEX_ENDS].sort(), listed.sort());
   });
 
-  it("leaves the call as before where an earlier argument draws, and fails it where a missing sheet's caught cell does (#870)", () => {
+  it("leaves the call as before where an argument names a missing sheet or an earlier one draws", () => {
     const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
-    assert.deepEqual(answerOf(`=IFERROR(SUM(Missing!A1,${range}),RAND())`, [HIGH, LOW]), { answer: LOW, draws: 2 });
+    assert.deepEqual(answerOf(`=IFERROR(SUM(Missing!A1,${range}),RAND())`, [HIGH, LOW]), { answer: HIGH, draws: 1 });
     assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),OFFSET(A1,INT(2*RAND()),0))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
     assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),A2:INDEX(A1:A4,1+INT(2*RAND())))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
     assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,1+INT(2*RAND())):INDEX(A1:A4,2-INT(2*RAND())),IF(TRUE,0,0))", [HIGH, LOW]), { answer: 1, draws: 2 });

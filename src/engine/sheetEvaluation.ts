@@ -25,7 +25,6 @@ import type { newPreferredFormatRecord } from "./preferredFormats";
 import type { SpilledCell } from "./sheetSpills";
 import type { NameScope } from "./definedNameExpansion";
 import type { PivotFound } from "./pivotLookup";
-import type { ShadowReading } from "./missingSheetShadows";
 
 /** What evaluating a formula of one opened sheet reads from it. */
 interface EvaluationSources {
@@ -56,7 +55,6 @@ interface EvaluationSources {
   /** The defined names the sheet's formulas see; null when the workbook defines none. */
   nameScope: NameScope | null;
   pivotTableAt: (ref: string) => PivotFound | null;
-  shadowReading: ShadowReading | undefined;
 }
 
 /** A cell formula's answer, and why its table cannot spill, when that was decided before building it. */
@@ -94,7 +92,6 @@ export function sheetEvaluation(sources: EvaluationSources) {
     rowHiding,
     nameScope,
     pivotTableAt,
-    shadowReading,
   } = sources;
 
   const {
@@ -165,7 +162,6 @@ export function sheetEvaluation(sources: EvaluationSources) {
     spillAreaOf,
     rowHiding,
     pivotTableAt,
-    shadowReading,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     attachFormat: (format) => preferredFormats.attach(cellsBeingCalculated.at(-1), format),
     definedNames: nameScope ?? undefined,

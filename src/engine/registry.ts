@@ -38,7 +38,6 @@ import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArg
 import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { EvaluatorContext } from "./evaluatorContext";
-import type { ShadowReading } from "./missingSheetShadows";
 import { isOneValueHold } from "./oneValueHolds";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
@@ -133,8 +132,6 @@ export interface FunctionContext {
   rowHiding?: ((ref: string) => RowHiding) | undefined;
   /** The pivot table whose drawn area holds the one cell a reference names, or null (GETPIVOTDATA). */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
-  /** How the calculation reads missing sheets' shadows (missingSheetShadows.ts); none when it has none. */
-  shadowReading?: ShadowReading | undefined;
   /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
   /** Attach a preferred number format to the formula's cell, shown where the cell has none of its own; null removes it (FORMATNUMBER). */

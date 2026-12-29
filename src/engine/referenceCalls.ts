@@ -61,7 +61,6 @@ import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
 import { computedOffsetsResolveAhead, withComputedOffsetsResolved } from "./computedOffsetResolution";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
-import { withShadowMarksDoubled } from "./missingSheetShadows";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -372,10 +371,6 @@ function leftForItsScope(call: string, context: EvaluatorContext, reading: Drawn
   return keepsItsDraw(ownFormulaRead(context) ?? ownFormula(context), call, reading.readers);
 }
 
-/** INDIRECT's text with any shadow it spells written as no sheet, so it fails as a missing sheet's reference does; other text as given. */
-const shadowsUnreachable = (text: string, context: EvaluatorContext): string =>
-  context.shadowReading?.spellsShadow(text) === true ? withShadowMarksDoubled(text) : text;
-
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
 function indirectReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
   if (args.length < 1 || args.length > 2) return VALUE_ERROR;
@@ -384,8 +379,7 @@ function indirectReference(args: string[], context: EvaluatorContext): string | 
   const isA1 = args[1] === undefined || args[1].trim() === "" ? true : logicalOf(valueOf(args[1], context));
   if (isSpreadsheetErrorValue(isA1)) return isA1;
   if (typeof text !== "string") return REF_ERROR;
-  const reachable = shadowsUnreachable(text, context);
-  return namedByText(isA1 ? withSheetNamedOnceAtEnds(reachable) : withSheetNamedOnceInR1C1(reachable), isA1, context);
+  return namedByText(isA1 ? withSheetNamedOnceAtEnds(text) : withSheetNamedOnceInR1C1(text), isA1, context);
 }
 
 /** Whole columns or rows bounded to their sheet's data; #REF! when that sheet does not exist, which

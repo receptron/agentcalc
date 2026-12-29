@@ -17,7 +17,6 @@ import { failsAlikeAsValue } from "../scalarReferenceCall";
 import { stripOuterParens } from "../outerParens";
 import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./workbook-info-math";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
-import { isShadowSheetIn } from "../missingSheetShadows";
 
 const CATEGORY = "Information";
 
@@ -36,11 +35,6 @@ type NamedReading = Extract<ArgumentReading, { kind: "reference" }>;
 
 const sheetNamesOf = (context: FunctionContext): readonly string[] => context.sheetNames ?? [context.currentSheet ?? ""];
 const currentSheetOf = (context: FunctionContext): string => context.currentSheet ?? sheetNamesOf(context)[0] ?? "";
-
-// A missing sheet's shadow is no sheet of the workbook: it is not counted, and a reference on it has no sheet number.
-const countedSheetNamesOf = (context: FunctionContext): readonly string[] => context.shadowReading?.tabsOf(sheetNamesOf(context)) ?? sheetNamesOf(context);
-const onShadowSheet = (areas: readonly string[], context: FunctionContext): boolean =>
-  areas.some((area) => isShadowSheetIn(context.shadowReading, sheetOfArea(area, currentSheetOf(context))));
 
 /** Whether every area names a sheet of the workbook. */
 const onKnownSheets = (areas: readonly string[], context: FunctionContext): boolean =>
@@ -145,22 +139,20 @@ const isRefHandler: FunctionHandler = (args, context) => referenced(requiredArg(
  *  and for any other value. */
 const sheetHandler: FunctionHandler = (args, context) => {
   const [arg] = args;
-  if (arg === undefined || arg.trim() === "") return sheetNumber(currentSheetOf(context), countedSheetNamesOf(context)) ?? NA_ERROR;
+  if (arg === undefined || arg.trim() === "") return sheetNumber(currentSheetOf(context), sheetNamesOf(context)) ?? NA_ERROR;
   const read = referenced(arg, context);
   if (read.kind === "error") return read.error;
-  if (read.kind === "areas" && onShadowSheet(read.areas, context)) return REF_ERROR;
   const name = read.kind === "areas" ? sheetOfArea(read.areas[0] ?? "", currentSheetOf(context)) : read.value;
-  return sheetNumberOfValue(name, countedSheetNamesOf(context));
+  return sheetNumberOfValue(name, sheetNamesOf(context));
 };
 
 /** SHEETS: the workbook's number of sheets; the sheets a reference spans; #N/A for no reference. */
 const sheetsHandler: FunctionHandler = (args, context) => {
   const [arg] = args;
-  if (arg === undefined || arg.trim() === "") return countedSheetNamesOf(context).length;
+  if (arg === undefined || arg.trim() === "") return sheetNamesOf(context).length;
   const read = referenced(arg, context);
   if (read.kind === "error") return read.error;
   if (read.kind === "value") return NA_ERROR;
-  if (onShadowSheet(read.areas, context)) return REF_ERROR;
   return new Set(read.areas.map((area) => sheetNumber(sheetOfArea(area, currentSheetOf(context)), sheetNamesOf(context)))).size;
 };
 

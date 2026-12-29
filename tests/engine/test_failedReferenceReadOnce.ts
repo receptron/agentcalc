@@ -113,7 +113,7 @@ describe("a catcher's first argument written as one reference call is read once 
     assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,IFNA(INDEX(1/0,1),{1;2}))"), [["#DIV/0!"]]);
     assert.deepEqual(spilledBelow("=COUNTA(IFNA(INDEX(A1:A4,Missing!A1),{1;2}))"), [[1]]);
     assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFNA(INDEX(A1:A4,Missing!A1),SEQUENCE(2,1,RAND())))", [HIGH]), answered("#REF!", 0));
-    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,Missing!A1),{1;2}+RAND()))", [HIGH]), answered(3, 2));
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,Missing!A1),{1;2}+RAND()))", [HIGH]), answered(3, 1));
     assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),{1;2}))", [HIGH, LOW]), answered(3, 2));
   });
   it("answers as the catcher calculated alone, from the same draw", () => {

@@ -85,23 +85,13 @@ const criteriaCellsBeingCalculated = new Set<string>();
  *  cell's. Another spelling of the same cell costs one more level before the same text meets itself. */
 const criteriaCellKey = (ref: string, context: FunctionContext): string => (ref.includes("!") ? ref : `${context.currentSheet ?? ""}!${ref}`);
 
-/** How each record's shifted criteria `formula` is read: on missing sheets' shadows where IFERROR catches their cells,
- *  unless a record's shift moves such a cell, which may then lie past the shadow's cells; as written then. */
-function criteriaRead(formula: string, sheetPrefix: string, context: FunctionContext): (shifted: string) => string {
-  const reading = context.shadowReading;
-  if (reading === undefined) return (shifted) => shifted;
-  const caughtAreas = (text: string): string => JSON.stringify(reading.caughtAreas(text));
-  return caughtAreas(formula) === caughtAreas(shiftRelativeRows(formula, 1, sheetPrefix)) ? reading.read : (shifted) => shifted;
-}
-
 /** A computed criteria formula calculated for the record at `index`; a failure lets it through never.
  *  Reached again while it is being calculated, it is a circular read, which reads 0. */
 function computedTest(formula: string, cell: CriteriaCell, criteriaArg: string, context: FunctionContext): RecordTest {
   const sheetPrefix = parseRangeBounds(criteriaArg.trim())?.sheetPrefix ?? "";
   const key = criteriaCellKey(criteriaCellRef(criteriaArg, cell.row, cell.column) ?? "", context);
-  const written = stripFormulaPrefix(formula);
-  const read = criteriaRead(written, sheetPrefix, context);
-  const calculate = (index: number): boolean => computedAnswerPasses(context.evaluateFormula(read(shiftRelativeRows(written, index, sheetPrefix))));
+  const calculate = (index: number): boolean =>
+    computedAnswerPasses(context.evaluateFormula(shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix)));
   return (_record, index) => {
     try {
       return unlessReentered(

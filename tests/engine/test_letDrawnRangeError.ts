@@ -224,11 +224,10 @@ describe("a padded call", () => {
   // Only a padded call writing a LET it may keep is read unpadded: any other keeps main's padded reading.
   it("leaves a padded call writing no LET at a range place as before", () => {
     [
-      // A missing sheet's cell IFERROR catches reads as a cell holding its #REF! (#870).
-      ["IFERROR(Missing!A1,LET(x,RAND(),x)) ", 0.3, 1],
+      ["IFERROR(Missing!A1,LET(x,RAND(),x)) ", "#REF!", 0],
       ["IF(TRUE,LET(x,RAND(),x),Missing!A1) ", "#REF!", 0],
       ["LET(x,RAND(),IF(TRUE,x,Missing!A1)) ", "#REF!", 0],
-      ["IFERROR(Missing!A1,2) ", 2, 0],
+      ["IFERROR(Missing!A1,2) ", "#REF!", 0],
       ["SUM(LET(x,RAND(),x/0)) ", "#DIV/0!", 1],
     ].forEach(([formula, answered, draws]) => assert.deepEqual(measured(String(formula)), [answered, draws], JSON.stringify(formula)));
   });

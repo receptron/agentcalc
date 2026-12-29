@@ -379,17 +379,11 @@ describe("a formula that may name a missing sheet", () => {
     assert.deepEqual(measured("ROW(LAMBDA(x,Sheet2!A1:x)(Sheet2!A2))+IF(TRUE,0,#REF!)"), measured("ROW(LAMBDA(x,Sheet2!A1:x)(Sheet2!A2))+IF(TRUE,0,1)"));
   });
 
-  it("reads a missing sheet's cell IFERROR catches as a cell holding its #REF!, the formula then failing where that cell fails it (#870)", () => {
-    assert.deepEqual(measured("IFERROR(SUM(IF(RAND()<0.5,A1,IF(TRUE,XX!A1,0))),RAND())"), [1, 1]);
-    [
-      "IFERROR(SUM(INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
-      'IFERROR(SUM(LEN("a""b"),INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())',
-      "IFERROR(SUM(INDEX(@XX!A1:A2,1),IF(RAND()<0.5,A1,A2)),RAND())",
-    ].forEach((formula) => assert.deepEqual(measured(formula), [SCRIPT[1], 2], formula));
-  });
-
   it("draws as before in a formula naming a sheet the workbook lacks, which may fail first", () => {
     [
+      "IFERROR(SUM(IF(RAND()<0.5,A1,IF(TRUE,XX!A1,0))),RAND())",
+      "IFERROR(SUM(INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
+      'IFERROR(SUM(LEN("a""b"),INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())',
       "IFERROR(SUM(INDEX(XX:Sheet2!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
       "IFERROR(SUM(INDEX('XX:Sheet2'!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
       'IFERROR(SUM(INDIRECT("XX!A1"),IF(RAND()<0.5,A1,A2)),RAND())',
@@ -397,6 +391,7 @@ describe("a formula that may name a missing sheet", () => {
       'IFERROR(SUM(INDEX(MAP("XX!A1",INDIRECT),1),IF(RAND()<0.5,A1,A2)),RAND())',
       "IFERROR(税IF(RAND()<0.5,A1,A2),RAND())",
       "IFERROR(ıF(RAND()<0.5,A1,A2),RAND())",
+      "IFERROR(SUM(INDEX(@XX!A1:A2,1),IF(RAND()<0.5,A1,A2)),RAND())",
     ].forEach((formula) => assert.deepEqual(measured(formula), [SCRIPT[0], 1], formula));
     [
       "IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1)",

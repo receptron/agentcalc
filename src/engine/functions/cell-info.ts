@@ -7,8 +7,7 @@
 
 import { columnToIndex, indexToColumn } from "../parser";
 import { functionRegistry, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { isShadowSheetIn } from "../missingSheetShadows";
+import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { cellFormatCode, negativeInColour, positiveInBrackets } from "../cellFormatCode";
 import { quotedSheetNameAfterBook } from "../sheetNameQuoting";
@@ -47,8 +46,6 @@ function readCell(arg: string | undefined, context: FunctionContext): ReadCell |
   const [, letters = "A", digits = "1"] = PLACE.exec(ref.slice(ref.lastIndexOf("!") + 1)) ?? [];
   const names = context.sheetNames ?? [currentSheetOf(context)];
   const written = sheetOfArea(read.areas[0] ?? "", currentSheetOf(context));
-  // A missing sheet's shadow has no place in the workbook to tell.
-  if (isShadowSheetIn(context.shadowReading, written)) return REF_ERROR;
   const sheet = names[(sheetNumber(written, names) ?? 1) - 1] ?? written;
   return { ref, sheet, sheetIsCurrent: sheet === currentSheetOf(context), col: columnToIndex(letters) + 1, row: Number(digits) };
 }
@@ -107,10 +104,7 @@ const cellHandler: FunctionHandler = (args, context) => {
 };
 
 const INFO_ANSWERS: Record<string, (context: FunctionContext) => CellValue> = {
-  numfile: (context) => {
-    const names = context.sheetNames ?? [currentSheetOf(context)];
-    return (context.shadowReading?.tabsOf(names) ?? names).length;
-  },
+  numfile: (context) => (context.sheetNames ?? [currentSheetOf(context)]).length,
   recalc: () => "Automatic",
 };
 const INFO_NOT_KEPT = new Set(["directory", "origin", "osversion", "release", "system"]);

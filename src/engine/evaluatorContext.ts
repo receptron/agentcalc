@@ -11,7 +11,6 @@ import type { PivotFound } from "./pivotLookup";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { SheetExtent } from "./wholeReferences";
 import type { NameScope } from "./definedNameExpansion";
-import type { ShadowReading } from "./missingSheetShadows";
 
 /**
  * Evaluation context for formulas
@@ -82,8 +81,6 @@ export interface EvaluatorContext {
   rowHiding?: ((ref: string) => RowHiding) | undefined;
   /** The pivot table holding a referenced cell; see FunctionContext. */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
-  /** How the calculation reads missing sheets' shadows; see FunctionContext. */
-  shadowReading?: ShadowReading | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the
    *  whole formula, cannot spill from the cell (spillRefusal.ts). Asked before building the table,
    *  which is then not built: the formula answers #SPILL!. */

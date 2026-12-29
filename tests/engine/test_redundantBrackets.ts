@@ -83,8 +83,7 @@ describe("redundant brackets around a failing group", () => {
     });
     const [bracketed, bare] = bothSpellings(spills, "=IFERROR((Absent!A1=A2),C2)", "=IFERROR(Absent!A1=A2,C2)");
     assert.deepEqual(bracketed, bare);
-    // The caught missing sheet's cell reads as a cell holding its #REF! (#870), so the comparison reads A2's spill too.
-    assert.equal(bracketed[0]?.[0], 3);
+    assert.equal(bracketed[0]?.[0], 2);
   });
 
   it("finds a loop past a reference answering an error", () => {
@@ -123,9 +122,9 @@ describe("redundant brackets beside a missing sheet", () => {
     });
   });
 
-  it("finds the loop past a missing sheet's cell IFERROR catches, which reads as a cell holding its #REF! (#870)", () => {
+  it("finds no loop past a missing sheet a nested comparison checks first", () => {
     ["=IFERROR(((Absent!A1=2))=A1,7)", "=IFERROR(((Absent!A1=2)=3)=A1,7)", "=IFERROR(Absent!A1=2=3=A1,7)"].forEach((formula) =>
-      assert.deepEqual(answerAt({ A1: formula }, "A1"), REF_ERROR, formula),
+      assert.equal(answerAt({ A1: formula }, "A1"), 7, formula),
     );
   });
 

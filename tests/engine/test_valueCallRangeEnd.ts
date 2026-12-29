@@ -142,8 +142,11 @@ describe("a range argument ending at a call that draws", () => {
       ["=COUNTBLANK((Absent!foo+0):SQRT(-RAND()))", "#REF!"],
       ["=COUNTBLANK('O''S'!A1:SQRT(-RAND()))", "#REF!"],
     ]);
+    assert.equal(drawAfter("COUNTBLANK(Absent!A1:SQRT(-RAND()))"), FIRST_DRAW);
     assert.equal(drawAfter("COUNTBLANK((Absent!A1,B2):SQRT(-RAND()))"), FIRST_DRAW);
     assert.equal(drawAfter("COUNTBLANK(Absent!A:B:RAND())"), FIRST_DRAW);
+    assert.equal(drawAfter("COUNTBLANK(A1:SUM(RAND(),Absent!A1))"), FIRST_DRAW);
+    assert.equal(drawAfter("COUNTBLANK(A1:SUM(RAND(),'O''S'!A1))"), FIRST_DRAW);
   });
 
   it("leaves a range beside a union to the call, drawing as main does whatever the union's size", () => {
@@ -154,14 +157,6 @@ describe("a range argument ending at a call that draws", () => {
   it("leaves a range a call may end at a reference to be read", () => {
     ["=COUNTBLANK(A1:INDEX(A1:A12,RANDBETWEEN(11,12)))", "=COUNTBLANK(A1:IF(RAND()>2,A2,A3))", "=COUNTBLANK(A1:TAKE(A1:A2,RANDBETWEEN(1,1)))"].forEach(
       (formula) => assert.equal(typeof answer(formula), "number", formula),
-    );
-  });
-});
-
-describe("a range argument beside a missing sheet's cell IFERROR catches", () => {
-  it("leaves a missing sheet's cell a range operator joins as written, the range end drawing nothing as before (#870)", () => {
-    ["COUNTBLANK(Absent!A1:SQRT(-RAND()))", "COUNTBLANK(A1:SUM(RAND(),Absent!A1))", "COUNTBLANK(A1:SUM(RAND(),'O''S'!A1))"].forEach((formula) =>
-      assert.equal(drawAfter(formula), FIRST_DRAW, formula),
     );
   });
 });

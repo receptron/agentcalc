@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
-import type { CellValue, SheetData } from "../../src/engine/types.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 
 const UNION = "(A1:A2,A3:A4)";
 const DRAWN_AREA = "IF(RAND()<0.5,1,2)";
 const [HIGH, LOW] = [0.9, 0.1];
 
 /** The answer of `formula` below A1:A5 holding 1 to 4 and the text "2", `RAND()` answering `draws` in turn. */
-function drawnBelow(formula: string, draws: readonly number[], sheetName = "S", others: readonly SheetData[] = []): { answer: CellValue[][]; draws: number } {
+function drawnBelow(formula: string, draws: readonly number[], sheetName = "S"): { answer: CellValue[][]; draws: number } {
   const rand = functionRegistry.get("RAND");
   assert.ok(rand);
   const queue = [...draws];
@@ -21,7 +21,7 @@ function drawnBelow(formula: string, draws: readonly number[], sheetName = "S", 
   functionRegistry.register(scripted);
   try {
     const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: "2" }], [{ v: formula }]];
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: sheetName, data }, ...others]);
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: sheetName, data }]);
     return { answer: sheet?.data.slice(data.length - 1) ?? [], draws: drawn.count };
   } finally {
     functionRegistry.register(rand);
@@ -190,22 +190,14 @@ describe("INDEX over a union with an array of positions and an area that does no
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IF(TRUE,2,XX!A1))`, []), { answer: [["#REF!", "#REF!"]], draws: 0 });
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,XX!A1))`, [HIGH]).draws, 0);
   });
-  it("a reference or position naming a sheet the workbook lacks inside IFERROR reads as cells holding its #REF! (#870)", () => {
-    const errorCells: SheetData = { name: "Err", data: [[{ v: "=XX!A1" }], [{ v: "=XX!A2" }]] };
+  it("a reference naming a sheet the workbook lacks keeps its fallback's draws", () => {
+    const formula = `=IFERROR(INDEX((XX!A1:A2,A3:A4),{1,2},1,${DRAWN_AREA}),RAND())`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
+  });
+  it("a position naming a sheet the workbook lacks keeps its fallback's draws", () => {
     const fallbackOf = (row: string, column: string): string => `=IFERROR(INDEX((A1:A2,A3:A4),${row},${column},${DRAWN_AREA}),RAND())`;
-    [
-      `=IFERROR(INDEX((XX!A1:A2,A3:A4),{1,2},1,${DRAWN_AREA}),RAND())`,
-      fallbackOf("{1,2}", "IF(TRUE,1,XX!A1)"),
-      fallbackOf("IFERROR(XX!A1,1)", "{1,2}"),
-    ].forEach((formula) =>
-      [
-        [HIGH, LOW, LOW],
-        [LOW, HIGH, LOW],
-      ].forEach((draws) =>
-        assert.deepEqual(drawnBelow(formula, draws, "S", [errorCells]), drawnBelow(formula.replaceAll("XX!", "Err!"), draws, "S", [errorCells]), formula),
-      ),
-    );
-    assert.deepEqual(drawnBelow(fallbackOf("IFERROR(XX!A1,1)", "{1,2}"), [HIGH, LOW, LOW]), { answer: [[3, LOW]], draws: 2 });
+    assert.deepEqual(drawnBelow(fallbackOf("{1,2}", "IF(TRUE,1,XX!A1)"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
+    assert.deepEqual(drawnBelow(fallbackOf("IFERROR(XX!A1,1)", "{1,2}"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
   });
   it("an area whose missing sheet IFERROR catches reads its fallback in a cell that draws nothing (#847)", () => {
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IFERROR(XX!A1,2))`, []), { answer: [[3, 4]], draws: 0 });

@@ -54,7 +54,7 @@ function atomOf(token: FormulaToken | undefined): ReferenceAtom | null {
   return onlyLetters === undefined ? null : { column: columnPart(onlyDollar, onlyLetters) };
 }
 
-export const isCellLike = (token: FormulaToken): boolean => token.kind === "word" && CELL.test(token.text);
+const isCellLike = (token: FormulaToken): boolean => token.kind === "word" && CELL.test(token.text);
 
 /** Sheet names a prefix token writes: a quoted span (`'Jan:Mar'`) writes two; a cell-like word writes none (Excel quotes such a sheet). */
 function namesIn(token: FormulaToken | undefined): string[] {
