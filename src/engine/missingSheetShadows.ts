@@ -30,12 +30,20 @@ function formulaOf(cell: SourceCell | undefined): string | null {
   return typeof value === "string" && value.startsWith("=") ? value : null;
 }
 
-/** Every formula the sheets hold that may name another sheet: their cells' and their defined names'. */
-function sheetNamingFormulas(sheets: readonly SheetData[]): string[] {
+// Text that may name IFERROR, and each sheet prefix a formula may write; both read loosely, the tokens deciding after.
+const MAY_CATCH = /iferror/i;
+const WRITTEN_PREFIX = /(?:'((?:[^']|'')*)'|([^\s!'"(),+\-*/&=<>^{};:%@#]+))!/g;
+
+/** Every formula the sheets hold: their cells' and their defined names'. */
+function workbookFormulas(sheets: readonly SheetData[]): string[] {
   const cellFormulas = sheets.flatMap((sheet) => sheet.data.flatMap((cells) => cells.map(formulaOf)));
   const nameFormulas = sheets.flatMap((sheet) => (sheet.names ?? []).map((name) => name.refersTo));
-  return [...cellFormulas, ...nameFormulas].filter((text): text is string => text !== null && text.includes("!"));
+  return [...cellFormulas, ...nameFormulas].filter((text): text is string => typeof text === "string");
 }
+
+/** Whether `formula` may write a sheet prefix `isSheet` refuses, told without reading its tokens. */
+const mayNameMissingSheet = (formula: string, isSheet: (name: string) => boolean): boolean =>
+  formula.includes("!") && Array.from(formula.matchAll(WRITTEN_PREFIX)).some(([, quoted, bare]) => !isSheet(quoted?.replaceAll("''", "'") ?? bare ?? ""));
 
 /** The cells of `areas`, all on one missing sheet, each holding its own reference on `missing`. */
 function shadowData(missing: string, areas: readonly MissingSheetArea[]): SourceCell[][] {
@@ -56,7 +64,10 @@ function shadowData(missing: string, areas: readonly MissingSheetArea[]): Source
 export function missingSheetShadows(sheets: readonly SheetData[]): SheetData[] {
   const names = sheets.map((sheet) => sheet.name);
   const isSheet = (name: string): boolean => sheetNameMatching(names, name) !== null;
-  const areas = sheetNamingFormulas(sheets).flatMap((formula) => missingSheetAreas(formula, isSheet).filter(fitsShadow));
+  const formulas = workbookFormulas(sheets);
+  if (!formulas.some((formula) => MAY_CATCH.test(formula))) return [];
+  const naming = formulas.filter((formula) => mayNameMissingSheet(formula, isSheet));
+  const areas = naming.flatMap((formula) => missingSheetAreas(formula, isSheet).filter(fitsShadow));
   const bySheet = new Map<string, MissingSheetArea[]>();
   areas.forEach((area) => {
     const missing = sheetNameMatching([...bySheet.keys()], area.sheet) ?? area.sheet;

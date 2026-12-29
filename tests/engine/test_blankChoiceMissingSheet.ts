@@ -142,6 +142,40 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
   });
 });
 
+describe("a missing sheet's cell IFERROR catches, read around the catch (#870)", () => {
+  it("answers as over the cell holding the #REF! for every reader, shape and draw around the catch", () => {
+    const outers = ["SUM(#,RAND())", "#+RAND()", "COUNTA(#,RAND())", "MAX(#,RAND())", "LET(x,1,SUM(#))", "#&IF(RAND()<2,B1,A1)", "ROWS(#)+RAND()"];
+    const catches = [
+      "IFERROR(@,1)",
+      "IFERROR(@,RAND())",
+      "IFERROR(COUNT(@),7)",
+      "IFERROR(ISREF(@),7)",
+      "IFERROR(SUM(@,RAND()),RAND())",
+      "IFERROR(IF(FALSE,@,7),1)",
+    ];
+    const cells = ["Missing!A1", "missing!$A$1"];
+    outers.forEach((outer) =>
+      catches.forEach((caught) =>
+        cells.forEach((cell) => {
+          const formula = `=${outer.replace("#", caught.replace("@", cell))}`;
+          const [written, oracle] = drawnBoth([[{ v: formula }]], [0, 0]);
+          assert.deepEqual(written, oracle, formula);
+        }),
+      ),
+    );
+  });
+
+  it("keeps the cells it reads a missing sheet's cells on out of the workbook's sheets", () => {
+    ["=IFERROR(Missing!A1,1)+SHEETS()", '=IFERROR(Missing!A1,1)&INFO("numfile")', "=IFERROR(Missing!A1,1)+SHEET()"].forEach((formula) => {
+      const [written, oracle] = drawnBoth([[{ v: formula }]], [0, 0]);
+      assert.deepEqual(written, oracle, formula);
+    });
+    ["=IFERROR(SHEET(Missing!A1),7)", "=IFERROR(SHEETS(Missing!A1),7)", '=IFERROR(CELL("address",Missing!A1),7)'].forEach((formula) =>
+      assert.deepEqual(drawnIn([[{ v: formula }]], [0, 0]), { answer: 7, draws: 0 }, formula),
+    );
+  });
+});
+
 const WRITTEN: Readonly<Record<string, CellValue>> = { TRUE: true, FALSE: false };
 
 describe("blankChosen with a cell whose emptiness cannot be told", () => {
