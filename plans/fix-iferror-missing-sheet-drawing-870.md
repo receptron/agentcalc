@@ -31,6 +31,7 @@ shapes that can be handled with certainty, and leave every other formula as on m
   includes held draws (any choosing call, LET, XLOOKUP's read-ahead), range ends, reference arguments (`SUMIF`),
   array constants and the formula's own text (`FORMULATEXT`). Each was a counterexample in review or in the
   differential, so the shape admits no piece that could meet one.
+- Pieces are checked for kind and place, not for a well-formed expression: a malformed one (`()`) is read too, and answers as over a cell holding the `#REF!` (matches the oracle).
 - Only the evaluated source changes. The cell keeps its formula as written, so `FORMULATEXT` in another cell reads it
   as written, as in Excel. The oracle (the same formula reading each caught cell through a sheet whose cell holds the
   missing reference) is taken with that stored text and the other cells' inputs fixed.

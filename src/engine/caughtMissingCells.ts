@@ -10,7 +10,8 @@
  * value at the top of the formula or as an argument of a SUM standing so. A `#REF!` literal is read apart from a cell
  * holding it wherever main tells a missing sheet (held draws, range ends, reference arguments), so nothing else may
  * stand beside it. Only the evaluated source changes: the cell keeps its formula as written, and what reads its text
- * (FORMULATEXT) reads it so. Any other formula is left as written. Pure.
+ * (FORMULATEXT) reads it so. Pieces are checked for kind and place, not for a well-formed expression: a malformed one
+ * (`()`) is read too, and answers as over a cell holding the `#REF!`. Any other formula is left as written. Pure.
  */
 
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
@@ -162,15 +163,18 @@ function commasInCalls(tokens: readonly FormulaToken[], calls: ReadonlyMap<numbe
   });
 }
 
-/** Whether the space at `index` stands beside an operator, bracket, comma or the formula's edge: between two values it intersects them. */
-const spacePermitted = (tokens: readonly FormulaToken[], index: number): boolean =>
-  besideValue(tokens, solidBefore(tokens, index), "(") || besideValue(tokens, solidAfter(tokens, index), ")");
+/** The length of the run of spaces at `index` when it stands beside an operator, bracket, comma or the formula's
+ *  edge, read once; 0 between two values, where it intersects them. */
+function spaceRunLength(tokens: readonly FormulaToken[], index: number): number {
+  const end = solidAfter(tokens, index - 1);
+  return besideValue(tokens, index - 1, "(") || besideValue(tokens, end, ")") ? end - index : 0;
+}
 
 /** The tokens' length a permitted piece at `index` takes outside the caught cells: 0 for none. */
 function pieceLength(tokens: readonly FormulaToken[], index: number): number {
   const token = tokens[index];
   if (token === undefined) return 0;
-  if (isWhitespace(token)) return spacePermitted(tokens, index) ? 1 : 0;
+  if (isWhitespace(token)) return spaceRunLength(tokens, index);
   if (token.kind === "number") return 1;
   if (token.kind === "other") return OPERATORS.has(token.text) || PUNCTUATION.has(token.text) ? 1 : 0;
   if (CALLS.has(wordAt(tokens, index) ?? "") && isOther(tokens[index + 1], "(")) return 1;

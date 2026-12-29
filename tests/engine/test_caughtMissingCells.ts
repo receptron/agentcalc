@@ -55,10 +55,11 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
     unchanged(["IFERROR(Missing!A1,1)+A1(2)", "IFERROR(Missing!A1,1)+2(3)", "(1)(IFERROR(Missing!A1,1))"]);
   });
 
-  it("reads spaces beside an operator, bracket, comma or the edge, and grouping brackets", () => {
+  it("reads spaces beside an operator, bracket, comma or the edge, and grouping brackets, empty ones too", () => {
     assert.equal(read(" IFERROR(Missing!A1,1) + RAND() "), " IFERROR(#REF!,1) + RAND() ");
     assert.equal(read("IFERROR(Missing!A1,1)*(2+RAND())"), "IFERROR(#REF!,1)*(2+RAND())");
     assert.equal(read("SUM( IFERROR(Missing!A1,1) , (RAND()) )"), "SUM( IFERROR(#REF!,1) , (RAND()) )");
+    assert.equal(read("IFERROR(Missing!A1,1)+RAND()+()"), "IFERROR(#REF!,1)+RAND()+()");
   });
 
   it("leaves IFERROR named apart from a call, a spaced call and unpaired brackets", () => {
@@ -84,6 +85,13 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
     const SHARED = 8_000;
     const both = `${"SUM(".repeat(SHARED)}${Array.from({ length: SHARED }, () => "IFERROR(Missing!A1,1)").join(",")}${")".repeat(SHARED)}`;
     assert.equal(read(both), both.replaceAll("Missing!A1", "#REF!"));
+  });
+
+  it("reads long runs of spaces once each", () => {
+    const run = " ".repeat(200_000);
+    assert.equal(read(`IFERROR(Missing!A1,1)${run}+RAND()`), `IFERROR(#REF!,1)${run}+RAND()`);
+    const between = `IFERROR(Missing!A1,1)+A1${run}B1`;
+    assert.equal(read(between), between);
   });
 });
 
