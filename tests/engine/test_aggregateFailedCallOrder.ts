@@ -1,6 +1,7 @@
 // An aggregate reading a call that may answer a table, whose calculation fails, reads that failure in the call's place:
 // an earlier argument's error still answers first, as the failure bound by LET gives, the call drawn once (#817). COUNT,
-// which passes over a written error, a call naming a sheet, and a #REF! failure keep failing the whole call.
+// which passes over a written error, a #REF! failure, and in a formula that may name a missing sheet a call naming a sheet,
+// keep failing the whole call; a call naming only sheets the workbook has is read in place (#903).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -18,13 +19,14 @@ const drawn = (formula: string) => withScriptedDraws(DRAWN, () => answer(formula
 const AGGREGATES = ["SUM", "AVERAGE", "MAX", "MIN", "COUNTA", "PRODUCT", "MEDIAN", "STDEV", "AVERAGEA", "SUMSQ", "GEOMEAN"];
 // A11 is blank; "x" is #VALUE! where a number is read.
 const BESIDE = ["NA()", "1/0", "1", "A1:A2", "A11", '"x"'];
-const FAILING_BASES = ["RAND()/0", "1/0", "NA()+RAND()"];
+const FAILING_BASES = ["RAND()/0", "1/0", "NA()+RAND()", "Sheet2!A1/0"];
 const failingCalls = (base: string): string[] => [
   `TRIMRANGE(${base})`,
   `INDEX(${base},1)`,
   `SORT(${base})`,
   `TRANSPOSE(${base})`,
   `FILTER(A1:A2,${base})`,
+  `FILTER(Sheet2!A1:A2,${base})`,
   `ANCHORARRAY(${base})`,
 ];
 
@@ -76,11 +78,25 @@ describe("an aggregate over a call that fails", () => {
     assert.equal(answer("=SUM(SORT(1/0),SORT(Nope!A1))"), "#REF!");
   });
 
-  it("keeps COUNT, a call naming a sheet and a #REF! failure failing the whole call", () => {
+  it("keeps COUNT failing the whole call", () => {
     assert.deepEqual(drawn("=COUNT(1,SORT(1/0))"), { answer: "#DIV/0!", draws: 0 });
     assert.deepEqual(drawn("=COUNT(SORT(1/0),RAND())"), { answer: "#DIV/0!", draws: 0 });
-    assert.equal(answer("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0))"), "#DIV/0!");
+  });
+
+  it("reads a call naming only sheets the workbook has in its place", () => {
+    assert.equal(answer("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0))"), "#N/A");
+    assert.deepEqual(drawn("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0),RAND())"), { answer: "#N/A", draws: 1 });
+    assert.equal(answer("=SUM(NA(),SORT(S!A1/0))"), "#N/A");
+    assert.equal(answer("=SUM(NA(),SORT('Sheet2'!A1/0))"), "#N/A");
+  });
+
+  it("keeps a call naming a sheet failing the whole call in a formula that may name a missing sheet", () => {
     assert.equal(answer('=SUM(NA(),SORT(INDIRECT("ZZ!A1")))'), "#REF!");
+    assert.deepEqual(drawn('=IFERROR(SUM(NA(),SORT(INDIRECT("ZZ!A1")),RAND()),RAND())'), { answer: DRAWN[0], draws: 1 });
+    assert.equal(answer("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0))+ISREF(Nope!A1)"), "#DIV/0!");
+    assert.equal(answer("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0))+ISREF(XX:Sheet2!A1)"), "#DIV/0!");
+    assert.equal(answer("=SUM(NA(),FILTER(@XX!A1:A2,1/0))"), "#DIV/0!");
+    assert.equal(answer("=SUM(NA(),SORT(1/0))+ISREF(Nope!A1)"), "#N/A");
   });
 
   it("rethrows a reader's failure that is no formula error, unchanged", () => {

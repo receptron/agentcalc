@@ -79,7 +79,7 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
   if (chosen || isCellReferenceArgument(arg)) return rangeArgumentValues(arg, readRange(arg));
-  if (readsAsTable(arg)) return rangeArgumentValues(arg, calledCellsOrFailure(arg, readRange));
+  if (readsAsTable(arg)) return rangeArgumentValues(arg, calledCellsOrFailure(arg, context, readRange));
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
 }
 
@@ -90,16 +90,19 @@ function rangeArgumentValues(arg: string, cells: CellValue[] | SpreadsheetError)
   return cells.map((value) => ({ value, isScalar: false, fromArrayConstant }));
 }
 
+// COUNT passes over an error written as its argument, so no earlier error can answer ahead of a failing call's.
+const READS_FAILURE_WHOLE = new Set(["COUNT"]);
+
 /** The cells of the call `arg`, or the error its calculation fails with, so an earlier argument's error still answers
- *  first (`SUM(NA(),SORT(1/0))` is #N/A, as with LET). In a cell whose formula may name a missing sheet (heldDecisionVeto.ts),
- *  a call naming a sheet (a `!` outside its texts) or failing with #REF! fails the whole call, stopping it before a later draw. */
-function calledCellsOrFailure(arg: string, readRange: RangeGetter): CellValue[] | SpreadsheetError {
-  const mayNameMissingSheet = !mayHoldDecisions();
-  if (mayNameMissingSheet && blankedLiterals(arg).includes("!")) return readRange(arg);
+ *  first (`SUM(NA(),SORT(1/0))` is #N/A, as with LET). A failure with #REF!, and in a cell whose formula may name a
+ *  missing sheet (heldDecisionVeto.ts) a call naming any sheet (a `!` outside its texts), fails the whole call, so a
+ *  missing sheet, however named (`INDIRECT("XX!A1")`, `@XX!A1`), stops it before a later draw. */
+function calledCellsOrFailure(arg: string, context: FunctionContext, readRange: RangeGetter): CellValue[] | SpreadsheetError {
+  if (READS_FAILURE_WHOLE.has(context.functionName ?? "") || (!mayHoldDecisions() && blankedLiterals(arg).includes("!"))) return readRange(arg);
   try {
     return readRange(arg);
   } catch (failure) {
-    if (isFormulaError(failure) && !(mayNameMissingSheet && failure.display === REF_ERROR.code)) return spreadsheetError(failure.display);
+    if (isFormulaError(failure) && failure.display !== REF_ERROR.code) return spreadsheetError(failure.display);
     throw failure;
   }
 }
