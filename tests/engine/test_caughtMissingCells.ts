@@ -79,7 +79,31 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
   });
 });
 
+/** How many whitespace checks `run` makes: each one trims a token's text. */
+function trimsDuring(run: () => void): number {
+  const original = String.prototype.trim;
+  const counted = { calls: 0 };
+  String.prototype.trim = function trimCounted(this: string): string {
+    counted.calls += 1;
+    return original.call(this);
+  };
+  try {
+    run();
+  } finally {
+    String.prototype.trim = original;
+  }
+  return counted.calls;
+}
+
 describe("withCaughtMissingCellsAsErrors over long formulas", () => {
+  it("checks the spaces beside a misplaced SUM once, however many catches it holds", () => {
+    const CATCHES = 256;
+    const CHECKS_PER_TOKEN = 8;
+    const catches = Array.from({ length: CATCHES }, () => "IFERROR(Missing!A1,1)").join(",");
+    const misplaced = `1${" ".repeat(CATCHES)}SUM(${catches})${" ".repeat(CATCHES)}1`;
+    assert.ok(trimsDuring(() => read(misplaced)) <= CHECKS_PER_TOKEN * CATCHES);
+  });
+
   it("reads deep and wide formulas without overflowing", () => {
     const DEPTH = 10_000;
     const deep = `${"SUM(".repeat(DEPTH)}IFERROR(Missing!A1,1)${")".repeat(DEPTH)}`;

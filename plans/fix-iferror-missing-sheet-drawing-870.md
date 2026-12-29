@@ -41,8 +41,7 @@ shapes that can be handled with certainty, and leave every other formula as on m
 ## Left out
 
 - Every other formula, as on main. That includes every other function, comparison and `&`, text, arrays, ranges,
-  other sheets' cells, defined names, a range or 3-D first argument, an IFERROR inside another call or in another
-  IFERROR, a spaced call `IFERROR (…)`, a sheet named like a cell (`XFE1!A1`), and a cell written with leading zeros
+  other sheets' cells, defined names, a range or 3-D first argument, an IFERROR with any enclosing call other than `SUM`, a spaced call `IFERROR (…)`, a sheet named like a cell (`XFE1!A1`), and a cell written with leading zeros
   (`A01`). IFNA does not catch `#REF!`.
 
 ## Verification
