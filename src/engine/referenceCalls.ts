@@ -61,6 +61,7 @@ import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
 import { computedOffsetsResolveAhead, withComputedOffsetsResolved } from "./computedOffsetResolution";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { drawnEndName } from "./rangeChainCallEnds";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -702,6 +703,10 @@ function readsAreaAsWritten(formula: string, writtenCloses: readonly number[], s
   return picksAreaAtRangeEnd(parseFunctionArgs(formula.slice(open + 1, close)), around, cellReading(formula, context));
 }
 
+/** Whether the call at `start`..`close` of `text` is a drawing end read in its turn (rangeChainCallEnds.ts), never ahead:
+ *  read ahead, its draw could be taken out of its written turn, or taken again where the read finds no reference. */
+const readInTurn = (text: string, start: number, close: number): boolean => drawnEndName(text.slice(start, close + 1)) !== null;
+
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
  *  by the reference it picks: there INDEX answers a reference, as in Excel, not that cell's value. From a
  *  whole row or column only one cell is followed, which would otherwise be built cell by cell; an INDEX
@@ -716,6 +721,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
+    if (readInTurn(text, match.index ?? 0, close)) return text;
     if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(
@@ -818,6 +824,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || leftTrimRange(match[1] ?? "", text, match.index ?? 0, close, context)) return text;
+    if (readInTurn(text, match.index ?? 0, close)) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     const beside = besideRangeOperator(text, match.index ?? 0, close + 1);
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange, !beside);

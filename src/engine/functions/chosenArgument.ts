@@ -199,8 +199,11 @@ const namesBlankCell =
     return cell !== null && context.isCellEmpty?.(cell) === true;
   };
 
-/** What `arg` is read as, when it is a LET call or a choosing call one value decides (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
+/** What `arg` is read as, when it is a range chain ending at a reference call (read in its turn, as its reference), a LET call or a choosing call one value decides
+ *  (`CHOOSE(2,B1:B3,TRUE)`); null otherwise. */
 export function chosenOf(arg: string, context: FunctionContext): ChosenReading | null {
+  const chainReference = context.readRangeChain?.(arg) ?? null;
+  if (chainReference !== null) return { kind: "argument", text: chainReference };
   const evaluate = context.evaluateValue ?? context.evaluateFormula;
   const letReading = letReadingOf(arg, evaluate, (bound) => referenceNamedBy(bound, context));
   if (letReading !== null) return letReading;

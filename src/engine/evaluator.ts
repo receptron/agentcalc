@@ -98,6 +98,7 @@ import { drawsOrSamples, isDrawnTable } from "./drawnTable";
 import { isDrawingOffsetCall } from "./drawingOffsetBase";
 import { releaseHoldings, shapedValueOf, withHoldingScope, withReferenceHoldings, type Holdings } from "./functions/let-lambda";
 import { heldOccurrences, writtenAs } from "./filterOccurrences";
+import { drawnEndReference, rangeChainReference, withRangeChainsRead } from "./rangeChainReference";
 import { withOccurrencesHeld } from "./occurrencesHeld";
 import {
   computedRangeError,
@@ -175,7 +176,7 @@ function calledReference(call: string, context: EvaluatorContext): string | null
   if (chosen !== null && chosen.trim() !== call.trim()) return isSoleReference(chosen) ? chosen.trim() : calledReference(chosen, context);
   const resolved = resolveReferenceCalls(call, context);
   if (resolved !== call && isSoleReference(resolved)) return resolved;
-  return indexCallReference(call, context, "area");
+  return drawnEndReference(call, context) ?? indexCallReference(call, context, "area");
 }
 
 /** `arg` with the one INDEX call ending its range (`soleIndexEnd`) written as the reference it picks, read where the
@@ -587,7 +588,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         throw refusal;
       }
       const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
-      const args = callArgumentsAsReferences(normalizedFuncName, handedArgs, context);
+      const args = withRangeChainsRead(normalizedFuncName, callArgumentsAsReferences(normalizedFuncName, handedArgs, context), context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {
@@ -648,6 +649,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
         evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
         getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
+        readRangeChain: (arg) => rangeChainReference(arg, context),
         keptTableOf: keptTableIn(ranges, args),
         readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
         getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
