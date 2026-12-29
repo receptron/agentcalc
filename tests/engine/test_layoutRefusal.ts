@@ -12,6 +12,8 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // The engine's layout cap, as completeRows.ts states it: a table of more places than this is refused.
 const CAP = 2 ** 27;
+// Generous: answering a line at a time over a reference too large to lay out took tens of seconds.
+const QUICK_MS = 5000;
 const NUM = "#NUM!";
 const DENSE = { numericOnly: false };
 const KINDS = [DENSE, { numericOnly: false, keepBlanks: true }, { numericOnly: true }, { numericOnly: false, skipBlanks: true }];
@@ -173,6 +175,25 @@ describe("a function building a table element by element over a reference too la
     assert.deepEqual(builtIn("=MAP(@,LAMBDA(x,~))"), { answer: "#REF!", draws: 0 });
     assert.deepEqual(builtIn("=MAP(@,LAMBDA(x,RAND()))"), { answer: NUM, draws: 1 });
     assert.deepEqual(builtIn("=SCAN(0,@,LAMBDA(a,x,RAND()))"), { answer: NUM, draws: 0 });
+  });
+
+  it("answers #NUM! from BYROW and BYCOL past the cap, at once, and their lines below it (#937)", () => {
+    const started = Date.now();
+    const formulas = ["=BYROW(@,LAMBDA(r,SUM(r)))", "=ROWS(BYROW(@,LAMBDA(r,SUM(r))))", "=BYCOL(@,LAMBDA(c,SUM(c)))", "=ROWS(BYROW(S!A1:XFD8193,LAMBDA(r,1)))"];
+    assert.deepEqual(
+      formulas.map(onEmpty),
+      formulas.map(() => NUM),
+    );
+    assert.ok(Date.now() - started < QUICK_MS, "refused without calling the LAMBDA per line");
+    assert.equal(onEmpty("=ROWS(BYROW(S!A1:XFD100,LAMBDA(r,SUM(r))))"), 100);
+    assert.equal(onEmpty("=IFERROR(BYCOL(@,LAMBDA(c,1)),7)"), 7);
+  });
+
+  it("calls BYROW's and BYCOL's LAMBDA once at the first line before refusing, as MAP's at its first element", () => {
+    assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,~))"), { answer: "#REF!", draws: 0 });
+    assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,RAND()))"), { answer: NUM, draws: 1 });
+    assert.deepEqual(builtIn("=BYCOL(@,LAMBDA(c,RAND()))"), { answer: NUM, draws: 1 });
+    assert.equal(onEmpty("=BYROW(Nope!A1:XFD262144,LAMBDA(r,1))"), "#REF!");
   });
 
   it("reads a range argument's stored cells: a missing sheet, a loop through the cell", () => {
