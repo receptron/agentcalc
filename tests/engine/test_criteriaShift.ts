@@ -1,0 +1,124 @@
+// A computed Database criterion moved to a later record (#938): a sheet name is never moved, however
+// much it looks like a cell (`Q1!`, `'Data A1'!`), and the cells around it still are.
+// Rerun the generated checks with CRITERIA_SHIFT_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { shiftRelativeRows } from "../../src/engine/functions/criteriaShift.ts";
+import { cellAt } from "./cellAccess.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+const shiftedOne = (formula: string, sheetPrefix = ""): string => shiftRelativeRows(formula, 1, sheetPrefix);
+
+describe("shiftRelativeRows keeps sheet names", () => {
+  it("a bare sheet name that looks like a cell", () => {
+    assert.equal(shiftedOne("Q1!$A$1>0"), "Q1!$A$1>0");
+    assert.equal(shiftedOne("Q1!A1>0"), "Q1!A2>0");
+    assert.equal(shiftedOne("A1!B2+R1C1!C3+XFD1048576!D4"), "A1!B3+R1C1!C4+XFD1048576!D5");
+    assert.equal(shiftedOne("Q1!A1>0", "Data!"), "Q1!A2>0");
+  });
+
+  it("a 3-D span and a book's sheet", () => {
+    assert.equal(shiftedOne("SUM(Q1:Q3!B2)"), "SUM(Q1:Q3!B3)");
+    assert.equal(shiftedOne("[Book1]Q1!B2"), "[Book1]Q1!B3");
+  });
+
+  it("a quoted sheet name, with an apostrophe written twice or a quote inside", () => {
+    assert.equal(shiftedOne("'Data A1'!$A$1>0"), "'Data A1'!$A$1>0");
+    assert.equal(shiftedOne("'It''s A1'!A1", "Data!"), "'It''s A1'!A2");
+    assert.equal(shiftedOne("'A1'!B2+'Q1:Q3'!C3"), "'A1'!B3+'Q1:Q3'!C4");
+    assert.equal(shiftedOne(`'a"b A1'!B2+C3`), `'a"b A1'!B3+C4`);
+  });
+});
+
+describe("shiftRelativeRows still moves cells", () => {
+  it("a cell named like a sheet, but with no `!` after it", () => {
+    assert.equal(shiftedOne("Q1>0"), "Q2>0");
+    assert.equal(shiftedOne("Q1:Q3", "Data!"), "Data!Q2:Q4");
+    assert.equal(shiftedOne("XFD1+$A2+A$3"), "XFD2+$A3+A$3");
+  });
+
+  it("past an apostrophe inside text, and next to a sheet's cells", () => {
+    assert.equal(shiftedOne(`"it's"&A1`, "Data!"), `"it's"&Data!A2`);
+    assert.equal(shiftedOne("'My Sheet'!A1+B2", "Data!"), "'My Sheet'!A2+Data!B3");
+  });
+});
+
+const COLUMNS = ["A", "Q", "R", "AB", "XFD"] as const;
+const LAST_ROW = 20;
+const SHEETS = ["Q1", "A1", "R1C1", "XFD1048576", "Data", "Q1:Q3", "'Data A1'", "'It''s A1'", "'A1'", "'Q1:Q3'"] as const;
+const TEXTS = ['"A1"', '"Q1!A1"', `"it's A1"`] as const;
+const JOINS = ["+", ">", "&", ",", " "] as const;
+const MOST_PARTS = 5;
+const MOST_ROWS = 4;
+
+/** A piece of a criterion as written, and as it reads moved down `rows` rows. */
+interface Part {
+  written: string;
+  moved: (rows: number) => string;
+}
+
+function cellPart(random: Random): Part {
+  const [column, columnAnchor, rowAnchor] = [pick(random, COLUMNS), pick(random, ["", "$"]), pick(random, ["", "$"])];
+  const row = 1 + Math.floor(random() * LAST_ROW);
+  const at = (rows: number): string => `${columnAnchor}${column}${rowAnchor}${rowAnchor === "$" ? row : row + rows}`;
+  return { written: at(0), moved: at };
+}
+
+function sheetCellPart(random: Random): Part {
+  const [sheet, cell] = [pick(random, SHEETS), cellPart(random)];
+  return { written: `${sheet}!${cell.written}`, moved: (rows) => `${sheet}!${cell.moved(rows)}` };
+}
+
+function rangePart(random: Random): Part {
+  const [first, last] = [cellPart(random), cellPart(random)];
+  return { written: `${first.written}:${last.written}`, moved: (rows) => `${first.moved(rows)}:${last.moved(rows)}` };
+}
+
+function textPart(random: Random): Part {
+  const text = pick(random, TEXTS);
+  return { written: text, moved: () => text };
+}
+
+const partOf = (random: Random): Part => pick(random, [cellPart, sheetCellPart, rangePart, textPart])(random);
+
+describe("shiftRelativeRows over generated criteria", () => {
+  const seed = Number(process.env["CRITERIA_SHIFT_SEED"] ?? Date.now() % 1_000_000);
+  const TRIALS = 500;
+
+  it(`moves each cell's relative row and nothing else (seed ${seed})`, () => {
+    forTrials(seed, TRIALS, (random) => {
+      const parts = Array.from({ length: 1 + Math.floor(random() * MOST_PARTS) }, () => partOf(random));
+      const [join, rows] = [pick(random, JOINS), 1 + Math.floor(random() * MOST_ROWS)];
+      const formula = parts.map((part) => part.written).join(join);
+      const expected = parts.map((part) => part.moved(rows)).join(join);
+      assert.equal(shiftRelativeRows(formula, rows, ""), expected, `seed ${seed}: ${formula}`);
+    });
+  });
+});
+
+describe("a computed Database criterion naming a sheet that looks like a cell", () => {
+  const rows = [
+    ["Tree", "Height", "Profit", "", "Above"],
+    ["Apple", 18, 105],
+    ["Pear", 12, 96],
+    ["Cherry", 13, 105],
+    ["Applesauce", 14, 75],
+  ];
+  const dsumWith = (sheetName: string, criterion: string): unknown => {
+    const data = rows.map((row, index) => (index === 1 ? [...row, "", criterion] : row).map((v) => ({ v })));
+    const [, , out] = new SpreadsheetEngine().calculateWorkbook([
+      { name: "Data", data },
+      { name: sheetName, data: [[{ v: 100 }]] },
+      { name: "Out", data: [[{ v: '=DSUM(Data!A1:C5,"Profit",Data!E1:E2)' }]] },
+    ]);
+    return cellAt(out?.data ?? [], 0, 0);
+  };
+
+  it("reads that sheet for every record", () => {
+    assert.equal(dsumWith("Q1", "=C2>Q1!$A$1"), 210);
+    assert.equal(dsumWith("Data A1", "=C2>'Data A1'!$A$1"), 210);
+    assert.equal(dsumWith("Plain", "=C2>Plain!$A$1"), 210);
+  });
+});
