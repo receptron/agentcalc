@@ -23,6 +23,7 @@ import { parseLambda } from "./nameBinding";
 import { isValueOnlyHelper } from "./valueOnlyHelper";
 import { mayAnswerReference } from "./aggregateArguments";
 import { isSoleReference } from "./spillCandidate";
+import { writesOnlyPermittedTokens } from "./permittedTokens";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -246,10 +247,6 @@ function drawingPlaces(args: readonly string[], first: number, bound: ReadonlySe
   return args.flatMap((_, index) => (drawing.includes(index) || choices[index] !== null ? [{ index, choice: choices[index] ?? null }] : []));
 }
 
-// A number run straight into a name (`1B2`, `1.B2`, `1$B$2`, `1E5`): the name scan skips what follows a digit, and the
-// evaluator may read it as a cell, so the text is turned away.
-const NUMBER_BEFORE_NAME = /(?<![A-Za-z0-9_.])[0-9][0-9.]*[A-Za-z_$]/;
-
 /** Whether an argument that answers alike is one LET binds as the value it calculates: a call, which the reference
  *  form takes unread where a value written plainly is refused, within Excel's nesting limit, handing no callback,
  *  calling only kept built-ins and reading no cell (`readsNoCell`). Bound so, a text or logical it answers is read as a
@@ -258,8 +255,9 @@ export function isBoundValue(arg: string): boolean {
   const text = arg.trim();
   if (text === "" || isSoleReference(text) || !mayAnswerReference(text) || !evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))) return false;
   const scanned = blankedLiterals(text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length)));
-  if (deepestBracket(scanned) > MAX_BRACKET_DEPTH || NUMBER_BEFORE_NAME.test(scanned) || !drawingDrawsOnlyAsWritten(text)) return false;
+  if (deepestBracket(scanned) > MAX_BRACKET_DEPTH || !drawingDrawsOnlyAsWritten(text)) return false;
   const parts = letBoundParts(text);
+  if (!writesOnlyPermittedTokens(scanned, parts !== null)) return false;
   return parts === null ? readsNoCell(text) : !writesUnion(text) && parts.every(readsNoCell);
 }
 

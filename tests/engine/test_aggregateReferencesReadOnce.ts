@@ -312,25 +312,6 @@ describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells
     });
   });
 
-  it("reads a calculation reading a cell after the options, which may win a spill first, as on main", () => {
-    [
-      ["ISERROR(B2)", "1"],
-      ['IFERROR(1B2,"2")', "2"],
-      ['IFERROR(1.B2,"2")', "2"],
-      ['IFERROR(1$B$2,"2")', "2"],
-    ].forEach(([arg, expected]) => {
-      const data = [row(`=AGGREGATE(9,C1,${arg})`, "", "=SEQUENCE(2,1,4)"), row("", "=SEQUENCE(1,2,10)")];
-      assert.deepEqual(
-        sheetOf(data).data.map((cells) => cells.slice(0, 3).map(String)),
-        [
-          [expected, "", "4"],
-          ["", "#SPILL!", "5"],
-        ],
-        arg,
-      );
-    });
-  });
-
   it("reports the choice's failure, or its loop, before a refusal or a later argument's failure", () => {
     assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,1,IF(ABS(),1,2))")]), [["unknown", "ABS requires at least 1 argument"]]);
     assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,1,IF(TRUE,A1+1,2))")]), [["circular", "Circular reference: the cell is part of a loop"]]);
@@ -357,6 +338,33 @@ describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells
       ["IF(ABS(),1,2)", "IF(LAMBDA(ABS())(),1,2)", "CHOOSE(ABS(),1,2)"].forEach((choice) => {
         assert.deepEqual(errorsOf([row(`=AGGREGATE(9,4,${reference},${choice})`)]), [["unknown", "ABS requires at least 1 argument"]], choice);
       });
+    });
+  });
+});
+
+describe("a calculation reading a cell, beside options that read a spill", () => {
+  it("reads a calculation reading a cell after the options, which may win a spill first, as on main", () => {
+    [
+      ["ISERROR(B2)", "1"],
+      ['IFERROR(1B2,"2")', "2"],
+      ['IFERROR(1.B2,"2")', "2"],
+      ['IFERROR(1$B$2,"2")', "2"],
+      ['IFERROR(.1B2,"2")', "2"],
+      ['IFERROR(.B2,"2")', "2"],
+      ['IFERROR($$B2,"2")', "2"],
+      ['IFERROR(TRUE$B2,"2")', "2"],
+      ['IFERROR([B2],"2")', "2"],
+      ['IFERROR([INDIRECT("B2")],"2")', "2"],
+    ].forEach(([arg, expected]) => {
+      const data = [row(`=AGGREGATE(9,C1,${arg})`, "", "=SEQUENCE(2,1,4)"), row("", "=SEQUENCE(1,2,10)")];
+      assert.deepEqual(
+        sheetOf(data).data.map((cells) => cells.slice(0, 3).map(String)),
+        [
+          [expected, "", "4"],
+          ["", "#SPILL!", "5"],
+        ],
+        arg,
+      );
     });
   });
 });

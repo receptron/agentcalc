@@ -31,11 +31,13 @@ holding its value ahead of the call in written order (`aggregateHandler`). It no
   (Mathematical, Text, Logical, Statistical, Engineering, Financial, Date & Time), and no reference,
   `INDIRECT` or chart; for one `LET` call, each part with its names read as values, and no union. The rule lists what
   is permitted, so Information (`CELL("contents")`, `INFO`, `ISREF`, `T`), Lookup & Reference (`CHOOSE`, `INDEX`),
-  Database and uncategorised functions are turned away, some of them safe, by choice. A number run straight into a
-  name (`1B2`, `1.B2`, `1$B$2`, `1E5`) is turned away too: the name scan skips it, and the evaluator may read a cell.
-  These calls may read the clock (a yearless date text such as `YEAR("July 20")` takes the current year). That is
-  exempt by decision: the clock answers the same whenever in the calculation it is read, so binding ahead changes no
-  answer, and `LET` binding the same text reads it the same way.
+  Database and uncategorised functions are turned away, some of them safe, by choice. The text must also be written only in tokens a value-only scan accounts for
+  (`writesOnlyPermittedTokens`): spaces, strings, numbers ending where no name could run on, operators, and names that
+  are calls, logical words or (in a `LET`) local names of letters alone. A fragment the name scan skips (`1B2`, `.B2`,
+  `$B2`, `TRUE$B2`, `[B2]`, `1E5`) is turned away. These calls may read the clock (a yearless date text such as
+  `YEAR("July 20")` takes the current year). That is accepted by decision, rollover included: a calculation crossing
+  New Year between the read-ahead and the call may answer another year than main did, as it may between any two
+  readings on main.
 
 Such an argument has no effect but its value: it reads no cell, so binding it ahead of the options and the other
 arguments decides no spill and no other cell's answer. A failing call in it now reports its diagnostic in written
@@ -44,7 +46,8 @@ order, as `LET` binding it does.
 Where the function number is written as digits naming functions 1–13 (`9`, not `9+0` or a cell), the form is known from
 the text, so the planned arguments (drawn ones included) are bound before the options are read, as `LET` binding them
 does: options that draw (`4+0*RAND()`) or are invalid no longer come first. A calculated function number, or one
-naming 14–19, reads the numbers first as before.
+naming 14–19, reads the numbers first as before. The values bound are held in the handler's own frame and released in `finally`, so an
+AGGREGATE in a cell chain holds no more frames per cell than on main (`test_cellChainDepth.ts` pins each path).
 
 These places are found first, so a drawing argument beside one (`AGGREGATE(9,4,LET(x,"2",x),IF(RAND()<2,"3"))`) is no
 longer turned away because the bound `LET`'s local name reads as a possible callback: both are bound, as `LET` binds
