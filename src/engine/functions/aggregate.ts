@@ -20,6 +20,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
+import { pastSheetOf } from "./keptSubtotalRanges";
 import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
 import { drawnPlan, type DrawnPlace } from "../aggregateDrawnValues";
 import { shapedValueOf, withHoldingScope } from "./let-lambda";
@@ -51,7 +52,10 @@ const skipper =
 /** The values of the array argument, the cells these options leave out gone. */
 function arrayValues(arg: string, context: FunctionContext, isSkipped: (ref: string) => boolean, options: AggregateOptions): CellValue[] {
   const text = arg.trim();
-  if (isSoleReference(text)) return rangesWithout(text, isSkipped).flatMap((piece) => context.getFilledRangeValues?.(piece) ?? context.getRangeValues(piece));
+  if (isSoleReference(text))
+    return rangesWithout(text, isSkipped, pastSheetOf(text, context)).flatMap(
+      (piece) => context.getFilledRangeValues?.(piece) ?? context.getRangeValues(piece),
+    );
   const value = context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text);
   return cellsOf(value).filter((cell) => !(options.skipErrors && isSpreadsheetErrorValue(cell)));
 }
@@ -103,7 +107,7 @@ function overReferences(name: string, args: string[], context: FunctionContext, 
   const isSkipped = skipper(options, context);
   const handed = (arg: string, index: number): string[] => {
     if (arg.trim() === "") return [];
-    if (isSoleReference(arg.trim())) return rangesWithout(arg.trim(), isSkipped);
+    if (isSoleReference(arg.trim())) return rangesWithout(arg.trim(), isSkipped, pastSheetOf(arg.trim(), context));
     return withoutErrors(arg, context, options, index === K_INDEX && keepsReading(arg) ? fourth?.value : undefined);
   };
   const refs = args.flatMap((arg, index) => (index < LEADING_ARGS ? [] : handed(arg, index)));
