@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { holdsNoSheetOrSpace, mayResolveComputedOffset } from "../../src/engine/computedOffsetRule.ts";
+import { isPermittedContext, mayResolveComputedOffset } from "../../src/engine/computedOffsetRule.ts";
 
 // Past Excel's limit on nested calls, which the tree also keeps to.
 const DEEP_NESTING = 3000;
@@ -114,15 +114,33 @@ describe("mayResolveComputedOffset over names and forms outside its tree", () =>
   });
 });
 
-describe("holdsNoSheetOrSpace", () => {
-  it("finds a sheet before a cell, plain or quoted, or a space, but not inside text or an error", () => {
-    assert.equal(holdsNoSheetOrSpace('=SUM(A1:OFFSET(IF(TRUE,A2),0,0),LEN("a!b"),IFERROR(#REF!,0))'), true);
+describe("isPermittedContext", () => {
+  it("permits one reading call over cells, ranges, values and spans ending in cells or permitted OFFSETs", () => {
+    [
+      "=SUM(OFFSET(IF(TRUE,A3),0,0):A4)",
+      "SUM(A1:OFFSET(INDEX(A1:A4,IF(TRUE,2)),0,0))",
+      "=ROWS(OFFSET(IF(TRUE,A3),0,0):A4)",
+      "=COUNTBLANK(A1:OFFSET(CHOOSE(1,A3),0,0))",
+      "=SUM(OFFSET(IF(TRUE,A3),0,0):OFFSET(IF(TRUE,A4),0,0),B1:B2,1)",
+      "=ROWS(A1:OFFSET(IF(TRUE,A1),1,0),1)",
+    ].forEach((formula) => assert.equal(isPermittedContext(formula), true, formula));
+  });
+
+  it("refuses a sheet, a space, a catcher, a self-reading call, an operator, a choice or any other call around it", () => {
     [
       "=COUNTBLANK(Sheet2!A1:OFFSET(IF(TRUE,A2),0,0))",
       "=COUNTIF('Sheet2'!A1:OFFSET(IF(TRUE,A2),0,0),1)",
-      "=SUM(Missing!A1:A2)",
-      "=ROWS(A1:A3 A2:A3)",
-      "=SUM(A1:A3)\n",
-    ].forEach((formula) => assert.equal(holdsNoSheetOrSpace(formula), false, formula));
+      "=ROWS(A1:OFFSET(IF(TRUE,A3),0,0) A2:A3)",
+      "=ROWS((A1:OFFSET(IF(TRUE,A3),0,0),A1:IFERROR(1/0,A2)))",
+      "=ROWS(A1:OFFSET(IF(TRUE,A3),0,0))+LEN(FORMULATEXT(A13))",
+      "=SUM(A1:OFFSET(IF(TRUE,A3),0,0))+1",
+      "=SUM(A1:OFFSET(IF(TRUE,A3),0,0),A1:IF(TRUE,A2))",
+      "=IF(FALSE,ROWS(A1:OFFSET(IF(NOT(FALSE),A1),1,0)),42)",
+      "=SUM(A1:OFFSET(LET(x,A1,x),0,0))",
+      "=SUM(B1:OFFSET(IF(TRUE,A3),0,0):A1)",
+      '=SUM(A1:INDIRECT("A2"))',
+      "=COUNTIF(A1:OFFSET(IF(TRUE,A3),0,0),1)",
+      "=SUM(A1:OFFSET(IF(TRUE,A3),0,0)",
+    ].forEach((formula) => assert.equal(isPermittedContext(formula), false, formula));
   });
 });

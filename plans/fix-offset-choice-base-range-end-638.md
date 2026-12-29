@@ -24,19 +24,18 @@ Stated as what is permitted; any other formula is read as on main.
   is not (review round 7: an alias bound in a LET binding read the formula's own cell as a value).
   Such a call reads no cell's value (so no circle closes and no text is coerced against the clock's year), draws
   nothing, charts nothing and calls nothing back.
-- `holdsNoSheetOrSpace` (same file): a formula naming a sheet anywhere (review round 7: a sheet on the range's other
-  end was joined across sheets into `#VALUE!`) or holding a space outside text (review round 8: an intersection is
-  read before the OFFSET is resolved) is read as on main. The tree reads only words spelled in ASCII, so no other
-  script's letter folds into a permitted name, and stops past Excel's nesting limit (review round 8).
-- `computedOffsetResolution.ts`: a formula holding a reference call (`OFFSET`, `INDIRECT`, `INDEX`, `TRIMRANGE`,
-  `ANCHORARRAY`, wherever it stands) outside its outermost computed OFFSETs is read as on main (review round 8: a
-  choice ending in such a call was left half read).
+- `isPermittedContext` (same file): the formula around those OFFSETs is judged as a tree too, by what is permitted
+  (review round 9, after rounds 7-9 each found a new form around a permitted OFFSET: a sheet, an intersection, a
+  choice ending in another reference call, a catcher ending another range). It must be one call of SUM, ROWS, COLUMNS,
+  COUNT, COUNTA, COUNTBLANK, AVERAGE, MIN or MAX, each reading every argument whole, over arguments that are cells,
+  ranges, written values, permitted OFFSETs or ranges ending in them. A sheet, a space, a catcher, an operator, a
+  choice or any other call around it reads the formula as on main. The tree reads calls and logicals only when spelled
+  in ASCII and stops at Excel's nesting limit (round 8). A formula holding a reference call outside its computed
+  OFFSETs (a plain OFFSET at the other end) is also read as on main.
 - `referenceCalls.ts`: `readsAheadBesideChoice` reads the formula's reference calls ahead, as it would with no computed
-  base, when a reader (`referenceOf`) is given and every outermost OFFSET whose reference a call computes is permitted
-  and stands where the evaluator reads it: not in an argument read only when needed (`heldBackPositions`), nor in a
-  call refused for its argument count (`standsUnread`).
-  A formula holding an OFFSET that does not stand as a call of its own (after a sheet, a name or a digit of any script:
-  `Sheet2!OFFSET(`, `$OFFSET(`, `２OFFSET(`) is read as on main.
+  base, when a reader (`referenceOf`) is given, the formula is a permitted context, and no outermost computed OFFSET is
+  in a call refused for its argument count (`standsUnread`). Within a permitted context no OFFSET is in an untaken
+  branch or run on from a name or sheet, so those earlier checks are subsumed.
 - `computedOffsetResolution.ts`: the outermost such OFFSETs are resolved first, each whole and once; only then are the other
   reference calls resolved. Where any of them names no single reference (an unmatched IFS or SWITCH, an unknown name,
   an untaken IF with no other branch, a move off the sheet), the whole formula is left as written, so it answers as on
@@ -52,6 +51,10 @@ Stated as what is permitted; any other formula is read as on main.
 
 ## Checked
 
+- Round 10, as rounds 8 and 9 below plus catchers ending another range, `FORMULATEXT` of the formula's own cell and
+  nested OFFSETs: same results; a refused formula's answer never changes. `FORMULATEXT` reads the stored formula, so
+  `=ROWS(A1:OFFSET(IF(TRUE,A3),0,0))+LEN(FORMULATEXT(A13))` answers `ROWS(A1:A3)` plus the stored text's length, not
+  the written-out formula's (review round 9: accepted as correct).
 - Round 9, as round 8 below plus intersections in either order, a choice ending in OFFSET or INDIRECT beside the
   computed OFFSET, a choice ending in a cell, and a call spelled with a non-ASCII letter: the same results, and none
   of the round-8 contexts changes an answer.

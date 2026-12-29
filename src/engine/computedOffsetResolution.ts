@@ -4,11 +4,11 @@
  */
 
 import { standsUnread } from "./answersAlike";
-import { holdsNoSheetOrSpace, mayResolveComputedOffset } from "./computedOffsetRule";
+import { isPermittedContext, mayResolveComputedOffset } from "./computedOffsetRule";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { blankedLiterals } from "./percentOperator";
-import { computesAnOffsetBase, heldBackPositions } from "./pieceByPieceCalls";
+import { computesAnOffsetBase } from "./pieceByPieceCalls";
 import { joinedOnSheets } from "./rangeOperandBrackets";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { closingBrackets, resolvedCall } from "./referenceCalls";
@@ -16,13 +16,8 @@ import type { ReferenceOf } from "./referenceOf";
 import { isSoleReference } from "./spillCandidate";
 
 const OFFSET_CALL = /(?<![\w.$])OFFSET\s*\(/gi;
-const ANY_OFFSET_CALL = /OFFSET\s*\(/gi;
 // Every call resolveReferenceCalls resolves, wherever it stands: one outside a computed OFFSET would be left half read.
 const ANY_REFERENCE_CALL = /(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY|INDEX)\s*\(/gi;
-// What may stand before an OFFSET call: the formula's start, a bracket, comma, colon, space or operator. Anything else (a
-// sheet, a digit of any script, a name) makes it a part this resolver cannot read, so the formula is read as before.
-const OPENS_A_CALL = /[\s(,:=<>+\-*/^&;]/;
-
 /** The OFFSET calls in `formula` whose reference a call computes, each with where it starts and ends. */
 function computedOffsetCalls(formula: string, blanked: string): { start: number; end: number; call: string }[] {
   const closes = closingBrackets(blanked);
@@ -38,30 +33,18 @@ function outermostComputedOffsets(formula: string, blanked: string): { start: nu
   return calls.filter(({ start, end }) => !calls.some((other) => other.start < start && end <= other.end));
 }
 
-/** Whether every OFFSET in `blanked` stands as a call of its own (OPENS_A_CALL). */
-const standsAsCalls = (blanked: string): boolean =>
-  [...blanked.matchAll(ANY_OFFSET_CALL)].every(({ index = 0 }) => index === 0 || OPENS_A_CALL.test(blanked[index - 1] ?? ""));
-
 /** Whether every reference call in `blanked` lies inside one of `spans`. */
 const allInside = (blanked: string, spans: readonly { start: number; end: number }[]): boolean =>
   [...blanked.matchAll(ANY_REFERENCE_CALL)].every(({ index = 0 }) => spans.some(({ start, end }) => start <= index && index < end));
 
-/** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead
- *  (computedOffsetRule.ts, which judges those inside it) and is read where it stands: not in an argument read only when
- *  needed, nor in a call refused for its argument count; every OFFSET stands as a call of its own; the formula names
- *  no sheet and holds no space (an intersection); and it holds no other reference call. */
+/** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead: the formula is one
+ *  of the calls and forms isPermittedContext permits (checked first, so no deep text is sliced), every OFFSET in it is
+ *  permitted (computedOffsetRule.ts), it holds no other reference call, and no such OFFSET stands in a call refused for
+ *  its argument count. */
 export function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
-  const held = heldBackPositions(blanked);
+  if (!isPermittedContext(formula)) return false;
   const outermost = outermostComputedOffsets(formula, blanked);
-  return (
-    standsAsCalls(blanked) &&
-    holdsNoSheetOrSpace(formula) &&
-    allInside(blanked, outermost) &&
-    outermost.every(({ start, call }) => {
-      const readsHere = held[start] !== true && !standsUnread(blanked, start);
-      return readsHere && mayResolveComputedOffset(call);
-    })
-  );
+  return allInside(blanked, outermost) && outermost.every(({ start, call }) => !standsUnread(blanked, start) && mayResolveComputedOffset(call));
 }
 
 /** `formula` with each outermost OFFSET whose reference a call computes replaced by the reference it names, read through

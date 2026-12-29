@@ -6,12 +6,11 @@
  * clock, charts and calls back nothing; every value it decides by (a condition, an index, a position, a move) is
  * written numbers and logicals, compared at most once, so it reads no cell's value; and what those calls answer is only
  * a cell, a range of two cells or such a call, a bracketed group only as INDEX's area. No name is permitted, so no
- * binding can read a cell as a value. Pure.
+ * binding can read a cell as a value. The formula around it is judged the same way (isPermittedContext): one call that
+ * reads each argument whole, over cells, ranges, written values and ranges ending in such OFFSETs. Pure.
  */
 
 import { offsetTree, type OffsetNode } from "./computedOffsetTree";
-import { evaluatorFormTokens } from "./evaluatorFormTokens";
-import type { FormulaToken } from "./formulaTokens";
 
 type DecidesAt = (at: number, count: number) => boolean;
 
@@ -26,7 +25,9 @@ const REFERENCE_CALLS: Readonly<Record<string, DecidesAt>> = {
 };
 // Calls answering a value from written values alone.
 const VALUE_CALLS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "AND", "OR", "NOT"]);
-const SHEET_MARK = "!";
+// The calls a formula holding a resolved OFFSET may be: each reads every argument whole, as a reference or its values.
+const CONTEXT_CALLS: ReadonlySet<string> = new Set(["SUM", "ROWS", "COLUMNS", "COUNT", "COUNTA", "COUNTBLANK", "AVERAGE", "MIN", "MAX"]);
+const LEADING_EQUALS = /^=/;
 
 /** Whether `node` is written values alone: a number or logical, one comparison of them, or a value call over them. */
 function isWrittenValue(node: OffsetNode): boolean {
@@ -57,10 +58,19 @@ export function mayResolveComputedOffset(text: string): boolean {
   return tree?.kind === "call" && tree.name === "OFFSET" && isPermittedReferenceCall(tree.name, tree.args);
 }
 
-/** Whether a token is text, an error, or neither a sheet nor a space. */
-const isPlainToken = (token: FormulaToken): boolean =>
-  token.kind === "text" || token.kind === "error" || (token.kind !== "sheet" && !token.text.includes(SHEET_MARK) && token.text.trim() !== "");
+/** Whether `node` may end a range beside a resolved OFFSET: a cell, or an OFFSET call permitted as above. */
+const isRangeEnd = (node: OffsetNode): boolean =>
+  node.kind === "cell" || (node.kind === "call" && node.name === "OFFSET" && isPermittedReferenceCall(node.name, node.args));
 
-/** Whether `formula` names no sheet and holds no space outside text: an end on a sheet beside a resolved OFFSET would be
- *  joined across sheets, and an intersection is read before the OFFSET is resolved. */
-export const holdsNoSheetOrSpace = (formula: string): boolean => evaluatorFormTokens(formula).every(isPlainToken);
+/** Whether `node` may stand as an argument of the formula's call: a written value, cell or range, a permitted OFFSET,
+ *  or a span between two of those. */
+const isContextArgument = (node: OffsetNode): boolean =>
+  node.kind === "value" || node.kind === "range" || isRangeEnd(node) || (node.kind === "span" && node.ends.every(isRangeEnd));
+
+/** Whether `formula` (its `=` optional) is one call of CONTEXT_CALLS over arguments isContextArgument permits, read as a
+ *  tree of the evaluator's own tokens: so nothing around a permitted OFFSET (a sheet, a space, a catcher, another
+ *  reference call, a call reading the formula's own text) is read before or beside its resolution. */
+export function isPermittedContext(formula: string): boolean {
+  const tree = offsetTree(formula.replace(LEADING_EQUALS, ""));
+  return tree?.kind === "call" && CONTEXT_CALLS.has(tree.name) && tree.args.every(isContextArgument);
+}
