@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { refusesAreaRead, refusesTable } from "../../src/engine/layoutRefusal.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
-import { onEmpty } from "./oversizedSheets.ts";
+import { TALL, onEmpty } from "./oversizedSheets.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // The engine's layout cap, as completeRows.ts states it: a table of more places than this is refused.
@@ -256,5 +256,39 @@ describe("what comes before the layout refusal", () => {
     const empty: SheetData = { name: "S", data: [] };
     const [, alone, lifted] = valuesOn([empty], ["", "=S!A1:XFD1048576", "=S!A1:XFD1048576+1"]);
     assert.deepEqual([alone, lifted], ["#SPILL!", "#SPILL!"]);
+  });
+});
+
+// FILTER over S!A1:XFD262144 (S empty) and a mask in sheet M read row by row past the sheet: the kept rows are refused
+// when too large to lay out, and only they are copied (#935). Generous: the old path took seconds at the cap.
+const ROW_LOCAL_FILTER = "FILTER(S!A1:XFD262144,M!A1:A262144)";
+const QUICK_MS = 5000;
+
+/** What `formula` answers in F!A1 (or F!B1 when `offset`) beside a mask `mask` in M's column A, and how long it took. */
+function filteredBy(mask: (number | null)[], formula: string, offset = false): { answer: unknown; quick: boolean } {
+  const sheets: SheetData[] = [
+    { name: "S", data: [] },
+    { name: "M", data: mask.map((flag) => [flag]) },
+    { name: "F", data: [offset ? [null, { v: formula }] : [{ v: formula }]] },
+  ];
+  const started = Date.now();
+  const answer = new SpreadsheetEngine().calculateWorkbook(sheets)[2]?.data[0]?.[offset ? 1 : 0];
+  return { answer, quick: Date.now() - started < QUICK_MS };
+}
+
+const onesMask = (count: number): number[] => Array.from({ length: count }, () => 1);
+
+describe("FILTER's row-local path keeping rows too large to lay out (#935)", () => {
+  it("answers #NUM! nested, or whole where the cell has room, past the cap, and the rows kept below it", () => {
+    assert.deepEqual(filteredBy(onesMask(TALL), `=ROWS(${ROW_LOCAL_FILTER})`), { answer: NUM, quick: true });
+    assert.deepEqual(filteredBy(onesMask(TALL), `=${ROW_LOCAL_FILTER}`), { answer: NUM, quick: true });
+    assert.deepEqual(filteredBy(onesMask(12), `=ROWS(${ROW_LOCAL_FILTER})`), { answer: 12, quick: true });
+  });
+  it("answers #SPILL! first where the cell cannot spill it", () => {
+    assert.deepEqual(filteredBy(onesMask(TALL), `=${ROW_LOCAL_FILTER}`, true), { answer: "#SPILL!", quick: true });
+  });
+  it("keeps one row for a mask keeping one, however far below its stored cells reach", () => {
+    const mask: (number | null)[] = [1, ...Array.from({ length: 99_998 }, () => null), 0];
+    assert.deepEqual(filteredBy(mask, `=ROWS(${ROW_LOCAL_FILTER})`), { answer: 1, quick: true });
   });
 });

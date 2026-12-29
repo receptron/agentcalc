@@ -38,12 +38,11 @@ import {
   type FunctionContext,
   type FunctionDefinition,
 } from "./registry";
-import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
+import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankElement } from "./blankElement";
 
 // "s": a line break kept in a text literal or quoted sheet name is part of the arguments.
 const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "is");
-const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const FOLLOWS_NAME = new RegExp(String.raw`[${NAME_CHARACTERS}$]$`, "u");
 import type { CellValue, FormulaValue } from "./types";
 import { withDefinedNames } from "./definedNameExpansion";
@@ -70,7 +69,7 @@ import { overArrayCall } from "./overArrayCalls";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { calledAnswer, missingSheetAhead, type HandedCall } from "./handedCall";
-import { advancedScan, type ScanPoint } from "./callScan";
+import { advancedScan, callFoundAt, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
 import {
   CALC_ERROR,
@@ -726,15 +725,13 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       searchIndex = endOfStringLiteral(expr, searchIndex);
       continue;
     }
-    const [, calledName] = expr.substring(searchIndex).match(CALL_START) ?? [];
-    const nameStart = calledName === undefined ? searchIndex : nameStartBefore(expr, searchIndex);
-    if (nameStart < searchIndex) throw undefinedNameError(expr.slice(nameStart, searchIndex + (calledName ?? "").length));
-    if (calledName === undefined || !isCallableName(calledName)) {
-      // No more functions found, move to next character
-      searchIndex++;
-      if (searchIndex >= expr.length) break;
+    const found = callFoundAt(expr, searchIndex, isCallableName);
+    if ("insideName" in found) throw undefinedNameError(found.insideName);
+    if ("next" in found) {
+      searchIndex = found.next;
       continue;
     }
+    const calledName = found.call;
 
     const funcStartIndex = searchIndex;
     const argsStartIndex = searchIndex + calledName.length + 1;

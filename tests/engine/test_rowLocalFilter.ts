@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { filterRowLocal } from "../../src/engine/functions/rowLocalFilter.ts";
 import { filterTable } from "../../src/engine/functions/array-functions-math.ts";
 import type { SparseGrid } from "../../src/engine/sparseCells.ts";
-import { DIV_ZERO_ERROR, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { TableShape } from "../../src/engine/arrayExpression.ts";
+import { refusesTable } from "../../src/engine/layoutRefusal.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -34,6 +36,43 @@ describe("filterRowLocal", () => {
     assert.equal(filterRowLocal(read(10, [[1]], [""]), read(10, [[true]], [true])), undefined);
     assert.equal(filterRowLocal(read(10, [[1]], [""]), read(11, [[true]], [false])), undefined);
     assert.equal(filterRowLocal(read(10, [[1, 2]], ["", ""]), read(10, [[true, true]], [false, false])), undefined);
+  });
+});
+
+// The fewest rows of a sheet's full width that are too large to lay out, and that width.
+const [TALL, FULL_WIDTH] = [8193, 16_384];
+
+/** What filterRowLocal asks of its refusal, and answers, with the refusal answering `answer` for every shape. */
+function asked(array: SparseGrid, include: SparseGrid, answer: CellValue | null = NUM_ERROR) {
+  const shapes: TableShape[] = [];
+  const refused = (shape: TableShape) => {
+    shapes.push(shape);
+    return answer === null ? null : NUM_ERROR;
+  };
+  return { answer: filterRowLocal(array, include, refused), shapes };
+}
+
+const ones = (count: number): CellValue[][] => Array.from({ length: count }, () => [1]);
+const blankRow = (width: number): CellValue[] => Array.from({ length: width }, () => "");
+
+describe("filterRowLocal's refusal of the kept table (#935)", () => {
+  it("asks the refusal for the kept rows' shape before copying any, and answers its refusal", () => {
+    const array = read(262_144, [], blankRow(FULL_WIDTH));
+    const past = asked(array, read(262_144, ones(TALL), [false]));
+    assert.deepEqual(past, { answer: NUM_ERROR, shapes: [{ rows: TALL, columns: FULL_WIDTH }] });
+    assert.equal(refusesTable({ rows: TALL, columns: FULL_WIDTH }), true);
+    assert.equal(refusesTable({ rows: TALL - 1, columns: FULL_WIDTH }), false);
+    assert.deepEqual(asked(array, read(262_144, ones(TALL - 1), [false])).shapes, [{ rows: TALL - 1, columns: FULL_WIDTH }]);
+  });
+  it("copies only the kept rows, so one kept row of a tall include is one row", () => {
+    const include = read(262_144, [[1], ...Array.from({ length: 100_000 }, () => [0])], [0]);
+    const { answer, shapes } = asked(read(262_144, [], blankRow(FULL_WIDTH)), include, null);
+    assert.deepEqual(shapes, [{ rows: 1, columns: FULL_WIDTH }]);
+    assert.deepEqual(answer, [blankRow(FULL_WIDTH)]);
+  });
+  it("answers an include error or an empty selection without asking", () => {
+    assert.deepEqual(asked(read(10, [[1], [2]], [""]), read(10, [[true], [DIV_ZERO_ERROR]], [false])), { answer: DIV_ZERO_ERROR, shapes: [] });
+    assert.deepEqual(asked(read(10, [[1], [2]], [""]), read(10, [[false], [0]], [false])), { answer: null, shapes: [] });
   });
 });
 

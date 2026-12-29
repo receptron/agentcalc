@@ -9,7 +9,7 @@ import { committedReference } from "../heldOccurrences";
 import { answersTable, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { CALC_ERROR, SPILL_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { TableShape } from "../arrayExpression";
-import { rangeShape, refusesRangeAnswer, transposedShape } from "../hugeTableAnswer";
+import { rangeShape, refusedOversizedTable, refusesRangeAnswer, transposedShape } from "../hugeTableAnswer";
 import { isHugeTable } from "../spillRefusal";
 import type { CellArray, FormulaValue } from "../types";
 import {
@@ -75,12 +75,14 @@ const filterHandler: FunctionHandler = (args, context) => {
 };
 
 /** FILTER over its arguments read row by row past the sheet (rowLocalFilter.ts), array first as the
- *  whole read reads it; undefined when either is no such read or the whole must be read. */
+ *  whole read reads it, its kept rows refused as a table too large to lay out is (both reads are made);
+ *  undefined when either is no such read or the whole must be read. */
 function rowLocalFiltered(args: string[], context: FunctionContext): ReturnType<typeof filterRowLocal> {
   const read = (index: number): SparseGrid | null => context.getRowLocalExpression?.(requiredArg(context, args, index)) ?? null;
   const array = read(0);
   const include = array && read(1);
-  return array && include ? filterRowLocal(array, include) : undefined;
+  const refused = (shape: TableShape) => refusedOversizedTable(shape, [], () => undefined, context);
+  return array && include ? filterRowLocal(array, include, refused) : undefined;
 }
 
 /** if_empty as FILTER answers it: one value as that value, not a one-element array (`TYPE` reads 2 for "x"). */
@@ -323,6 +325,7 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
       "Keeps the rows of a range whose include value is TRUE (or a number other than 0), or its columns when include is a row; if_empty, or #CALC!, when none is kept; spills",
     examples: ["FILTER(A2:C20, B2:B20 > 100)", 'FILTER(A2:C20, (B2:B20 = "East") * (C2:C20 > 5), "none")'],
     category: LOOKUP,
+    asksSpillRoom: true,
   },
   {
     name: "SORT",
