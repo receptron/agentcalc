@@ -192,10 +192,10 @@ describe("an OFFSET whose computed reference stands beside an intersection or an
     assert.equal(callsOf("REDUCE", "=ROWS(OFFSET(IF(TRUE,A13),0,0):IF(TRUE,OFFSET(A1,REDUCE(0,A1,LAMBDA(x,y,x+y)),0)))"), 0);
   });
 
-  it("answers as written out beside a choice ending in a cell", () => {
+  it("keeps main's answer beside a choice ending in a cell, which is rewritten before the OFFSET is read", () => {
     expectAnswers([
-      ["=SUM(A1:OFFSET(IF(TRUE,A3),0,0),A1:IF(TRUE,A2))", answer("=SUM(A1:A3,A1:IF(TRUE,A2))")],
-      ["=SUM(OFFSET(IF(TRUE,A3),0,0):CHOOSE(1,A4))", answer("=SUM(A3:CHOOSE(1,A4))")],
+      ["=SUM(A1:OFFSET(IF(TRUE,A3),0,0),A1:IF(TRUE,A2))", "#VALUE!"],
+      ["=SUM(OFFSET(IF(TRUE,A3),0,0):CHOOSE(1,A4))", "#VALUE!"],
     ]);
   });
 
@@ -213,12 +213,11 @@ describe("an OFFSET whose computed reference stands beside an intersection or an
     assert.equal(callsOf("ABS", '=COUNTIF(A1:IFERROR(ABS("1/2"),A2),A1:OFFSET(IF(TRUE,A3),0,0))'), 1);
   });
 
-  it("reads the formula's own stored text, not the reference written out, and reads nothing in an untaken branch", () => {
-    const formula = "=ROWS(A1:OFFSET(IF(TRUE,A3),0,0))+LEN(FORMULATEXT(A13))";
-    const rows = answer("=ROWS(A1:A3)");
-    assert.equal(typeof rows, "number");
-    assert.deepEqual(answer(formula), Number(rows) + formula.length);
-    expectAnswers([["=IF(FALSE,ROWS(A1:OFFSET(IF(NOT(FALSE),A1),1,0)),42)", 42]]);
+  it("keeps main's answer beside FORMULATEXT, and reads nothing in an untaken branch", () => {
+    expectAnswers([
+      ["=ROWS(A1:OFFSET(IF(TRUE,A3),0,0))+LEN(FORMULATEXT(A13))", "#VALUE!"],
+      ["=IF(FALSE,ROWS(A1:OFFSET(IF(NOT(FALSE),A1),1,0)),42)", 42],
+    ]);
     assert.equal(callsOf("NOT", "=IF(FALSE,ROWS(A1:OFFSET(IF(NOT(FALSE),A1),1,0)),42)"), 0);
     assert.equal(callsOf("NOT", "=ROWS(A1:OFFSET(IF(NOT(FALSE),A1),1,0),1)"), 0);
   });
@@ -233,15 +232,39 @@ describe("an OFFSET whose computed reference stands beside an intersection or an
   });
 });
 
+describe("an OFFSET whose computed reference stands in a call that is only a piece of the cell's formula (#638)", () => {
+  // Each answer and count is origin/main's: a piece evaluated on its own cannot see the operands beside it.
+  const besideRows = (operand: string): string => `=ROWS(A1:OFFSET(IF(TRUE,A3),0,0))+${operand}`;
+
+  it("keeps main's answer beside another range, a sum or a second computed OFFSET", () => {
+    expectAnswers([
+      [besideRows("B1:OFFSET(B1,10,0)"), "#VALUE!"],
+      [besideRows('B1:INDIRECT("B11")'), "#VALUE!"],
+      [besideRows("B1:IFERROR(1/0,B11)"), "#VALUE!"],
+      [besideRows("B1:OFFSET(B1,2,0)+RAND()"), "#VALUE!"],
+      [besideRows("1"), "#VALUE!"],
+      ["=SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))+SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))", "#VALUE!"],
+    ]);
+  });
+
+  it("keeps main's work beside another range", () => {
+    assert.equal(callsOf("SPARKLINE", besideRows("A1:OFFSET(A1,SPARKLINE(A1:A2),0)")), 0);
+    assert.equal(callsOf("ABS", besideRows('A1:OFFSET(A1,ABS("1/2")*0,0)')), 0);
+    assert.equal(callsOf("REDUCE", besideRows("A1:OFFSET(A1,REDUCE(0,A1,LAMBDA(x,y,x+y)),0)")), 0);
+    assert.equal(callsOf("SUM", besideRows("A1:OFFSET(A1,SUM(A13),0)")), 0);
+    assert.equal(callsOf("NOT", "=SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))+SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))"), 2);
+    assert.equal(callsOf("LHS", "=SUM(A1:OFFSET(IF(TRUE,A1),1,0))+SUM(REDUCE(1,A1,LHS))"), 0);
+  });
+});
+
 describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638)", () => {
   it("reads the formula's own cell (A13) as a reference only, as written out", () => {
     assert.deepEqual(answer("=ROWS(OFFSET(IF(TRUE,A13),0,0):A13)"), answer("=ROWS(A13:A13)"));
   });
 
   it("calls a logical function no more often than main where the range is reached", () => {
-    const twice = "=SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))+SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))";
-    assert.deepEqual(answer(twice), answer("=SUM(A1:A2)+SUM(A1:A2)"));
-    assert.equal(callsOf("NOT", twice), 2);
+    assert.deepEqual(answer("=SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))"), answer("=SUM(A1:A2)"));
+    assert.equal(callsOf("NOT", "=SUM(A1:OFFSET(IF(NOT(FALSE),A1,A2),1,0))"), 1);
     assert.equal(callsOf("NOT", "=OFFSET(IF(NOT(FALSE),A1,A2),0,0)"), 1);
   });
 
@@ -254,11 +277,6 @@ describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638
       ["=COUNTBLANK(OFFSET(IF(FALSE,A1),0,0))", 0],
       ["=OFFSET(IFS(FALSE,A1),0,0)", "#N/A"],
     ]);
-  });
-
-  it("runs what follows a corrected range as the formula written out does", () => {
-    const [computed, written] = ["=SUM(A1:OFFSET(IF(TRUE,A1),1,0))+SUM(REDUCE(1,A1,LHS))", "=SUM(A1:A2)+SUM(REDUCE(1,A1,LHS))"];
-    assert.equal(callsOf("LHS", computed), callsOf("LHS", written));
   });
 
   it("is not resolved in a call refused for its argument count, which reads no argument", () => {

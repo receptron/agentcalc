@@ -743,7 +743,7 @@ export function resolveReferenceCalls(writtenFormula: string, context: Evaluator
   const formula = context.unreadFallbacksAsBase?.(writtenFormula) ?? writtenFormula;
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
-  if (namesChoice && !readsAheadBesideChoice(formula, blanked, referenceOf)) return formula;
+  if (namesChoice && !readsAheadBesideChoice(formula, blanked, context, referenceOf)) return formula;
   const computed = namesChoice && referenceOf !== undefined ? withComputedOffsetsResolved(formula, context, referenceOf) : formula;
   if (computed === null) return formula;
   const withIndexRanges = INDEX_CALL_NAMED.test(computed) ? resolveIndexRanges(computed, context, namesChoice) : computed;
@@ -766,10 +766,10 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
  *  and every OFFSET whose reference a call computes is one computedOffsetRule.ts permits, read through `referenceOf`
  *  (any other such base, read ahead or once a nested rewrite has taken the formula's choosing call, may name no
  *  reference where OFFSET's own evaluation answers the error it gives). */
-const readsAheadBesideChoice = (formula: string, blanked: string, referenceOf: ReferenceOf | undefined): boolean =>
+const readsAheadBesideChoice = (formula: string, blanked: string, context: EvaluatorContext, referenceOf: ReferenceOf | undefined): boolean =>
   (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
   answersAlikeReadAhead(formula, blanked) &&
-  (!computesAnOffsetBase(blanked) || (referenceOf !== undefined && computedOffsetsResolveAhead(formula, blanked)));
+  (!computesAnOffsetBase(blanked) || (referenceOf !== undefined && computedOffsetsResolveAhead(formula, blanked, context)));
 
 const readsCallsAhead = (formula: string, blanked: string): boolean => !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
 

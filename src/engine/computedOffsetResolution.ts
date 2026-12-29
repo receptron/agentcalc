@@ -4,6 +4,7 @@
  */
 
 import { standsUnread } from "./answersAlike";
+import { isCellFormula } from "./choiceRanges";
 import { isPermittedContext, mayResolveComputedOffset } from "./computedOffsetRule";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
@@ -37,12 +38,13 @@ function outermostComputedOffsets(formula: string, blanked: string): { start: nu
 const allInside = (blanked: string, spans: readonly { start: number; end: number }[]): boolean =>
   [...blanked.matchAll(ANY_REFERENCE_CALL)].every(({ index = 0 }) => spans.some(({ start, end }) => start <= index && index < end));
 
-/** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead: the formula is one
- *  of the calls and forms isPermittedContext permits (checked first, so no deep text is sliced), every OFFSET in it is
- *  permitted (computedOffsetRule.ts), it holds no other reference call, and no such OFFSET stands in a call refused for
- *  its argument count. */
-export function computedOffsetsResolveAhead(formula: string, blanked: string): boolean {
-  if (!isPermittedContext(formula)) return false;
+/** Whether every outermost OFFSET in `formula` whose reference a call computes may be resolved ahead: the formula is the
+ *  cell's whole formula (a piece read on its own cannot see the operands beside it), one of the calls and forms
+ *  isPermittedContext permits (checked first, so no deep text is sliced), every OFFSET in it is permitted
+ *  (computedOffsetRule.ts), it holds no other reference call, and no such OFFSET stands in a call refused for its
+ *  argument count. */
+export function computedOffsetsResolveAhead(formula: string, blanked: string, context: EvaluatorContext): boolean {
+  if (!isCellFormula(formula, context) || !isPermittedContext(formula)) return false;
   const outermost = outermostComputedOffsets(formula, blanked);
   return allInside(blanked, outermost) && outermost.every(({ start, call }) => !standsUnread(blanked, start) && mayResolveComputedOffset(call));
 }

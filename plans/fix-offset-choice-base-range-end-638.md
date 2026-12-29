@@ -26,11 +26,14 @@ Stated as what is permitted; any other formula is read as on main.
   nothing, charts nothing and calls nothing back.
 - `isPermittedContext` (same file): the formula around those OFFSETs is judged as a tree too, by what is permitted
   (review round 9, after rounds 7-9 each found a new form around a permitted OFFSET: a sheet, an intersection, a
-  choice ending in another reference call, a catcher ending another range). It must be one call of SUM, ROWS, COLUMNS,
+  choice ending in another reference call, a catcher ending another range). The cell's whole formula, as written,
+  must be one call of SUM, ROWS, COLUMNS,
   COUNT, COUNTA, COUNTBLANK, AVERAGE, MIN or MAX, each reading every argument whole, over arguments that are cells,
   ranges, written values, permitted OFFSETs or ranges ending in them. A sheet, a space, a catcher, an operator, a
   choice or any other call around it reads the formula as on main. The tree reads calls and logicals only when spelled
-  in ASCII and stops at Excel's nesting limit (round 8). A formula holding a reference call outside its computed
+  in ASCII and stops at Excel's nesting limit (round 8). A call that is only a piece of the cell's formula, which the
+  evaluator reads on its own, is read as on main: on its own it cannot see a range or call beside it (round 10). Nor is
+  a whole formula another rewrite has already changed (a choice ending in a cell written as that cell). A formula holding a reference call outside its computed
   OFFSETs (a plain OFFSET at the other end) is also read as on main.
 - `referenceCalls.ts`: `readsAheadBesideChoice` reads the formula's reference calls ahead, as it would with no computed
   base, when a reader (`referenceOf`) is given, the formula is a permitted context, and no outermost computed OFFSET is
@@ -46,15 +49,13 @@ Stated as what is permitted; any other formula is read as on main.
 - Resolved ahead, a permitted OFFSET's own calls (only those listed above, which have no effect but their answer) may
   be called where main calls none: where an earlier range end fails first, main's reading skipped the base, or the
   formula is then left as written.
-- Where the range now answers instead of `#VALUE!`, what follows it in the formula is evaluated as in the formula
-  written out (a later draw, clock read or callback main never reached). That is the fix, not work done ahead.
 
 ## Checked
 
+- Round 11, as round 10 below plus a permitted call beside another range, sum or call (each of review round 10's
+  forms): every such formula answers and works as on main, and the permitted whole formulas keep their answers.
 - Round 10, as rounds 8 and 9 below plus catchers ending another range, `FORMULATEXT` of the formula's own cell and
-  nested OFFSETs: same results; a refused formula's answer never changes. `FORMULATEXT` reads the stored formula, so
-  `=ROWS(A1:OFFSET(IF(TRUE,A3),0,0))+LEN(FORMULATEXT(A13))` answers `ROWS(A1:A3)` plus the stored text's length, not
-  the written-out formula's (review round 9: accepted as correct).
+  nested OFFSETs: same results; a refused formula's answer never changes.
 - Round 9, as round 8 below plus intersections in either order, a choice ending in OFFSET or INDIRECT beside the
   computed OFFSET, a choice ending in a cell, and a call spelled with a non-ASCII letter: the same results, and none
   of the round-8 contexts changes an answer.
