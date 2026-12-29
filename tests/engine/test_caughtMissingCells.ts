@@ -33,6 +33,7 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
     unchanged(["IFERROR(Missing!A1:B2,1)", "IFERROR(Missing!A:A,1)", "IFERROR(Missing!1:1,1)", "IFERROR(Jan:Mar!A1,1)", "IFERROR(Missing!A1#,1)"]);
     unchanged(["IFERROR(Missing!A1+1,1)", "IFERROR(Missing!A1 B1,1)", "IFERROR((Missing!A1),1)", "IFERROR(Missing!A1%,1)", "IFERROR(Missing!A1)"]);
     unchanged(["IFERROR(1,Missing!A1)", "IFERROR(,Missing!A1)", "IFERROR(''!A1,1)", "IFERROR('M]'!A1,1)", "IFERROR(XFE1!A1,1)", "IFERROR(Missing!A01,1)"]);
+    unchanged(["IFERROR($!A1,1)", "IFERROR(\\!A1,1)", "IFERROR(Missing!A1,1)+ſUM(1)", "IFERROR(Missing!A1,1)+1SUM(1)", "IFERROR(Missing!A1,1)+2A1"]);
   });
 
   it("leaves a catch that does not stand as a value at the top or in SUM", () => {
@@ -68,6 +69,9 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
     assert.equal(read(deep), deep.replace("Missing!A1", "#REF!"));
     const wide = Array.from({ length: DEPTH }, () => "IFERROR(Missing!A1,1)").join("+");
     assert.equal(read(wide), wide.replaceAll("Missing!A1", "#REF!"));
+    const SHARED = 8_000;
+    const both = `${"SUM(".repeat(SHARED)}${Array.from({ length: SHARED }, () => "IFERROR(Missing!A1,1)").join(",")}${")".repeat(SHARED)}`;
+    assert.equal(read(both), both.replaceAll("Missing!A1", "#REF!"));
   });
 });
 

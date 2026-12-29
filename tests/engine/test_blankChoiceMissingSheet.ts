@@ -152,25 +152,30 @@ describe("IFERROR over a missing sheet's cell in a cell that draws, in the shape
     });
   });
 
-  it("answers #REF!, as before, for any other formula", () => {
-    [
-      "=IFERROR(Missing!A1,1)+XLOOKUP(ABS(2),A1:A2,B1:B2,OFFSET(A1,RAND(),0))+RAND()",
-      "=SUM(IFERROR(Missing!A1,1),LET(v,RAND(),u,(A1,B1),f,LAMBDA(x,x),f(v)))",
-      "=IFERROR(Missing!A1,1)+RAND()+LEN(FORMULATEXT(C1))",
-      "=SUM(IFERROR(Missing!A1,1),RAND(),XFE1!A1)",
-      "=IFERROR(''!A1,1)+RAND()",
-      "=IFERROR('M]'!A1,1)+RAND()",
-      "=IFERROR(Missing!A01,1)+RAND()",
-      "=SUM(IFERROR(Missing!A1,1),IF(RAND()<0.5,1,2))",
-      "=SUM(IFERROR(Missing!A1,1),Missing!B1,RAND())",
-      "=SUM(B1:IFERROR(Missing!A1,1),RAND())",
-      "=(IFERROR(Missing!A1,1))+RAND()",
-      "=IFERROR(Missing!A1,1)%+RAND()",
-      "=IFERROR(Missing!A1,1)>RAND()",
-      "=SUM(IFERROR((Missing!A1),1),RAND())",
-      "=SUM(IFERROR (Missing!A1,1),RAND())",
-      "=IFERROR(Missing!A1,IFERROR(Missing!A2,1))+RAND()",
-    ].forEach((formula) => assert.equal(drawnBeside(formula).answer, "#REF!", formula));
+  // Each answer and draw count is main's.
+  it("answers and draws as before for any other formula", () => {
+    const AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
+      ["=IFERROR(Missing!A1,1)+XLOOKUP(ABS(2),A1:A2,B1:B2,OFFSET(A1,RAND(),0))+RAND()", "#REF!", 1],
+      ["=SUM(IFERROR(Missing!A1,1),LET(v,RAND(),u,(A1,B1),f,LAMBDA(x,x),f(v)))", "#REF!", 1],
+      ["=IFERROR(Missing!A1,1)+RAND()+LEN(FORMULATEXT(C1))", "#REF!", 0],
+      ["=SUM(IFERROR(Missing!A1,1),RAND(),XFE1!A1)", "#REF!", 0],
+      ["=IFERROR(''!A1,1)+RAND()", "#REF!", 0],
+      ["=IFERROR('M]'!A1,1)+RAND()", "#REF!", 0],
+      ["=IFERROR(Missing!A01,1)+RAND()", "#REF!", 0],
+      ["=SUM(IFERROR(Missing!A1,1),IF(RAND()<0.5,1,2))", "#REF!", 0],
+      ["=SUM(IFERROR(Missing!A1,1),Missing!B1,RAND())", "#REF!", 0],
+      ["=SUM(B1:IFERROR(Missing!A1,1),RAND())", "#REF!", 1],
+      ["=(IFERROR(Missing!A1,1))+RAND()", "#REF!", 0],
+      ["=IFERROR(Missing!A1,1)%+RAND()", "#REF!", 0],
+      ["=IFERROR(Missing!A1,1)>RAND()", "#REF!", 0],
+      ["=SUM(IFERROR((Missing!A1),1),RAND())", "#REF!", 0],
+      ["=SUM(IFERROR (Missing!A1,1),RAND())", "#REF!", 0],
+      ["=IFERROR(Missing!A1,IFERROR(Missing!A2,1))+RAND()", "#REF!", 0],
+      ["=IFERROR(Missing!A1,1)+RAND()+ſUM(1)", "#REF!", 0],
+      ["=IFERROR(Missing!A1,1)+RAND()+1SUM(1)", "#REF!", 0],
+      ["=IFERROR($!A1,1)+RAND()", "#VALUE!", 1],
+    ];
+    AS_BEFORE.forEach(([formula, answer, draws]) => assert.deepEqual(drawnBeside(formula), { answer, draws }, formula));
   });
 });
 

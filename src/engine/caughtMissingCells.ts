@@ -2,16 +2,17 @@
  * IFERROR's first argument written as one cell of a missing sheet, read as the `#REF!` that cell answers, so the call
  * answers its second argument as it would over a cell holding that reference. A formula is read so only as a whole,
  * and only when it is written from these pieces alone: number literals, cells of its own sheet (`A1`, `$B$2`), the
- * operators `+ - * / ^`, brackets, commas, spaces, and calls of `SUM`, `RAND` and `IFERROR`. Every IFERROR must be a
- * caught call: `IFERROR(` with its whole first argument one cell, in A1 form, on a sheet the workbook lacks, written
- * with a non-empty name, standing as a value at the top of the formula or as an argument of a SUM standing so. A
- * `#REF!` literal is read apart from a cell holding it wherever main tells a missing sheet (held draws, range ends,
- * reference arguments, the formula's text), so nothing else may stand beside it. Any other formula is left as
- * written. Pure.
+ * operators `+ - * / ^`, brackets, commas, spaces, and calls of `SUM`, `RAND` and `IFERROR` spelled in ASCII, no two
+ * names or a number and a name run together. Every IFERROR must be a caught call: `IFERROR(` with its whole first
+ * argument one cell, in A1 form, on a sheet the workbook lacks, its prefix written as a sheet prefix is and not empty,
+ * standing as a value at the top of the formula or as an argument of a SUM standing so. A `#REF!` literal is read
+ * apart from a cell holding it wherever main tells a missing sheet (held draws, range ends, reference arguments, the
+ * formula's text), so nothing else may stand beside it. Any other formula is left as written. Pure.
  */
 
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { referenceAt, textOf, type FormulaReference } from "./formulaReferenceSpans";
+import { isWrittenSheetPrefix } from "./sheetReference";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 const CATCHER = "IFERROR";
@@ -23,6 +24,8 @@ const OPERATORS = new Set(["+", "-", "*", "/", "^"]);
 const PUNCTUATION = new Set(["(", ")", ","]);
 // A quoted sheet name holding a bracket may name another workbook, which this reading does not parse.
 const BRACKETED = /[[\]]/;
+// Built-in names as written: a letter folding to ASCII in another script (`ſUM`) names no built-in.
+const ASCII_NAME = /^[A-Za-z]+$/;
 
 interface Call {
   readonly name: number;
@@ -55,7 +58,13 @@ const solidBefore = (tokens: readonly FormulaToken[], index: number): number => 
 
 const wordAt = (tokens: readonly FormulaToken[], index: number): string | null => {
   const token = tokens[index];
-  return token?.kind === "word" ? token.text.toUpperCase() : null;
+  return token?.kind === "word" && ASCII_NAME.test(token.text) ? token.text.toUpperCase() : null;
+};
+
+/** Whether the tokens at `index` and the next run together into one name (`1SUM`, `2A1`). */
+const runsTogether = (tokens: readonly FormulaToken[], index: number): boolean => {
+  const [token, next] = [tokens[index], tokens[index + 1]];
+  return (token?.kind === "number" || token?.kind === "word") && next?.kind === "word";
 };
 
 /** Each bracket pair of `tokens` by its `(`: its `)` and the `(` enclosing it; null where brackets do not pair. */
@@ -76,11 +85,13 @@ function callsOf(tokens: readonly FormulaToken[]): Map<number, Call> | null {
 const isOwnCell = (reference: FormulaReference | null): reference is FormulaReference =>
   reference !== null && reference.end === null && reference.start.sheets.length === 0;
 
-/** Whether `reference` is one cell on one sheet, named and not bracketed, that `isSheet` refuses. */
+/** Whether `reference` is one cell on one sheet, written as a sheet prefix is and not bracketed, that `isSheet` refuses. */
 function isMissingCell(reference: FormulaReference | null, isSheet: (name: string) => boolean): reference is FormulaReference {
   if (reference === null || reference.end !== null) return false;
   const [sheet, ...more] = reference.start.sheets;
-  return sheet !== undefined && more.length === 0 && sheet !== "" && !BRACKETED.test(sheet) && !isSheet(sheet);
+  const { prefix } = reference.start;
+  const written = prefix !== "" && isWrittenSheetPrefix(prefix) && !BRACKETED.test(prefix);
+  return sheet !== undefined && more.length === 0 && sheet !== "" && written && !isSheet(sheet);
 }
 
 /** Whether the token at `index` may stand beside a value: the formula's edge, an operator, a comma or `bracket`. */
@@ -89,29 +100,45 @@ const besideValue = (tokens: readonly FormulaToken[], index: number, bracket: st
   return token === undefined || isOther(token, bracket) || isOther(token, ",") || (token.kind === "other" && OPERATORS.has(token.text));
 };
 
-/** Whether each call from `call` up stands as a value at the formula's top or as an argument of a SUM standing so. */
-function standsAsValue(tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>, call: Call): boolean {
-  const at: { call: Call | undefined; first: boolean } = { call, first: true };
-  while (at.call !== undefined) {
-    const current: Call = at.call;
-    const placed = besideValue(tokens, solidBefore(tokens, current.name), "(") && besideValue(tokens, solidAfter(tokens, current.close), ")");
-    if (!placed || (!at.first && wordAt(tokens, current.name) !== VALUE_CALL)) return false;
-    if (current.parent === null) return true;
-    at.call = calls.get(current.parent);
-    at.first = false;
+/** Whether `call` stands beside values only. */
+const isPlaced = (tokens: readonly FormulaToken[], call: Call): boolean =>
+  besideValue(tokens, solidBefore(tokens, call.name), "(") && besideValue(tokens, solidAfter(tokens, call.close), ")");
+
+/** Whether the call opening at `open` is a SUM standing as a value at the formula's top or in a SUM standing so,
+ *  each answer kept in `known` so calls sharing ancestors walk them once. */
+function sumStandsAsValue(tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>, open: number, known: Map<number, boolean>): boolean {
+  const walked: number[] = [];
+  const at: { open: number | null; answer: boolean | undefined } = { open, answer: undefined };
+  while (at.open !== null && at.answer === undefined) {
+    const call = calls.get(at.open);
+    at.answer = known.get(at.open) ?? (call === undefined || wordAt(tokens, call.name) !== VALUE_CALL || !isPlaced(tokens, call) ? false : undefined);
+    if (at.answer === undefined) walked.push(at.open);
+    at.open = at.answer === undefined ? (call?.parent ?? null) : at.open;
   }
-  return false;
+  const answer = at.answer ?? true;
+  walked.forEach((each) => known.set(each, answer));
+  return answer;
 }
 
+/** Whether `call` stands as a value at the formula's top or as an argument of a SUM standing so. */
+const standsAsValue = (tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>, call: Call, known: Map<number, boolean>): boolean =>
+  isPlaced(tokens, call) && (call.parent === null || sumStandsAsValue(tokens, calls, call.parent, known));
+
 /** The caught cell of the IFERROR named at `name`, when its whole first argument is one missing cell and it stands as a value. */
-function caughtCellAt(tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>, name: number, isSheet: (name: string) => boolean): Span | null {
+function caughtCellAt(
+  tokens: readonly FormulaToken[],
+  calls: ReadonlyMap<number, Call>,
+  name: number,
+  isSheet: (name: string) => boolean,
+  known: Map<number, boolean>,
+): Span | null {
   const call = calls.get(name + 1);
   if (call === undefined) return null;
   const from = solidAfter(tokens, call.open);
   const reference = referenceAt(tokens, from);
   if (!isMissingCell(reference, isSheet)) return null;
   const to = from + reference.length;
-  return isOther(tokens[solidAfter(tokens, to - 1)], ",") && standsAsValue(tokens, calls, call) ? { from, to } : null;
+  return isOther(tokens[solidAfter(tokens, to - 1)], ",") && standsAsValue(tokens, calls, call, known) ? { from, to } : null;
 }
 
 /** The tokens' length a permitted piece at `index` takes outside the caught cells: 0 for none. */
@@ -136,7 +163,7 @@ function piecesPermitted(tokens: readonly FormulaToken[], caught: readonly Span[
       continue;
     }
     const length = pieceLength(tokens, at.index);
-    if (length === 0 || (wordAt(tokens, at.index) === CATCHER && !catchers.has(at.index))) return false;
+    if (length === 0 || runsTogether(tokens, at.index) || (wordAt(tokens, at.index) === CATCHER && !catchers.has(at.index))) return false;
     at.index += length;
   }
   return true;
@@ -147,8 +174,9 @@ function caughtCellsIn(tokens: readonly FormulaToken[], isSheet: (name: string) 
   const calls = callsOf(tokens);
   if (calls === null) return null;
   const catcherNames = tokens.flatMap((_, index) => (wordAt(tokens, index) === CATCHER ? [index] : []));
+  const known = new Map<number, boolean>();
   const caught = catcherNames.flatMap((index) => {
-    const cell = caughtCellAt(tokens, calls, index, isSheet);
+    const cell = caughtCellAt(tokens, calls, index, isSheet, known);
     return cell === null ? [] : [{ name: index, cell }];
   });
   if (caught.length === 0) return null;
