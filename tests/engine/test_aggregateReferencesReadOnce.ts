@@ -343,6 +343,17 @@ describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells
 });
 
 describe("a calculation reading a cell, beside options that read a spill", () => {
+  it("refuses a call written straight after a string, keeping main's grid inside a bracketed formula", () => {
+    const data = [row('=[AGGREGATE(9,C1,IFERROR(""INDIRECT("B2"),"2"))]', "", "=SEQUENCE(2,1,4)"), row("", "=SEQUENCE(1,2,10)")];
+    assert.deepEqual(
+      sheetOf(data).data.map((cells) => cells.slice(0, 3).map(String)),
+      [
+        ["[2]", "", "4"],
+        ["", "#SPILL!", "5"],
+      ],
+    );
+  });
+
   it("reads a calculation reading a cell after the options, which may win a spill first, as on main", () => {
     [
       ["ISERROR(B2)", "1"],

@@ -8,9 +8,11 @@ const LOGICAL_WORD = /^(?:TRUE|FALSE)$/i;
 // A name of letters alone, and none R1C1 notation could read as a row or column.
 const LOCAL_NAME = /^(?![RC]$|RC$)[A-Za-z_]+$/i;
 
-/** Whether the name written at `[start, end)` is permitted: a call (its bracket straight after it), a logical word, or,
- *  where `localNames`, a name of letters alone a LET may bind. */
+/** Whether the name written at `[start, end)` is permitted: not straight after a string (the name scan skips it), and
+ *  a call (its bracket straight after it), a logical word, or, where `localNames`, a name of letters alone a LET may
+ *  bind. */
 function isPermittedName(scanned: string, start: number, end: number, localNames: boolean): boolean {
+  if (scanned[start - 1] === '"') return false;
   const name = scanned.slice(start, end);
   return scanned[end] === "(" || LOGICAL_WORD.test(name) || (localNames && LOCAL_NAME.test(name));
 }

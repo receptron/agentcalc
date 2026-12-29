@@ -16,6 +16,7 @@ describe("writesOnlyPermittedTokens", () => {
     assert.equal(permits("LET(x,1,x)", true), true);
     assert.equal(permits("LET(x,1,x)"), false);
     assert.equal(permits("ABS (1)"), false);
+    ['""INDIRECT("B2")', '"x"ABS(1)', '""TRUE'].forEach((text) => assert.equal(permits(text, true), false, text));
     ["LET(x1,1,x1)", "LET(R,1,R)", "LET(c,1,c)", "LET(rc,1,rc)"].forEach((text) => assert.equal(permits(text, true), false, text));
   });
 

@@ -268,9 +268,10 @@ const aggregateHandler: FunctionHandler = (written, context) => {
 /** The arguments with each planned place bound as LET binds it: each drawn argument, a bound value or a drawn choice's
  *  decider calculated once in written order, held in the caller's holdings. */
 function heldArguments(args: string[], places: readonly DrawnPlace[], context: FunctionContext, holdValue: HoldValue): string[] {
-  if (places.length === 0) return args;
-  const held = new Map(places.map((place) => [place.index, heldArgument(place, args, context, holdValue)]));
-  return args.map((arg, index) => held.get(index) ?? arg);
+  const held = [...args];
+  // A loop, not `map`: a callback's frame would stay live while each argument is calculated, shortening a cell chain.
+  for (const place of places) held[place.index] = heldArgument(place, args, context, holdValue);
+  return held;
 }
 
 type HoldValue = (value: FormulaValue, written?: string) => string;
