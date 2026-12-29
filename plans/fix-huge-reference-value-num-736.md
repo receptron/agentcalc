@@ -24,13 +24,18 @@ blanks, which are bounded by the stored cells). Two callers consult it:
 - `rangeReading.ts`'s `collectRangeValues`, the one dense read every value path goes through, throws the refusal's
   #NUM! after reading the stored cells, so a loop through the reading cell is still found; a missing sheet fails
   earlier with #REF!.
-- `arrayEvaluation.ts`'s `evaluateOverTables`, the one element-by-element lift for calls and operators, answers #NUM!
-  after the spill refusal (`refusesTableAnswer`), through `refusesLayingOut` in `hugeTableAnswer.ts`, which first reads
-  each range's stored cells (a missing sheet's #REF!, a loop).
+- `arrayEvaluation.ts`'s `evaluateOverTables`, the one element-by-element lift for calls and operators, asks
+  `hugeTableAnswer.ts`'s `refusedTableAnswer`, which now answers #SPILL! for a table the cell cannot spill and #NUM!
+  for one too large to lay out, after the same reads either way: the first element, and each range's stored cells, a
+  failure there left to the element that would have met it. So a refused lift finds the loops, draws and failures the
+  spill refusal finds, no more and no fewer (a missing sheet inside a lift is #NUM!, as it is #SPILL! there).
 
 ## Tests
 
 - `tests/engine/test_layoutRefusal.ts`: the pure rule at and past the cap, for each read kind; the issues' formulas
-  answer #NUM!; readers bounded by the stored cells and blocks that fit keep their answers; #REF!, a loop and #SPILL!
-  come first.
+  answer #NUM!; readers bounded by the stored cells and blocks that fit keep their answers; a lifted table answers and
+  draws as the same formula refused for spill room, with #NUM! for #SPILL!; #REF! read whole, a loop and #SPILL! come
+  first.
+- `tests/engine/test_concentration.ts`: `HHI` over a `TAKE`/`DROP` of the huge reference that falls back to the whole
+  reference now pins #NUM! where it pinned #ERROR!.
 - `tests/engine/test_statisticalExamplesOversized.ts`: the swaps left out under #736 and #850 are swept again.

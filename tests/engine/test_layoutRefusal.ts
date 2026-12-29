@@ -1,6 +1,6 @@
 // A reference too large to lay out, read as one value or as an array value (a lift, an operator, a nested TRANSPOSE),
 // answers the layout cap's #NUM! instead of #ERROR! or running without answering (#736, #850). A read bounded by the
-// stored cells keeps its answer, and a reference failure, a loop or a spill refusal still comes first.
+// stored cells keeps its answer, and a table too large to lay out is refused after what one too large to spill is.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -8,6 +8,7 @@ import { refusesAreaRead, refusesTable } from "../../src/engine/layoutRefusal.ts
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { onEmpty } from "./oversizedSheets.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // The engine's layout cap, as completeRows.ts states it: a table of more places than this is refused.
 const CAP = 2 ** 27;
@@ -63,7 +64,15 @@ describe("a reference too large to lay out on an empty sheet", () => {
   });
 
   it("answers #NUM! lifted element by element (#736)", () => {
-    const formulas = ["=ROUND(1,@)", "=NORM.DIST(1,0,1,@)", "=LARGE({1;2;3},@)", "=FORECAST(@,{1;2;3},{1;2;3})", "=INTERP(@,{1;2;3},{1;2;3})"];
+    const formulas = [
+      "=ROUND(1,@)",
+      "=NORM.DIST(1,0,1,@)",
+      "=LARGE({1;2;3},@)",
+      "=FORECAST(@,{1;2;3},{1;2;3})",
+      "=INTERP(@,{1;2;3},{1;2;3})",
+      "=SPLINE(@,{1;2;3},{1;2;3})",
+      "=KDE({1;2;3},@)",
+    ];
     assert.deepEqual(
       formulas.map(onEmpty),
       formulas.map(() => NUM),
@@ -106,9 +115,45 @@ describe("a reference too large to lay out on an empty sheet", () => {
   });
 });
 
+// A table too large to lay out is refused after the reads a table too large to spill is refused after: each formula
+// with `@` as a reference the formula's cell has room for, and `~` as that cell, answers and draws as the same formula
+// does where `@` cannot spill, with that refusal's #SPILL! as #NUM!. Sheet S holds 0 then 1, so one element is taken.
+// `Nope@` names a sheet the workbook lacks.
+const LIFTED = [
+  "=@+~",
+  "=ROUND(@,~)",
+  "=ROUND(@,Nope!A1)",
+  "=ROUND(1,Nope@)",
+  "=IF(@,~,0)",
+  "=IF(@,A1:B3,0)",
+  "=IF(@,Nope!A1:B2,0)",
+  "=ROUND(@,RAND())",
+  "=IF(@,RAND(),0)",
+  "=@*RAND()",
+];
+const STORED: SheetData = { name: "S", data: [[0, 1]] };
+
+/** What `formula` answers in row `row` of sheet F, `@` written as `reference` and `~` as its own cell, and its draws. */
+function refusedIn(formula: string, row: number, reference: string): { answer: unknown; draws: number } {
+  const written = formula.replaceAll("@", reference).replaceAll("~", `A${row + 1}`);
+  const data = Array.from({ length: row + 1 }, (_, at) => (at === row ? [{ v: written }] : [null]));
+  return withScriptedDraws([0.5], () => new SpreadsheetEngine().calculateWorkbook([STORED, { name: "F", data }])[1]?.data[row]?.[0]);
+}
+
 describe("what comes before the layout refusal", () => {
-  it("a sheet the workbook lacks answers #REF!", () => {
-    const formulas = ["=Nope!A1:XFD262144", "=Nope!A1:XFD262144+1", "=ROUND(1,Nope!A1:XFD262144)", "=PROB({1;2},{0.5;0.5},Nope!A1:XFD262144)"];
+  it("a lifted table is refused after the reads the spill refusal makes", () => {
+    const refused = LIFTED.map((formula) => refusedIn(formula, 0, "S!A1:XFD262144"));
+    const spilled = LIFTED.map((formula) => refusedIn(formula, 1, "S!A1:XFD1048576"));
+    assert.deepEqual(
+      refused,
+      spilled.map(({ answer, draws }) => ({ answer: answer === "#SPILL!" ? NUM : answer, draws })),
+    );
+    assert.ok(refused.some(({ answer }) => answer === NUM) && refused.some(({ answer }) => answer === "#REF!"));
+    assert.ok(refused.some(({ draws }) => draws > 0));
+  });
+
+  it("a sheet the workbook lacks answers #REF! when read whole or as the formula's own operand", () => {
+    const formulas = ["=Nope!A1:XFD262144", "=Nope!A1:XFD262144+1", "=PROB({1;2},{0.5;0.5},Nope!A1:XFD262144)"];
     assert.deepEqual(
       formulas.map(onEmpty),
       formulas.map(() => "#REF!"),

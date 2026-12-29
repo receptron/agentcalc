@@ -1,7 +1,8 @@
 /**
  * A cell's whole formula answering a table that cannot spill from the cell (`=1+B2:D1048576`): the
  * sheet is asked from the table's shape first (EvaluatorContext.refusesTable), and when it refuses,
- * the formula answers #SPILL! without building the table. What building it would have read is read
+ * the formula answers #SPILL! without building the table. A table holding more places than the engine
+ * lays out (layoutRefusal.ts) is refused the same way, with #NUM!. What building it would have read is read
  * then — its first element, which reads every other reference the formula makes, and the cells of
  * its ranges inside the sheet — so the loops and spills they reach are found as before; the blank
  * cells past the sheet are not visited.
@@ -11,7 +12,8 @@ import type { TableShape } from "./arrayExpression";
 import { isFormulaError } from "./formulaError";
 import { parseRangeBounds } from "./formulaRefs";
 import { isAreaOnExcelGrid } from "./excelGrid";
-import { refusesTable } from "./layoutRefusal";
+import { LAYOUT_REFUSAL, refusesTable } from "./layoutRefusal";
+import { SPILL_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 /** A range's cells inside the sheet read, a failure left to the element that would have met it. */
 function readInsideSheet(range: string, context: EvaluatorContext): void {
@@ -22,14 +24,25 @@ function readInsideSheet(range: string, context: EvaluatorContext): void {
   }
 }
 
-/** Whether a table of `shape` over `ranges`, answered by the cell's whole formula, cannot spill;
- *  `evaluateFirst` evaluates its first element. */
-export function refusesTableAnswer(shape: TableShape, ranges: readonly string[], evaluateFirst: () => void, context: EvaluatorContext): boolean {
-  if (context.refusesTable?.(shape) !== true) return false;
+/** The refusal of a table of `shape` over `ranges`: #SPILL! when the cell's whole formula cannot spill it, else #NUM!
+ *  when it is too large to lay out, else null. `evaluateFirst` evaluates its first element. */
+export function refusedTableAnswer(
+  shape: TableShape,
+  ranges: readonly string[],
+  evaluateFirst: () => void,
+  context: EvaluatorContext,
+): SpreadsheetError | null {
+  const refusal = tableRefusal(shape, context);
+  if (refusal === null) return null;
   evaluateFirst();
   ranges.forEach((range) => readInsideSheet(range, context));
-  return true;
+  return refusal;
 }
+
+const tableRefusal = (shape: TableShape, context: EvaluatorContext): SpreadsheetError | null => {
+  if (context.refusesTable?.(shape) === true) return SPILL_ERROR;
+  return refusesTable(shape) ? LAYOUT_REFUSAL : null;
+};
 
 /** What asking the sheet for room, and reading a range's cells inside it, needs. */
 type SpillRoomContext = Pick<EvaluatorContext, "refusesTable" | "getFilledRangeValues">;
@@ -51,13 +64,5 @@ export function refusesRangeAnswer(range: string, context: SpillRoomContext, sha
   const shape = context.refusesTable ? rangeShape(range) : null;
   if (!shape || context.refusesTable?.(shapeOf(shape)) !== true) return false;
   context.getFilledRangeValues?.(range);
-  return true;
-}
-
-/** Whether a table of `shape` over `ranges` holds more places than the engine lays out (layoutRefusal.ts). Each range's
- *  cells inside the sheet are read first, so a loop through the cell is found and a missing sheet answers its #REF!. */
-export function refusesLayingOut(shape: TableShape, ranges: readonly string[], context: Pick<EvaluatorContext, "getFilledRangeValues">): boolean {
-  if (!refusesTable(shape)) return false;
-  ranges.forEach((range) => context.getFilledRangeValues?.(range));
   return true;
 }

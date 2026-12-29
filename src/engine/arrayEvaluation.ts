@@ -13,9 +13,8 @@ import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
 import { isFormulaError, unknownError } from "./formulaError";
-import { isSpreadsheetErrorValue, NA_ERROR, SPILL_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
-import { refusesLayingOut, refusesTableAnswer } from "./hugeTableAnswer";
-import { LAYOUT_REFUSAL } from "./layoutRefusal";
+import { isSpreadsheetErrorValue, NA_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
+import { refusedTableAnswer } from "./hugeTableAnswer";
 import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
@@ -373,8 +372,8 @@ function evaluateOverTables(
   const evaluateAt = (row: number, col: number): CellValue => evaluateElement(formula, operands, piecesAt(tables, row, col), context, answersBlank);
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
   return byElements(context.currentCell, () => {
-    if (refusesTableAnswer(shape, ranges, () => evaluateAt(0, 0), context)) return SPILL_ERROR;
-    if (refusesLayingOut(shape, ranges, context)) return LAYOUT_REFUSAL;
+    const refusal = refusedTableAnswer(shape, ranges, () => evaluateAt(0, 0), context);
+    if (refusal !== null) return refusal;
     const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
     const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
     return answerKeepingOneCell(table, keepsOneCell(tables, context));
