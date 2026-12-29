@@ -235,7 +235,7 @@ function openSheet(
   // Folded as sameSheetName folds, built on first use: a formula may test a name per catch.
   const foldedSheetNames: { names?: ReadonlySet<string> } = {};
   const isWorkbookSheet = (written: string): boolean => {
-    foldedSheetNames.names ??= new Set(workbookSheetNames.map((name) => name.toLowerCase()));
+    foldedSheetNames.names ??= new Set(sheetNames.map((name) => name.toLowerCase()));
     return foldedSheetNames.names.has(written.toLowerCase());
   };
   // Header cells as stored, before dates are read in them: a header is the column's name, as Excel keeps it.
@@ -355,7 +355,8 @@ function openSheet(
   const withCaughtCellsRead = (written: string, resolvedOf: (text: string) => string): { source: string; resolved: string } => {
     const resolved = resolvedOf(written);
     const caught = resolved === written ? withCaughtMissingCellsAsErrors(written, isWorkbookSheet) : written;
-    return caught === written ? { source: written, resolved } : { source: caught, resolved: resolvedOf(caught) };
+    // Names and tables left the written text as it is, and a caught cell becomes no name: the rewrite is resolved already.
+    return caught === written ? { source: written, resolved } : { source: caught, resolved: caught };
   };
 
   /** A formula cell's text read as its answer reads it, with what the cell's scope holds and the operand on a missing sheet. */

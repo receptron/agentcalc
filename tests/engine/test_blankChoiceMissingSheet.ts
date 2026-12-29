@@ -271,3 +271,15 @@ describe("blankChosen with a cell whose emptiness cannot be told", () => {
     assert.throws(() => blankChosen("IFERROR(Missing!A1,C1)", reader(new TypeError("not a formula failure"), true)), TypeError);
   });
 });
+
+describe("IFERROR over the cell's own sheet named in a cell that draws (#870)", () => {
+  it("reads the sheet being calculated as present, given no list of sheets or an empty one", () => {
+    const sheet = { name: "S", data: [[{ v: 42 }, { v: "=IFERROR(S!A1,1)+RAND()" }]] };
+    [undefined, []].forEach((allSheets) =>
+      assert.deepEqual(
+        withScriptedDraws([0.9], () => new SpreadsheetEngine().calculate(sheet, allSheets).data[0]?.[1]),
+        { answer: 42.9, draws: 1 },
+      ),
+    );
+  });
+});
