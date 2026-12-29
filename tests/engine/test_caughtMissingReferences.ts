@@ -33,7 +33,6 @@ describe("withCaughtMissingSheetsShadowed", () => {
     assert.equal(shadowed("=IFERROR(-Missing!A1^2&Missing!B1<>{1},1)"), "=IFERROR(-Shade!A1^2&Shade!B1<>{1},1)");
     assert.equal(shadowed("=IFERROR(@Missing!A1:A2,1)"), "=IFERROR(@Shade!A1:A2,1)");
     assert.equal(shadowed("=IFERROR(COUNT(Missing!A1:INDEX(S!A:A,2)),1)"), "=IFERROR(COUNT(Shade!A1:INDEX(S!A:A,2)),1)");
-    assert.equal(shadowed("=IFERROR(COUNT(Missing!A1 : (S!B2)),1)"), "=IFERROR(COUNT(Shade!A1 : (S!B2)),1)");
   });
 });
 
@@ -51,6 +50,10 @@ describe("withCaughtMissingSheetsShadowed, references it does not rewrite", () =
       "=IFERROR(COUNT(First:Missing!A1),7)",
       "=IFERROR(Missing!A1:Other!B2,1)",
       "=IFERROR(Other!A1:Missing!B2,1)",
+      "=IFERROR(COUNT(Missing!A1 : (S!B2)),1)",
+      "=IFERROR(COUNT(Missing!A1:(Missing!A2)),1)",
+      "=IFERROR(COUNT((Missing!A1):Missing!A2),1)",
+      "=IFERROR(COUNT(Missing!A1:SINGLE(Missing!A2)),1)",
       "=IFERROR([1]Missing!A1,1)",
       "=IFERROR('[Book.xlsx]Missing'!A1,1)",
       "=IFERROR(Q1!A1:Q1!B2,1)",

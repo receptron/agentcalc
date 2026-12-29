@@ -37,6 +37,13 @@ export const isShadowSheetIn = (reading: ShadowReading | undefined, name: string
 // missing sheet whose shadow would take the shadows together past either many cells or many sheets is read as before.
 const MAX_SHADOW_CELLS = 16_384;
 const MAX_SHADOW_SHEETS = 64;
+// Excel names no sheet longer than this, and a shadow's cell writes its name bare, which the evaluator scans letter by
+// letter; a missing sheet named longer is read as before.
+const LONGEST_SHEET_NAME = 31;
+const namesSheetExcelCould = (name: string): boolean => [...name].length <= LONGEST_SHEET_NAME;
+
+/** Whether `name` starts with the shadows' mark, as every shadow's name does; told without reading the rest of it. */
+export const startsWithShadowMark = (name: string): boolean => name.startsWith(SHADOW_MARK);
 
 /** Whether `text` writes the shadows' mark, so it could name a shadow. */
 export const writesShadowMark = (text: string): boolean => text.includes(SHADOW_MARK);
@@ -122,11 +129,13 @@ function caughtAreasBySheet(sheets: readonly SheetData[]): Map<string, CaughtShe
   const bySheet = new Map<string, CaughtSheet>();
   for (const formula of cellFormulas(sheets)) {
     if (!MAY_CATCH.test(formula) || !mayNameMissingSheet(formula, isSheet)) continue;
-    caughtMissingSheetAreas(formula, isSheet).forEach((area) => {
-      const group = bySheet.get(folded(area.sheet)) ?? { missing: area.sheet, areas: new Map() };
-      group.areas.set(areaKey(area), area);
-      bySheet.set(folded(area.sheet), group);
-    });
+    caughtMissingSheetAreas(formula, isSheet)
+      .filter((area) => namesSheetExcelCould(area.sheet))
+      .forEach((area) => {
+        const group = bySheet.get(folded(area.sheet)) ?? { missing: area.sheet, areas: new Map() };
+        group.areas.set(areaKey(area), area);
+        bySheet.set(folded(area.sheet), group);
+      });
   }
   return bySheet;
 }

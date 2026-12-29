@@ -71,6 +71,39 @@ describe("a missing sheet's reference where the shadow stops", () => {
     assert.equal(overCap, 7);
   });
 
+  it("leaves a range whose end is wrapped in brackets or a read-away call as written", () => {
+    const answerOf = (v: string): unknown => new SpreadsheetEngine().calculate({ name: "S", data: [[{ v }]] }).data[0]?.[0];
+    assert.deepEqual(
+      ["Missing!A1:(Missing!A2)", "(Missing!A1):Missing!A2", "Missing!A1:SINGLE(Missing!A2)", "((Missing!A1)):Missing!A2"].map((range) =>
+        answerOf(`=IFERROR(COUNTA(${range}),7)`),
+      ),
+      [7, 7, 7, 7],
+    );
+    assert.equal(answerOf("=IFERROR(COUNTA((Missing!A1)),7)"), 1);
+  });
+
+  it("calculates a sheet without a name as before when no formula catches a missing sheet", () => {
+    const unnamed: unknown = { data: [[{ v: "=1+2" }]] };
+    const isSheet = (value: unknown): value is SheetData => typeof value === "object" && value !== null;
+    assert.ok(isSheet(unnamed));
+    assert.equal(new SpreadsheetEngine().calculate(unnamed).data[0]?.[0], 3);
+  });
+
+  it("reads a missing sheet named longer than Excel allows as before, with no shadow", () => {
+    const LONGEST = 31;
+    const answerOf = (name: string): unknown =>
+      new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: `=IFERROR(COUNTA('${name}'!A1:A2),7)` }]] }).data[0]?.[0];
+    assert.deepEqual([answerOf("M".repeat(LONGEST)), answerOf("M".repeat(LONGEST + 1)), answerOf("\u{1F600}".repeat(LONGEST))], [2, 7, 2]);
+  });
+
+  it("counts every tab and no shadow when many tabs sit beside a missing sheet of the longest name", () => {
+    const LONGEST = 31;
+    const TABS = 500;
+    const tabs: SheetData[] = Array.from({ length: TABS }, (_, at) => ({ name: `T${at}`, data: [[{ v: 1 }]] }));
+    const sheet: SheetData = { name: "S", data: [[{ v: "=SHEETS()" }, { v: `=IFERROR(COUNTA('${"M".repeat(LONGEST)}'!A1:A2),7)` }]] };
+    assert.deepEqual(new SpreadsheetEngine().calculate(sheet, [sheet, ...tabs]).data[0], [TABS + 1, 2]);
+  });
+
   it("reads the sheet calculated for the mark even when the list given leaves it out", () => {
     const calculated: SheetData = { name: "S", data: [[{ v: `=FORMULATEXT('${SHADOW_OF_MISSING}'!A1)` }]] };
     const other: SheetData = { name: "T", data: [[{ v: "=IFERROR(Missing!A1,1)" }]] };

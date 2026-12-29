@@ -72,17 +72,27 @@ function solidIndexAfter(tokens: readonly FormulaToken[], index: number): number
 
 const solidAfter = (tokens: readonly FormulaToken[], index: number): FormulaToken | undefined => tokens[solidIndexAfter(tokens, index)];
 
-/** Whether the token at `index` opens a bracket or a call, a range's computed end and never part of a written reference. */
+/** Whether the token at `index` names a call no calculation reads away, a range's computed end and never part of a written reference. */
 function opensCall(tokens: readonly FormulaToken[], index: number): boolean {
   const token = tokens[index];
-  return isOther(token, "(") || (token?.kind === "word" && isOther(solidAfter(tokens, index), "("));
+  return token?.kind === "word" && !READ_AWAY_CALL.test(token.text) && isOther(solidAfter(tokens, index), "(");
 }
 
-/** Whether the operand ending before token `to` ends there: nothing, an operator or bracket, or a `:` opening a call follows. */
+/** Whether the brackets closing at token `at` and after are followed by a `:`; read away, they would leave the reference one
+ *  end of a range. */
+function closedBeforeColon(tokens: readonly FormulaToken[], at: number): boolean {
+  const next = { index: at };
+  while (isOther(tokens[next.index], ")")) next.index = solidIndexAfter(tokens, next.index);
+  return next.index !== at && isOther(tokens[next.index], ":");
+}
+
+/** Whether the operand ending before token `to` ends there: nothing, an operator or bracket not closing before a `:`, or a
+ *  `:` opening a call follows. */
 function endsOperand(tokens: readonly FormulaToken[], to: number): boolean {
   const at = solidIndexAfter(tokens, to - 1);
   const after = tokens[at];
-  if (after === undefined || AFTER_REFERENCE.has(otherText(after) ?? "")) return true;
+  if (after === undefined) return true;
+  if (AFTER_REFERENCE.has(otherText(after) ?? "")) return !closedBeforeColon(tokens, at);
   return isOther(after, ":") && opensCall(tokens, solidIndexAfter(tokens, at));
 }
 

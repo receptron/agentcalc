@@ -76,7 +76,7 @@ import { workbookIterationSettings, type IterationSettings } from "./iterationSe
 import { iterated, passOrder, type IterationPass, type LoopValues } from "./iterativeCalculation";
 import { withTablesFor, type SheetCalculation } from "./dataTableFill";
 import { normalizeData } from "./normalizeData";
-import { coveringShadowOf, missingSheetShadows, withShadowsUnread, type ShadowReading } from "./missingSheetShadows";
+import { coveringShadowOf, missingSheetShadows, startsWithShadowMark, withShadowsUnread, type ShadowReading } from "./missingSheetShadows";
 import { caughtMissingSheetAreas, withCaughtMissingSheetsShadowed } from "./caughtMissingReferences";
 
 // `skipFormatting` is internal, not a public knob: a cross-sheet reference
@@ -227,7 +227,8 @@ function shadowReadingOf(
   if (shadowSheetNames.length === 0) return undefined;
   const built = new Set(shadowSheetNames);
   const shadowOf = coveringShadowOf(sheets.filter((each) => built.has(each.name)));
-  const isShadowSheet = (name: string): boolean => sheetNameMatching(shadowSheetNames, name) !== null;
+  const foldedShadowNames = new Set(shadowSheetNames.map(folded));
+  const isShadowSheet = (name: string): boolean => startsWithShadowMark(name) && foldedShadowNames.has(folded(name));
   const tabs = new WeakMap<readonly string[], readonly string[]>();
   const tabsOf = (names: readonly string[]): readonly string[] => {
     const known = tabs.get(names) ?? names.filter((name) => !isShadowSheet(name));
@@ -276,8 +277,12 @@ function openSheet(
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
-  const foldedSheetNames = new Set(workbookSheetNames.map(folded));
-  const isWorkbookSheet = (written: string): boolean => foldedSheetNames.has(folded(written));
+  // Built on first use: only a calculation with shadows asks, and its sheets all have names.
+  const foldedSheetNames: { names?: ReadonlySet<string> } = {};
+  const isWorkbookSheet = (written: string): boolean => {
+    foldedSheetNames.names ??= new Set(workbookSheetNames.map(folded));
+    return foldedSheetNames.names.has(folded(written));
+  };
   const shadowReading = shadowReadingOf(processedAllSheets ?? [], calculation.shadowSheetNames, isWorkbookSheet);
   // Header cells as stored, before dates are read in them: a header is the column's name, as Excel keeps it.
   const { tables } = tableSetOf(allSheets ?? [sheet]);

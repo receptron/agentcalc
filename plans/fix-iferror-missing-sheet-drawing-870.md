@@ -32,8 +32,9 @@ Every reader gets what the oracle gives it, so they agree by construction:
 - `caughtMissingReferences.ts`: in a cell's formula as written, before names and tables are written in, a reference
   inside IFERROR's first argument is rewritten onto the shadow only in the permitted shape: one missing sheet's cell or
   rectangle, the second end naming no sheet or the same one, standing as a whole operand (an operator, bracket or comma
-  on each side; `@` before it, or a `:` opening a call after it, as in `A1:INDEX(…)`), and not wrapped in `(`, `@` or
-  `SINGLE(` right after a `:`, which reading the wrappers away would make one end of a span. Anything else is left as written, so a reference that may be one end of a longer one answers as
+  on each side, but no `)` closing before a `:`; `@` before it, or a `:` opening a call other than `SINGLE` after it, as
+  in `A1:INDEX(…)`), and not wrapped in `(`, `@` or `SINGLE(` right after a `:`, which reading the wrappers away would
+  make one end of a span. A missing sheet named longer than Excel allows gets no shadow. Anything else is left as written, so a reference that may be one end of a longer one answers as
   before. References elsewhere, including the same cell outside the catch, stay as written. A table's column is read
   past whole, escapes included.
 - `calculator.ts`: the rewrite runs before Excel's reading, the hold veto and the evaluator, and the rewritten text
