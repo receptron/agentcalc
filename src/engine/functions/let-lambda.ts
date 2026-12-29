@@ -456,17 +456,20 @@ const mapHandler: FunctionHandler = (args, context) => {
   });
 };
 
-/** BYROW and BYCOL: the LAMBDA at each row (a column of answers) or each column (a row of answers). */
+/** BYROW and BYCOL: the LAMBDA at each row (a column of answers) or each column (a row of answers). A source too
+ *  large to lay out is refused as MAP's table is, after the LAMBDA at its first line, so no line is called per blank. */
 const byLineHandler =
   (byRows: boolean): FunctionHandler =>
   (args, context) => {
     const callee = functionArgument(requiredArg(context, args, 1), 1, context);
     if (isSpreadsheetErrorValue(callee)) return callee;
+    const arrayArg = requiredArg(context, args, 0);
     return withHoldings((holdings) => {
-      const source = elementSource(requiredArg(context, args, 0), context, holdings);
-      const lines = Array.from({ length: byRows ? source.rows : source.columns }, (_, index) =>
-        singleCell(callee([byRows ? source.rowText(index) : source.columnText(index)])),
-      );
+      const source = elementSource(arrayArg, context, holdings);
+      const lineAt = (index: number): CellValue => singleCell(callee([byRows ? source.rowText(index) : source.columnText(index)]));
+      const refused = refusedOversizedTable(source, rangeArguments([arrayArg]), () => lineAt(0), context);
+      if (refused !== null) return refused;
+      const lines = Array.from({ length: byRows ? source.rows : source.columns }, (_, index) => lineAt(index));
       return byRows ? lines.map((value) => [value]) : [lines];
     });
   };

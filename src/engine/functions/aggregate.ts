@@ -20,9 +20,10 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
+import { pastSheetOf } from "./keptSubtotalRanges";
 import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
 import { drawnPlan, type DrawnPlace } from "../aggregateDrawnValues";
-import { shapedValueOf, withHoldingScope } from "./let-lambda";
+import { holderIn, releaseHoldings, shapedValueOf, type Holdings } from "./let-lambda";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -51,7 +52,10 @@ const skipper =
 /** The values of the array argument, the cells these options leave out gone. */
 function arrayValues(arg: string, context: FunctionContext, isSkipped: (ref: string) => boolean, options: AggregateOptions): CellValue[] {
   const text = arg.trim();
-  if (isSoleReference(text)) return rangesWithout(text, isSkipped).flatMap((piece) => context.getFilledRangeValues?.(piece) ?? context.getRangeValues(piece));
+  if (isSoleReference(text))
+    return rangesWithout(text, isSkipped, pastSheetOf(text, context)).flatMap(
+      (piece) => context.getFilledRangeValues?.(piece) ?? context.getRangeValues(piece),
+    );
   const value = context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text);
   return cellsOf(value).filter((cell) => !(options.skipErrors && isSpreadsheetErrorValue(cell)));
 }
@@ -103,7 +107,7 @@ function overReferences(name: string, args: string[], context: FunctionContext, 
   const isSkipped = skipper(options, context);
   const handed = (arg: string, index: number): string[] => {
     if (arg.trim() === "") return [];
-    if (isSoleReference(arg.trim())) return rangesWithout(arg.trim(), isSkipped);
+    if (isSoleReference(arg.trim())) return rangesWithout(arg.trim(), isSkipped, pastSheetOf(arg.trim(), context));
     return withoutErrors(arg, context, options, index === K_INDEX && keepsReading(arg) ? fourth?.value : undefined);
   };
   const refs = args.flatMap((arg, index) => (index < LEADING_ARGS ? [] : handed(arg, index)));
@@ -232,33 +236,48 @@ function aggregateOnce(call: AggregateCall, args: string[], fourth: FourthReadin
 /** The arguments of functions 14–19 with k as its reader reads it (`readerArgument`), for every reading of k after. */
 const withReaderK = (args: string[]): string[] => args.map((arg, index) => (index === K_INDEX ? readerArgument(arg) : arg));
 
+// A function number written as these digits alone is read without calculating anything.
+const WRITTEN_NUMBER = /^\s*\d+\s*$/;
+
+/** Whether the function number is written as a number naming the reference form (functions 1–13), so the form is
+ *  known before the options are read. */
+const writesReferenceForm = (text: string | undefined): boolean =>
+  text !== undefined && WRITTEN_NUMBER.test(text) && aggregateFunctionName(Number(text)) !== null && !takesArrayAndK(Number(text));
+
+// A reference form known from its text binds its planned arguments before the options are read, as LET binding them
+// does. The holdings live in this frame, released in `finally`: each frame a cell's AGGREGATE holds while the next
+// cell calculates shortens a cell chain.
 const aggregateHandler: FunctionHandler = (written, context) => {
-  const functionNumber = numberArg(written, context, 0);
-  if (isSpreadsheetErrorValue(functionNumber)) return functionNumber;
-  const optionsNumber = numberArg(written, context, 1);
-  if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
-  if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
-  const args = takesArrayAndK(functionNumber) ? withReaderK(written) : written;
-  const call = { functionNumber, optionsNumber, context };
-  const places = takesArrayAndK(functionNumber) ? [] : drawnPlan(args, LEADING_ARGS);
-  if (places.length === 0) return aggregateOver(call, args);
-  // As LET binds them: each drawn argument, or a drawn choice's decider, calculated once in written order before the call reads anything.
-  return withHoldingScope((holdValue) => {
-    const held = new Map(places.map((place) => [place.index, heldArgument(place, args, context, holdValue)]));
-    return aggregateOver(
-      call,
-      args.map((arg, index) => held.get(index) ?? arg),
-    );
-  });
+  const writtenPlan = writesReferenceForm(written[0]) ? drawnPlan(written, LEADING_ARGS) : null;
+  const holdings: Holdings = [];
+  try {
+    const args = writtenPlan === null ? written : heldArguments(written, writtenPlan, context, holderIn(holdings));
+    const functionNumber = numberArg(args, context, 0);
+    if (isSpreadsheetErrorValue(functionNumber)) return functionNumber;
+    const optionsNumber = numberArg(args, context, 1);
+    if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
+    if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
+    const call = { functionNumber, optionsNumber, context };
+    if (takesArrayAndK(functionNumber)) return aggregateOver(call, withReaderK(args));
+    return aggregateOver(call, writtenPlan === null ? heldArguments(args, drawnPlan(args, LEADING_ARGS), context, holderIn(holdings)) : args);
+  } finally {
+    releaseHoldings(holdings);
+  }
 };
 
+/** The arguments with each planned place bound as LET binds it: each drawn argument, a bound value or a drawn choice's
+ *  decider calculated once in written order, held in the caller's holdings. */
+function heldArguments(args: string[], places: readonly DrawnPlace[], context: FunctionContext, holdValue: HoldValue): string[] {
+  const held = [...args];
+  // A loop, not `map`: a callback's frame would stay live while each argument is calculated, shortening a cell chain.
+  for (const place of places) held[place.index] = heldArgument(place, args, context, holdValue);
+  return held;
+}
+
+type HoldValue = (value: FormulaValue, written?: string) => string;
+
 /** The text standing for a planned argument, as LET binds it: its value held, or its choice with the decider's value held. */
-function heldArgument(
-  place: DrawnPlace,
-  args: readonly string[],
-  context: FunctionContext,
-  holdValue: (value: FormulaValue, written?: string) => string,
-): string {
+function heldArgument(place: DrawnPlace, args: readonly string[], context: FunctionContext, holdValue: HoldValue): string {
   const { index, choice } = place;
   if (choice === null) return holdValue(shapedValueOf(args[index] ?? "", context));
   return `${choice.name}(${[holdValue(shapedValueOf(choice.decider, context), choice.decider), ...choice.rest].join(",")})`;
