@@ -6,17 +6,30 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const DIVIDING = { name: "D", data: [[{ v: "=1/0" }]] };
 
 /** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
 const answer = (formula: string): CellValue => valuesOn([DIVIDING], [formula])[0] ?? null;
 
-const [FIRST_DRAW = 0, SECOND_DRAW = 0, THIRD_DRAW = 0] = String(answer('=RAND()&"|"&RAND()&"|"&RAND()')).split("|").map(Number);
+const DRAWS = String(answer(`=${Array.from({ length: 5 }, () => "RAND()").join('&"|"&')}`))
+  .split("|")
+  .map(Number);
+const [FIRST_DRAW = 0, SECOND_DRAW = 0, THIRD_DRAW = 0] = DRAWS;
 const BETWEEN = (FIRST_DRAW + SECOND_DRAW) / 2;
 
 /** A choice of `taken` when it is decided by the cell's first draw and of `other` when by its second. */
 const choiceByFirstDraw = (taken: string, other: string): string => `IF(RAND()${FIRST_DRAW > SECOND_DRAW ? ">" : "<"}${BETWEEN},${taken},${other})`;
+
+/** The same choice, the first draw deciding it FALSE: `taken` is its third argument. */
+const falseByFirstDraw = (taken: string, other: string): string => `IF(RAND()${FIRST_DRAW > SECOND_DRAW ? "<" : ">"}${BETWEEN},${other},${taken})`;
+
+/** The first two rows `formula` spills alone in the first cell of the formula sheet. */
+function spilledRows(formula: string): CellValue[] {
+  const sheet = new SpreadsheetEngine().calculateWorkbook([DIVIDING, { name: "F", data: [[{ v: formula }]] }]).at(-1);
+  return [0, 1].map((row) => sheet?.data[row]?.[0] ?? null);
+}
 
 // Each call: `%T` the drawing table, `%O` the later argument the lift probe reads; the table the first draw takes is the
 // one each answers from in the LET form.
@@ -49,6 +62,20 @@ describe("a drawing IF table and a later argument the lift probe reads", () => {
     });
   });
 
+  it("are drawn in written order where the first draw decides the IF false", () => {
+    CALLS.forEach(([call, taken, other, option]) => {
+      const table = falseByFirstDraw(taken, other);
+      assert.equal(answer(written(call, table, option)), answer(boundByLet(call, table, option)), call);
+    });
+  });
+
+  it("spill every row as the LET form does", () => {
+    [choiceByFirstDraw("{1;2}", "{3;4}"), falseByFirstDraw("{1;2}", "{3;4}")].forEach((table) => {
+      const option = "INDEX({1;2}+0*RAND(),0)";
+      assert.deepEqual(spilledRows(written("SMALL(%T,%O)", table, option)), spilledRows(boundByLet("SMALL(%T,%O)", table, option)), table);
+    });
+  });
+
   it("take the first draw for the decision and leave the third to the cell", () => {
     assert.equal(answer(written("SMALL(%T,%O)", choiceByFirstDraw("{1;2}", "{3;4}"), "SORT(1+0*RAND())")), `1|${String(THIRD_DRAW)}`);
   });
@@ -56,5 +83,22 @@ describe("a drawing IF table and a later argument the lift probe reads", () => {
   it("answer as before where the later argument draws nothing", () => {
     const table = choiceByFirstDraw("{1;2}", "{3;4}");
     assert.equal(answer(written("SMALL(%T,%O)", table, "SORT(1)")), `1|${String(SECOND_DRAW)}`);
+  });
+});
+
+// IFs the rule does not permit answer as on main, each value pinned from main's source: a condition overflowing to
+// #NUM!, an IF of one or four arguments, another draw in the later argument, a scalar IF where the call reads a range.
+describe("an IF the rule does not decide ahead", () => {
+  it("answers and draws as on main", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ['=IFERROR(SMALL(IF(RAND()<1E309,{1;2},{3;4}),SORT(1+0*RAND())),99)&"|"&RAND()', `99|${String(DRAWS[2])}`],
+      ['=IFERROR(SMALL(IF(1E309>RAND(),{1;2},{3;4}),SORT(1+0*RAND())),99)&"|"&RAND()', `99|${String(DRAWS[2])}`],
+      ['=IFERROR(MATCH(1,IF(RAND()<1,1,2,3),SORT(1+0*RAND())),99)&"|"&RAND()', "#ERROR!"],
+      ['=IFERROR(MATCH(1,IF(RAND()<1),SORT(1+0*RAND())),99)&"|"&RAND()', "#ERROR!"],
+      ['=IFERROR(MATCH(1,IF(RAND()<1,1/0,{3;4}),SORT(1+0*RAND())+RAND()*0),99)&"|"&RAND()', `99|${String(DRAWS[4])}`],
+      ['=IFERROR(COUNTIF(IF(RAND()<1,1,3),INDEX({1;2}+0*RAND(),0)),99)&"|"&RAND()', `0|${String(DRAWS[1])}`],
+      ['=IFERROR(MATCH(1,IF(RAND()<1,1,3),INDEX({1;2}+0*RAND(),0)),99)&"|"&RAND()', `99|${String(DRAWS[3])}`],
+    ];
+    cases.forEach(([formula, expected]) => assert.equal(String(answer(formula)), expected, formula));
   });
 });

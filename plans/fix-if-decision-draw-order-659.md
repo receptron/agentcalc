@@ -15,15 +15,21 @@ IFS, SWITCH, IFERROR, …) and every other drawing argument read ahead of the pr
 ## Change
 
 - `ifDecisionsAhead.ts` (pure) `conditionsDecidedAhead`: the IF conditions of a call to decide before its lift.
-  Permitted only: an argument that is one IF written whole, answering no reference (`answersNoReference`), its condition
-  one comparison of `RAND()` and number literals (a logical, never an error or a table), its other arguments answering
-  alike; every other argument written before the first lifted call operand that may answer anew answers alike, and no
-  lifted operand before that one may answer anew. `withConditionsDecided` writes each such condition as the logical it
+  Permitted only: an argument that is one IF written whole with two or three arguments, answering no reference
+  (`answersNoReference`), its condition one comparison of `RAND()` and finite number literals (a logical, never an
+  error or a table), its other arguments answering alike and, at a place the call reads as a range
+  (`rangeArgumentPlaces`), both written as array constants; every other argument written before the first lifted call
+  operand that may answer anew answers alike, nothing else in that operand's own argument may answer anew, and no
+  lifted operand before it may answer anew. `withConditionsDecided` writes each such condition as the logical it
   answered.
 - `evaluator.ts`: before the lift, each such condition is calculated in written order and the call is calculated again
   with it written as `TRUE` or `FALSE`, carrying any value read ahead for the call to the rewritten text, as the
   reference rewrite before it does. So every reader of the IF, whole or by its decision, takes that decision, and the
   later argument the next draw.
+
+Review round 1 narrowed the rule: a literal past the doubles made the comparison #NUM!; an IF of one or four arguments
+is #ERROR! where a decided one was not; a draw beside the operand in its argument was moved; a scalar IF where the call
+reads a range is not calculated by the call at all, so deciding it added a draw.
 
 A first version read the whole IF ahead into the call's kept operands; SMALL, LARGE and PERCENTILE read a choice by its
 decision, calculating the condition through the handed table reader, so the kept value was never asked for and the
@@ -31,8 +37,9 @@ condition was drawn twice.
 
 ## Left out
 
-- CHOOSE, IFS, SWITCH and other choosers, a condition that is anything else (arithmetic, `RANDBETWEEN`, `NOT`, a cell),
-  and an IF whose other arguments draw: as on main.
+- CHOOSE, IFS, SWITCH and other choosers, a condition that is anything else (arithmetic, `RANDBETWEEN`, `NOT`, a cell,
+  a literal past the doubles), an IF whose other arguments draw, and an IF of scalars where the call reads a range: as
+  on main.
 - Over an array, a lifted call still calculates other drawing arguments once per element (#575); a decided IF condition
   is written in, so it is no longer drawn per element.
 
