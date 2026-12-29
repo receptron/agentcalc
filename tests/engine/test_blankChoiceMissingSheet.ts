@@ -166,7 +166,9 @@ describe("IFERROR over a missing sheet's cell in a cell that draws, in the shape
       assert.deepEqual(outcomeOf(sheetBeside(formula)), overErrorCell(formula), formula);
     });
   });
+});
 
+describe("IFERROR over a missing sheet's cell in a cell that draws, outside the shape caughtMissingCells.ts permits (#870)", () => {
   // Each answer and draw count is main's.
   it("answers and draws as before for any other formula", () => {
     const AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
