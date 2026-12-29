@@ -232,7 +232,12 @@ function openSheet(
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
-  const isWorkbookSheet = (written: string): boolean => sheetNameMatching(workbookSheetNames, written) !== null;
+  // Folded as sameSheetName folds, built on first use: a formula may test a name per catch.
+  const foldedSheetNames: { names?: ReadonlySet<string> } = {};
+  const isWorkbookSheet = (written: string): boolean => {
+    foldedSheetNames.names ??= new Set(workbookSheetNames.map((name) => name.toLowerCase()));
+    return foldedSheetNames.names.has(written.toLowerCase());
+  };
   // Header cells as stored, before dates are read in them: a header is the column's name, as Excel keeps it.
   const { tables } = tableSetOf(allSheets ?? [sheet]);
   /** A formula's body with its structured references written as A1 references, before Excel's reading of it. */

@@ -25,7 +25,7 @@ shapes that can be handled with certainty, and leave every other formula as on m
     intersects (`A1 B1`) or unites (`(A1,B1)`) a value;
   - calls of `SUM` and `RAND`, spelled in ASCII letters, with no number or name run into a name (`1SUM`);
   - caught IFERROR calls. Each is written `IFERROR(` with no space, and its whole first argument is one cell in A1
-    form on a missing sheet with a non-empty, unbracketed prefix written as a sheet prefix is. Each stands as a value: at the top of the formula,
+    form on a missing sheet with an unbracketed prefix that is quoted, or bare only where the engine's sheet writer leaves the name bare (`R1C1!` and `TRUE!` read as something else). Each stands as a value: at the top of the formula,
     or as an argument of a `SUM` that itself stands so.
 - Why so few pieces: main reads a `#REF!` literal apart from a cell holding it wherever it tells a missing sheet. That
   includes held draws (any choosing call, LET, XLOOKUP's read-ahead), range ends, reference arguments (`SUMIF`),

@@ -17,6 +17,7 @@ describe("withCaughtMissingCellsAsErrors in the shape it permits", () => {
     assert.equal(read("IFERROR( 'My Missing'!$B$2 , 1)"), "IFERROR( #REF! , 1)");
     assert.equal(read("iferror(missing!a1,1)"), "iferror(#REF!,1)");
     assert.equal(read("IFERROR(IF!A1,1)+RAND()"), "IFERROR(#REF!,1)+RAND()");
+    assert.equal(read("IFERROR('R1C1'!A1,1)+IFERROR('TRUE'!B2,2)"), "IFERROR(#REF!,1)+IFERROR(#REF!,2)");
     assert.equal(read("-IFERROR(Missing!A1,1)*2^IFERROR(Gone!C3,$A$4)/RAND()"), "-IFERROR(#REF!,1)*2^IFERROR(#REF!,$A$4)/RAND()");
     assert.equal(read("SUM(SUM(IFERROR(Missing!A1,B1)),2.5)"), "SUM(SUM(IFERROR(#REF!,B1)),2.5)");
   });
@@ -33,6 +34,7 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
     unchanged(["IFERROR(Missing!A1:B2,1)", "IFERROR(Missing!A:A,1)", "IFERROR(Missing!1:1,1)", "IFERROR(Jan:Mar!A1,1)", "IFERROR(Missing!A1#,1)"]);
     unchanged(["IFERROR(Missing!A1+1,1)", "IFERROR(Missing!A1 B1,1)", "IFERROR((Missing!A1),1)", "IFERROR(Missing!A1%,1)", "IFERROR(Missing!A1)"]);
     unchanged(["IFERROR(1,Missing!A1)", "IFERROR(,Missing!A1)", "IFERROR(''!A1,1)", "IFERROR('M]'!A1,1)", "IFERROR(XFE1!A1,1)", "IFERROR(Missing!A01,1)"]);
+    unchanged(["IFERROR(R1C1!A1,1)", "IFERROR(TRUE!A1,1)", "IFERROR(A0!A1,1)", "IFERROR(A01!A1,1)", "IFERROR(R!A1,1)", "IFERROR(c2!A1,1)"]);
     unchanged(["IFERROR($!A1,1)", "IFERROR(\\!A1,1)", "IFERROR(Missing!A1,1)+ſUM(1)", "IFERROR(Missing!A1,1)+1SUM(1)", "IFERROR(Missing!A1,1)+2A1"]);
   });
 

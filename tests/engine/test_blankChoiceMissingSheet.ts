@@ -148,8 +148,8 @@ const outcomeOf = ({ answer, draws }: ReturnType<typeof sheetBeside>) => ({
 const overErrorCell = (formula: string) => outcomeOf(sheetBeside(formula.replace(ORACLE_CELL, "Err!A1"), [ERROR_CELL]));
 
 describe("IFERROR over a missing sheet's cell in a cell that draws, in the shape caughtMissingCells.ts permits (#870)", () => {
-  it("answers the issue's rows, drawing once", () => {
-    ["=SUM(IFERROR(Missing!A1,1),RAND())", "=IFERROR(Missing!A1,1)+RAND()"].forEach((formula) =>
+  it("answers the issue's rows and a quoted sheet named like a reference, drawing once", () => {
+    ["=SUM(IFERROR(Missing!A1,1),RAND())", "=IFERROR(Missing!A1,1)+RAND()", "=IFERROR('R1C1'!A1,1)+RAND()"].forEach((formula) =>
       assert.deepEqual(drawnBeside(formula), { answer: 1.9, draws: 1 }, formula),
     );
   });
@@ -196,6 +196,8 @@ describe("IFERROR over a missing sheet's cell in a cell that draws, outside the 
       ["=IFERROR(Missing!A1,1)+RAND()+A1 B1", "#REF!", 0],
       ["=IFERROR(Missing!A1,1)+RAND()+SUM((A1,B1))", "#REF!", 0],
       ["=IFERROR(Missing!A1,1)+RAND()+(A1,B1)", "#REF!", 0],
+      ["=IFERROR(R1C1!A1,1)+RAND()", "#REF!", 0],
+      ["=IFERROR(TRUE!A1,1)+RAND()", "#REF!", 0],
     ];
     AS_BEFORE.forEach(([formula, answer, draws]) => assert.deepEqual(drawnBeside(formula), { answer, draws }, formula));
   });

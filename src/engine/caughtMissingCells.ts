@@ -6,7 +6,7 @@
  * operator, comma, bracket or the formula's start, commas between a call's arguments, and spaces beside an operator,
  * bracket, comma or the formula's edge; no two names or a number and a name run together. So nothing invokes,
  * intersects or unites a value. Every IFERROR must be a caught call: `IFERROR(` with its whole first argument one
- * cell, in A1 form, on a sheet the workbook lacks, its prefix written as a sheet prefix is and not empty, standing as a
+ * cell, in A1 form, on a sheet the workbook lacks, its prefix written as the sheet writer writes it (bare only where it leaves the name bare) or quoted, standing as a
  * value at the top of the formula or as an argument of a SUM standing so. A `#REF!` literal is read apart from a cell
  * holding it wherever main tells a missing sheet (held draws, range ends, reference arguments), so nothing else may
  * stand beside it. Only the evaluated source changes: the cell keeps its formula as written, and what reads its text
@@ -16,6 +16,7 @@
 
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { referenceAt, textOf, type FormulaReference } from "./formulaReferenceSpans";
+import { writtenSheetPrefix } from "./sheetNames";
 import { isWrittenSheetPrefix } from "./sheetReference";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
@@ -89,13 +90,16 @@ function callsOf(tokens: readonly FormulaToken[]): Map<number, Call> | null {
 const isOwnCell = (reference: FormulaReference | null): reference is FormulaReference =>
   reference !== null && reference.end === null && reference.start.sheets.length === 0;
 
-/** Whether `reference` is one cell on one sheet, written as a sheet prefix is and not bracketed, that `isSheet` refuses. */
+/** Whether `prefix` names `sheet` as a reference writes it: quoted, or bare only where the sheet writer leaves it bare
+ *  (`R1C1!` and `TRUE!` read as something else), and not bracketed. */
+const isWrittenPrefixOf = (prefix: string, sheet: string): boolean =>
+  isWrittenSheetPrefix(prefix) && !BRACKETED.test(prefix) && (prefix.startsWith("'") || prefix === writtenSheetPrefix([sheet]));
+
+/** Whether `reference` is one cell on one sheet, its prefix written as `isWrittenPrefixOf` asks, that `isSheet` refuses. */
 function isMissingCell(reference: FormulaReference | null, isSheet: (name: string) => boolean): reference is FormulaReference {
   if (reference === null || reference.end !== null) return false;
   const [sheet, ...more] = reference.start.sheets;
-  const { prefix } = reference.start;
-  const written = prefix !== "" && isWrittenSheetPrefix(prefix) && !BRACKETED.test(prefix);
-  return sheet !== undefined && more.length === 0 && sheet !== "" && written && !isSheet(sheet);
+  return sheet !== undefined && more.length === 0 && sheet !== "" && isWrittenPrefixOf(reference.start.prefix, sheet) && !isSheet(sheet);
 }
 
 /** Whether the token at `index` may stand beside a value: the formula's edge, an operator, a comma or `bracket`. */
