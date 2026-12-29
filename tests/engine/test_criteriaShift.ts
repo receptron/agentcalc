@@ -24,6 +24,7 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("SUM('Data A1':End!B2)", "Data!"), "SUM('Data A1':End!B3)");
     assert.equal(shiftedOne("SUM(Jan:'End A1'!B2)", "Data!"), "SUM(Jan:'End A1'!B3)");
     assert.equal(shiftedOne("SUM('A1' : End!$A$1)+B2"), "SUM('A1' : End!$A$1)+B3");
+    assert.equal(shiftedOne("SUM(Jan:Mar!A:A)+SUM(Jan:Mar!1:2)+B2"), "SUM(Jan:Mar!A:A)+SUM(Jan:Mar!1:2)+B3");
     assert.equal(shiftedOne("[Book1]Q1!B2"), "[Book1]Q1!B3");
   });
 
@@ -38,6 +39,12 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("SUM(Q1:Q3!B2)"), "SUM(Q2:Q3!B3)");
   });
 
+  it("a pair before `!` the engine reads as no span: an end spelled as a cell, or no area after it", () => {
+    assert.equal(shiftedOne("'A1':Q1!C3"), "'A2':Q1!C4");
+    assert.equal(shiftedOne("SUM(A1.foo:End!foo)", "Data!"), "SUM(Data!A2.foo:End!foo)");
+    assert.equal(shiftedOne("'A1':End!foo"), "'A2':End!foo");
+  });
+
   it("a name before `!=`, the engine's not-equal", () => {
     assert.equal(shiftedOne("C2!=100", "Data!"), "Data!C3!=100");
     assert.equal(shiftedOne("Q1!=A1"), "Q2!=A2");
@@ -49,6 +56,8 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("'A1''B2'!C3"), "'A1''B2'!C4");
     assert.equal(shiftedOne("😀😀'Data A1'!A1"), "😀😀'Data A1'!A2");
     assert.equal(shiftedOne(`'Data A1'!A1&"😀😀"`), `'Data A1'!A2&"😀😀"`);
+    assert.equal(shiftedOne('\uD800"A1"+B2', "Data!"), '\uD800"A1"+Data!B3');
+    assert.equal(shiftedOne("\uD800Q1!B2+\uD800'Data A1'!C2"), "\uD800Q1!B3+\uD800'Data A1'!C3");
     assert.equal(shiftedOne("'A1'!B2+'Q1:Q3'!C3"), "'A1'!B3+'Q1:Q3'!C4");
     assert.equal(shiftedOne(`'a"b A1'!B2+C3`), `'a"b A1'!B3+C4`);
   });
@@ -73,6 +82,8 @@ describe("shiftRelativeRows still moves cells", () => {
     assert.equal(shiftedOne(`SUM(T[Q'#1])+C2+LEN("'!")+D2`, "Data!"), `SUM(T[Q'#1])+Data!C3+LEN("'!")+Data!D3`);
     assert.equal(shiftedOne("T[A1!]"), "T[A2!]");
     assert.equal(shiftedOne(`T["A1"]+B2`, "Data!"), `T["A1"]+Data!B3`);
+    assert.equal(shiftedOne("[+T[A1!]+C2", "Data!"), "[+T[Data!A2!]+Data!C3");
+    assert.equal(shiftedOne(`[+T[Q'#1]+C2+LEN("'!")+D2`, "Data!"), `[+T[Q'#1]+Data!C3+LEN("'!")+Data!D3`);
     assert.equal(shiftedOne(`'abc "A1" B2`), `'abc "A1" B3`);
   });
 });

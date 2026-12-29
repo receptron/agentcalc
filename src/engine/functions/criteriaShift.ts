@@ -6,14 +6,15 @@
 import { followsNameCharacter, NAME_CHARACTERS, WORD_CHARACTERS } from "../nameCharacters";
 import { isCellLikeSpanEnd, UNQUOTED_SHEET_NAME } from "../sheetReference";
 import { endOfExcelLiteral } from "../stringLiterals";
-import { closingBracket } from "../structuredReferenceSyntax";
 
 // A cell reference outside a string: not part of a longer name (`LOG10(`), a number (`1E5`) or a
 // `$`-anchored token, and not a function call.
 const CELL_REFERENCE = new RegExp(String.raw`(?<![${NAME_CHARACTERS}$])(\$?[A-Za-z]{1,3})(\$?)(\d+)(?![${WORD_CHARACTERS}(])`, "gu");
 const BARE_SHEET_NAME = new RegExp(UNQUOTED_SHEET_NAME, "uy");
 const SPACES = /\s*/y;
-const HIGH_SURROGATE = /[\uD800-\uDBFF]/;
+const SURROGATE_PAIR = /[\uD800-\uDBFF][\uDC00-\uDFFF]/y;
+// What a 3-D span's `!` is followed by where the engine reads the span: a cell, an area, whole columns or rows.
+const SPAN_AREA = /\$?[A-Za-z]{1,3}\$?\d+|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+/y;
 
 const QUOTE = '"';
 const APOSTROPHE = "'";
@@ -30,15 +31,15 @@ interface WrittenName {
 }
 
 /** Where the formula is being read, with what is read once and looked up after: where each `'` would
- *  close a name, each bare name by its start, each span's second end by where its first ends, and the
- *  table brackets being read (`'` an escape there) or whether a `[` can still close. */
+ *  close a name, where each table bracket closes, each bare name by its start, each span's second end by
+ *  where its first ends, and the end of the table brackets being read (`'` an escape there). */
 interface Scan {
   at: number;
   closingApostrophes: readonly number[];
+  closingBrackets: ReadonlyMap<number, number>;
   bareNames: Map<number, WrittenName | null>;
   spanEnds: Map<number, WrittenName | null>;
   bracketEnd: number;
-  bracketsClose: boolean;
 }
 
 /** For each UTF-16 offset, the `'` that would close a name being read there: the first `'` at or after
@@ -49,6 +50,23 @@ function closingApostrophes(formula: string): number[] {
     const doubled = formula[index] === APOSTROPHE && formula[index + 1] === APOSTROPHE;
     closing[index] = formula[index] !== APOSTROPHE ? (closing[index + 1] ?? -1) : doubled ? (closing[index + 2] ?? -1) : index;
   });
+  return closing;
+}
+
+/** Where each `[` closes, nested brackets paired inside out and `'` escaping the next character inside
+ *  them (`T[Q'#1]`); a `[` that never closes is left out. One pass. */
+function closingBrackets(formula: string): Map<number, number> {
+  const closing = new Map<number, number>();
+  const open: number[] = [];
+  const state = { escaped: false };
+  Array.from({ length: formula.length }, (_unused, index) => index).forEach((index) => {
+    const char = formula[index];
+    if (state.escaped) state.escaped = false;
+    else if (char === "[") open.push(index);
+    else if (open.length > 0 && char === APOSTROPHE) state.escaped = true;
+    else if (char === "]") closing.set(open.pop() ?? -1, index);
+  });
+  closing.delete(-1);
   return closing;
 }
 
@@ -82,19 +100,25 @@ function pastSpaces(formula: string, at: number): number {
   return at + (SPACES.exec(formula)?.[0].length ?? 0);
 }
 
+/** Whether a span's area starts at `at`, as the engine reads one. */
+function readsSpanArea(formula: string, at: number): boolean {
+  SPAN_AREA.lastIndex = at;
+  return SPAN_AREA.test(formula);
+}
+
 /** The second end of a 3-D span whose first ends at `at` (` : End` before `!`), read once per place, or null. */
 function spanEndAfter(formula: string, at: number, scan: Scan): WrittenName | null {
   const known = scan.spanEnds.get(at);
   if (known !== undefined) return known;
   const colon = pastSpaces(formula, at);
   const last = formula[colon] === SPAN ? sheetNameAt(formula, pastSpaces(formula, colon + 1), scan) : null;
-  const read = last !== null && isSheetEnd(formula, last.end) && isSpanEnd(formula, last) ? last : null;
+  const read = last !== null && isSheetEnd(formula, last.end) && isSpanEnd(formula, last) && readsSpanArea(formula, last.end + 1) ? last : null;
   scan.spanEnds.set(at, read);
   return read;
 }
 
 /** The end of the sheet qualifier at the scan's place, without its `!`, or -1: a name before `!`
- *  (`Q1!`, `'Data A1'!`), or a 3-D span the engine reads (`Jan:Mar!`, `'Data A1' : End!`; not `Q1:Q3!`). */
+ *  (`Q1!`, `'Data A1'!`), or a 3-D span the engine reads, before its area (`Jan:Mar!B2`, `'Data A1' : End!B2`; not `Q1:Q3!B2`). */
 function qualifierEnd(formula: string, scan: Scan): number {
   const first = sheetNameAt(formula, scan.at, scan);
   if (first === null) return -1;
@@ -104,22 +128,22 @@ function qualifierEnd(formula: string, scan: Scan): number {
 }
 
 /** The index past the character at `at`, a surrogate pair kept together. */
-const pastCharacter = (formula: string, at: number): number => (HIGH_SURROGATE.test(formula[at] ?? "") && formula.length > at + 1 ? at + 2 : at + 1);
+function pastCharacter(formula: string, at: number): number {
+  SURROGATE_PAIR.lastIndex = at;
+  return SURROGATE_PAIR.test(formula) ? at + 2 : at + 1;
+}
 
-/** Notes the table brackets opening at the scan's place, read as code with `'` an escape (`T[Q'#1]`);
- *  past a `[` that never closes, later ones are not searched again. */
-function enterBrackets(formula: string, scan: Scan): void {
-  if (formula[scan.at] !== "[" || scan.at < scan.bracketEnd || !scan.bracketsClose) return;
-  const close = closingBracket(formula, scan.at);
-  if (close === -1) scan.bracketsClose = false;
-  else scan.bracketEnd = close + 1;
+/** Notes the table brackets opening at the scan's place, read as code with `'` an escape (`T[Q'#1]`). */
+function enterBrackets(scan: Scan): void {
+  const close = scan.at < scan.bracketEnd ? undefined : scan.closingBrackets.get(scan.at);
+  if (close !== undefined) scan.bracketEnd = close + 1;
 }
 
 /** The piece at the scan's place: quoted text and, outside table brackets, a sheet qualifier are kept as
  *  written; anything else is one character of code. */
 function pieceAt(formula: string, scan: Scan): { kept: boolean; end: number } {
   if (formula[scan.at] === QUOTE) return { kept: true, end: endOfExcelLiteral(formula, scan.at) };
-  enterBrackets(formula, scan);
+  enterBrackets(scan);
   const qualifier = scan.at < scan.bracketEnd ? -1 : qualifierEnd(formula, scan);
   return qualifier === -1 ? { kept: false, end: pastCharacter(formula, scan.at) } : { kept: true, end: qualifier };
 }
@@ -127,7 +151,14 @@ function pieceAt(formula: string, scan: Scan): { kept: boolean; end: number } {
 /** Whether each offset of `formula` is kept as written. One pass, each piece read once. */
 function keptOffsets(formula: string): boolean[] {
   const kept = new Array<boolean>(formula.length).fill(false);
-  const scan: Scan = { at: 0, closingApostrophes: closingApostrophes(formula), bareNames: new Map(), spanEnds: new Map(), bracketEnd: 0, bracketsClose: true };
+  const scan: Scan = {
+    at: 0,
+    closingApostrophes: closingApostrophes(formula),
+    closingBrackets: closingBrackets(formula),
+    bareNames: new Map(),
+    spanEnds: new Map(),
+    bracketEnd: 0,
+  };
   while (scan.at < formula.length) {
     const piece = pieceAt(formula, scan);
     kept.fill(piece.kept, scan.at, piece.end);
