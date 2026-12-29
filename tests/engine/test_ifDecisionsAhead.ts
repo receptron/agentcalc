@@ -29,41 +29,46 @@ function operandIn(call: string, text: string, kind: ArrayOperandKind = "call"):
 const decided = (call: string, lifted: readonly ArrayOperand[] = [operandIn(call, LATER)]): string[] =>
   conditionsDecidedAhead(call, lifted, TESTS).map(({ start, end }) => call.slice(start, end));
 
+// Each call with the conditions it decides ahead of the later drawing INDEX.
+const DECIDED: readonly (readonly [string, string[]])[] = [
+  [`SMALL(IF(RAND()<0.5,{1;2},{3;4}),${LATER})`, ["RAND()<0.5"]],
+  [`MATCH(1,IF(RAND()<0.5,{1;2},{2;1}),${LATER})`, ["RAND()<0.5"]],
+  [`MATCH(ABS(1),IF(0.5>RAND(),{1;2},{2;1}),${LATER})`, ["0.5>RAND()"]],
+  [`SMALL( IF( RAND() >= 1E-1 ,{1;2},{3;4}) ,${LATER})`, ["RAND() >= 1E-1"]],
+  [`SMALL((IF(RAND()<>-.5,{1;2},{3;4})),${LATER})`, ["RAND()<>-.5"]],
+  [`SMALL(IF(RAND()=RAND(),{1;2}),${LATER})`, ["RAND()=RAND()"]],
+  [`SMALL(if(rand()<=0.5,"a",),${LATER})`, ["rand()<=0.5"]],
+  [`F(IF(RAND()<0.5,1,2),IF(RAND()<0.2,3,4),${LATER})`, ["RAND()<0.5", "RAND()<0.2"]],
+];
+
+// Another choice, or an IF the rule does not permit: nothing is decided ahead.
+const UNDECIDED: readonly string[] = [
+  `SMALL(CHOOSE(1+(RAND()<0.5),{1;2},{3;4}),${LATER})`,
+  `SMALL(IFS(RAND()<0.5,{1;2},TRUE,{3;4}),${LATER})`,
+  `SMALL(IFERROR(IF(RAND()<0.5,{1;2}),0),${LATER})`,
+  `SMALL(XIF(RAND()<0.5,{1;2},{3;4}),${LATER})`,
+  `SMALL(IF(RAND()*2<1,{1;2},{3;4}),${LATER})`,
+  `SMALL(IF(RANDBETWEEN(1,2)<2,{1;2},{3;4}),${LATER})`,
+  `SMALL(IF(NOT(RAND()<0.5),{1;2},{3;4}),${LATER})`,
+  `SMALL(IF((RAND()<0.5),{1;2},{3;4}),${LATER})`,
+  `SMALL(IF(RAND()<A1,{1;2},{3;4}),${LATER})`,
+  `SMALL(IF(0.2<0.5,{1;2},{3;4}),${LATER})`,
+  `SMALL(IF(RAND()<0.5<1,{1;2},{3;4}),${LATER})`,
+  `SMALL(IF(RAND(),{1;2},{3;4}),${LATER})`,
+  `SMALL(IF(RAND()<0.5,{1;2}+RAND(),{3;4}),${LATER})`,
+  `SMALL(IF(RAND()<0.5,A1:A2,{3;4}),${LATER})`,
+  `SMALL(IF(RAND()<0.5,LET(x,1,x),{3;4}),${LATER})`,
+  `SMALL(IF(RAND()<0.5,{1;2},{3;4})+0,${LATER})`,
+  `SMALL(IF(RAND()<0.5,{1;2},{3;4}) IF(TRUE,1),${LATER})`,
+];
+
 describe("conditionsDecidedAhead", () => {
   it("decides a drawing IF condition written before a later drawing call operand", () => {
-    const cases: readonly (readonly [string, string[]])[] = [
-      [`SMALL(IF(RAND()<0.5,{1;2},{3;4}),${LATER})`, ["RAND()<0.5"]],
-      [`MATCH(1,IF(RAND()<0.5,{1;2},{2;1}),${LATER})`, ["RAND()<0.5"]],
-      [`MATCH(ABS(1),IF(0.5>RAND(),{1;2},{2;1}),${LATER})`, ["0.5>RAND()"]],
-      [`SMALL( IF( RAND() >= 1E-1 ,{1;2},{3;4}) ,${LATER})`, ["RAND() >= 1E-1"]],
-      [`SMALL((IF(RAND()<>-.5,{1;2},{3;4})),${LATER})`, ["RAND()<>-.5"]],
-      [`SMALL(IF(RAND()=RAND(),{1;2}),${LATER})`, ["RAND()=RAND()"]],
-      [`SMALL(if(rand()<=0.5,"a",),${LATER})`, ["rand()<=0.5"]],
-      [`F(IF(RAND()<0.5,1,2),IF(RAND()<0.2,3,4),${LATER})`, ["RAND()<0.5", "RAND()<0.2"]],
-    ];
-    cases.forEach(([call, expected]) => assert.deepEqual(decided(call), expected, call));
+    DECIDED.forEach(([call, expected]) => assert.deepEqual(decided(call), expected, call));
   });
 
   it("decides nothing for another choice, or another condition", () => {
-    [
-      `SMALL(CHOOSE(1+(RAND()<0.5),{1;2},{3;4}),${LATER})`,
-      `SMALL(IFS(RAND()<0.5,{1;2},TRUE,{3;4}),${LATER})`,
-      `SMALL(IFERROR(IF(RAND()<0.5,{1;2}),0),${LATER})`,
-      `SMALL(XIF(RAND()<0.5,{1;2},{3;4}),${LATER})`,
-      `SMALL(IF(RAND()*2<1,{1;2},{3;4}),${LATER})`,
-      `SMALL(IF(RANDBETWEEN(1,2)<2,{1;2},{3;4}),${LATER})`,
-      `SMALL(IF(NOT(RAND()<0.5),{1;2},{3;4}),${LATER})`,
-      `SMALL(IF((RAND()<0.5),{1;2},{3;4}),${LATER})`,
-      `SMALL(IF(RAND()<A1,{1;2},{3;4}),${LATER})`,
-      `SMALL(IF(0.2<0.5,{1;2},{3;4}),${LATER})`,
-      `SMALL(IF(RAND()<0.5<1,{1;2},{3;4}),${LATER})`,
-      `SMALL(IF(RAND(),{1;2},{3;4}),${LATER})`,
-      `SMALL(IF(RAND()<0.5,{1;2}+RAND(),{3;4}),${LATER})`,
-      `SMALL(IF(RAND()<0.5,A1:A2,{3;4}),${LATER})`,
-      `SMALL(IF(RAND()<0.5,LET(x,1,x),{3;4}),${LATER})`,
-      `SMALL(IF(RAND()<0.5,{1;2},{3;4})+0,${LATER})`,
-      `SMALL(IF(RAND()<0.5,{1;2},{3;4}) IF(TRUE,1),${LATER})`,
-    ].forEach((call) => assert.deepEqual(decided(call), [], call));
+    UNDECIDED.forEach((call) => assert.deepEqual(decided(call), [], call));
   });
 
   it("decides nothing where another argument before the later operand may answer anew", () => {
