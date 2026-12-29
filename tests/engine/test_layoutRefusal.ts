@@ -202,14 +202,25 @@ describe("BYROW and BYCOL over a reference too large to lay out (#937)", () => {
 
   it("calls BYROW's and BYCOL's LAMBDA once at the first line before refusing, as MAP's at its first element", () => {
     assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,~))"), { answer: "#REF!", draws: 0 });
-    assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,RAND()))"), { answer: NUM, draws: 1 });
-    assert.deepEqual(builtIn("=BYCOL(@,LAMBDA(c,RAND()))"), { answer: NUM, draws: 1 });
-    // The LAMBDA draws only when handed exactly the first line, whole: S holds 0 then 1 in its first row.
-    const firstRow = "AND(ROWS(r)=1,COLUMNS(r)=16384,COUNT(r)=2,SUM(r)=1,INDEX(r,1,2)=1)";
-    const firstColumn = "AND(ROWS(c)=262144,COLUMNS(c)=1,COUNT(c)=1,SUM(c)=0,ISNUMBER(INDEX(c,1,1)))";
+    // B1 holds a value: BYROW and BYCOL ask for no spill room, so the refusal is #NUM!, not MAP's #SPILL!.
+    assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,RAND()))", 1), { answer: NUM, draws: 1 });
+    assert.deepEqual(builtIn("=BYCOL(@,LAMBDA(c,RAND()))", 1), { answer: NUM, draws: 1 });
+    // The LAMBDA draws only when handed exactly the first line, whole and as a reference: S holds 0 then 1 in its first row.
+    const firstRow = "AND(ISREF(r),ROWS(r)=1,COLUMNS(r)=16384,COUNT(r)=2,SUM(r)=1,INDEX(r,1,2)=1)";
+    const firstColumn = "AND(ISREF(c),ROWS(c)=262144,COLUMNS(c)=1,COUNT(c)=1,SUM(c)=0,ISNUMBER(INDEX(c,1,1)))";
     assert.deepEqual(builtIn(`=BYROW(@,LAMBDA(r,IF(${firstRow},RAND(),0)))`), { answer: NUM, draws: 1 });
     assert.deepEqual(builtIn(`=BYCOL(@,LAMBDA(c,IF(${firstColumn},RAND(),0)))`), { answer: NUM, draws: 1 });
     assert.equal(onEmpty("=BYROW(Nope!A1:XFD262144,LAMBDA(r,1))"), "#REF!");
+  });
+
+  it("finds a loop through a cell in neither first line, as the stored cells are read before refusing", () => {
+    const formulas = ["=BYROW(A1:XFD262144,LAMBDA(r,1))", "=BYCOL(A1:XFD262144,LAMBDA(c,1))"];
+    const inB2 = (formula: string): unknown =>
+      new SpreadsheetEngine().calculateWorkbook([{ name: "F", data: [[null], [null, { v: formula }]] }])[0]?.data[1]?.[1];
+    assert.deepEqual(
+      formulas.map(inB2),
+      formulas.map(() => "#REF!"),
+    );
   });
 });
 
