@@ -3,10 +3,14 @@
 // ("Unknown name: __pow" once a `^` came first). The #NAME? message names the user's name, not the
 // engine's power call. The generated check: `a^b`, however spaced, padded or nested, answers what
 // POWER(a, b) answers, as in Excel. It prints its seed; rerun with CALL_SCAN_SEED=<seed>.
+// A name with no "(" after it is passed whole (#939), so a long bare sheet name costs time in step with its length:
+// the scan finds the same calls and unknown names as reading at every index does, over generated text.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { advancedScan, unreadLength } from "../../src/engine/callScan.ts";
+import { advancedScan, callFoundAt, nameAt, unreadLength, type CallFound } from "../../src/engine/callScan.ts";
+import { FUNCTION_NAME_SOURCE, nameStartBefore } from "../../src/engine/functionName.ts";
+import { isCallableName } from "../../src/engine/registry.ts";
 import { unresolvedName } from "../../src/engine/unresolvedName.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { maskStringLiterals } from "../../src/engine/expressionText.ts";
@@ -185,5 +189,132 @@ describe(`a^b answers POWER(a, b) (seed ${seed}; rerun with CALL_SCAN_SEED=${see
       assert.notEqual(actual, "#NAME?", formula);
       assert.equal(actual, expected, `${formula} vs =${power}`);
     });
+  });
+});
+
+describe("nameAt", () => {
+  it("reads a function name as far as it goes, dotted parts included, in either case", () => {
+    assert.deepEqual(nameAt("1+sum(2)", 2), { name: "sum", end: 5 });
+    assert.deepEqual(nameAt("T.DIST.2T(1)", 0), { name: "T.DIST.2T", end: 9 });
+    assert.deepEqual(nameAt("Sheet_1!A1", 0), { name: "Sheet_1", end: 7 });
+    assert.deepEqual(nameAt("A..B(", 0), { name: "A", end: 1 });
+  });
+  it("is null where no name starts: a digit, `_`, `.`, a letter of another script, the end", () => {
+    ["1A", "_A", ".A", "税A", "éA", ""].forEach((text) => assert.equal(nameAt(text, 0), null, text));
+    assert.equal(nameAt("AB", 2), null);
+  });
+});
+
+describe("callFoundAt", () => {
+  it("finds a call of a callable name standing alone", () => {
+    assert.deepEqual(callFoundAt("1+SUM(2)", 2, isCallableName), { call: "SUM" });
+    assert.deepEqual(callFoundAt("STDEV.S(1,2)", 0, isCallableName), { call: "STDEV.S" });
+  });
+  it("finds a called name written inside a longer one, named from its start", () => {
+    assert.deepEqual(callFoundAt("XSUM(1)", 1, isCallableName), { insideName: "XSUM" });
+    assert.deepEqual(callFoundAt("税SUM(1)", 1, isCallableName), { insideName: "税SUM" });
+    assert.deepEqual(callFoundAt("A..B(1)", 3, () => false), { insideName: "A..B" });
+  });
+  it("passes a name with no ( after it whole", () => {
+    assert.deepEqual(callFoundAt("Sheet1!A1", 0, isCallableName), { next: 6 });
+    assert.deepEqual(callFoundAt("SUM (1)", 0, isCallableName), { next: 3 });
+    assert.deepEqual(callFoundAt("A..B(1)", 0, () => false), { next: 1 });
+  });
+  it("reads on by one character past a name it cannot call, or where no name starts", () => {
+    assert.deepEqual(callFoundAt("FOO(1)", 0, () => false), { next: 1 });
+    assert.deepEqual(callFoundAt("1+2", 1, isCallableName), { next: 2 });
+  });
+});
+
+const CALL_AT = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
+
+/** What reading at `at` alone finds, as the scan read before it passed names whole: the reference the property holds to. */
+function foundReadingEveryIndex(text: string, at: number, isCallable: (name: string) => boolean): CallFound {
+  const calledName = CALL_AT.exec(text.slice(at))?.[1];
+  if (calledName === undefined) return { next: at + 1 };
+  const nameStart = nameStartBefore(text, at);
+  if (nameStart < at) return { insideName: text.slice(nameStart, at + calledName.length) };
+  return isCallable(calledName) ? { call: calledName } : { next: at + 1 };
+}
+
+/** The calls and unknown name the scan finds in `text`, each step told by `find`. */
+function scanTrace(text: string, find: (at: number) => CallFound): string[] {
+  const trace: string[] = [];
+  const point = { at: 0 };
+  while (point.at < text.length) {
+    const found = find(point.at);
+    if ("insideName" in found) return [...trace, `unknown ${found.insideName}`];
+    if ("call" in found) trace.push(`${found.call} at ${point.at}`);
+    point.at = "next" in found ? found.next : point.at + 1;
+  }
+  return trace;
+}
+
+const SCAN_PIECES = ["A", "b", "M", "1", "_", ".", "..", "(", ")", "!", "+", " ", "é", "税", "𠮷", "$", "SUM", "sum", "T.DIST", "STDEV.S", "FOO", "X_1", "A1", "Sheet1"];
+const LONGEST_SCAN_TEXT = 30;
+const LONGEST_RUN = 40;
+const RUN_CHANCE = 0.15;
+const SCAN_TRIALS = 400;
+const callableNames: readonly [string, (name: string) => boolean][] = [
+  ["the registry's", isCallableName],
+  ["every", () => true],
+  ["no", () => false],
+];
+
+/** Pieces of names, calls and operators, a piece now and then repeated into a long run. */
+function scanText(random: Random): string {
+  const piece = (): string => pick(random, SCAN_PIECES).repeat(random() < RUN_CHANCE ? 1 + Math.floor(random() * LONGEST_RUN) : 1);
+  return Array.from({ length: 1 + Math.floor(random() * LONGEST_SCAN_TEXT) }, piece).join("");
+}
+
+describe(`callFoundAt over generated text (seed ${seed}; rerun with CALL_SCAN_SEED=${seed})`, () => {
+  callableNames.forEach(([label, isCallable]) => {
+    it(`finds what reading at every index finds, with ${label} name callable`, () => {
+      forTrials(seed, SCAN_TRIALS, (random) => {
+        const text = scanText(random);
+        const expected = scanTrace(text, (at) => foundReadingEveryIndex(text, at, isCallable));
+        assert.deepEqual(scanTrace(text, (at) => callFoundAt(text, at, isCallable)), expected, text);
+      });
+    });
+  });
+});
+
+const SHEET_PIECES = ["M", "Sheet", "a", "Z9", "_", ".", "1", "é", "税", "X_1", "SUM", "T.DIST", "FOO"];
+const LONGEST_SHEET_PIECES = 5;
+const SHEET_TRIALS = 60;
+
+/** A sheet name Excel takes unquoted: a letter first, then any of the pieces. */
+const sheetName = (random: Random): string =>
+  ["S", ...Array.from({ length: Math.floor(random() * LONGEST_SHEET_PIECES) }, () => pick(random, SHEET_PIECES))].join("");
+
+/** The answers of `formulas` in a sheet beside one named `name` holding a number and an error. */
+function answersBeside(name: string, formulas: readonly string[]): unknown[] {
+  const sheets = [
+    { name: "Main", data: [formulas.map((v) => ({ v }))] },
+    { name, data: [[{ v: "3" }, { v: "=1/0" }]] },
+  ];
+  return new SpreadsheetEngine().calculateWorkbook(sheets)[0]?.data[0] ?? [];
+}
+
+describe(`a bare sheet name answers what the quoted one does (seed ${seed}; rerun with CALL_SCAN_SEED=${seed})`, () => {
+  it("in references, ranges and calls over them, for the sheet there and for one missing", () => {
+    forTrials(seed, SHEET_TRIALS, (random) => {
+      const name = sheetName(random);
+      const named = random() < 0.5 ? name : `${name}X`;
+      const written = (sheet: string): string[] => [`=${sheet}!A1`, `=SUM(${sheet}!A1:B1)`, `=IFERROR(${sheet}!B1,7)`, `=LEN("${name}")+${sheet}!A1`];
+      assert.deepEqual(answersBeside(named, written(name)), answersBeside(named, written(`'${name}'`)), name);
+    });
+  });
+});
+
+const LONG_NAME_LENGTH = 100_000;
+const GENEROUS_MS = 5_000;
+
+describe("a long bare sheet name", () => {
+  it("is read in time in step with its length, where reading at every index took many times the bound", () => {
+    const started = performance.now();
+    const [answer] = answersBeside("Data", [`=IFERROR(${"M".repeat(LONG_NAME_LENGTH)}!A1,7)`]);
+    assert.equal(answer, 7);
+    assert.ok(performance.now() - started < GENEROUS_MS, `took ${Math.round(performance.now() - started)} ms`);
   });
 });
