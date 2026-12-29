@@ -49,7 +49,8 @@ other draw). So no call within any range argument of an enclosing reader is deci
 place the map lacks (COUNTUNIQUEIFS), and an enclosing call retried over an array (`INT(…)+{1;2}` under IFERROR)
 drawing the decision again; so no call written within any argument of another call is decided. Round 9: a reader is matched only in the cell it is open
 in, so a cell another cell reads answers as it does alone, whatever the caller writes. An inlined LAMBDA argument
-(`LAMBDA(x,x+x)(…)`) is duplicated before any reader opens; it draws twice on main too and is left as it is.
+(`LAMBDA(x,x+x)(…)`) is duplicated before any reader opens; it draws twice on main too and is left as it is. Round 10: each coordinate of the reader's cell is pinned, directly
+(`test_undecidedReaders.ts`) and through a caller on the next row and on another sheet.
 
 A first version read the whole IF ahead into the call's kept operands; SMALL, LARGE and PERCENTILE read a choice by its
 decision, calculating the condition through the handed table reader, so the kept value was never asked for and the

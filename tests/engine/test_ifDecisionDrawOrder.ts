@@ -10,6 +10,8 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 
 const DIVIDING = { name: "D", data: [[{ v: "=1/0" }]] };
+/** A cell of a calculated workbook: its sheet's index and its row, in the first column. */
+type CellPlace = readonly [number, number];
 const DRAWS_READ = 6;
 const SPILL_SIDE = 2;
 
@@ -198,6 +200,38 @@ describe("the readers a call is not decided within", () => {
     };
     const [, alone] = firstRow("1");
     [`"${decided}"`, '""'].forEach((unused) => assert.deepEqual(firstRow(`=IF(TRUE,B1,${unused})`), [alone, alone], unused));
+  });
+
+  it("is decided in a cell on another row or sheet whatever its caller writes", () => {
+    const decided = "SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND()))";
+    const target = `=${decided}&"|"&RAND()`;
+    const unused = `"${decided}"`;
+    const nextRow = (caller: string) => [DIVIDING, { name: "F", data: [[{ v: caller }], [{ v: target }]] }];
+    const otherSheet = (caller: string) => [
+      { name: "D", data: [[{ v: caller }]] },
+      { name: "F", data: [[{ v: target }]] },
+    ];
+    const calledAndAlone = (sheets: (caller: string) => { name: string; data: { v: string }[][] }[], reference: string, at: readonly CellPlace[]) => {
+      const [calling, called] = at.map(
+        ([sheet, row]) =>
+          (workbook: { name: string; data: { v: string }[][] }[]) =>
+            cellAt(new SpreadsheetEngine().calculateWorkbook(workbook)[sheet]?.data ?? [], row, 0),
+      );
+      const alone = called?.(sheets("1"));
+      assert.deepEqual(
+        [calling, called].map((read) => read?.(sheets(`=IF(TRUE,${reference},${unused})`))),
+        [alone, alone],
+        reference,
+      );
+    };
+    calledAndAlone(nextRow, "A2", [
+      [1, 0],
+      [1, 1],
+    ]);
+    calledAndAlone(otherSheet, "F!A1", [
+      [0, 0],
+      [1, 0],
+    ]);
   });
 
   it("is decided again once the reader around it is left", () => {
