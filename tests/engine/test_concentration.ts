@@ -416,7 +416,7 @@ describe("concentration measures over a choice that is not a stable reference", 
     assert.ok(Math.abs(Number(theilT) - 0.05889151782819174) < 1e-15);
     assert.equal(dropped, theilT);
     const [notAvailable, empty] = valuesOn([sheet], ["=HHI(TAKE(S!A1:XFD262144,NA()))", "=HHI(DROP(S!A1:XFD262144,262144))"]);
-    assert.deepEqual([notAvailable, empty], ["#ERROR!", "#ERROR!"]);
+    assert.deepEqual([notAvailable, empty], ["#NUM!", "#NUM!"]);
   });
 
   it("read LORENZ and ABC.CLASS over a slice as over the range it names", () => {
