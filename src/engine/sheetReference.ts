@@ -41,6 +41,12 @@ export function endOfQuotedSheetName(text: string, start: number): number {
   return text[close + 1] === "'" ? endOfQuotedSheetName(text, close + 1) : close + 1;
 }
 
+// An unquoted name that is a cell reference is one: Excel writes such a sheet name in quotes.
+const CELL_LIKE = /^\$?[A-Za-z]{1,3}\$?\d+$/;
+
+/** Whether an unquoted name written as an end of a 3-D span reads as a cell instead (`Q1` of `Q1:Q3!B2`). */
+export const isCellLikeSpanEnd = (name: string): boolean => CELL_LIKE.test(name);
+
 const UNQUOTED_SHEET_NAME_AT = new RegExp(UNQUOTED_SHEET_NAME, "uy");
 const SHEET_NAME_END_AT = new RegExp(String.raw`(?::${UNQUOTED_SHEET_NAME})?!`, "uy");
 const CONTINUES_NAME = new RegExp(`[${UNQUOTED_SHEET_NAME_CHARACTERS}]`, "u");
