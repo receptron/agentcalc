@@ -1,10 +1,13 @@
 /**
- * A reference SUBTOTAL or AGGREGATE reads, cut around the cells it leaves out (subtotalRanges.ts), its places past the
- * sheet asked once per row, so the cost is bounded by the sheet's cells and the reference's rows.
+ * What tells SUBTOTAL and AGGREGATE the places past the sheet of a reference they cut (subtotalRanges.ts), so the
+ * cost is bounded by the sheet's cells and the reference's rows.
  */
 import type { FunctionContext } from "../registry";
-import { rangesWithout } from "../subtotalRanges";
+import type { PastSheet } from "../subtotalRanges";
 
-/** `ref` as the ranges of the cells `isSkipped` keeps. */
-export const keptRanges = (ref: string, isSkipped: (cellRef: string) => boolean, context: FunctionContext): string[] =>
-  rangesWithout(ref, isSkipped, context.evaluatorContext?.blankPastSheet?.(ref) ?? null);
+/** `ref`'s places past the sheet as the context tells them, the cell being calculated asked apart; null when it cannot. */
+export function pastSheetOf(ref: string, context: FunctionContext): PastSheet | null {
+  const blankAt = context.evaluatorContext?.blankPastSheet?.(ref) ?? null;
+  const here = context.currentCell;
+  return blankAt === null ? null : { blankAt, apart: here === undefined ? null : { row: here.row + 1, col: here.col } };
+}

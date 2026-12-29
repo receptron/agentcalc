@@ -1,4 +1,4 @@
-# fix: SUBTOTAL and AGGREGATE ask the places past the sheet once per row (#936)
+# fix: SUBTOTAL and AGGREGATE ask the places past the sheet once per row (part of #936)
 
 ## Problem
 
@@ -11,16 +11,28 @@ the sparse read, so the cost was one check per place.
 
 A place past the sheet holds no formula, value or error, and reading it calculates nothing, once no table can still
 spill into it (`EvaluatorContext.blankPastSheet`, the test the row-local reads already use). Such a place is left
-out only by its row's hiding, so every such place of a row is left out exactly as the first one is.
+out only by its row's hiding, so every such place of a row is left out exactly as the first one is, except the cell
+being calculated, which is never left out (it can be past the sheet when it lies on a namesake sheet, so it is always
+asked on its own).
+
+## Scope
+
+Only a reference on a sheet that exists and into which no table can still spill. Where a table is pending (the calling
+formula itself on its own sheet, a SEQUENCE above-left of the reference) each check has side effects in the spill
+tracker (a read noted per place for a table being calculated, a probe that calculates), so every place is still asked
+as before; bounding that needs an area-level note in the spill tracker. A missing sheet is also still asked place by
+place (`blankPastSheet` answers null for it). Both stay on #936.
 
 ## Change
 
 - `subtotalRanges.ts` `rangesWithout(ref, isSkipped, blankAt)`: per row, when `blankAt` holds at the row's last place
   (so no table can spill into the row up to there), the first place past the sheet is found by bisection and the
-  places from it on are asked once, at that first place. Every other place is asked as before, in the same order,
-  and the ranges handed on are the same strings. With no `blankAt` every place is asked.
-- `functions/keptSubtotalRanges.ts` `keptRanges`: hands `rangesWithout` the context's `blankPastSheet`; SUBTOTAL and
-  AGGREGATE (both forms) go through it.
+  places from it on are asked once, at that first place, split around the cell being calculated. Every other place
+  is asked as before, in the same order, and the ranges handed on are the same strings. With no `pastSheet` every
+  place is asked. The checks run directly under `Array.some`, so a chain of AGGREGATE cells reading each other holds
+  no more stack per cell than before.
+- `functions/keptSubtotalRanges.ts` `pastSheetOf`: the context's `blankPastSheet` and the cell being calculated;
+  SUBTOTAL and AGGREGATE (both forms) hand it to `rangesWithout`.
 
 The cost is now bounded by the sheet's cells plus the reference's rows. Where a cell is left out, the reference is
 still cut row by row as before (one range per kept run of a row), so the handed-on reads, and so the answers, are
