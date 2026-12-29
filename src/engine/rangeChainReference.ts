@@ -5,7 +5,7 @@
  */
 
 import { calledReferenceOf } from "./answeredReferences";
-import { drawnEndName, rangeChainCallEnds, type ChainEnd } from "./rangeChainCallEnds";
+import { drawnEndName, isDrawnRangeChain, rangeChainCallEnds, type ChainEnd } from "./rangeChainCallEnds";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { isFormulaError } from "./formulaError";
@@ -63,12 +63,19 @@ export function rangeChainReference(arg: string, context: EvaluatorContext): str
 /** `args` of the call `name` with each range chain ending at a reference call that the call reads whenever it is called
  *  written as its reference or error code, read now, left to right: only up to the first other argument that may draw, so every draw keeps its
  *  written turn, and none an argument read only when needed holds (a choice's branch, a LET or LAMBDA); none where an
- *  argument names a missing sheet. */
+ *  argument names a missing sheet, or no chain draws (`rangeChainReader`). */
 export function withRangeChainsRead(name: string, args: readonly string[], context: EvaluatorContext): string[] {
   // A sheet the workbook lacks fails the whole call before any argument is read.
-  if (args.some((arg) => namesMissingSheet(arg, context.sheetNames))) return [...args];
+  if (rangeChainReader(args, context) === undefined || args.some((arg) => namesMissingSheet(arg, context.sheetNames))) return [...args];
   const readable = args.map((arg, place) => !readsArgumentWhenNeeded(name, place) && rangeChainCallEnds(arg) !== null);
   const barrier = args.findIndex((arg, place) => readable[place] !== true && !answersAlikeAhead(arg));
   const readsAt = (place: number): boolean => readable[place] === true && (barrier === -1 || place < barrier);
   return args.map((arg, place) => (readsAt(place) ? (rangeChainReference(arg, context) ?? arg) : arg));
+}
+
+/** How the readers of a call with arguments `args` read a range chain argument in its turn (`rangeChainReference`):
+ *  only a call with a drawn chain among its arguments, whose other chains beside it the evaluator no longer reads ahead;
+ *  undefined for any other call, whose chains are read as before. */
+export function rangeChainReader(args: readonly string[], context: EvaluatorContext): ((arg: string) => string | null) | undefined {
+  return args.some(isDrawnRangeChain) ? (arg) => rangeChainReference(arg, context) : undefined;
 }

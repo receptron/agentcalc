@@ -56,8 +56,8 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
     assert.deepEqual(answerOf(`=SUM(RAND(),${range})`, [HIGH, LOW]), { answer: 1.9, draws: 2 });
     assert.deepEqual(answerOf(`=SUM(${range},RAND())`, [HIGH, LOW]), { answer: 6.1, draws: 2 });
     assert.deepEqual(answerOf(`=SUM(${range},${range})`, [HIGH, LOW]), { answer: 7, draws: 2 });
-    // Two ends that each draw are left as on main: which draws first is the evaluator's own order to settle.
-    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,2)):INDEX(A1:A4,IF(RAND()<0.5,3,4)))", [HIGH, LOW]), { answer: "#VALUE!", draws: 2 });
+    // Two ends that each draw are read left to right (A2:A3).
+    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,2)):INDEX(A1:A4,IF(RAND()<0.5,3,4)))", [HIGH, LOW]), { answer: 5, draws: 2 });
   });
 
   it("keeps a failed pick's error as the written pick has it", () => {
@@ -116,47 +116,47 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
     assert.deepEqual([...READS_INDEX_ENDS].sort(), listed.sort());
   });
 
-  it("leaves the call as before where an argument names a missing sheet or an earlier one draws", () => {
+  it("reads the call as the decided formula where an argument names a missing sheet or an earlier one draws", () => {
     const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
     assert.deepEqual(answerOf(`=IFERROR(SUM(Missing!A1,${range}),RAND())`, [HIGH, LOW]), { answer: HIGH, draws: 1 });
     assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),OFFSET(A1,INT(2*RAND()),0))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
     assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),A2:INDEX(A1:A4,1+INT(2*RAND())))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
-    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,1+INT(2*RAND())):INDEX(A1:A4,2-INT(2*RAND())),IF(TRUE,0,0))", [HIGH, LOW]), { answer: 1, draws: 2 });
+    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,1+INT(2*RAND())):INDEX(A1:A4,2-INT(2*RAND())),IF(TRUE,0,0))", [HIGH, LOW]), { answer: 2, draws: 2 });
   });
 });
 
-describe("an INDEX range end left as before (#823)", () => {
-  it("leaves a chain naming a sheet or a union, with two INDEX ends, or a nested reference call beside a draw as before", () => {
+describe("an INDEX range end read in its turn beyond the whole-cell reading (#823)", () => {
+  it("reads a chain naming a sheet or a union, with two INDEX ends, or a nested reference call beside a draw as the decided formula", () => {
     const failed = "INDEX(A1:A4,9):INDEX(A1:A4,1+INT(2*RAND()))";
     const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
     const cases: readonly (readonly [string, readonly number[], CellValue, number])[] = [
-      ["=COUNTA(Missing!A1:INDEX(Missing!A1:A4,IF(RAND()<0.5,1,3)))", [HIGH], 1, 1],
-      ["=SUM(S!A1:INDEX(A1:A4,IF(RAND()<0.5,1,3)))", [HIGH], "#VALUE!", 1],
-      ["=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,3)):INDEX(S!A1:A4,1))", [HIGH], "#VALUE!", 1],
-      ["=SUM(A1:INDEX(A1:A4,SUM(A1:INDEX(A1:A4,1+INT(RAND()*2)))),IF(TRUE,0,0),RAND())", [HIGH, LOW], "#VALUE!", 2],
-      [`=COUNTA(${failed},${range})`, [HIGH, LOW, 0.6, 0.2], 2, 2],
-      [`=COUNTA(${failed})`, [HIGH], 1, 1],
-      [`=IFERROR(SUM(LARGE(${failed},IF(TRUE,{1;2;3},0))),RAND())`, [HIGH, LOW, 0.6, 0.2], 0.2, 4],
+      ["=COUNTA(Missing!A1:INDEX(Missing!A1:A4,IF(RAND()<0.5,1,3)))", [HIGH], "#REF!", 1],
+      ["=SUM(S!A1:INDEX(A1:A4,IF(RAND()<0.5,1,3)))", [HIGH], 6, 1],
+      ["=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,3)):INDEX(S!A1:A4,1))", [HIGH], 6, 1],
+      ["=SUM(A1:INDEX(A1:A4,SUM(A1:INDEX(A1:A4,1+INT(RAND()*2)))),IF(TRUE,0,0),RAND())", [HIGH, LOW], 6.1, 2],
+      [`=COUNTA(${failed},${range})`, [HIGH, LOW, 0.6, 0.2], 4, 1],
+      [`=COUNTA(${failed})`, [HIGH], 1, 0],
+      [`=IFERROR(SUM(LARGE(${failed},IF(TRUE,{1;2;3},0))),RAND())`, [HIGH, LOW, 0.6, 0.2], 0.9, 1],
       ["=COUNTA(INDEX(A1:A4,9):INDEX(A1:A4,IF(RAND()<0.5,1,3)))+RAND()", [HIGH, LOW], 1.9, 1],
-      [`=COUNTA(${range},S!A1:INDEX(A1:A4,3))`, [HIGH], 2, 1],
-      [`=COUNTA(A1:OFFSET(A1,2,0),${range})`, [HIGH], 2, 1],
-      [`=SUM(LARGE(${range},{1;2}))`, [HIGH, LOW], "#VALUE!", 2],
-      ["=SUM(LARGE(SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))),{1;1}))+RAND()", [HIGH, LOW, 0.6], "#VALUE!", 2],
-      [`=PRODUCT(${range},TRIMRANGE(A1:A4))`, [HIGH], "#VALUE!", 1],
-      [`=COUNTA((TRIMRANGE(A1:A4)),${range})`, [HIGH], 5, 1],
-      [`=COUNTA(A1:OFFSET (A1,2,0),${range})`, [HIGH], 2, 1],
-      ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),TRUE))", [HIGH], "#VALUE!", 1],
-      ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),true))", [HIGH], "#VALUE!", 1],
-      [`=COUNTA(${range},A1:INDEX((A1:A2,A3:A4),0))`, [HIGH], 2, 1],
-      [`=COUNTA(A1:INDEX((A1:A2,A3:A4),0),${range})`, [HIGH], 2, 1],
-      [`=COUNTA(${range},A1:INDEX((A1:A4),0))`, [HIGH], 2, 1],
-      [`=SUM(${range},true)`, [HIGH], "#VALUE!", 1],
-      [`=SUM(${range},A1:INDEX(A1:A4,IF(1,3,1),true))`, [HIGH], "#VALUE!", 1],
+      [`=COUNTA(${range},S!A1:INDEX(A1:A4,3))`, [HIGH], 6, 1],
+      [`=COUNTA(A1:OFFSET(A1,2,0),${range})`, [HIGH], 6, 1],
+      [`=SUM(LARGE(${range},{1;2}))`, [HIGH, LOW], "#NUM!", 2],
+      ["=SUM(LARGE(SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))),{1;1}))+RAND()", [HIGH, LOW, 0.6], 7.6, 3],
+      [`=PRODUCT(${range},TRIMRANGE(A1:A4))`, [HIGH], 144, 1],
+      [`=COUNTA((TRIMRANGE(A1:A4)),${range})`, [HIGH], 7, 1],
+      [`=COUNTA(A1:OFFSET (A1,2,0),${range})`, [HIGH], 4, 1],
+      ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),TRUE))", [HIGH], 6, 1],
+      ["=SUM(A1:INDEX(A1:A4,IF(RAND()<1,3,1),true))", [HIGH], 6, 1],
+      [`=COUNTA(${range},A1:INDEX((A1:A2,A3:A4),0))`, [HIGH], 5, 1],
+      [`=COUNTA(A1:INDEX((A1:A2,A3:A4),0),${range})`, [HIGH], 5, 1],
+      [`=COUNTA(${range},A1:INDEX((A1:A4),0))`, [HIGH], 7, 1],
+      [`=SUM(${range},true)`, [HIGH], 7, 1],
+      [`=SUM(${range},A1:INDEX(A1:A4,IF(1,3,1),true))`, [HIGH], 12, 1],
       [`=SUM(Missing!A1,${range})`, [HIGH], "#REF!", 0],
-      [`=SUM(A1:INDEX(A1:A4,1/0,A1:INDEX(A1:A4,2)),${range})`, [HIGH], "#VALUE!", 1],
-      [`=SUM(${range},A1:INDEX(A1:A4,1/0,A1:INDEX(A1:A4,2)))`, [HIGH], "#VALUE!", 1],
-      ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], "#VALUE!", 2],
-      ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], "#VALUE!", 4],
+      [`=SUM(A1:INDEX(A1:A4,1/0,A1:INDEX(A1:A4,2)),${range})`, [HIGH], "#DIV/0!", 1],
+      [`=SUM(${range},A1:INDEX(A1:A4,1/0,A1:INDEX(A1:A4,2)))`, [HIGH], "#DIV/0!", 1],
+      ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], 6, 2],
+      ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], 7, 4],
     ];
     cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(answerOf(formula, draws), { answer, draws: count }, formula));
   });
