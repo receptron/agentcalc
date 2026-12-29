@@ -50,6 +50,11 @@ const CALLS: readonly (readonly [string, string, string, string])[] = [
   ["VLOOKUP(1,%T,%O,FALSE)", "{1,7;2,8}", "{3,7;4,8}", "SORT(1+0*RAND())"],
   ["HLOOKUP(1,%T,%O,FALSE)", "{1,2;7,8}", "{3,4;7,8}", "SORT(1+0*RAND())"],
   ["SMALL(%T,%O)", "{1;2}", "{3;4}", "INDEX({1;2}+0*RAND(),0)"],
+  ["QUARTILE(%T,%O)", "{1;2;3;4}", "{5;6;7;8}", "SORT(2+0*RAND())"],
+  ["QUARTILE.INC(%T,%O)", "{1;2;3;4}", "{5;6;7;8}", "SORT(2+0*RAND())"],
+  ["QUARTILE.EXC(%T,%O)", "{1;2;3;4}", "{5;6;7;8}", "SORT(2+0*RAND())"],
+  ["PERCENTILE.INC(%T,%O)", "{1;2;3;4}", "{5;6;7;8}", "SORT(0.25+0.5*RAND())"],
+  ["PERCENTILE.EXC(%T,%O)", "{1;2;3;4}", "{5;6;7;8}", "SORT(0.25+0.5*RAND())"],
 ];
 
 const written = (call: string, table: string, option: string): string => `=${call.replace("%T", table).replace("%O", option)}&"|"&RAND()`;
@@ -90,8 +95,8 @@ describe("a drawing IF table and a later argument the lift probe reads", () => {
 
 // IFs the rule does not permit answer as on main, each value pinned from main's source: a condition overflowing to
 // #NUM!, an IF of one or four arguments, a later argument that is not a whole argument or may fail, a scalar or
-// reference branch, branches of two shapes, another lifted argument, a drawing argument after the later one, and INDEX,
-// whose row read through LET answers one cell where the written call spills it.
+// reference branch, branches of two shapes, another lifted argument, a drawing argument after the later one, INDEX,
+// whose row read through LET answers one cell where the written call spills it, and a call read by COUNTBLANK.
 describe("an IF the rule does not decide ahead", () => {
   it("answers and draws as on main", () => {
     const cases: readonly (readonly [string, string])[] = [
@@ -112,6 +117,9 @@ describe("an IF the rule does not decide ahead", () => {
       ['=MATCH(ABS(1),IF(RAND()<0.5,{1;2},{2;1}),ABS(INDEX(0*RAND()+{0},1)))&"|"&RAND()', `2|${String(THIRD_DRAW)}`],
       ['=SMALL(IF(RAND()<0.5,{1,2;3,4}+RAND()+{5,6;7,8},{3,4;5,6;7,8}),SORT(1+0*RAND()))&"|"&RAND()', `3|${String(THIRD_DRAW)}`],
       [`=SMALL({1;2},SORT(${"0+".repeat(6500)}1+0*RAND()))`, "1"],
+      ['=IFERROR(COUNTBLANK(SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(2-2*RAND()))),99)&"|"&RAND()', `0|${String(THIRD_DRAW)}`],
+      ['=IFERROR(COUNTBLANK(SMALL(IF(RAND()<0.5,{#N/A;2},{3;4}),SORT(1+0*RAND()))),99)&"|"&RAND()', `0|${String(THIRD_DRAW)}`],
+      ['=IFERROR(COUNTBLANK(MATCH(9,IF(RAND()<0.5,{1;2},{3;4}),SORT(0*RAND()))),99)&"|"&RAND()', `99|${String(THIRD_DRAW)}`],
     ];
     cases.forEach(([formula, expected]) => assert.equal(String(answer(formula)), expected, formula));
   });

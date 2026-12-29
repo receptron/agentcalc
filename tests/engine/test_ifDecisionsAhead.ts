@@ -7,7 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/functions/index.ts";
-import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "../../src/engine/ifDecisionsAhead.ts";
+import { conditionsDecidedAhead, undecidedArgumentsOf, withConditionsDecided, type DecisionTests } from "../../src/engine/ifDecisionsAhead.ts";
 import type { ArrayOperand, ArrayOperandKind } from "../../src/engine/arrayExpression.ts";
 import { answersAlikeOnce } from "../../src/engine/liftedOnce.ts";
 import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
@@ -153,5 +153,19 @@ describe("withConditionsDecided", () => {
   it("leaves the call as written without a condition", () => {
     assert.equal(withConditionsDecided("SMALL({1;2},1)", [], []), "SMALL({1;2},1)");
     assert.equal(withConditionsDecided("", [], [true]), "");
+  });
+});
+
+describe("undecidedArgumentsOf", () => {
+  it("names the arguments of a COUNTBLANK written whole", () => {
+    assert.deepEqual(undecidedArgumentsOf(`COUNTBLANK(SMALL(${TABLE},${LATER}))`), [`SMALL(${TABLE},${LATER})`]);
+    assert.deepEqual(undecidedArgumentsOf(` countblank( A1:A3 ) `), ["A1:A3"]);
+    assert.deepEqual(undecidedArgumentsOf(`(COUNTBLANK(SMALL(${TABLE},${LATER})))`), [`SMALL(${TABLE},${LATER})`]);
+  });
+
+  it("names none for any other formula", () => {
+    ["", "COUNTBLANK", `COUNTBLANK(A1)+1`, `COUNTBLANK(A1`, `COUNTA(SMALL(${TABLE},${LATER}))`, `XCOUNTBLANK(A1)`, `IFERROR(COUNTBLANK(A1),0)`].forEach(
+      (formula) => assert.deepEqual(undecidedArgumentsOf(formula), [], formula),
+    );
   });
 });

@@ -116,6 +116,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { enterUndecidingReader, isUndecidedArgument, leaveUndecidingReader } from "./undecidedReaders";
 import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
 import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
 import { blankedLiterals, percentAsDivision } from "./percentOperator";
@@ -328,6 +329,7 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
   const reading = namedReading(writtenFormula, givenContext);
   if ("answer" in reading) return reading.answer;
   const opened = evaluationOpened(reading);
+  const readerOpened = enterUndecidingReader(reading.resolved);
   try {
     // Calls, then references, read in sequence here, and the call answered: a frame calling them would stay under each.
     const read = callsEvaluated(spreadUnionArguments(reading.resolved, opened.answer), reading.written, reading.context);
@@ -341,6 +343,7 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
     }
     return calledAnswer(read.call, answer);
   } finally {
+    if (readerOpened) leaveUndecidingReader();
     evaluationClosed(opened);
   }
 }
@@ -489,7 +492,7 @@ const DECISION_TESTS: DecisionTests = { answersAlike: answersAlikeOnce };
 
 /** `call` with the IF conditions `conditionsDecidedAhead` names calculated now, ahead of its lift over `lifted`. */
 function withIfDecisionsAhead(call: string, lifted: readonly ArrayOperand[], context: EvaluatorContext): string {
-  const spans = conditionsDecidedAhead(call, lifted, DECISION_TESTS);
+  const spans = isUndecidedArgument(call) ? [] : conditionsDecidedAhead(call, lifted, DECISION_TESTS);
   if (spans.length === 0) return call;
   return withConditionsDecided(
     call,

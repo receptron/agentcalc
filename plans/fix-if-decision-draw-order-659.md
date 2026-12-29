@@ -20,7 +20,9 @@ IFS, SWITCH, IFERROR, …) and every other drawing argument read ahead of the pr
   `MATCH`, `XMATCH`, `VLOOKUP`, `HLOOKUP`); each decided argument one IF written whole as `IF(condition, array, array)`,
   the condition one comparison of `RAND()` and finite number literals (a logical, never an error or a table), the two
   arrays constants of one shape; the call's only lifted operand a whole argument written once, after them, and written
-  so it cannot fail; every other argument answering alike. `withConditionsDecided` writes each condition as the logical
+  so it cannot fail; every other argument answering alike; and the call not written as an argument of `COUNTBLANK`
+  (`undecidedArgumentsOf`, opened per reader in `undecidedReaders.ts`), which reads it as a range: a decided call
+  failing there fails it, where the LET form counts none. `withConditionsDecided` writes each condition as the logical
   it answered.
 - `succeedingOperand.ts` (pure) `isSucceedingOperand`: `SORT(sum)` or `INDEX(sum, 0 or 1)`, the sum built from `+`,
   `-` and `*` over `RAND()`, bounded number literals and at most one numeric array constant.
@@ -37,7 +39,8 @@ errs, branches of two shapes spill differently, and a drawing argument after the
 Round 3 narrowed the list: a later operand that fails is calculated again by the caller that catches it, so the
 decision was drawn again; another lifted operand failing first stopped the call before either draw; INDEX's row read
 through LET answers one cell where the written call spills it; and a brace pair around anything else passed for a
-constant.
+constant. Round 4: a drawing element hidden in a brace pair, and a recursive operand scan. Round 5: COUNTBLANK around a
+decided call; the owner chose to leave a call read by COUNTBLANK as on main.
 
 A first version read the whole IF ahead into the call's kept operands; SMALL, LARGE and PERCENTILE read a choice by its
 decision, calculating the condition through the handed table reader, so the kept value was never asked for and the

@@ -5,8 +5,9 @@
  * answering one value for one value read; each decided argument one IF written whole as `IF(condition, array, array)`,
  * the condition one comparison of RAND() and finite number literals and the two arrays constants of one shape; the
  * operand the call's only lifted one, a whole argument written once, after them, and written so it cannot fail
- * (`isSucceedingOperand`); every other argument answering alike. Anything else, another choice included, is calculated
- * as before. This rejects some formulas that would be safe, on purpose. Pure.
+ * (`isSucceedingOperand`); every other argument answering alike; and the call not written as an argument of a reader
+ * of UNDECIDING_READERS (`undecidedArgumentsOf`). Anything else, another choice included, is calculated as before. This
+ * rejects some formulas that would be safe, on purpose. Pure.
  */
 import { argumentStarts, wholeCallIn } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
@@ -26,6 +27,8 @@ export interface ConditionSpan {
 }
 
 const IF_NAME = /^IF$/i;
+// COUNTBLANK reads its argument as a range: a decided call failing there fails it, where LET-bound arguments count none.
+const UNDECIDING_READERS = new Set(["COUNTBLANK"]);
 const OPERAND = String.raw`\s*(RAND\(\s*\)|[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?)\s*`;
 // One comparison of a draw and finite number literals: it answers a logical, never an error or a table.
 const COMPARISON = new RegExp(String.raw`^${OPERAND}(?:<=|>=|<>|<|>|=)${OPERAND}$`, "i");
@@ -124,3 +127,12 @@ export function conditionsDecidedAhead(call: string, lifted: readonly ArrayOpera
 /** `call` with each condition in `spans` written as the logical `decided` holds for it. */
 export const withConditionsDecided = (call: string, spans: readonly ConditionSpan[], decided: readonly boolean[]): string =>
   spans.reduceRight((text, { start, end }, at) => `${text.slice(0, start)}${decided[at] === true ? "TRUE" : "FALSE"}${text.slice(end)}`, call);
+
+/** The arguments of `formula` whose calls are not decided ahead, as written: those of a reader of UNDECIDING_READERS
+ *  that `formula` is, whole; none for any other formula. */
+export function undecidedArgumentsOf(formula: string): string[] {
+  const whole = wholeCallIn(formula.trim());
+  const open = whole?.call.indexOf("(") ?? -1;
+  if (whole === null || !UNDECIDING_READERS.has(whole.call.slice(0, open).trim().toUpperCase())) return [];
+  return parseFunctionArgs(whole.call.slice(open + 1, -1)).map((arg) => arg.trim());
+}
