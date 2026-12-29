@@ -38,6 +38,13 @@ export function spilledAnswer(formula: string, rows: number, cols: number): (Cel
   return Array.from({ length: rows }, (_, row) => Array.from({ length: cols }, (_cell, col) => data[ROWS + row]?.[col] ?? null));
 }
 
+/** An evaluator context any read of which fails the test. */
+export const readsNothing = {
+  getCellValue: () => assert.fail("read"),
+  getRangeValues: () => assert.fail("read"),
+  evaluateFormula: () => assert.fail("evaluated"),
+};
+
 export const expectAnswers = (cases: readonly (readonly [string, CellValue])[]): void =>
   cases.forEach(([formula, expected]) => assert.deepEqual(answer(formula), expected, formula));
 

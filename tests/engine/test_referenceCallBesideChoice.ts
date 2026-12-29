@@ -10,7 +10,7 @@ import { closingBracket, closingBrackets, referenceCallAnswer, resolveReferenceC
 import { codeUnits } from "../../src/engine/codeUnits.ts";
 import { resolveChoiceRanges } from "../../src/engine/choiceRanges.ts";
 import { cellAt } from "./cellAccess.ts";
-import { B2_A11, GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
+import { B2_A11, GRID, answer, expectAnswers, readsNothing } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const DRAWS = 4;
@@ -215,7 +215,7 @@ describe("a reference call left for the piece holding it, or for its own evaluat
       ['=OFFSET(LET(x,"a",x),0,0)', "#VALUE!"],
       ["=OFFSET(INDEX(IF(TRUE,A1:A3),2),1,0)", "#VALUE!"],
       ["=OFFSET(IF(TRUE,A1),1,0)", 11],
-      ["=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))", "#VALUE!"],
+      ["=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))", 2],
       ["=OFFSET(IF(TRUE,A1),0,0,IF(RAND()<0.5,0,0))", "#REF!"],
       ["=OFFSET(IF(RAND()<0.5,5,A1),0,0)", "#VALUE!"],
     ]);
@@ -238,11 +238,6 @@ describe("a reference call left for the piece holding it, or for its own evaluat
 
 describe("text the resolver leaves unread beside a choosing call", () => {
   it("reads nothing for a call an argument read only when needed holds, in either pass", () => {
-    const readsNothing = {
-      getCellValue: () => assert.fail("read"),
-      getRangeValues: () => assert.fail("read"),
-      evaluateFormula: () => assert.fail("evaluated"),
-    };
     [
       "IF(FALSE,SUM(A1:INDEX(A1:A3,2)),1)",
       "IF(FALSE,A1:OFFSET(A1,1,0),1)",

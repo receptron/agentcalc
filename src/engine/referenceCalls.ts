@@ -59,6 +59,7 @@ import { isDrawingOffsetBase, isDrawingOffsetCall } from "./drawingOffsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
+import { computedOffsetsResolveAhead, withComputedOffsetsResolved } from "./computedOffsetResolution";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
@@ -742,10 +743,12 @@ export function resolveReferenceCalls(writtenFormula: string, context: Evaluator
   const formula = context.unreadFallbacksAsBase?.(writtenFormula) ?? writtenFormula;
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
-  if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
-  const withIndexRanges = INDEX_CALL_NAMED.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
+  if (namesChoice && !readsAheadBesideChoice(formula, blanked, context, referenceOf)) return formula;
+  const computed = namesChoice && referenceOf !== undefined ? withComputedOffsetsResolved(formula, context, referenceOf) : formula;
+  if (computed === null) return formula;
+  const withIndexRanges = INDEX_CALL_NAMED.test(computed) ? resolveIndexRanges(computed, context, namesChoice) : computed;
   const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, { referenceOf, readWholeRange });
-  return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
+  return resolved === withIndexRanges && computed === formula ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
 /** Whether the call starting at a position of `formula` is left as written for now, to be read when the piece holding it
@@ -760,10 +763,13 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
 /** Whether a formula naming a choosing call or LET (`blanked` its literal-blanked text) has its reference calls read
  *  ahead at all. Only when it names one, answers alike each time (the engine evaluates rewritten text again, so a draw
  *  read ahead could change which draw each call takes), hands no function that may answer anew to a helper by name,
- *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
- *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
-const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
-  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) && readsCallsAhead(formula, blanked);
+ *  and every OFFSET whose reference a call computes is one computedOffsetRule.ts permits, read through `referenceOf`
+ *  (any other such base, read ahead or once a nested rewrite has taken the formula's choosing call, may name no
+ *  reference where OFFSET's own evaluation answers the error it gives). */
+const readsAheadBesideChoice = (formula: string, blanked: string, context: EvaluatorContext, referenceOf: ReferenceOf | undefined): boolean =>
+  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
+  answersAlikeReadAhead(formula, blanked) &&
+  (!computesAnOffsetBase(blanked) || (referenceOf !== undefined && computedOffsetsResolveAhead(formula, blanked, context)));
 
 const readsCallsAhead = (formula: string, blanked: string): boolean => !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
 
