@@ -77,7 +77,9 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
   it("answers empty, malformed and catcher-free text as written", () => {
     unchanged(["", " ", "(", ")", ",", "IFERROR", "IFERROR(", "Missing!", "Missing!A1", "SUM(Missing!A1,1)", "#REF!", "'", '"']);
   });
+});
 
+describe("withCaughtMissingCellsAsErrors over long formulas", () => {
   it("reads deep and wide formulas without overflowing", () => {
     const DEPTH = 10_000;
     const deep = `${"SUM(".repeat(DEPTH)}IFERROR(Missing!A1,1)${")".repeat(DEPTH)}`;
