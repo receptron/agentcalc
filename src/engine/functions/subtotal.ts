@@ -8,7 +8,8 @@ import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { holdsNestedTotal } from "../aggregateOptions";
-import { answerOverNothing, namesCell, rangesWithout, subtotalFunctionName, subtotalSkipsHiddenRows, writtenReferences } from "../subtotalRanges";
+import { answerOverNothing, namesCell, subtotalFunctionName, subtotalSkipsHiddenRows, writtenReferences } from "../subtotalRanges";
+import { keptRanges } from "./keptSubtotalRanges";
 import { leavesRowOut, type FilteringTotal } from "../filteredRows";
 import { numberArg } from "./distribution-args";
 
@@ -27,7 +28,7 @@ const subtotalHandler: FunctionHandler = (args, context) => {
   const isLeftOut = (ref: string): boolean =>
     holdsNestedTotal(context.answeringFormula?.(ref) ?? null) || leavesRowOut(total, context.rowHiding?.(ref) ?? "shown");
   const isSkipped = (ref: string): boolean => !isOwnCell(ref) && isLeftOut(ref);
-  const refs = writtenReferences(args.slice(1)).flatMap((arg) => (isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : [arg]));
+  const refs = writtenReferences(args.slice(1)).flatMap((arg) => (isSoleReference(arg.trim()) ? keptRanges(arg.trim(), isSkipped, context) : [arg]));
   return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });
 };
 
