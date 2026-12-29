@@ -40,7 +40,8 @@ Round 3 narrowed the list: a later operand that fails is calculated again by the
 decision was drawn again; another lifted operand failing first stopped the call before either draw; INDEX's row read
 through LET answers one cell where the written call spills it; and a brace pair around anything else passed for a
 constant. Round 4: a drawing element hidden in a brace pair, and a recursive operand scan. Round 5: COUNTBLANK around a
-decided call; the owner chose to leave a call read by COUNTBLANK as on main.
+decided call; the owner chose to leave a call read by COUNTBLANK as on main. Round 6: that argument is compared as the
+evaluator reads it (outer brackets, unary `+`, logicals and `%` rewritten).
 
 A first version read the whole IF ahead into the call's kept operands; SMALL, LARGE and PERCENTILE read a choice by its
 decision, calculating the condition through the handed table reader, so the kept value was never asked for and the

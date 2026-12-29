@@ -120,6 +120,9 @@ describe("an IF the rule does not decide ahead", () => {
       ['=IFERROR(COUNTBLANK(SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(2-2*RAND()))),99)&"|"&RAND()', `0|${String(THIRD_DRAW)}`],
       ['=IFERROR(COUNTBLANK(SMALL(IF(RAND()<0.5,{#N/A;2},{3;4}),SORT(1+0*RAND()))),99)&"|"&RAND()', `0|${String(THIRD_DRAW)}`],
       ['=IFERROR(COUNTBLANK(MATCH(9,IF(RAND()<0.5,{1;2},{3;4}),SORT(0*RAND()))),99)&"|"&RAND()', `99|${String(THIRD_DRAW)}`],
+      ["=COUNTBLANK(SMALL(IF(RAND()<+0.5,{1;2},{3;4}),SORT(2-2*RAND())))", "0"],
+      ['=IFERROR(COUNTBLANK((SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(2-2*RAND())))),99)&"|"&RAND()', `0|${String(THIRD_DRAW)}`],
+      ['=IFERROR(COUNTBLANK( ( SMALL(IF(RAND()<50%,{1;2},{3;4}),SORT(+2-2*RAND())) ) ),99)&"|"&RAND()', `0|${String(THIRD_DRAW)}`],
     ];
     cases.forEach(([formula, expected]) => assert.equal(String(answer(formula)), expected, formula));
   });
