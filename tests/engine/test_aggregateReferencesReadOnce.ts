@@ -313,14 +313,22 @@ describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells
   });
 
   it("reads a calculation reading a cell after the options, which may win a spill first, as on main", () => {
-    const data = [row("=AGGREGATE(9,C1,ISERROR(B2))", "", "=SEQUENCE(2,1,4)"), row("", "=SEQUENCE(1,2,10)")];
-    assert.deepEqual(
-      sheetOf(data).data.map((cells) => cells.slice(0, 3).map(String)),
-      [
-        ["1", "", "4"],
-        ["", "#SPILL!", "5"],
-      ],
-    );
+    [
+      ["ISERROR(B2)", "1"],
+      ['IFERROR(1B2,"2")', "2"],
+      ['IFERROR(1.B2,"2")', "2"],
+      ['IFERROR(1$B$2,"2")', "2"],
+    ].forEach(([arg, expected]) => {
+      const data = [row(`=AGGREGATE(9,C1,${arg})`, "", "=SEQUENCE(2,1,4)"), row("", "=SEQUENCE(1,2,10)")];
+      assert.deepEqual(
+        sheetOf(data).data.map((cells) => cells.slice(0, 3).map(String)),
+        [
+          [expected, "", "4"],
+          ["", "#SPILL!", "5"],
+        ],
+        arg,
+      );
+    });
   });
 
   it("reports the choice's failure, or its loop, before a refusal or a later argument's failure", () => {

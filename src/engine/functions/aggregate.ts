@@ -244,12 +244,11 @@ const WRITTEN_NUMBER = /^\s*\d+\s*$/;
 const writesReferenceForm = (text: string | undefined): boolean =>
   text !== undefined && WRITTEN_NUMBER.test(text) && aggregateFunctionName(Number(text)) !== null && !takesArrayAndK(Number(text));
 
-// A reference form known from its text binds its planned arguments before the options are read, as LET binding them does.
-const aggregateHandler: FunctionHandler = (written, context) =>
-  writesReferenceForm(written[0]) ? withPlanHeld(written, context, (args) => aggregateRead(args, context, false)) : aggregateRead(written, context, true);
-
-/** AGGREGATE with its function and options numbers read, its planned arguments bound after them where `plansAfter`. */
-function aggregateRead(written: string[], context: FunctionContext, plansAfter: boolean): FormulaValue {
+// A reference form known from its text binds its planned arguments before the options are read, as LET binding them
+// does. The numbers are read here, not through `aggregateRead`: each frame a cell's AGGREGATE holds shortens a cell chain.
+const aggregateHandler: FunctionHandler = (written, context) => {
+  const writtenPlan = writesReferenceForm(written[0]) ? drawnPlan(written, LEADING_ARGS) : null;
+  if (writtenPlan !== null && writtenPlan.length > 0) return withPlanHeld(written, writtenPlan, context, (held) => aggregateRead(held, context));
   const functionNumber = numberArg(written, context, 0);
   if (isSpreadsheetErrorValue(functionNumber)) return functionNumber;
   const optionsNumber = numberArg(written, context, 1);
@@ -257,14 +256,24 @@ function aggregateRead(written: string[], context: FunctionContext, plansAfter: 
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const call = { functionNumber, optionsNumber, context };
   if (takesArrayAndK(functionNumber)) return aggregateOver(call, withReaderK(written));
-  return plansAfter ? withPlanHeld(written, context, (args) => aggregateOver(call, args)) : aggregateOver(call, written);
+  const places = writtenPlan ?? drawnPlan(written, LEADING_ARGS);
+  return places.length === 0 ? aggregateOver(call, written) : withPlanHeld(written, places, context, (held) => aggregateOver(call, held));
+};
+
+/** AGGREGATE over arguments already bound, its function number written as a reference form's: its numbers read, then
+ *  the call. */
+function aggregateRead(written: string[], context: FunctionContext): FormulaValue {
+  const functionNumber = numberArg(written, context, 0);
+  if (isSpreadsheetErrorValue(functionNumber)) return functionNumber;
+  const optionsNumber = numberArg(written, context, 1);
+  if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
+  if (aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
+  return aggregateOver({ functionNumber, optionsNumber, context }, written);
 }
 
-/** `calculate` over the arguments with each one `drawnPlan` plans bound as LET binds it: each drawn argument, a bound
- *  value or a drawn choice's decider calculated once in written order, held for the length of the calculation. */
-function withPlanHeld(args: string[], context: FunctionContext, calculate: (held: string[]) => FormulaValue): FormulaValue {
-  const places = drawnPlan(args, LEADING_ARGS);
-  if (places.length === 0) return calculate(args);
+/** `calculate` over the arguments with each planned place bound as LET binds it: each drawn argument, a bound value or
+ *  a drawn choice's decider calculated once in written order, held for the length of the calculation. */
+function withPlanHeld(args: string[], places: readonly DrawnPlace[], context: FunctionContext, calculate: (held: string[]) => FormulaValue): FormulaValue {
   return withHoldingScope((holdValue) => {
     const held = new Map(places.map((place) => [place.index, heldArgument(place, args, context, holdValue)]));
     return calculate(args.map((arg, index) => held.get(index) ?? arg));

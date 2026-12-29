@@ -24,14 +24,18 @@ holding its value ahead of the call in written order (`aggregateHandler`). It no
 
 - it is a call (`mayAnswerReference`) and not a sole reference: a plain value written in the call is still refused
   with `#VALUE!` (`AGGREGATE(9,4,A1:A2,2)`, `"2"`, `A1&""`), as Excel's recorded answers have it;
-- it answers alike when read again (`evaluatesAlike` with built-ins only): no draw, clock or workbook function;
+- it answers alike when read again (`evaluatesAlike` with built-ins only): no draw, clock call (`NOW`, `TODAY`) or workbook function;
 - it is within Excel's nesting limit, hands no callback and calls only kept built-ins (no Database function);
 - it reads no cell and can answer only a value (`readsNoCell`): outside a range, spill, sheet, union or callable choice,
-  every name it writes is a logical word or a call of a built-in in a category that calculates from the values it is
-  handed alone (Mathematical, Text, Logical, Statistical, Engineering, Financial, Date & Time), and no reference,
+  every name it writes is a logical word or a call of a built-in in a category that reads no cell it is not handed
+  (Mathematical, Text, Logical, Statistical, Engineering, Financial, Date & Time), and no reference,
   `INDIRECT` or chart; for one `LET` call, each part with its names read as values, and no union. The rule lists what
   is permitted, so Information (`CELL("contents")`, `INFO`, `ISREF`, `T`), Lookup & Reference (`CHOOSE`, `INDEX`),
-  Database and uncategorised functions are turned away, some of them safe, by choice.
+  Database and uncategorised functions are turned away, some of them safe, by choice. A number run straight into a
+  name (`1B2`, `1.B2`, `1$B$2`, `1E5`) is turned away too: the name scan skips it, and the evaluator may read a cell.
+  These calls may read the clock (a yearless date text such as `YEAR("July 20")` takes the current year). That is
+  exempt by decision: the clock answers the same whenever in the calculation it is read, so binding ahead changes no
+  answer, and `LET` binding the same text reads it the same way.
 
 Such an argument has no effect but its value: it reads no cell, so binding it ahead of the options and the other
 arguments decides no spill and no other cell's answer. A failing call in it now reports its diagnostic in written
