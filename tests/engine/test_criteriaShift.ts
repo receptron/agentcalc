@@ -24,6 +24,12 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("[Book1]Q1!B2"), "[Book1]Q1!B3");
   });
 
+  it("a range whose ends each name the sheet, or a chain of ranges, is cells, not a 3-D span", () => {
+    assert.equal(shiftedOne("SUM(Plain!A1:Plain!A1)"), "SUM(Plain!A2:Plain!A2)");
+    assert.equal(shiftedOne("Q1!B2:Q1!B3", "Data!"), "Q1!B3:Q1!B4");
+    assert.equal(shiftedOne("A1:B1:Plain!C1"), "A2:B2:Plain!C2");
+  });
+
   it("a quoted sheet name, with an apostrophe written twice or a quote inside", () => {
     assert.equal(shiftedOne("'Data A1'!$A$1>0"), "'Data A1'!$A$1>0");
     assert.equal(shiftedOne("'It''s A1'!A1", "Data!"), "'It''s A1'!A2");
@@ -43,17 +49,25 @@ describe("shiftRelativeRows still moves cells", () => {
     assert.equal(shiftedOne(`"it's"&A1`, "Data!"), `"it's"&Data!A2`);
     assert.equal(shiftedOne("'My Sheet'!A1+B2", "Data!"), "'My Sheet'!A2+Data!B3");
   });
+
+  it("past a table column's escaped apostrophe, and an apostrophe that quotes no sheet", () => {
+    assert.equal(shiftedOne("SUM(T[Q'#1])+C2", "Data!"), "SUM(T[Q'#1])+Data!C3");
+    assert.equal(shiftedOne("T[Q'#1]+'Data A1'!C2"), "T[Q'#1]+'Data A1'!C3");
+    assert.equal(shiftedOne("A1&'B2"), "A2&'B3");
+  });
 });
 
 const COLUMNS = ["A", "Q", "R", "AB", "XFD"] as const;
 const LAST_ROW = 20;
 const SHEETS = ["Q1", "A1", "R1C1", "XFD1048576", "Data", "Q1:Q3", "'Data A1'", "'It''s A1'", "'A1'", "'Q1:Q3'"] as const;
-const TEXTS = ['"A1"', '"Q1!A1"', `"it's A1"`] as const;
+// A 3-D span after a range's `:` (`A1:Q1:Q3!B2`) reads as the cells main moved, so a range's ends name one sheet each.
+const ONE_SHEET = SHEETS.filter((sheet) => !/^[^']*:/.test(sheet));
+const TEXTS = ['"A1"', '"Q1!A1"', `"it's A1"`, "T[Q'#1]"] as const;
 const JOINS = ["+", ">", "&", ",", " "] as const;
 const MOST_PARTS = 5;
 const MOST_ROWS = 4;
 
-/** A piece of a criterion as written, and as it reads moved down `rows` rows. */
+/** A piece of a criterion as written, and as it reads moved down `rows` rows. A table column is written among the texts, as it holds no cell. */
 interface Part {
   written: string;
   moved: (rows: number) => string;
@@ -66,9 +80,14 @@ function cellPart(random: Random): Part {
   return { written: at(0), moved: at };
 }
 
-function sheetCellPart(random: Random): Part {
-  const [sheet, cell] = [pick(random, SHEETS), cellPart(random)];
+function sheetCellPart(random: Random, sheets: readonly string[] = SHEETS): Part {
+  const [sheet, cell] = [pick(random, sheets), cellPart(random)];
   return { written: `${sheet}!${cell.written}`, moved: (rows) => `${sheet}!${cell.moved(rows)}` };
+}
+
+function qualifiedRangePart(random: Random): Part {
+  const [first, last] = [sheetCellPart(random, ONE_SHEET), sheetCellPart(random, ONE_SHEET)];
+  return { written: `${first.written}:${last.written}`, moved: (rows) => `${first.moved(rows)}:${last.moved(rows)}` };
 }
 
 function rangePart(random: Random): Part {
@@ -81,7 +100,7 @@ function textPart(random: Random): Part {
   return { written: text, moved: () => text };
 }
 
-const partOf = (random: Random): Part => pick(random, [cellPart, sheetCellPart, rangePart, textPart])(random);
+const partOf = (random: Random): Part => pick(random, [cellPart, sheetCellPart, rangePart, qualifiedRangePart, textPart])(random);
 
 describe("shiftRelativeRows over generated criteria", () => {
   const seed = Number(process.env["CRITERIA_SHIFT_SEED"] ?? Date.now() % 1_000_000);
