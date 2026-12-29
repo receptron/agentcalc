@@ -65,29 +65,29 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
   });
 });
 
-describe("IFERROR over a missing sheet where the cell's calculation may draw (#847, #870)", () => {
-  const ERROR_CELL = { name: "Err", data: [[{ v: "=Missing!A1" }]] };
-  const drawnIn = (data: SourceCell[][], at: readonly [number, number], sheets: { name: string; data: SourceCell[][] }[] = []) =>
-    withScriptedDraws([0.9, 0.1], () => {
-      const book = [{ name: "S", data, names: [{ name: "MyDraw", refersTo: "=RAND()" }] }, ...sheets];
-      return new SpreadsheetEngine().calculateWorkbook(book)[0]?.data[at[0]]?.[at[1]] ?? null;
-    });
-  /** What `data` answers and draws with its missing sheet's cell read through a sheet whose A1 holds that reference. */
-  const overErrorCell = (data: SourceCell[][], at: readonly [number, number]) => {
-    const throughErrorCell = (cell: SourceCell): SourceCell =>
-      typeof cell === "object" && cell !== null && "v" in cell && typeof cell.v === "string" ? { v: cell.v.replace(/Missing!\$?A\$?1/g, "Err!A1") } : cell;
-    return drawnIn(
-      data.map((row) => row.map(throughErrorCell)),
-      at,
-      [ERROR_CELL],
-    );
-  };
-  const expectOverErrorCell = (data: SourceCell[][], at: readonly [number, number], label: string): void => {
-    const answered = drawnIn(data, at);
-    assert.notEqual(answered.answer, "#REF!", label);
-    assert.deepEqual(answered, overErrorCell(data, at), label);
-  };
+const ERROR_CELL = { name: "Err", data: [[{ v: "=Missing!A1" }]] };
+const drawnIn = (data: SourceCell[][], at: readonly [number, number], sheets: { name: string; data: SourceCell[][] }[] = []) =>
+  withScriptedDraws([0.9, 0.1], () => {
+    const book = [{ name: "S", data, names: [{ name: "MyDraw", refersTo: "=RAND()" }] }, ...sheets];
+    return new SpreadsheetEngine().calculateWorkbook(book)[0]?.data[at[0]]?.[at[1]] ?? null;
+  });
+/** What `data` answers and draws with its missing sheet's cell read through a sheet whose A1 holds that reference. */
+const overErrorCell = (data: SourceCell[][], at: readonly [number, number]) => {
+  const throughErrorCell = (cell: SourceCell): SourceCell =>
+    typeof cell === "object" && cell !== null && "v" in cell && typeof cell.v === "string" ? { v: cell.v.replace(/Missing!\$?A\$?1/g, "Err!A1") } : cell;
+  return drawnIn(
+    data.map((row) => row.map(throughErrorCell)),
+    at,
+    [ERROR_CELL],
+  );
+};
+const expectOverErrorCell = (data: SourceCell[][], at: readonly [number, number], label: string): void => {
+  const answered = drawnIn(data, at);
+  assert.notEqual(answered.answer, "#REF!", label);
+  assert.deepEqual(answered, overErrorCell(data, at), label);
+};
 
+describe("IFERROR over a missing sheet's cell in a cell that draws, in the shape caughtMissingCells.ts permits (#870)", () => {
   it("answers the issue's rows, drawing once", () => {
     ["=SUM(IFERROR(Missing!A1,1),RAND())", "=IFERROR(Missing!A1,1)+RAND()", "=SUM(IFERROR( 'Missing'!$A$1 ,1),RAND())"].forEach((formula) =>
       assert.deepEqual(drawnIn([[{ v: formula }]], [0, 0]), { answer: 1.9, draws: 1 }, formula),
@@ -122,7 +122,9 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
     ].forEach((formula) => assert.deepEqual(drawnIn([[{ v: formula }]], [0, 0]).answer, "#REF!", formula));
     assert.deepEqual(drawnIn([[{ v: "=LET(IFERROR,RAND(),SUM(IFERROR(Missing!A1,1)))" }]], [0, 0]).answer, "#VALUE!");
   });
+});
 
+describe("IFERROR over a missing sheet where the cell's calculation may draw (#847)", () => {
   it("answers as before through a defined name that draws", () => {
     assert.deepEqual(drawnIn([[{ v: "=SUM(IFERROR(Missing!A1,1),MyDraw)" }]], [0, 0]), { answer: "#REF!", draws: 0 });
     assert.deepEqual(drawnIn([[{ v: "=SUM(IFERROR(Missing!A1,7))" }]], [0, 0]), { answer: 7, draws: 0 });
