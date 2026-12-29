@@ -26,12 +26,17 @@ holding its value ahead of the call in written order (`aggregateHandler`). It no
   with `#VALUE!` (`AGGREGATE(9,4,A1:A2,2)`, `"2"`, `A1&""`), as Excel's recorded answers have it;
 - it answers alike when read again (`evaluatesAlike` with built-ins only): no draw, clock or workbook function;
 - it is within Excel's nesting limit, hands no callback and calls only kept built-ins (no Database function);
-- it can answer only a value, by `isDrawnValue`'s own check without the draw (`answersOnlyValue`, or
-  `letAnswersOnlyValue` for one `LET` call): no range, spill, sheet, union, chart or callable choice, so it never
-  answers a reference.
+- it reads no cell and can answer only a value: every name it writes is a logical or a kept built-in call (no
+  reference, no `INDIRECT`, no chart), outside a range, spill, sheet, union or callable choice (`readsNoCell`; for one
+  `LET` call, each part with its names read as values, and no union).
 
-Such an argument has no effect but its value, so binding it ahead of the other arguments changes only how its value is
-read. A failing call in it now reports its diagnostic in written order, as `LET` binding it does.
+Such an argument has no effect but its value: it reads no cell, so binding it ahead of the options and the other
+arguments decides no spill and no other cell's answer. A failing call in it now reports its diagnostic in written
+order, as `LET` binding it does.
+
+These places are found first, so a drawing argument beside one (`AGGREGATE(9,4,LET(x,"2",x),IF(RAND()<2,"3"))`) is no
+longer turned away because the bound `LET`'s local name reads as a possible callback: both are bound, as `LET` binds
+them.
 
 Functions 14–19 are untouched.
 
@@ -40,7 +45,9 @@ Functions 14–19 are untouched.
 - a choice that writes a reference beside its value (`IF(TRUE,"",A1)`), which `LET` resolves as a reference first;
 - a text calling an unknown function or a call the evaluator refuses for its count (`IFERROR(RAND(1),"2")`), which
   the draw check reads as before;
-- a chart in the argument (`IF(TRUE,SPARKLINE({1,2}))`).
+- a chart in the argument (`IF(TRUE,SPARKLINE({1,2}))`);
+- a calculation reading a cell (`ABS(A1)&""`, `ISERROR(B2)`): read after the options, it may lose a spill the `LET`
+  form wins, so it keeps main's reading.
 
 ## Proof
 

@@ -85,7 +85,6 @@ describe("AGGREGATE over a value-only MAP or BYROW", () => {
       [`AGGREGATE(16,4,${DRAWING},RAND())`, 13.74, 3],
       [`AGGREGATE(14,4,${DRAWING},{1;2})`, 20.8, 4],
       [`AGGREGATE(9,4,MAP({1;2},LAMBDA(v,v)),${DRAWING})`, 33.7, 4],
-      ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),LET(x,1,x))", 13.7, 4],
       ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),SUM(A1:A2)+RAND())", 25.6, 5],
       ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),MAP({1;2},LAMBDA(v,RAND())))", 13.6, 6],
       ["AGGREGATE(9,6,A1:A2,MAP({1;2},LAMBDA(v,2v+RAND())),RAND())", 12.9, 5],

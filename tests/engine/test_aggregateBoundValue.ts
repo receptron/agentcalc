@@ -5,9 +5,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 import { isBoundValue } from "../../src/engine/aggregateDrawnValues.ts";
 import { MAX_BRACKET_DEPTH } from "../../src/engine/drawingFallback.ts";
 import "../../src/engine/index.ts";
+
+/** What `formula` (no `=`) answers with RAND scripted, and the draws it takes. */
+const measured = (formula: string): { answer: unknown; draws: number } => withScriptedDraws([0.1, 0.2, 0.3, 0.4], () => answer(`=${formula}`));
 
 /** `AGGREGATE(f,o,…)` with `arg` written in place of `?`, and the same with `arg` bound by an outer LET. */
 const inlineAndBound = (call: string, arg: string): [string, string] => [`=${call.replaceAll("?", arg)}`, `=LET(z,${arg},${call.replaceAll("?", "z")})`];
@@ -22,7 +26,6 @@ describe("AGGREGATE over a calculated value", () => {
       ["AGGREGATE(1,4,A1:A2,?)", 'IF(TRUE,"2")', 6],
       ["AGGREGATE(2,4,A1:A2,?)", "IF(TRUE,TRUE)", 2],
       ["AGGREGATE(3,4,A1:A2,?)", 'IF(TRUE,"")', 3],
-      ["AGGREGATE(9,4,A1:A2,?)", 'ABS(A1)&""', 12],
       ["AGGREGATE(9,4,A1:A2,?)", 'LET(a,IF(TRUE,"2"),a)', 12],
       ["AGGREGATE(9,4,A1,?,?)", 'UPPER("2")', 1],
       ["AGGREGATE(9,4,A1,?)", 'IF(TRUE,"3",0)', 1],
@@ -40,6 +43,7 @@ describe("AGGREGATE over a calculated value", () => {
       ["=AGGREGATE(9,4,A1:A2,IF(TRUE,NA()))", "#N/A"],
       ["=AGGREGATE(9,6,A1:A2,IF(TRUE,NA()))", 12],
       ["=AGGREGATE(9,4,A1:A2,IF(TRUE,A1))", 13],
+      ['=AGGREGATE(9,4,A1:A2,ABS(A1)&"")', 13],
       ["=AGGREGATE(9,4,A1:A2,2)", "#VALUE!"],
       ['=AGGREGATE(9,4,A1:A2,"2")', "#VALUE!"],
       ['=AGGREGATE(9,4,A1:A2,A1&"")', "#VALUE!"],
@@ -48,19 +52,34 @@ describe("AGGREGATE over a calculated value", () => {
   });
 });
 
+describe("AGGREGATE over a bound value beside a drawing argument", () => {
+  it("binds both, as LET binding them in written order", () => {
+    [
+      ['AGGREGATE(9,4,LET(x,"2",x),IF(RAND()<2,"3"))', 'LET(a,LET(x,"2",x),b,IF(RAND()<2,"3"),AGGREGATE(9,4,a,b))'],
+      ['AGGREGATE(9,4,LET(x,"2",x),MAP({1;2},LAMBDA(v,RAND())))', 'LET(a,LET(x,"2",x),b,MAP({1;2},LAMBDA(v,RAND())),AGGREGATE(9,4,a,b))'],
+      ["AGGREGATE(9,4,A1:A2,MAP({1;2},LAMBDA(v,RAND())),LET(x,1,x))", "LET(a,MAP({1;2},LAMBDA(v,RAND())),b,LET(x,1,x),AGGREGATE(9,4,A1:A2,a,b))"],
+      ['AGGREGATE(9,4,IF(TRUE,"2"),RAND())', 'LET(a,IF(TRUE,"2"),b,RAND(),AGGREGATE(9,4,a,b))'],
+    ].forEach(([inline, bound]) => assert.deepEqual(measured(String(inline)), measured(String(bound)), inline));
+  });
+});
+
 describe("isBoundValue", () => {
   it("takes a call answering alike that can answer only a value", () => {
-    ['IF(TRUE,"2")', 'IFERROR(GCD(1,),"2")', 'ABS(A1)&""', "SEQUENCE(2)", 'LET(a,IF(TRUE,"2"),a)', ' T("x") '].forEach((text) =>
+    ['IF(TRUE,"2")', 'IFERROR(GCD(1,),"2")', 'ABS(-1)&""', "SEQUENCE(2)", 'LET(a,IF(TRUE,"2"),a)', ' T("x") '].forEach((text) =>
       assert.equal(isBoundValue(text), true, text),
     );
   });
 
-  it("turns away a plain value, a reference, a draw, a callback, a chart and a choice that writes a reference", () => {
+  it("turns away a plain value, a cell read, a reference, a draw, a callback, a chart and a choice that writes a reference", () => {
     [
       "",
       "2",
       '"2"',
       'A1&""',
+      'ABS(A1)&""',
+      "ISERROR(B2)",
+      'LET(x,A1,x&"")',
+      "SAMPLE({1;2},1,42)",
       "A1",
       "A1:A2",
       "IF(TRUE,A1)",
