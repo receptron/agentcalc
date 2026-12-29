@@ -3,9 +3,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { missingSheetAreas, withCaughtMissingSheetsShadowed, type MissingSheetArea } from "../../src/engine/caughtMissingReferences.ts";
-import { isShadowSheetName, missingSheetShadows, shadowCovering } from "../../src/engine/missingSheetShadows.ts";
+import { caughtMissingSheetAreas, withCaughtMissingSheetsShadowed, type MissingSheetArea } from "../../src/engine/caughtMissingReferences.ts";
+import { missingSheetShadows, shadowCovering, writesShadowMark } from "../../src/engine/missingSheetShadows.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
+import type { SheetData } from "../../src/engine/types.ts";
 
 const KNOWN = ["S", "Other"];
 const isSheet = (name: string): boolean => KNOWN.some((known) => known.toUpperCase() === name.toUpperCase());
@@ -23,6 +24,9 @@ describe("withCaughtMissingSheetsShadowed", () => {
     assert.equal(shadowed("=IFERROR(1,IFERROR(Missing!A1,2))"), "=IFERROR(1,IFERROR(Shade!A1,2))");
     assert.equal(shadowed("=IFERROR(IF({1,2},Missing!A1,3),4)"), "=IFERROR(IF({1,2},Shade!A1,3),4)");
     assert.equal(shadowed("=IFERROR (Missing!A1,1)"), "=IFERROR (Shade!A1,1)");
+    assert.equal(shadowed("=IFERROR(COUNT(Q1!A1:B2),7)"), "=IFERROR(COUNT(Shade!A1:B2),7)");
+    assert.equal(shadowed("=IFERROR(T[Qty}]+COUNT(Missing!A1),7)"), "=IFERROR(T[Qty}]+COUNT(Shade!A1),7)");
+    assert.equal(shadowed("=IFERROR(IFERROR(Missing!A1,Missing!B1),Missing!C1)"), "=IFERROR(IFERROR(Shade!A1,Shade!B1),Missing!C1)");
   });
 
   it("leaves a reference outside IFERROR's first argument, on a known sheet, or not one sheet's cells as written", () => {
@@ -34,8 +38,14 @@ describe("withCaughtMissingSheetsShadowed", () => {
       "=IFERROR(Missing!A:A,1)",
       "=IFERROR(Missing!1:2,1)",
       "=IFERROR(Missing:Other!A1,1)",
+      "=IFERROR(Other:Missing!A1,1)",
+      "=IFERROR(COUNT(First:Missing!A1),7)",
       "=IFERROR(Missing!A1:Other!B2,1)",
+      "=IFERROR(Other!A1:Missing!B2,1)",
       "=IFERROR([1]Missing!A1,1)",
+      "=IFERROR('[Book.xlsx]Missing'!A1,1)",
+      "=IFERROR(Q1!A1:Q1!B2,1)",
+      "=IFERROR(Q1:Missing!A1,1)",
       '=IFERROR("Missing!A1",1)',
       '=IFERROR(INDIRECT("Missing!A1"),1)',
       "=SUM(Missing!A1)",
@@ -58,8 +68,10 @@ describe("withCaughtMissingSheetsShadowed", () => {
       "=IFERROR(Missing!A1,1)",
     );
   });
+});
 
-  it("keeps the formula's tokens but the sheet names it rewrites, over generated formulas", () => {
+describe("withCaughtMissingSheetsShadowed over generated formulas", () => {
+  it("keeps the formula's tokens but the sheet names it rewrites", () => {
     const parts = ["IFERROR(", "Missing!A1", "Other!B2", ",", ")", "SUM(", "1", "{1,2}", '"x"', "Missing!A1:B2", "+", " "];
     const SEED_STEP = 7919;
     Array.from({ length: 500 }, (_, seed) => {
@@ -73,8 +85,8 @@ describe("withCaughtMissingSheetsShadowed", () => {
   });
 });
 
-describe("missingSheetAreas", () => {
-  it("lists every missing sheet's cells a formula writes, wherever they stand", () => {
+describe("caughtMissingSheetAreas", () => {
+  it("lists every missing sheet's cells IFERROR's first argument writes", () => {
     const area = (sheet: string, startRow: number, endRow: number, startColumn: number, endColumn: number): MissingSheetArea => ({
       sheet,
       startRow,
@@ -82,27 +94,31 @@ describe("missingSheetAreas", () => {
       startColumn,
       endColumn,
     });
-    assert.deepEqual(missingSheetAreas("=SUM(Missing!B3,IFERROR('My Missing'!C2:A1,1),Other!A1)", isSheet), [
-      area("Missing", 3, 3, 2, 2),
+    assert.deepEqual(caughtMissingSheetAreas("=SUM(Missing!B3,IFERROR('My Missing'!C2:A1,1),Other!A1)+IFERROR(Q1!B1,Missing!A9)", isSheet), [
       area("My Missing", 1, 2, 1, 3),
+      area("Q1", 1, 1, 2, 2),
     ]);
   });
 
-  it("lists nothing for no formula, known sheets, spans, whole columns or another workbook", () => {
-    ["", "=", "=1+1", "=Other!A1", "=Missing!A:A", "=Missing:Other!A1", "=[1]Missing!A1", '="Missing!A1"'].forEach((formula) =>
-      assert.deepEqual(missingSheetAreas(formula, isSheet), [], formula),
-    );
+  it("lists nothing uncaught, nor for known sheets, spans, whole columns or another workbook", () => {
+    ["", "=", "=1+1", "=Missing!A1", "=IFERROR(1,Missing!A1)", "=IFERROR(Other!A1,1)", "=IFERROR(Missing!A:A,1)", "=IFERROR(Missing:Other!A1,1)"]
+      .concat(["=IFERROR([1]Missing!A1,1)", "=IFERROR('[B]Missing'!A1,1)", '=IFERROR("Missing!A1",1)', "=LET(f,IFERROR,f(Missing!A1,1))"])
+      .forEach((formula) => assert.deepEqual(caughtMissingSheetAreas(formula, isSheet), [], formula));
   });
 });
 
 describe("missingSheetShadows", () => {
   it("builds one shadow per missing sheet, its cells holding their own reference", () => {
     const shadows = missingSheetShadows([
-      { name: "S", data: [[{ v: "=IFERROR(Missing!B2,1)" }, { v: "=missing!A1" }]], names: [{ name: "N", refersTo: "='My Missing'!A1" }] },
+      {
+        name: "S",
+        data: [[{ v: "=IFERROR(Missing!B2,1)" }, { v: "=IFERROR(missing!A1,1)+Missing!C3" }]],
+        names: [{ name: "N", refersTo: "=IFERROR('My Missing'!A1,1)" }],
+      },
       { name: "Other", data: [[{ v: "=S!A1" }, "text", 5]] },
     ]);
     assert.deepEqual(
-      shadows.map((shadow) => [isShadowSheetName(shadow.name), shadow.data]),
+      shadows.map((shadow) => [writesShadowMark(shadow.name), shadow.data]),
       [
         [true, [[{ v: "=Missing!A1" }], [null, { v: "=Missing!B2" }]]],
         [true, [[{ v: "='My Missing'!A1" }]]],
@@ -113,15 +129,50 @@ describe("missingSheetShadows", () => {
     assert.equal(shadowCovering(shadows, { sheet: "Elsewhere", startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }), null);
   });
 
-  it("builds none for a workbook naming no missing sheet, or only areas too large to build", () => {
+  it("builds none for a workbook catching no missing sheet, one reaching too far to build, or one writing the shadows' mark", () => {
+    const one = (data: SheetData["data"]) => missingSheetShadows([{ name: "S", data }]);
     assert.deepEqual(
       missingSheetShadows([
-        { name: "S", data: [[{ v: "=Other!A1" }, 1, null]] },
+        { name: "S", data: [[{ v: "=IFERROR(Other!A1,1)" }, { v: "=Missing!A1" }, 1, null]] },
         { name: "Other", data: [] },
       ]),
       [],
     );
-    assert.deepEqual(missingSheetShadows([{ name: "S", data: [[{ v: "=SUM(Missing!A1:Z1000)+Missing!A1048576" }]] }]), []);
-    assert.equal(isShadowSheetName("Missing"), false);
+    assert.deepEqual(one([[{ v: "=IFERROR(SUM(Missing!A1:Z1000),1)" }]]), []);
+    assert.deepEqual(one([[{ v: "=IFERROR(Missing!XFD2,1)+IFERROR(Missing!A1,1)" }]]), []);
+    assert.deepEqual(one([[{ v: "=IFERROR(Missing!A1,1)" }, { v: '="\uFFFF"' }]]), []);
+    assert.deepEqual(
+      missingSheetShadows([
+        { name: "S", data: [[{ v: "=IFERROR(Missing!A1,1)" }]] },
+        { name: "\uFFFFMissing", data: [] },
+      ]),
+      [],
+    );
+    assert.equal(writesShadowMark("Missing"), false);
+  });
+});
+
+describe("missingSheetShadows over large or loosely written workbooks", () => {
+  it("builds one shadow however many formulas catch its cells", () => {
+    const MANY = 150_000;
+    const data = Array.from({ length: MANY }, () => [{ v: "=IFERROR(Missing!A1,0)" }]);
+    assert.deepEqual(
+      missingSheetShadows([{ name: "S", data }]).map((shadow) => shadow.data),
+      [[[{ v: "=Missing!A1" }]]],
+    );
+  });
+
+  it("reads the sheets as a calculation does, whatever shape they are written in", () => {
+    // Written past the type, as a caller handing the engine a model's output may.
+    const one = (data: unknown, names?: unknown): number => {
+      const sheet: SheetData = { name: "S", data: [] };
+      Reflect.set(sheet, "data", data);
+      Reflect.set(sheet, "names", names);
+      return missingSheetShadows([sheet]).length;
+    };
+    assert.equal(one([{ v: "=IFERROR(Missing!A1,1)" }, { v: 2 }]), 1);
+    [null, undefined, 5, [[]], []].forEach((data) => assert.equal(one(data, [null, { name: "N", refersTo: "=1" }]), 0));
+    assert.equal(one([[{ v: 1 }]], { name: "N", refersTo: "=IFERROR(Missing!A1,1)" }), 0);
+    assert.equal(one([[{ v: 1 }]], [{ name: "N", refersTo: "=IFERROR(Missing!A1,1)" }]), 1);
   });
 });

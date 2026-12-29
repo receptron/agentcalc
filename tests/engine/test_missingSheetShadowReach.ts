@@ -1,0 +1,95 @@
+// What a missing sheet's shadow (#870) does not reach: references it leaves as written answer as before, no written
+// name reaches a shadow, and a workbook in any shape the engine reads is read alike.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { SheetData } from "../../src/engine/types.ts";
+
+const SHADOW_OF_MISSING = "\uFFFFMissing";
+
+/** What a cell of the first sheet shows, the sheets calculated as a workbook. */
+const shown = (sheets: SheetData[], at: readonly [number, number] = [0, 0]): unknown =>
+  new SpreadsheetEngine().calculateWorkbook(sheets)[0]?.data[at[0]]?.[at[1]];
+const alone = (formula: string): unknown => shown([{ name: "S", data: [[{ v: formula }]] }]);
+const besideFirst = (formula: string): unknown =>
+  shown([
+    { name: "S", data: [[{ v: formula }]] },
+    { name: "First", data: [[{ v: 1 }]] },
+  ]);
+
+describe("a missing sheet's reference no shadow reads", () => {
+  it("answers as before in a span, at one end of a range on two sheets, or on another workbook's sheet", () => {
+    assert.equal(besideFirst("=IFERROR(COUNT(First:Missing!A1),7)"), 0);
+    assert.equal(besideFirst("=IFERROR(COUNT(First!A1:Missing!A1),7)"), 0);
+    assert.equal(alone("=IFERROR(COUNT('[Book.xlsx]Missing'!A1),7)"), 7);
+    assert.equal(alone("=IFERROR(COUNT(Missing!XFD1:XFD4096),7)"), 7);
+  });
+
+  it("reads a missing sheet named like a cell as any other, and the sheet itself where it exists", () => {
+    assert.equal(alone("=IFERROR(COUNT(Q1!A1),7)"), 0);
+    assert.equal(
+      shown([
+        { name: "S", data: [[{ v: "=IFERROR(COUNT(Q1!A1),7)" }]] },
+        { name: "Q1", data: [[{ v: 42 }]] },
+      ]),
+      1,
+    );
+  });
+
+  it("reads around a caught cell only the cells IFERROR catches, whatever else reads the missing sheet", () => {
+    assert.equal(alone("=IFERROR(ISBLANK(OFFSET(Missing!A1,1,0)),7)"), true);
+    assert.equal(shown([{ name: "S", data: [[{ v: "=IFERROR(ISBLANK(OFFSET(Missing!A1,1,0)),7)" }, { v: "=Missing!A2" }]] }]), true);
+  });
+
+  it("tells a caught cell's formula as its reference written plainly", () => {
+    assert.equal(alone("=IFERROR(FORMULATEXT(Missing!$A$1),7)"), "=Missing!A1");
+  });
+
+  it("leaves a database call's computed criteria whose records move the caught cell as written, wherever other cells read it", () => {
+    const criteria = (c1: string) => [
+      [{ v: "amount" }, { v: "test" }, { v: c1 }],
+      [{ v: 10 }, { v: "=IFERROR(COUNT(Missing!A1),7)=0" }],
+      [{ v: 20 }],
+      [{ v: "=DSUM(A1:A3,1,B1:B2)" }],
+    ];
+    ["", "=Missing!A2", "=IFERROR(Missing!A2,0)"].forEach((c1) => assert.equal(shown([{ name: "S", data: criteria(c1) }], [3, 0]), 0, c1));
+  });
+});
+
+describe("a missing sheet's shadow, kept apart from the workbook", () => {
+  it("is reached by no text naming it", () => {
+    [`=ISREF(INDIRECT("'${SHADOW_OF_MISSING}'!A1"))`, `=ISREF(INDIRECT("'"&UNICHAR(65535)&"Missing'!A1"))`].forEach((formula) =>
+      assert.equal(shown([{ name: "S", data: [[{ v: formula }, { v: "=IFERROR(Missing!A1,1)" }]] }]), false, formula),
+    );
+    assert.equal(shown([{ name: "S", data: [[{ v: `=FORMULATEXT('${SHADOW_OF_MISSING}'!A1)` }, { v: "=IFERROR(Missing!A1,1)" }]] }]), "#REF!");
+  });
+
+  it("gives way to a sheet of the workbook spelled as it would be, which is read and counted", () => {
+    const sheets = [
+      { name: "S", data: [[{ v: "=IFERROR(Missing!A1,1)" }, { v: "=SHEETS()" }]] },
+      { name: SHADOW_OF_MISSING, data: [[{ v: "=42" }]] },
+    ];
+    assert.equal(shown(sheets), 1);
+    assert.equal(shown(sheets, [0, 1]), 2);
+  });
+});
+
+describe("a workbook written past the sheet type, beside a caught missing sheet", () => {
+  // As a caller handing the engine a model's output may write it.
+  const written = (data: unknown, names?: unknown): SheetData => {
+    const sheet: SheetData = { name: "S", data: [] };
+    Reflect.set(sheet, "data", data);
+    Reflect.set(sheet, "names", names);
+    return sheet;
+  };
+
+  it("is read as the engine reads it", () => {
+    assert.equal(shown([written([{ v: 1 }, { v: "=1+1" }])], [0, 1]), 2);
+    assert.equal(shown([written([{ v: "=IFERROR(COUNT(Missing!A1),7)" }, { v: "=1+1" }])]), 0);
+    const caught = { name: "T", data: [[{ v: "=IFERROR(Missing!A1,1)" }]] };
+    [written(null), written([[{ v: 1 }]], [null]), written([[{ v: 1 }]], {})].forEach((sheet) =>
+      assert.equal(new SpreadsheetEngine().calculateWorkbook([sheet, caught])[1]?.data[0]?.[0], 1),
+    );
+  });
+});

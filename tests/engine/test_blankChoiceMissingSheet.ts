@@ -7,6 +7,7 @@ import { blankChosen } from "../../src/engine/blankChoice.ts";
 import { invalidRefError } from "../../src/engine/formulaError.ts";
 import { isRecord } from "../../src/engine/guards.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 import { REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, SourceCell } from "../../src/engine/types.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
@@ -66,7 +67,7 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
     ];
     formulas.forEach((formula) =>
       C1_STATES.forEach((c1) => {
-        const drawn = (written: string) => withScriptedDraws([0.9, 0.1], () => answerOf(written, c1));
+        const drawn = (written: string) => withRecordedCalls(() => withScriptedDraws([0.9, 0.1], () => answerOf(written, c1)));
         assert.deepEqual(drawn(formula), drawn(formula.replaceAll("Missing!A1", "D1")), `${formula} C1=${c1}`);
       }),
     );
@@ -74,17 +75,51 @@ describe("IFERROR over a cell on a missing sheet, read by a reader (#847)", () =
 });
 
 const ERROR_CELLS = { name: "Err", data: [[{ v: "=Missing!A1" }]] };
-const drawnIn = (data: SourceCell[][], at: readonly [number, number], names = [{ name: "MyDraw", refersTo: "=RAND()" }]) =>
-  withScriptedDraws([0.9, 0.1], () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names }, ERROR_CELLS])[0]?.data[at[0]]?.[at[1]] ?? null);
-/** `data` drawn as `drawnIn` draws it, and again with each missing sheet's cell read on the cell holding its #REF!. */
-const drawnBoth = (data: SourceCell[][], at: readonly [number, number]) => {
+const MY_DRAW = [{ name: "MyDraw", refersTo: "=RAND()" }];
+const DRAW_SCRIPT = [0.9, 0.1];
+const calculatedS = (data: SourceCell[][], names: typeof MY_DRAW) => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names }, ERROR_CELLS])[0];
+const drawnIn = (data: SourceCell[][], at: readonly [number, number], names = MY_DRAW) =>
+  withScriptedDraws(DRAW_SCRIPT, () => calculatedS(data, names)?.data[at[0]]?.[at[1]] ?? null);
+
+// The samplers and the clock, called in order: the clock frozen, so two calculations a second apart answer alike.
+const RECORDED_CALLS = ["LHS", "SAMPLE", "RANDOM.DRAW", "NOW"];
+const FROZEN_NOW = 45000.5;
+/** What `run` answers, with the samplers and the clock it called, in order. */
+function withRecordedCalls<T>(run: () => T): { answer: T; calls: string[] } {
+  const calls: string[] = [];
+  const originals = RECORDED_CALLS.flatMap((name) => functionRegistry.get(name) ?? []);
+  originals.forEach((definition) =>
+    functionRegistry.register({
+      ...definition,
+      handler: (args, context) => (calls.push(definition.name), definition.name === "NOW" ? FROZEN_NOW : definition.handler(args, context)),
+    }),
+  );
+  try {
+    return { answer: run(), calls };
+  } finally {
+    originals.forEach((definition) => functionRegistry.register(definition));
+  }
+}
+
+/** All sheet S shows with `data` in it (every cell, spill and chart), the draws it takes and the samplers it calls. */
+const observedIn = (data: SourceCell[][]) =>
+  withRecordedCalls(() =>
+    withScriptedDraws(DRAW_SCRIPT, () => {
+      const sheet = calculatedS(data, MY_DRAW);
+      return { data: sheet?.data, spills: sheet?.spills, sparklines: sheet?.sparklines };
+    }),
+  );
+const ON_MISSING = /missing!/gi;
+/** `data` observed as `observedIn` observes it, and again with each missing sheet's cell read on the cell holding its #REF!. */
+const drawnBoth = (data: SourceCell[][]) => {
   const onErrorCells = data.map((cells) =>
     cells.map((cell): SourceCell => {
       const text: unknown = isRecord(cell) ? cell["v"] : undefined;
-      return typeof text === "string" ? { v: text.replaceAll("Missing!", "Err!") } : cell;
+      return typeof text === "string" ? { v: text.replaceAll(ON_MISSING, "Err!") } : cell;
     }),
   );
-  return [drawnIn(data, at), drawnIn(onErrorCells, at)];
+  assert.ok(JSON.stringify(onErrorCells) !== JSON.stringify(data), "the oracle reads some missing sheet's cell on Err");
+  return [observedIn(data), observedIn(onErrorCells)];
 };
 
 describe("IFERROR over a missing sheet where the cell's calculation may draw (#870)", () => {
@@ -96,7 +131,7 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
 
   it("answers as over the cell holding the #REF! through a defined name that draws, or after a literal ending in a backslash", () => {
     ["=SUM(IFERROR(Missing!A1,1),MyDraw)", "=SUM(IFERROR(Missing!A1,7))", '=SUM(IFERROR(Missing!A1,1),LEN("C:\\"),RAND())'].forEach((formula) => {
-      const [written, oracle] = drawnBoth([[{ v: formula }]], [0, 0]);
+      const [written, oracle] = drawnBoth([[{ v: formula }]]);
       assert.deepEqual(written, oracle, formula);
     });
   });
@@ -104,7 +139,7 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
   it("answers as over the cell holding the #REF! beside a database call or a chart", () => {
     const beside = (formula: string): SourceCell[][] => [[{ v: "amount" }, { v: "test" }], [{ v: 10 }, { v: "=RAND()>0.5" }], [{ v: 20 }], [{ v: formula }]];
     ["=SUM(IFERROR(Missing!A1,1),DSUM(A1:A3,1,B1:B2))", "=IF(SUM(IFERROR(Missing!A1,1)),SPARKLINE(A2:A3),0)"].forEach((formula) => {
-      const [written, oracle] = drawnBoth(beside(formula), [3, 0]);
+      const [written, oracle] = drawnBoth(beside(formula));
       assert.deepEqual(written, oracle, formula);
     });
   });
@@ -119,7 +154,7 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
       '=SUM(IFERROR(Missing!A1,1),IFERROR(ABS(RANDOM.DRAW("normal",{0,1},1),2),0))',
       "=INDEX((B1:B2,C1:C2),{1;2},1,SUM(IFERROR(Missing!A1,1),IFERROR(ABS(LHS(1,1),2),0)))",
     ].forEach((formula) => {
-      const [written, oracle] = drawnBoth([[{ v: formula }]], [0, 0]);
+      const [written, oracle] = drawnBoth([[{ v: formula }]]);
       assert.deepEqual(written, oracle, formula);
     });
   });
@@ -137,7 +172,7 @@ describe("IFERROR over a missing sheet where the cell's calculation may draw (#8
       [{ v: 20 }],
       [{ v: "=DSUM(A1:A3,1,B1:B2)" }],
     ];
-    const [written, oracle] = drawnBoth(data, [3, 0]);
+    const [written, oracle] = drawnBoth(data);
     assert.deepEqual(written, oracle);
   });
 });
@@ -158,7 +193,7 @@ describe("a missing sheet's cell IFERROR catches, read around the catch (#870)",
       catches.forEach((caught) =>
         cells.forEach((cell) => {
           const formula = `=${outer.replace("#", caught.replace("@", cell))}`;
-          const [written, oracle] = drawnBoth([[{ v: formula }]], [0, 0]);
+          const [written, oracle] = drawnBoth([[{ v: formula }]]);
           assert.deepEqual(written, oracle, formula);
         }),
       ),
@@ -167,7 +202,7 @@ describe("a missing sheet's cell IFERROR catches, read around the catch (#870)",
 
   it("keeps the cells it reads a missing sheet's cells on out of the workbook's sheets", () => {
     ["=IFERROR(Missing!A1,1)+SHEETS()", '=IFERROR(Missing!A1,1)&INFO("numfile")', "=IFERROR(Missing!A1,1)+SHEET()"].forEach((formula) => {
-      const [written, oracle] = drawnBoth([[{ v: formula }]], [0, 0]);
+      const [written, oracle] = drawnBoth([[{ v: formula }]]);
       assert.deepEqual(written, oracle, formula);
     });
     ["=IFERROR(SHEET(Missing!A1),7)", "=IFERROR(SHEETS(Missing!A1),7)", '=IFERROR(CELL("address",Missing!A1),7)'].forEach((formula) =>

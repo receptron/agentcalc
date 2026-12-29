@@ -61,6 +61,7 @@ import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
 import { computedOffsetsResolveAhead, withComputedOffsetsResolved } from "./computedOffsetResolution";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { writesShadowMark } from "./missingSheetShadows";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -371,6 +372,9 @@ function leftForItsScope(call: string, context: EvaluatorContext, reading: Drawn
   return keepsItsDraw(ownFormulaRead(context) ?? ownFormula(context), call, reading.readers);
 }
 
+/** Whether INDIRECT's text could name a missing sheet's shadow: where there are shadows no sheet of the workbook writes their mark. */
+const namesShadow = (text: string, context: EvaluatorContext): boolean => context.shadowReading !== undefined && writesShadowMark(text);
+
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
 function indirectReference(args: string[], context: EvaluatorContext): string | SpreadsheetError {
   if (args.length < 1 || args.length > 2) return VALUE_ERROR;
@@ -378,7 +382,7 @@ function indirectReference(args: string[], context: EvaluatorContext): string | 
   if (isSpreadsheetErrorValue(text)) return text;
   const isA1 = args[1] === undefined || args[1].trim() === "" ? true : logicalOf(valueOf(args[1], context));
   if (isSpreadsheetErrorValue(isA1)) return isA1;
-  if (typeof text !== "string") return REF_ERROR;
+  if (typeof text !== "string" || namesShadow(text, context)) return REF_ERROR;
   return namedByText(isA1 ? withSheetNamedOnceAtEnds(text) : withSheetNamedOnceInR1C1(text), isA1, context);
 }
 

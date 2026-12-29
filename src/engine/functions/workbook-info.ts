@@ -17,7 +17,7 @@ import { failsAlikeAsValue } from "../scalarReferenceCall";
 import { stripOuterParens } from "../outerParens";
 import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./workbook-info-math";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
-import { isShadowSheetName } from "../missingSheetShadows";
+import { isShadowSheetIn } from "../missingSheetShadows";
 
 const CATEGORY = "Information";
 
@@ -38,9 +38,10 @@ const sheetNamesOf = (context: FunctionContext): readonly string[] => context.sh
 const currentSheetOf = (context: FunctionContext): string => context.currentSheet ?? sheetNamesOf(context)[0] ?? "";
 
 // A missing sheet's shadow is no sheet of the workbook: it is not counted, and a reference on it has no sheet number.
-const countedSheetNamesOf = (context: FunctionContext): readonly string[] => sheetNamesOf(context).filter((name) => !isShadowSheetName(name));
+const countedSheetNamesOf = (context: FunctionContext): readonly string[] =>
+  sheetNamesOf(context).filter((name) => !isShadowSheetIn(context.shadowReading, name));
 const onShadowSheet = (areas: readonly string[], context: FunctionContext): boolean =>
-  areas.some((area) => isShadowSheetName(sheetOfArea(area, currentSheetOf(context))));
+  areas.some((area) => isShadowSheetIn(context.shadowReading, sheetOfArea(area, currentSheetOf(context))));
 
 /** Whether every area names a sheet of the workbook. */
 const onKnownSheets = (areas: readonly string[], context: FunctionContext): boolean =>

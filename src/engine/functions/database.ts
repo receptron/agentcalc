@@ -20,6 +20,8 @@ import { readThroughReference } from "./referencedError";
 import { rowCountOf } from "../sparseRows";
 import type { SparseGrid } from "../sparseCells";
 import { blankElementRead } from "../blankElement";
+import { caughtMissingSheetAreas } from "../caughtMissingReferences";
+import { sheetNameMatching } from "../sheetNames";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -85,16 +87,24 @@ const criteriaCellsBeingCalculated = new Set<string>();
  *  cell's. Another spelling of the same cell costs one more level before the same text meets itself. */
 const criteriaCellKey = (ref: string, context: FunctionContext): string => (ref.includes("!") ? ref : `${context.currentSheet ?? ""}!${ref}`);
 
-// Shifted first, so a record's reference is read on a missing sheet's shadow only where the shadow holds that cell.
-const caughtMissingSheetsRead = (formula: string, context: FunctionContext): string => context.caughtMissingSheetsRead?.(formula) ?? formula;
+/** How each record's shifted criteria `formula` is read: on missing sheets' shadows where IFERROR catches their cells,
+ *  unless a record's shift moves such a cell, which may then lie past the shadow's cells; as written then. */
+function criteriaRead(formula: string, sheetPrefix: string, context: FunctionContext): (shifted: string) => string {
+  const read = context.shadowReading?.read;
+  if (read === undefined) return (shifted) => shifted;
+  const isSheet = (name: string): boolean => sheetNameMatching(context.sheetNames ?? [], name) !== null;
+  const caughtAreas = (text: string): string => JSON.stringify(caughtMissingSheetAreas(text, isSheet));
+  return caughtAreas(formula) === caughtAreas(shiftRelativeRows(formula, 1, sheetPrefix)) ? read : (shifted) => shifted;
+}
 
 /** A computed criteria formula calculated for the record at `index`; a failure lets it through never.
  *  Reached again while it is being calculated, it is a circular read, which reads 0. */
 function computedTest(formula: string, cell: CriteriaCell, criteriaArg: string, context: FunctionContext): RecordTest {
   const sheetPrefix = parseRangeBounds(criteriaArg.trim())?.sheetPrefix ?? "";
   const key = criteriaCellKey(criteriaCellRef(criteriaArg, cell.row, cell.column) ?? "", context);
-  const calculate = (index: number): boolean =>
-    computedAnswerPasses(context.evaluateFormula(caughtMissingSheetsRead(shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix), context)));
+  const written = stripFormulaPrefix(formula);
+  const read = criteriaRead(written, sheetPrefix, context);
+  const calculate = (index: number): boolean => computedAnswerPasses(context.evaluateFormula(read(shiftRelativeRows(written, index, sheetPrefix))));
   return (_record, index) => {
     try {
       return unlessReentered(
