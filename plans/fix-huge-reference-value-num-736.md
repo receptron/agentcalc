@@ -30,17 +30,22 @@ blanks, which are bounded by the stored cells). Two callers consult it:
   failure there left to the element that would have met it. So a refused lift finds the loops, draws and failures the
   spill refusal finds, no more and no fewer (a missing sheet inside a lift is #NUM!, as it is #SPILL! there).
 
-- `functions/let-lambda.ts`: `MAP`, `REDUCE` and `SCAN` hand a LAMBDA each element themselves, outside the lift. They
-  answer #NUM! through `elementsRefusal` once the LAMBDA has been checked and the elements' shape is too large to lay
-  out, after reading each range argument's stored cells (a missing sheet's #REF!, a loop). `BYROW` and `BYCOL` hand it
-  one line at a time and are left as they are.
+- Functions that build such a table themselves, outside the lift, go through `refusedOversizedTable` in
+  `hugeTableAnswer.ts`, which applies `refusedTableAnswer` only to a table too large to lay out (a table that fits is
+  left as before): `MAP` and `SCAN` (`functions/let-lambda.ts`) over their elements' shape, `REDUCE` over its array,
+  and `INDEX` (`functions/lookup.ts`) over a whole row, column or table selection. `MAP`, `SCAN` and `INDEX` ask the
+  sheet for room (`asksSpillRoom`), so a table the cell cannot spill is #SPILL! first. `REDUCE` answers one value and
+  does not. `MAP` evaluates its first element before refusing, as the lift does. `REDUCE` and `SCAN` call nothing,
+  because on main their list of elements failed before the first call. `BYROW` and `BYCOL` hand the LAMBDA one line at
+  a time and are left as they are.
 
 ## Tests
 
 - `tests/engine/test_layoutRefusal.ts`: the pure rule at and past the cap, for each read kind; the issues' formulas
   answer #NUM!; readers bounded by the stored cells and blocks that fit keep their answers; a lifted table answers and
   draws as the same formula refused for spill room, with #NUM! for #SPILL!; #REF! read whole, a loop and #SPILL! come
-  first.
+  first; MAP, REDUCE, SCAN and a whole INDEX selection answer #NUM!, #SPILL! where the cell cannot spill (not REDUCE),
+  and MAP calls its LAMBDA once first.
 - `tests/engine/test_concentration.ts`: `HHI` over a `TAKE`/`DROP` of the huge reference that falls back to the whole
   reference now pins #NUM! where it pinned #ERROR!.
 - `tests/engine/test_statisticalExamplesOversized.ts`: the swaps left out under #736 and #850 are swept again.

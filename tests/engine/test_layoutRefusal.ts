@@ -87,17 +87,6 @@ describe("a reference too large to lay out on an empty sheet", () => {
     );
   });
 
-  it("answers #NUM! handed to a LAMBDA element by element, after the LAMBDA is checked (#736)", () => {
-    const formulas = ["=MAP(@,LAMBDA(x,x+1))", "=MAP({1,2},@,LAMBDA(x,y,x+y))", "=REDUCE(0,@,LAMBDA(a,x,a+x))", "=SCAN(0,@,LAMBDA(a,x,a+x))"];
-    assert.deepEqual(
-      formulas.map(onEmpty),
-      formulas.map(() => NUM),
-    );
-    assert.equal(onEmpty("=REDUCE(0,@,LAMBDA(a,a))"), "#VALUE!");
-    assert.equal(onEmpty("=REDUCE(0,S!A1:B2,LAMBDA(a,x,a+x+1))"), 4);
-    assert.equal(onEmpty("=ARRAYTOTEXT(MAP(S!A1:B2,LAMBDA(x,x+1)))"), "1, 1, 1, 1");
-  });
-
   it("passes the refusal on as a value a catcher catches", () => {
     assert.equal(onEmpty("=IFERROR(ROUND(1,@),7)"), 7);
     assert.equal(onEmpty("=ISERROR(SUM(TRANSPOSE(@)))"), true);
@@ -123,6 +112,76 @@ describe("a reference too large to lay out on an empty sheet", () => {
     assert.equal(onEmpty("=PROB({1;2},{0.5;0.5},S!A1:B5)"), "#VALUE!");
     assert.equal(onEmpty("=ROWS(TRANSPOSE(S!A1:B5))"), 2);
     assert.equal(onEmpty("=ARRAYTOTEXT(ROUND(1,S!A1:B2))"), "1, 1, 1, 1");
+  });
+});
+
+/** What `formula` answers in F!A1 beside `besideA1` in F!B1, `@` written as the huge reference over sheet S holding 0
+ *  then 1, `~` as F!A1, and the draws it takes. */
+function builtIn(formula: string, besideA1: number | null = null): { answer: unknown; draws: number } {
+  const written = formula.replaceAll("@", "S!A1:XFD262144").replaceAll("~", "A1");
+  const sheets: SheetData[] = [
+    { name: "S", data: [[0, 1]] },
+    { name: "F", data: [[{ v: written }, besideA1]] },
+  ];
+  return withScriptedDraws([0.5], () => new SpreadsheetEngine().calculateWorkbook(sheets)[1]?.data[0]?.[0]);
+}
+
+describe("a function building a table element by element over a reference too large to lay out (#736)", () => {
+  it("answers #NUM! from MAP, REDUCE, SCAN and a whole INDEX selection, once its own checks pass", () => {
+    const formulas = [
+      "=MAP(@,LAMBDA(x,x+1))",
+      "=MAP({1,2},@,LAMBDA(x,y,x+y))",
+      "=REDUCE(0,@,LAMBDA(a,x,a+x))",
+      "=SCAN(0,@,LAMBDA(a,x,a+x))",
+      "=INDEX(@,0,0)",
+      "=INDEX(@,0)",
+    ];
+    assert.deepEqual(
+      formulas.map(onEmpty),
+      formulas.map(() => NUM),
+    );
+    assert.equal(onEmpty("=REDUCE(0,@,LAMBDA(a,a))"), "#VALUE!");
+  });
+
+  it("keeps a selection that fits and the small controls", () => {
+    const cases: [string, unknown][] = [
+      ["=INDEX(@,1,1)", 0],
+      ["=ROWS(INDEX(@,0,0))", 262_144],
+      ["=SUM(INDEX(@,0,0))", 0],
+      ["=REDUCE(0,S!A1:B2,LAMBDA(a,x,a+x+1))", 4],
+      ["=ARRAYTOTEXT(MAP(S!A1:B2,LAMBDA(x,x+1)))", "1, 1, 1, 1"],
+    ];
+    assert.deepEqual(
+      cases.map(([formula]) => onEmpty(formula)),
+      cases.map(([, answer]) => answer),
+    );
+  });
+
+  it("answers #SPILL! first where the table cannot spill from the cell, except REDUCE's one value", () => {
+    const formulas = ["=MAP(@,LAMBDA(x,x))", "=SCAN(0,@,LAMBDA(a,x,a+x))", "=INDEX(@,0,0)", "=REDUCE(0,@,LAMBDA(a,x,a+x))"];
+    assert.deepEqual(
+      formulas.map((formula) => builtIn(formula, 1).answer),
+      ["#SPILL!", "#SPILL!", "#SPILL!", NUM],
+    );
+    assert.deepEqual(
+      formulas.map((formula) => builtIn(formula).answer),
+      formulas.map(() => NUM),
+    );
+  });
+
+  it("calls MAP's LAMBDA once at the first element before refusing, as a lift reads its first element", () => {
+    assert.deepEqual(builtIn("=MAP(@,LAMBDA(x,~))"), { answer: "#REF!", draws: 0 });
+    assert.deepEqual(builtIn("=MAP(@,LAMBDA(x,RAND()))"), { answer: NUM, draws: 1 });
+    assert.deepEqual(builtIn("=SCAN(0,@,LAMBDA(a,x,RAND()))"), { answer: NUM, draws: 0 });
+  });
+
+  it("reads a range argument's stored cells: a missing sheet, a loop through the cell", () => {
+    assert.equal(onEmpty("=REDUCE(0,Nope!A1:XFD262144,LAMBDA(a,x,a+x))"), "#REF!");
+    const loops = ["=MAP(A1:XFD262144,LAMBDA(x,x))", "=REDUCE(0,A1:XFD262144,LAMBDA(a,x,a))", "=INDEX(A1:XFD262144,0,0)"];
+    assert.deepEqual(
+      loops.map((formula) => new SpreadsheetEngine().calculateWorkbook([{ name: "F", data: [[{ v: formula }]] }])[0]?.data[0]?.[0]),
+      loops.map(() => "#REF!"),
+    );
   });
 });
 
@@ -169,8 +228,8 @@ describe("what comes before the layout refusal", () => {
     assert.deepEqual(spilled, SPILL_REFUSALS);
   });
 
-  it("a sheet the workbook lacks answers #REF! when read whole, as the formula's own operand, or handed to a LAMBDA", () => {
-    const formulas = ["=Nope!A1:XFD262144", "=Nope!A1:XFD262144+1", "=PROB({1;2},{0.5;0.5},Nope!A1:XFD262144)", "=REDUCE(0,Nope!A1:XFD262144,LAMBDA(a,x,a+x))"];
+  it("a sheet the workbook lacks answers #REF! when read whole or as the formula's own operand", () => {
+    const formulas = ["=Nope!A1:XFD262144", "=Nope!A1:XFD262144+1", "=PROB({1;2},{0.5;0.5},Nope!A1:XFD262144)"];
     assert.deepEqual(
       formulas.map(onEmpty),
       formulas.map(() => "#REF!"),

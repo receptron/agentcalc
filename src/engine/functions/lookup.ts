@@ -38,6 +38,7 @@ import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { readerArgument } from "./chosenArgument";
+import { refusedOversizedTable } from "../hugeTableAnswer";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -259,6 +260,9 @@ const indexHandler: FunctionHandler = (args, context) => {
   const [col] = picked.colIndexes;
   const isOneCell = picked.rows.length === 1 && picked.colIndexes.length === 1 && row !== undefined && col !== undefined;
   if (isOneCell) return isSoleReference(area) ? foundCell(area, table, row, col, context) : table.cellAt(row, col);
+  const shape = { rows: picked.rows.length, columns: picked.colIndexes.length };
+  const refused = refusedOversizedTable(shape, isSoleReference(area) ? [area] : [], () => undefined, context);
+  if (refused !== null) return refused;
   return picked.rows.map((pickedRow) => picked.colIndexes.map((pickedCol) => table.cellAt(pickedRow, pickedCol)));
 };
 
@@ -397,6 +401,7 @@ functionRegistry.register({
 functionRegistry.register({
   name: "INDEX",
   handler: indexHandler,
+  asksSpillRoom: true,
   minArgs: 2,
   maxArgs: 4,
   spills: true,

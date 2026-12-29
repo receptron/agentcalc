@@ -46,8 +46,8 @@ import {
   type SpreadsheetError,
 } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
-import { alignedIndex, arrayOperands, combinedShape, type TableShape } from "../arrayExpression";
-import { LAYOUT_REFUSAL, refusesTable } from "../layoutRefusal";
+import { alignedIndex, arrayOperands, combinedShape } from "../arrayExpression";
+import { refusedOversizedTable } from "../hugeTableAnswer";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
@@ -429,31 +429,30 @@ export function pairAggregatorFor(arg: string, context: FunctionContext): ((left
   return isSpreadsheetErrorValue(callee) ? callee : (left, right) => singleCell(callee([left, right]));
 }
 
-/** #NUM! when `shape` holds more elements than the engine lays out (layoutRefusal.ts), after each range argument's
- *  stored cells are read, so a loop through the cell is still found; else null. */
-function elementsRefusal(shape: TableShape, arrayArgs: readonly string[], context: FunctionContext): SpreadsheetError | null {
-  if (!refusesTable(shape)) return null;
-  arrayArgs.filter((arg) => isSoleRangeReference(arg)).forEach((arg) => context.getFilledRangeValues?.(arg));
-  return LAYOUT_REFUSAL;
-}
+/** The range arguments among `arrayArgs`, whose stored cells a refusal reads. */
+const rangeArguments = (arrayArgs: readonly string[]): string[] => arrayArgs.filter((arg) => isSoleRangeReference(arg));
+
+/** MAP's answer at one place of the combined shape: the LAMBDA over each source's element there, #N/A past a shorter one. */
+const mapElement =
+  (sources: readonly ElementSource[], callee: Callee) =>
+  (row: number, col: number): CellValue => {
+    const positions = sources.map((source) => ({ source, sourceRow: alignedIndex(source.rows, row), sourceCol: alignedIndex(source.columns, col) }));
+    if (positions.some(({ sourceRow, sourceCol }) => sourceRow < 0 || sourceCol < 0)) return NA_ERROR;
+    return singleCell(callee(positions.map(({ source, sourceRow, sourceCol }) => source.textAt(sourceRow, sourceCol))));
+  };
 
 // MAP(array1, [array2, …], lambda): the LAMBDA at each element, the arrays lined up as in A1:A3+B1:B3.
 const mapHandler: FunctionHandler = (args, context) => {
   const callee = functionArgument(args.at(-1) ?? "", args.length - 1, context);
   if (isSpreadsheetErrorValue(callee)) return callee;
   return withHoldings((holdings) => {
-    const sources = args.slice(0, -1).map((arg) => elementSource(arg, context, holdings));
+    const arrayArgs = args.slice(0, -1);
+    const sources = arrayArgs.map((arg) => elementSource(arg, context, holdings));
     const shape = combinedShape(sources.map((source) => ({ rows: source.rows, columns: source.columns })));
-    const refused = elementsRefusal(shape, args.slice(0, -1), context);
+    const elementAt = mapElement(sources, callee);
+    const refused = refusedOversizedTable(shape, rangeArguments(arrayArgs), () => elementAt(0, 0), context);
     if (refused !== null) return refused;
-    return Array.from({ length: shape.rows }, (_, row) =>
-      Array.from({ length: shape.columns }, (_cell, col) => {
-        const positions = sources.map((source) => ({ source, sourceRow: alignedIndex(source.rows, row), sourceCol: alignedIndex(source.columns, col) }));
-        if (positions.some(({ sourceRow, sourceCol }) => sourceRow < 0 || sourceCol < 0)) return NA_ERROR;
-        const texts = positions.map(({ source, sourceRow, sourceCol }) => source.textAt(sourceRow, sourceCol));
-        return singleCell(callee(texts));
-      }),
-    );
+    return Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
   });
 };
 
@@ -496,7 +495,9 @@ const accumulatingHandler =
     const arrayArg = requiredArg(context, args, 1);
     return withHoldings((holdings) => {
       const source = elementSource(arrayArg, context, holdings);
-      return elementsRefusal(source, [arrayArg], context) ?? accumulate({ callee, initial, startingReference: initialReference(args[0]), holdings, source });
+      // Nothing is called before the refusal: on main the elements' list failed before the first call.
+      const refused = refusedOversizedTable(source, rangeArguments([arrayArg]), () => undefined, context);
+      return refused ?? accumulate({ callee, initial, startingReference: initialReference(args[0]), holdings, source });
     });
   };
 
@@ -581,6 +582,7 @@ const LET_LAMBDA_FUNCTIONS = [
   },
   {
     name: "MAP",
+    asksSpillRoom: true,
     handler: mapHandler,
     minArgs: 2,
     maxArgs: 254,
@@ -605,6 +607,7 @@ const LET_LAMBDA_FUNCTIONS = [
   },
   {
     name: "SCAN",
+    asksSpillRoom: true,
     handler: scanHandler,
     minArgs: 3,
     maxArgs: 3,

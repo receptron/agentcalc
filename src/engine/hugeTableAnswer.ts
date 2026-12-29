@@ -15,8 +15,11 @@ import { isAreaOnExcelGrid } from "./excelGrid";
 import { LAYOUT_REFUSAL, refusesTable } from "./layoutRefusal";
 import { SPILL_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
+/** What asking the sheet for room, and reading a range's cells inside it, needs. */
+type SpillRoomContext = Pick<EvaluatorContext, "refusesTable" | "getFilledRangeValues">;
+
 /** A range's cells inside the sheet read, a failure left to the element that would have met it. */
-function readInsideSheet(range: string, context: EvaluatorContext): void {
+function readInsideSheet(range: string, context: SpillRoomContext): void {
   try {
     context.getFilledRangeValues?.(range);
   } catch (failure) {
@@ -30,7 +33,7 @@ export function refusedTableAnswer(
   shape: TableShape,
   ranges: readonly string[],
   evaluateFirst: () => void,
-  context: EvaluatorContext,
+  context: SpillRoomContext,
 ): SpreadsheetError | null {
   const refusal = tableRefusal(shape, context);
   if (refusal === null) return null;
@@ -39,13 +42,19 @@ export function refusedTableAnswer(
   return refusal;
 }
 
-const tableRefusal = (shape: TableShape, context: EvaluatorContext): SpreadsheetError | null => {
+const tableRefusal = (shape: TableShape, context: SpillRoomContext): SpreadsheetError | null => {
   if (context.refusesTable?.(shape) === true) return SPILL_ERROR;
   return refusesTable(shape) ? LAYOUT_REFUSAL : null;
 };
 
-/** What asking the sheet for room, and reading a range's cells inside it, needs. */
-type SpillRoomContext = Pick<EvaluatorContext, "refusesTable" | "getFilledRangeValues">;
+/** A table a function builds itself, refused as `refusedTableAnswer` refuses it only when it is too large to lay out: a
+ *  table that fits is left to the sheet as before. */
+export const refusedOversizedTable = (
+  shape: TableShape,
+  ranges: readonly string[],
+  evaluateFirst: () => void,
+  context: SpillRoomContext,
+): SpreadsheetError | null => (refusesTable(shape) ? refusedTableAnswer(shape, ranges, evaluateFirst, context) : null);
 
 /** The shape of a range on the sheet, or null for anything else. */
 export function rangeShape(range: string): TableShape | null {
