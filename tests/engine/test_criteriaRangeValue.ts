@@ -74,6 +74,9 @@ describe("a calculated value at a criteria range place", () => {
       ['=COUNTIF(A11,"")', 1],
       ['=COUNTIF(A1+0,">0")', 0],
       ['=COUNTIF(CELL("row"),">0")', 0],
+      ['=COUNTIF(IFERROR(1B2,5),">0")', 0],
+      ['=COUNTIF(IFERROR(.B2,5),">0")', 0],
+      ['=COUNTIF(IFERROR([A1],5),">0")', 0],
     ].forEach(([formula, expected]) => assert.equal(answer(String(formula)), expected, String(formula)));
   });
 });

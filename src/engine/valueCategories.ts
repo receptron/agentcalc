@@ -1,5 +1,5 @@
-// The categories of built-ins that calculate from the values they are handed alone. Information (CELL, INFO, ISREF, …),
-// Lookup & Reference, Database and uncategorised functions may read a cell they are not handed.
+// The categories of built-ins that read no cell they are not handed. Information (CELL, INFO, ISREF, …), Lookup &
+// Reference, Database and uncategorised functions may, so they are turned away, some of them safe, by choice.
 
 import { categoryOf, functionRegistry } from "./registry";
 

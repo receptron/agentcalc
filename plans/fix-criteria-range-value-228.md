@@ -18,7 +18,9 @@ through (`readCriteriaCells`, `readCriteriaRange`), reads a calculated value (`i
 `LET` name stands for is. The rule lists what is permitted: literals, operators, logical words and calls of built-ins
 in a category that reads no cell it is not handed (`isValueCategoryCall`, `src/engine/valueCategories.ts`: Mathematical,
 Text, Logical, Statistical, Engineering, Financial, Date & Time), answering alike, with no range, spill, sheet or error
-sign, no union and no table. Anything else is read as a reference, as before.
+sign, no union and no table, and written only in tokens the permitted-token scan accounts for
+(`writesOnlyPermittedTokens`, shared with AGGREGATE's bound values), so a fragment the name scan skips (`1B2`, `.B2`,
+`[A1]`, a call straight after a string) is turned away. Anything else is read as a reference, as before.
 
 Kept as before:
 

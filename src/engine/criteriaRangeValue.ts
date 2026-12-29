@@ -6,20 +6,20 @@ import { blankedLiterals } from "./percentOperator";
 import { isUnion } from "./referenceAreas";
 import { answersTable, functionRegistry } from "./registry";
 import { evaluatesAlike } from "./answersAlike";
+import { writesOnlyPermittedTokens } from "./permittedTokens";
 import { isValueCategoryCall } from "./valueCategories";
 
-// A range, spill, sheet or error sign: the text may name a reference, or is read as an error first.
-const REFERENCE_SIGN = /[:#!]/;
-
-/** Whether a written name is a logical word or a call of a built-in that calculates from the values it is handed. */
+/** Whether a written name is a logical word or a call `isValueCategoryCall` permits. */
 const namesValue = (written: WrittenName): boolean =>
   !written.isReference && !isBareName(written) && (written.callOpen === -1 || isValueCategoryCall(written.name));
 
-/** Whether `text` is a calculation that reads no cell, answers no table and draws nothing: literals, operators,
- *  logical words and calls of value-category built-ins (`isValueCategoryCall`) answering alike, with no range, spill,
- *  sheet or error sign and no union. A drawing value keeps main's reading: read once, it would change the draws. */
+/** Whether `text` is a calculation that reads no cell, answers no table and draws nothing: written only in tokens the
+ *  permitted-token scan accounts for (literals, operators, logical words, calls `isValueCategoryCall` permits), each
+ *  name the name scan reads permitted too, answering alike, and no union. A draw there reaches the call as the value
+ *  the evaluator read ahead. */
 export function isCalculatedValue(text: string): boolean {
   const trimmed = text.trim();
-  if (trimmed === "" || REFERENCE_SIGN.test(blankedLiterals(trimmed)) || isUnion(trimmed) || answersTable(trimmed)) return false;
+  if (trimmed === "" || isUnion(trimmed) || answersTable(trimmed)) return false;
+  if (!writesOnlyPermittedTokens(blankedLiterals(trimmed), { call: isValueCategoryCall, localNames: false })) return false;
   return writtenNames(trimmed).every(namesValue) && evaluatesAlike(trimmed, (name) => functionRegistry.isBuiltIn(name));
 }
