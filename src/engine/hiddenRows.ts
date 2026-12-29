@@ -2,6 +2,7 @@
 // Hidden columns are never left out (Microsoft's SUBTOTAL page).
 
 import { parseSingleCellRef } from "./formulaRefs";
+import { isInJoined, joinedSpans } from "./rowSpanIndex";
 import { splitSheetReference } from "./sheetReference";
 import type { RowHiding, RowSpan, SheetData } from "./types";
 
@@ -11,10 +12,24 @@ export const isRowHiddenIn = (spans: readonly RowSpan[] | undefined, row: number
 
 type HidingSpans = Pick<SheetData, "hiddenRows" | "filteredRows">;
 
+/** Whether `row` is in one of `spans`, joined once per reader (rowSpanIndex.ts): a sheet's spans do not change while
+ *  it is calculated, but may between calculations. */
+type SpanLookup = (spans: readonly RowSpan[] | undefined, row: number) => boolean;
+
+function joinedLookup(): SpanLookup {
+  const joinedOf = new WeakMap<readonly RowSpan[], RowSpan[]>();
+  const joinedOnce = (spans: readonly RowSpan[]): RowSpan[] => {
+    const joined = joinedOf.get(spans) ?? joinedSpans(spans);
+    joinedOf.set(spans, joined);
+    return joined;
+  };
+  return (spans, row) => spans !== undefined && isInJoined(joinedOnce(spans), row);
+}
+
 /** How `row` is hidden by `spans`; a row the filter hides is filtered, whether or not it is also hidden by hand. */
-function hidingOf(spans: HidingSpans | undefined, row: number): RowHiding {
-  if (isRowHiddenIn(spans?.filteredRows, row)) return "filtered";
-  return isRowHiddenIn(spans?.hiddenRows, row) ? "hidden" : "shown";
+function hidingOf(spans: HidingSpans | undefined, row: number, isIn: SpanLookup): RowHiding {
+  if (isIn(spans?.filteredRows, row)) return "filtered";
+  return isIn(spans?.hiddenRows, row) ? "hidden" : "shown";
 }
 
 /** How a formula of `own` tells how the row of the cell a reference names (`B5`, `Data!B5`) is hidden; `sheetNamed`
@@ -27,10 +42,11 @@ export function rowHidingReader(own: SheetData, sheets: readonly SheetData[] | u
   };
   const namesake = sheetOf(own.name);
   const ownSpans: HidingSpans = { hiddenRows: own.hiddenRows ?? namesake?.hiddenRows, filteredRows: own.filteredRows ?? namesake?.filteredRows };
+  const isIn = joinedLookup();
   return (ref) => {
     const qualified = splitSheetReference(ref);
     const coord = parseSingleCellRef(qualified?.ref ?? ref);
     if (coord === null) return "shown";
-    return hidingOf(qualified === null ? ownSpans : sheetOf(qualified.sheetName), coord.row);
+    return hidingOf(qualified === null ? ownSpans : sheetOf(qualified.sheetName), coord.row, isIn);
   };
 }
