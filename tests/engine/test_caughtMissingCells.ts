@@ -1,0 +1,96 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { withCaughtMissingCellsAsErrors } from "../../src/engine/caughtMissingCells.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+
+const SHEETS = ["S", "Other", "My Sheet"];
+const isSheet = (name: string): boolean => SHEETS.some((sheet) => sheet.toUpperCase() === name.toUpperCase());
+const read = (formula: string): string => withCaughtMissingCellsAsErrors(formula, isSheet);
+
+describe("withCaughtMissingCellsAsErrors in the shape it permits", () => {
+  it("reads the issue's rows", () => {
+    assert.equal(read("SUM(IFERROR(Missing!A1,1),RAND())"), "SUM(IFERROR(#REF!,1),RAND())");
+    assert.equal(read("IFERROR(Missing!A1,1)+RAND()"), "IFERROR(#REF!,1)+RAND()");
+  });
+
+  it("reads a quoted, anchored, spaced or lower-case cell, and every catch of the formula", () => {
+    assert.equal(read("IFERROR( 'My Missing'!$B$2 , 1)"), "IFERROR( #REF! , 1)");
+    assert.equal(read("iferror(missing!a1,1)"), "iferror(#REF!,1)");
+    assert.equal(read("-IFERROR(Missing!A1,1)*2<=IFERROR(Gone!C3,4)&RAND()"), "-IFERROR(#REF!,1)*2<=IFERROR(#REF!,4)&RAND()");
+    assert.equal(read("SUM(SUM(IFERROR(Missing!A1,1)),LET(x,2,x))"), "SUM(SUM(IFERROR(#REF!,1)),LET(x,2,x))");
+  });
+
+  it("keeps a sheet the workbook has, in any case", () => {
+    assert.equal(read("SUM(IFERROR(Missing!A1,1),Other!A1)"), "SUM(IFERROR(#REF!,1),Other!A1)");
+    ["IFERROR(S!A1,1)", "IFERROR(other!B2,1)", "IFERROR('my sheet'!A1,1)"].forEach((formula) => assert.equal(read(formula), formula));
+  });
+});
+
+describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
+  const unchanged = (formulas: readonly string[]): void => formulas.forEach((formula) => assert.equal(read(formula), formula, formula));
+
+  it("leaves a first argument that is more or less than one cell", () => {
+    unchanged(["IFERROR(Missing!A1:B2,1)", "IFERROR(Missing!A:A,1)", "IFERROR(Missing!1:1,1)", "IFERROR(Jan:Mar!A1,1)", "IFERROR(Missing!A1#,1)"]);
+    unchanged(["IFERROR(Missing!A1+1,1)", "IFERROR(Missing!A1 B1,1)", "IFERROR((Missing!A1),1)", "IFERROR(Missing!A1%,1)", "IFERROR(Missing!A1)"]);
+    unchanged(["IFERROR(Missing!A1:INDEX(S!B1,1),1)", "IFERROR(1,Missing!A1)", "IFERROR(,Missing!A1)"]);
+  });
+
+  it("leaves a catch that does not stand as a value at the top or in SUM", () => {
+    unchanged(["SUM(B1:IFERROR(Missing!A1,1))", "IFERROR(Missing!A1,1):A2", "SUM(IFERROR(Missing!A1,1)):A2", "IFERROR(Missing!A1,1) A1:B2"]);
+    unchanged(["IFERROR(Missing!A1,1)%", "(IFERROR(Missing!A1,1))", "SUMIF(IFERROR(Missing!A1,1),5)", "ROWS(IFERROR(Missing!A1,A1))"]);
+    unchanged(["IFERROR(Missing!A1,1).:.A2", "SUM(IFERROR(Missing!A1,1),IFERROR(Missing!A2,1):A3)"]);
+  });
+
+  it("leaves a formula with a decision, another catch, or a missing sheet beside the caught cells", () => {
+    unchanged(["SUM(IFERROR(Missing!A1,1),IF(RAND()<0.5,1,2))", "SUM(IFERROR(Missing!A1,1),CHOOSE(2,1,RAND()))", "IFERROR(Missing!A1,IFNA(1,2))"]);
+    unchanged(["SUM(IFERROR(Missing!A1,1),SWITCH(1,1,2))", "SUM(IFERROR(Missing!A1,1),IFS(TRUE,1))", "SUM(IFERROR(Missing!A1,1),IFERROR(RAND(),2))"]);
+    unchanged(["SUM(IFERROR(Missing!A1,1),Missing!B1)", "SUM(IFERROR(Missing!A1,1),'Gone'!B1)", "SUM(IFERROR(Missing!A1,1),Jan:S!A1)"]);
+  });
+
+  it("leaves IFERROR named apart from a call, a spaced call, a bracket and unpaired brackets", () => {
+    unchanged(["LET(IFERROR,1,IFERROR(Missing!A1,2))", "IFERROR (Missing!A1,1)", "SUM(IFERROR(Missing!A1,1),Table1[x])", "IFERROR(Missing!A1,1"]);
+    unchanged(["IFERROR(Missing!A1,1))", '"IFERROR(Missing!A1,1)"&RAND()', "[Book]S!A1+IFERROR(Missing!A1,1)"]);
+  });
+
+  it("answers empty, malformed and catcher-free text as written", () => {
+    unchanged(["", " ", "(", ")", ",", "IFERROR", "IFERROR(", "Missing!", "Missing!A1", "SUM(Missing!A1,1)", "#REF!", "'", '"']);
+  });
+});
+
+describe("withCaughtMissingCellsAsErrors over generated formulas", () => {
+  const CELLS = ["Missing!A1", "'Gone'!B2", "S!A1", "Missing!A1:A2", "(Missing!A1)"];
+  const LEAVES = ["1", "A2", "RAND()", "IF(TRUE,1,2)", "Missing!B1", "S!A1:A2"];
+  const JOINS = ["+", ",", ":", " ", "&", "*"];
+  const SAMPLES = 2000;
+  const MAX_UNITS = 4;
+
+  const unitOf = (random: () => number): string =>
+    random() < 0.6 ? `${random() < 0.3 ? "iferror" : "IFERROR"}(${pick(random, CELLS)},${pick(random, LEAVES)})` : pick(random, LEAVES);
+  const formulaOf = (random: () => number): { formula: string; units: string[] } => {
+    const units = Array.from({ length: 1 + Math.floor(random() * MAX_UNITS) }, () => unitOf(random));
+    const joined = units.reduce((text, unit) => `${text}${pick(random, JOINS)}${unit}`);
+    return { formula: random() < 0.5 ? `SUM(${joined})` : joined, units };
+  };
+  const atRangeEnd = (formula: string, units: readonly string[]): boolean =>
+    units.some((unit) => /^iferror/i.test(unit) && (formula.includes(`${unit}:`) || formula.includes(`:${unit}`)));
+
+  it("reads only every IFERROR's missing cell as #REF!, or nothing, and reads its own answer as written", () => {
+    const random = seededRandom(Number(process.env["CAUGHT_CELLS_SEED"] ?? 870));
+    const changed = Array.from({ length: SAMPLES }).filter(() => {
+      const { formula, units } = formulaOf(random);
+      const answer = read(formula);
+      assert.equal(read(answer), answer, formula);
+      if (answer === formula) return false;
+      assert.doesNotMatch(formula, /IF\(|Missing!B1/, formula);
+      assert.ok(!atRangeEnd(formula, units), formula);
+      assert.equal(answer.match(/#REF!/g)?.length, formula.match(/IFERROR\(/gi)?.length, formula);
+      assert.equal(
+        formula.replace(/IFERROR\((?:Missing!A1|'Gone'!B2),/gi, (call) => call.replace(/\(.*,/, "(#REF!,")),
+        answer,
+        formula,
+      );
+      return true;
+    });
+    assert.ok(changed.length > 0, "some formulas are read");
+  });
+});
