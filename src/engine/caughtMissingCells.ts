@@ -119,8 +119,9 @@ function sumStandsAsValue(tokens: readonly FormulaToken[], calls: ReadonlyMap<nu
   const at: { open: number | null; answer: boolean | undefined } = { open, answer: undefined };
   while (at.open !== null && at.answer === undefined) {
     const call = calls.get(at.open);
-    at.answer = known.get(at.open) ?? (call === undefined || wordAt(tokens, call.name) !== VALUE_CALL || !isPlaced(tokens, call) ? false : undefined);
-    if (at.answer === undefined) walked.push(at.open);
+    const remembered = known.get(at.open);
+    at.answer = remembered ?? (call === undefined || wordAt(tokens, call.name) !== VALUE_CALL || !isPlaced(tokens, call) ? false : undefined);
+    if (remembered === undefined) walked.push(at.open);
     at.open = at.answer === undefined ? (call?.parent ?? null) : at.open;
   }
   const answer = at.answer ?? true;

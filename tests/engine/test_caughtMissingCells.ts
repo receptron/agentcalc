@@ -89,11 +89,15 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
     assert.equal(read(both), both.replaceAll("Missing!A1", "#REF!"));
   });
 
-  it("reads long runs of spaces once each", () => {
+  it("reads long runs of spaces once each, beside a misplaced SUM too", () => {
     const run = " ".repeat(200_000);
     assert.equal(read(`IFERROR(Missing!A1,1)${run}+RAND()`), `IFERROR(#REF!,1)${run}+RAND()`);
     const between = `IFERROR(Missing!A1,1)+A1${run}B1`;
     assert.equal(read(between), between);
+    const CATCHES = 40_000;
+    const catches = Array.from({ length: CATCHES }, () => "IFERROR(Missing!A1,1)").join(",");
+    const misplaced = `1${" ".repeat(CATCHES)}SUM(${catches})${" ".repeat(CATCHES)}1`;
+    assert.equal(read(misplaced), misplaced);
   });
 });
 
