@@ -224,11 +224,10 @@ describe("an OFFSET whose computed reference stands beside an intersection or an
 
   it("keeps main's answer for a call spelled outside ASCII, and leaves a deeply nested formula as written", () => {
     expectAnswers([["=SUM(A1:OFFSET(IF(TRUE,A2,ıF(TRUE,A13)),0,0))", "#VALUE!"]]);
-    const deep = `SUM(A1:OFFSET(IF(TRUE,A2,${"(".repeat(DEEP_NESTING)}A1${")".repeat(DEEP_NESTING)}),0,0))`;
-    assert.equal(
-      resolveReferenceCalls(deep, readsNothing, () => null),
-      deep,
-    );
+    const deepGroup = `SUM(A1:OFFSET(IF(TRUE,A2,${"(".repeat(DEEP_NESTING)}A1${")".repeat(DEEP_NESTING)}),0,0))`;
+    const deepOffsets = `SUM(A1:${"OFFSET(".repeat(DEEP_NESTING)}IF(TRUE,A2)${",0,0)".repeat(DEEP_NESTING)})`;
+    assert.equal(readsOfResolving("SUM(A1:OFFSET(IF(TRUE,A2),0,0))").reads, 1);
+    [deepGroup, deepOffsets].forEach((deep) => assert.deepEqual(readsOfResolving(deep), { resolved: deep, reads: 0 }));
   });
 });
 
@@ -258,6 +257,16 @@ describe("an OFFSET whose computed reference stands in a call that is only a pie
 });
 
 describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638)", () => {
+  it("answers as written out in a cell formula the evaluator normalizes before reading it", () => {
+    expectAnswers(
+      ["TAKE(A1:A2,1):", "B1:B3 B2:B4", "SINGLE(B2)", "@B2", "B:B", "1:1", "B1:B2:B3", "B1 : B2"].map((form) =>
+        form.endsWith(":")
+          ? [`=ROWS(${form}OFFSET(IF(TRUE,A3),0,0))`, answer(`=ROWS(${form}A3)`)]
+          : [`=SUM(A1:OFFSET(IF(TRUE,A3),0,0),${form})`, answer(`=SUM(A1:A3,${form})`)],
+      ),
+    );
+  });
+
   it("reads the formula's own cell (A13) as a reference only, as written out", () => {
     assert.deepEqual(answer("=ROWS(OFFSET(IF(TRUE,A13),0,0):A13)"), answer("=ROWS(A13:A13)"));
   });
@@ -297,6 +306,16 @@ describe("an OFFSET whose computed reference computedOffsetRule.ts permits (#638
 const COMPUTED_OFFSET_TRIALS = 60;
 // Past Excel's limit on nested calls.
 const DEEP_NESTING = 3000;
+
+/** `formula` resolved as the cell's own formula, with how often the reader was asked for a reference. */
+function readsOfResolving(formula: string): { resolved: string; reads: number } {
+  const asked = { reads: 0 };
+  const referenceOf = (): null => {
+    asked.reads += 1;
+    return null;
+  };
+  return { resolved: resolveReferenceCalls(formula, { ...readsNothing, rootFormula: formula }, referenceOf), reads: asked.reads };
+}
 const COMPUTED_DEPTH = 3;
 const EVEN_CHANCE = 0.5;
 const CELLS = ["A1", "B2", "C3", "A4", "F1", "B5", "$C$2", "D$4"];
