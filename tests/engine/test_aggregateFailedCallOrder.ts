@@ -83,6 +83,20 @@ describe("an aggregate over a call that fails", () => {
     assert.deepEqual(drawn("=COUNT(SORT(1/0),RAND())"), { answer: "#DIV/0!", draws: 0 });
   });
 
+  it("rethrows a reader's failure that is no formula error, unchanged", () => {
+    const sentinel = new TypeError("reader broke");
+    const failing = (): never => {
+      throw sentinel;
+    };
+    const context: FunctionContext = { functionName: "SUM", getCellValue: () => 0, getRangeValues: failing, evaluateFormula: () => 0 };
+    assert.throws(
+      () => collectArgumentValues(["SORT(1/0)"], context, failing),
+      (thrown: unknown) => thrown === sentinel,
+    );
+  });
+});
+
+describe("an aggregate over a failing call naming a sheet", () => {
   it("reads a call naming only sheets the workbook has in its place", () => {
     assert.equal(answer("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0))"), "#N/A");
     assert.deepEqual(drawn("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0),RAND())"), { answer: "#N/A", draws: 1 });
@@ -97,17 +111,5 @@ describe("an aggregate over a call that fails", () => {
     assert.equal(answer("=SUM(NA(),FILTER(Sheet2!A1:A2,1/0))+ISREF(XX:Sheet2!A1)"), "#DIV/0!");
     assert.equal(answer("=SUM(NA(),FILTER(@XX!A1:A2,1/0))"), "#DIV/0!");
     assert.equal(answer("=SUM(NA(),SORT(1/0))+ISREF(Nope!A1)"), "#N/A");
-  });
-
-  it("rethrows a reader's failure that is no formula error, unchanged", () => {
-    const sentinel = new TypeError("reader broke");
-    const failing = (): never => {
-      throw sentinel;
-    };
-    const context: FunctionContext = { functionName: "SUM", getCellValue: () => 0, getRangeValues: failing, evaluateFormula: () => 0 };
-    assert.throws(
-      () => collectArgumentValues(["SORT(1/0)"], context, failing),
-      (thrown: unknown) => thrown === sentinel,
-    );
   });
 });
