@@ -14,6 +14,7 @@ import { isRecord } from "./guards";
 import { isEmptyCell } from "./cellEmpty";
 import { isRangeNumber } from "./numericCoercion";
 import { answersTable } from "./registry";
+import { isUnion } from "./referenceAreas";
 import type { CellCoordinates } from "./cellCoordinates";
 import { invalidRefError } from "./formulaError";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
@@ -291,9 +292,16 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
   // criteria or a pairing cannot tell from a stored 0.
   const getRangeValuesKeepingBlanks = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false, keepBlanks: true });
 
+  // A calculation that names no area, such as `ABS(2)`, is read as the one cell its value is, as a name LET binds to it.
+  const namesNoArea = (range: string): boolean => {
+    if (isUnion(range)) return false;
+    const resolved = resolveSheetData(range);
+    return resolved !== null && resolved !== undefined && rangeOrCellArea(resolved.ref) === null;
+  };
+
   // The blank-keeping read, with where a formula's empty text stands: a criteria tells it from a blank.
   const getCriteriaRangeCells = (range: string): CriteriaCells => {
-    if (answersTable(range)) return calledCriteriaCells(cellsOf(evaluateKeepingBlanks(range)));
+    if (answersTable(range) || namesNoArea(range)) return calledCriteriaCells(cellsOf(evaluateKeepingBlanks(range)));
     const emptyText: number[] = [];
     const values = collectRangeValues(range, { numericOnly: false, keepBlanks: true, emptyText });
     return { values, emptyText: new Set(emptyText) };
