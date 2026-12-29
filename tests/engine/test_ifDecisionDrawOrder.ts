@@ -40,12 +40,9 @@ function spilledRows(formula: string): (CellValue | null)[][] {
 // one each answers from in the LET form.
 const CALLS: readonly (readonly [string, string, string, string])[] = [
   ["SMALL(%T,%O)", "{1;2}", "{3;4}", "INDEX(1+0*RAND()+{0},1)"],
-  ["INDEX(%T,%O)", "{1;2}", "{3;4}", "INDEX(1+0*RAND()+{0},1)"],
   ["MATCH(1,%T,%O)", "{1;2}", "{2;1}", "INDEX(0*RAND()+{0},1)"],
   ["XMATCH(1,%T,%O)", "{1;2}", "{2;1}", "INDEX(0*RAND()+{0},1)"],
-  ["MATCH(ABS(1),%T,ABS(%O))", "{1;2}", "{2;1}", "INDEX(0*RAND()+{0},1)"],
   ["SMALL(%T,%O)", "{1;2}", "{3;4}", "SORT(1+0*RAND())"],
-  ["INDEX(%T,%O)", "{1;2}", "{3;4}", "SORT(1+0*RAND())"],
   ["LARGE(%T,%O)", "{1;2}", "{3;4}", "SORT(2+0*RAND())"],
   ["PERCENTILE(%T,%O)", "{1;2}", "{3;4}", "SORT(0*RAND())"],
   ["MATCH(1,%T,%O)", "{1;2}", "{2;1}", "SORT(0*RAND())"],
@@ -92,8 +89,9 @@ describe("a drawing IF table and a later argument the lift probe reads", () => {
 });
 
 // IFs the rule does not permit answer as on main, each value pinned from main's source: a condition overflowing to
-// #NUM!, an IF of one or four arguments, a later argument that is not a whole argument, a scalar branch, branches of two
-// shapes, and a drawing argument after the later one.
+// #NUM!, an IF of one or four arguments, a later argument that is not a whole argument or may fail, a scalar or
+// reference branch, branches of two shapes, another lifted argument, a drawing argument after the later one, and INDEX,
+// whose row read through LET answers one cell where the written call spills it.
 describe("an IF the rule does not decide ahead", () => {
   it("answers and draws as on main", () => {
     const cases: readonly (readonly [string, string])[] = [
@@ -107,6 +105,11 @@ describe("an IF the rule does not decide ahead", () => {
       ['=IFERROR(VLOOKUP(1,IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())/0,FALSE),99)&"|"&RAND()', `99|${String(DRAWS[2])}`],
       ['=SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())+0)&"|"&RAND()', `3|${String(DRAWS[3])}`],
       ["=SMALL(IF(RAND()<0.5,TRUE,{3;4}),SORT(1+0*RAND()))", "3"],
+      ['=IFERROR(MATCH(SORT(1/0),IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())),99)&"|"&RAND()', `99|${String(FIRST_DRAW)}`],
+      ['=IFERROR(SMALL(IF(RAND()<0.5,{A2},{3}),SORT(1+0*RAND())),99)&"|"&RAND()', `3|${String(THIRD_DRAW)}`],
+      ['=INDEX(IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND()))&"|"&RAND()', `3|${String(THIRD_DRAW)}`],
+      ['=INDEX(IF(RAND()<0.5,{1;2},{3;4}),INDEX(1+0*RAND()+{0},1))&"|"&RAND()', `3|${String(THIRD_DRAW)}`],
+      ['=MATCH(ABS(1),IF(RAND()<0.5,{1;2},{2;1}),ABS(INDEX(0*RAND()+{0},1)))&"|"&RAND()', `2|${String(THIRD_DRAW)}`],
     ];
     cases.forEach(([formula, expected]) => assert.equal(String(answer(formula)), expected, formula));
   });

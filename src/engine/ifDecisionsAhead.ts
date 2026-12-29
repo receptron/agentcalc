@@ -1,15 +1,17 @@
 /**
  * Excel calculates a call's arguments in written order, as LET binds them, but the lift probe calculates a later call
  * operand that may answer anew ahead of the call. An IF argument written before it is decided first, at its place: its
- * condition is calculated and written in as the logical it answered. Permitted only: each such argument one IF written
- * whole as `IF(condition, array, array)`, the condition one comparison of RAND() and finite number literals and the two
- * arrays constants of one shape; the operand a whole argument written once in the call, after them; every other argument
- * answering alike. Anything else, another choice included, is calculated as before. This rejects some formulas that
- * would be safe, on purpose. Pure.
+ * condition is calculated and written in as the logical it answered. Permitted only: a call of PERMITTED_CALLS, each
+ * answering one value for one value read; each decided argument one IF written whole as `IF(condition, array, array)`,
+ * the condition one comparison of RAND() and finite number literals and the two arrays constants of one shape; the
+ * operand the call's only lifted one, a whole argument written once, after them, and written so it cannot fail
+ * (`isSucceedingOperand`); every other argument answering alike. Anything else, another choice included, is calculated
+ * as before. This rejects some formulas that would be safe, on purpose. Pure.
  */
 import { argumentStarts, wholeCallIn } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
-import { blankedLiterals } from "./percentOperator";
+import { parseArrayConstant } from "./arrayExpression";
+import { isSucceedingOperand } from "./succeedingOperand";
 import type { ArrayOperand } from "./arrayExpression";
 
 /** What deciding asks of a text: whether it answers alike when calculated again. */
@@ -28,7 +30,20 @@ const OPERAND = String.raw`\s*(RAND\(\s*\)|[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)
 // One comparison of a draw and finite number literals: it answers a logical, never an error or a table.
 const COMPARISON = new RegExp(String.raw`^${OPERAND}(?:<=|>=|<>|<|>|=)${OPERAND}$`, "i");
 const DRAW = /^RAND\(/i;
-const ARRAY_CONSTANT = /^\{[^{}]*\}$/;
+const PERMITTED_CALLS = new Set([
+  "SMALL",
+  "LARGE",
+  "PERCENTILE",
+  "PERCENTILE.INC",
+  "PERCENTILE.EXC",
+  "QUARTILE",
+  "QUARTILE.INC",
+  "QUARTILE.EXC",
+  "MATCH",
+  "XMATCH",
+  "VLOOKUP",
+  "HLOOKUP",
+]);
 
 /** Whether `condition` is one comparison of RAND() and finite number literals, with a draw on at least one side. */
 function isDrawnComparison(condition: string): boolean {
@@ -36,15 +51,10 @@ function isDrawnComparison(condition: string): boolean {
   return sides.some((side) => DRAW.test(side)) && sides.every((side) => DRAW.test(side) || Number.isFinite(Number(side)));
 }
 
-/** The rows and columns of the array constant `text`, as `rows x columns`; null for anything else or a ragged one. */
+/** The rows and columns of the array constant `text`, as `rows x columns`; null for anything else. */
 function constantShape(text: string): string | null {
-  const blanked = blankedLiterals(text.trim());
-  if (!ARRAY_CONSTANT.test(blanked)) return null;
-  const widths = blanked
-    .slice(1, -1)
-    .split(";")
-    .map((row) => row.split(",").length);
-  return widths.every((width) => width === widths[0]) ? `${String(widths.length)}x${String(widths[0])}` : null;
+  const rows = parseArrayConstant(text.trim());
+  return rows === null || rows.length === 0 ? null : `${String(rows.length)}x${String(rows[0]?.length ?? 0)}`;
 }
 
 /** Where the condition of `arg` is written in it, when `arg` is an IF decided ahead; null otherwise. */
@@ -85,12 +95,23 @@ function isWholeArgumentOnce(args: readonly PlacedArgument[], operand: ArrayOper
   );
 }
 
-/** The IF conditions of `call` decided ahead of its lift over `lifted`, in written order; none unless the first lifted
- *  call operand that may answer anew is a whole argument written once, every IF decided is written before it, and every
- *  other argument answers alike. */
+/** The lifted operand `conditionsDecidedAhead` decides ahead of: the only one, a permitted call's, drawing and unfailing. */
+function soleDrawingOperand(call: string, lifted: readonly ArrayOperand[], tests: DecisionTests): ArrayOperand | null {
+  const [operand, ...more] = lifted;
+  const name = call
+    .slice(0, Math.max(call.indexOf("("), 0))
+    .trim()
+    .toUpperCase();
+  if (operand === undefined || more.length > 0 || operand.kind !== "call" || !PERMITTED_CALLS.has(name)) return null;
+  return !tests.answersAlike(operand.text) && isSucceedingOperand(operand.text) ? operand : null;
+}
+
+/** The IF conditions of `call` decided ahead of its lift over `lifted`, in written order; none unless the call and its
+ *  sole lifted operand are permitted, the operand is a whole argument written once, every IF decided is written before
+ *  it, and every other argument answers alike. */
 export function conditionsDecidedAhead(call: string, lifted: readonly ArrayOperand[], tests: DecisionTests): ConditionSpan[] {
-  const firstDraw = [...lifted].sort((a, b) => a.start - b.start).find((operand) => !tests.answersAlike(operand.text));
-  const args = firstDraw?.kind === "call" ? placedArguments(call) : null;
+  const firstDraw = soleDrawingOperand(call, lifted, tests);
+  const args = firstDraw === null ? null : placedArguments(call);
   if (!args || !firstDraw || !isWholeArgumentOnce(args, firstDraw)) return [];
   const conditions = args.map(({ text, start }) => {
     const span = start < firstDraw.start ? conditionIn(text) : null;
