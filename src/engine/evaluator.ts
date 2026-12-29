@@ -20,7 +20,8 @@ import {
 import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, readAheadFirst, refusesLogicalAhead, settlingTests } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import { liftedOnce } from "./liftedOnce";
+import { answersAlikeOnce, liftedOnce } from "./liftedOnce";
+import { answersNoReference } from "./drawnChoiceText";
 import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
 import { enterHandedEvaluation, leaveHandedEvaluation, type Handings } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
@@ -50,7 +51,7 @@ import { withDefinedNames } from "./definedNameExpansion";
 import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { finiteAnswer } from "./finiteAnswer";
-import { arrayOperands } from "./arrayExpression";
+import { arrayOperands, type ArrayOperand } from "./arrayExpression";
 import { rekeyedCall } from "./rewrittenCallKeys";
 import { carryReadAheadThroughRewrite, enterReadAheadArgument, leaveReadAheadArgument } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
@@ -116,6 +117,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
 import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
 import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
@@ -484,6 +486,22 @@ function referencesEvaluated(evaluated: string, context: EvaluatorContext): Form
   return leftoverAnswer(expr);
 }
 
+const DECISION_TESTS: DecisionTests = {
+  answersAlike: answersAlikeOnce,
+  answersNoReference: (text) => answersNoReference(text, (name) => functionRegistry.isBuiltIn(name)),
+};
+
+/** `call` with the IF conditions `conditionsDecidedAhead` names calculated now, ahead of its lift over `lifted`. */
+function withIfDecisionsAhead(call: string, lifted: readonly ArrayOperand[], context: EvaluatorContext): string {
+  const spans = conditionsDecidedAhead(call, lifted, DECISION_TESTS);
+  if (spans.length === 0) return call;
+  return withConditionsDecided(
+    call,
+    spans,
+    spans.map(({ start, end }) => context.evaluateFormula(call.slice(start, end)) === true),
+  );
+}
+
 /** `referenced` read up to its cell references, its calls evaluated: its answer, where one is settled first, or the expression left. */
 function callsEvaluated(referenced: string, written: WrittenForms, context: EvaluatorContext): ReferencedReading {
   const { inlined, resolved, ranges, isCellPart } = written;
@@ -531,6 +549,11 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
+      const decided = withIfDecisionsAhead(call, lifted, context);
+      if (decided !== call) {
+        carryReadAheadThroughRewrite(context.currentCell, call, decided, rekeyedCall(funcName, argsStr, decided));
+        return { answer: standingFor(isCellPart(), context)(decided) };
+      }
       const withReferences = referencedOperands(call, lifted, context);
       if (withReferences !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));

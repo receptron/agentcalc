@@ -9,7 +9,7 @@ import type { ArrayOperand } from "./arrayExpression";
 import { functionRegistry, liftedOperands } from "./registry";
 
 /** Whether `text` answers alike each time it is calculated: no draw, workbook function or draw handed by name. */
-const answersAlikeOnce = (text: string): boolean => evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && handedDrawStarts(text).size === 0;
+export const answersAlikeOnce = (text: string): boolean => evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && handedDrawStarts(text).size === 0;
 
 /** `liftedOperands` of `name`'s `call`, none where they are only one-value folds (`withoutOnlyOneValueFolds`). */
 export const liftedOnce = (name: string, call: string): ArrayOperand[] => withoutOnlyOneValueFolds(call, liftedOperands(name, call), answersAlikeOnce);
