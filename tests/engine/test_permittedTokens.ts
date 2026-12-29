@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { writesOnlyPermittedTokens } from "../../src/engine/permittedTokens.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
 
-const permits = (text: string, localNames = false): boolean => writesOnlyPermittedTokens(blankedLiterals(text), localNames);
+const PERMITTED_CALLS = new Set(["IF", "ABS", "NOT", "UPPER", "GCD", "LET"]);
+const permits = (text: string, localNames = false): boolean =>
+  writesOnlyPermittedTokens(blankedLiterals(text), { call: (name) => PERMITTED_CALLS.has(name.toUpperCase()), localNames });
 
 describe("writesOnlyPermittedTokens", () => {
   it("permits calls, logical words, numbers, strings and operators", () => {
@@ -16,6 +18,7 @@ describe("writesOnlyPermittedTokens", () => {
     assert.equal(permits("LET(x,1,x)", true), true);
     assert.equal(permits("LET(x,1,x)"), false);
     assert.equal(permits("ABS (1)"), false);
+    ["INDIRECT(1)", "ABS(CELL(1))", "abs(1)+SPARKLINE(1)"].forEach((text) => assert.equal(permits(text, true), false, text));
     ['""INDIRECT("B2")', '"x"ABS(1)', '""TRUE'].forEach((text) => assert.equal(permits(text, true), false, text));
     ["LET(x1,1,x1)", "LET(R,1,R)", "LET(c,1,c)", "LET(rc,1,rc)"].forEach((text) => assert.equal(permits(text, true), false, text));
   });

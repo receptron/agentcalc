@@ -257,7 +257,7 @@ export function isBoundValue(arg: string): boolean {
   const scanned = blankedLiterals(text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length)));
   if (deepestBracket(scanned) > MAX_BRACKET_DEPTH || !drawingDrawsOnlyAsWritten(text)) return false;
   const parts = letBoundParts(text);
-  if (!writesOnlyPermittedTokens(scanned, parts !== null)) return false;
+  if (!writesOnlyPermittedTokens(scanned, { call: isValueOnlyCall, localNames: parts !== null })) return false;
   return parts === null ? readsNoCell(text) : !writesUnion(text) && parts.every(readsNoCell);
 }
 
@@ -265,12 +265,14 @@ export function isBoundValue(arg: string): boolean {
 // Lookup & Reference, Database and uncategorised functions may read a cell they are not handed, so they are turned away.
 const VALUE_CATEGORIES: ReadonlySet<string> = new Set(["Mathematical", "Text", "Logical", "Statistical", "Engineering", "Financial", "Date & Time"]);
 
-/** Whether a written name is a logical word or a call of a built-in in `VALUE_CATEGORIES`, and no reference. */
-function namesValueOnly(written: WrittenName): boolean {
-  if (!namesNoReference(written)) return false;
-  const definition = written.callOpen === -1 ? undefined : functionRegistry.get(written.name.toUpperCase());
-  return written.callOpen === -1 || (definition !== undefined && VALUE_CATEGORIES.has(categoryOf(definition)));
+/** Whether `name` is a built-in in `VALUE_CATEGORIES`. */
+function isValueOnlyCall(name: string): boolean {
+  const definition = functionRegistry.isBuiltIn(name) ? functionRegistry.get(name.toUpperCase()) : undefined;
+  return definition !== undefined && VALUE_CATEGORIES.has(categoryOf(definition));
 }
+
+/** Whether a written name is a logical word or a call of a built-in in `VALUE_CATEGORIES`, and no reference. */
+const namesValueOnly = (written: WrittenName): boolean => namesNoReference(written) && (written.callOpen === -1 || isValueOnlyCall(written.name));
 
 /** Whether `text` can answer only a value and every name it writes is one `namesValueOnly` permits: it reads no cell,
  *  so calculating it ahead of the call's other readings decides no spill and no other cell's answer. */
