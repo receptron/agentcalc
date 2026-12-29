@@ -19,15 +19,18 @@ The rule is stated as what is kept, not as the forms that must move (round 2 was
 rule). The formula is scanned once, in pieces; a piece is kept as written only when it is:
 
 - a text literal (`""` inside);
-- a sheet qualifier: a sheet name directly before its `!`, bare (`Q1!`) or quoted (`'Data A1'!`, `''` or a
-  `"` inside); or a 3-D span the engine itself reads (`Jan:Mar!`, `'Data A1':End!`, `Jan:'End'!`), whose
-  bare ends are not spelled as cells (`isCellLikeSpanEnd`, the rule `threeDReferences.ts` applies, now in
+- a sheet qualifier outside a table's brackets: a sheet name directly before its `!` (not `!=`, the engine's
+  not-equal), bare (`Q1!`) or quoted (`'Data A1'!`, `''` or a `"` inside); or a 3-D span the engine itself
+  reads (`Jan:Mar!`, `'Data A1' : End!`, `Jan:'End'!`, spaces allowed around `:`), whose bare ends are not
+  spelled as cells (`isCellLikeSpanEnd`, the rule `threeDReferences.ts` applies, now in
   `sheetReference.ts`).
 
 Everything else is code and moves exactly as before, so `Q1:Q3!B2` moves `Q1` (the engine reads it as a
-cell), `C2:Data!C2` and `Plain!A1:Plain!A2` move both cells, and a table's brackets (`T[Q'#1]`, `T[A1!]`)
-are code read whole, their `'` an escape. Where each `'` closes is computed once from the end, and a `[`
-that never closes stops bracket searches, so the scan stays linear in the formula's length.
+cell), `C2:Data!C2` and `Plain!A1:Plain!A2` move both cells, `C2!=100` moves C2, and inside a table's
+brackets (`T[Q'#1]`, `T[A1!]`) a `'` is an escape and only text literals are kept. The scan reads each
+piece once: closing quotes are computed from the end over UTF-16 offsets, bare names and span ends are
+read once per place, a surrogate pair is stepped over whole, and a `[` that never closes stops bracket
+searches, so the work stays linear in the formula's length.
 
 ## Scope
 

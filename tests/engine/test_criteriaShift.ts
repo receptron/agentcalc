@@ -23,6 +23,7 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("SUM(Jan:Mar!B2)"), "SUM(Jan:Mar!B3)");
     assert.equal(shiftedOne("SUM('Data A1':End!B2)", "Data!"), "SUM('Data A1':End!B3)");
     assert.equal(shiftedOne("SUM(Jan:'End A1'!B2)", "Data!"), "SUM(Jan:'End A1'!B3)");
+    assert.equal(shiftedOne("SUM('A1' : End!$A$1)+B2"), "SUM('A1' : End!$A$1)+B3");
     assert.equal(shiftedOne("[Book1]Q1!B2"), "[Book1]Q1!B3");
   });
 
@@ -37,10 +38,17 @@ describe("shiftRelativeRows keeps sheet names", () => {
     assert.equal(shiftedOne("SUM(Q1:Q3!B2)"), "SUM(Q2:Q3!B3)");
   });
 
+  it("a name before `!=`, the engine's not-equal", () => {
+    assert.equal(shiftedOne("C2!=100", "Data!"), "Data!C3!=100");
+    assert.equal(shiftedOne("Q1!=A1"), "Q2!=A2");
+  });
+
   it("a quoted sheet name, with an apostrophe written twice or a quote inside", () => {
     assert.equal(shiftedOne("'Data A1'!$A$1>0"), "'Data A1'!$A$1>0");
     assert.equal(shiftedOne("'It''s A1'!A1", "Data!"), "'It''s A1'!A2");
     assert.equal(shiftedOne("'A1''B2'!C3"), "'A1''B2'!C4");
+    assert.equal(shiftedOne("😀😀'Data A1'!A1"), "😀😀'Data A1'!A2");
+    assert.equal(shiftedOne(`'Data A1'!A1&"😀😀"`), `'Data A1'!A2&"😀😀"`);
     assert.equal(shiftedOne("'A1'!B2+'Q1:Q3'!C3"), "'A1'!B3+'Q1:Q3'!C4");
     assert.equal(shiftedOne(`'a"b A1'!B2+C3`), `'a"b A1'!B3+C4`);
   });
@@ -64,13 +72,28 @@ describe("shiftRelativeRows still moves cells", () => {
     assert.equal(shiftedOne("A1&'B2"), "A2&'B3");
     assert.equal(shiftedOne(`SUM(T[Q'#1])+C2+LEN("'!")+D2`, "Data!"), `SUM(T[Q'#1])+Data!C3+LEN("'!")+Data!D3`);
     assert.equal(shiftedOne("T[A1!]"), "T[A2!]");
+    assert.equal(shiftedOne(`T["A1"]+B2`, "Data!"), `T["A1"]+Data!B3`);
     assert.equal(shiftedOne(`'abc "A1" B2`), `'abc "A1" B3`);
   });
 });
 
 const COLUMNS = ["A", "Q", "R", "AB", "XFD"] as const;
 const LAST_ROW = 20;
-const SHEETS = ["Q1", "A1", "R1C1", "XFD1048576", "Data", "Jan:Mar", "'Data A1':End", "Jan:'End A1'", "'Data A1'", "'It''s A1'", "'A1'", "'Q1:Q3'"] as const;
+const SHEETS = [
+  "Q1",
+  "A1",
+  "R1C1",
+  "XFD1048576",
+  "Data",
+  "Jan:Mar",
+  "'Data A1':End",
+  "Jan:'End A1'",
+  "'Data A1' : End",
+  "'Data A1'",
+  "'It''s A1'",
+  "'A1'",
+  "'Q1:Q3'",
+] as const;
 // A range's ends name one sheet each: a 3-D span after a range's `:` is not one the engine reads.
 const ONE_SHEET = SHEETS.filter((sheet) => !sheet.replace(/'[^']*'/g, "").includes(":"));
 const TEXTS = ['"A1"', '"Q1!A1"', `"it's A1"`, "T[Q'#1]"] as const;
