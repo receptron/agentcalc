@@ -52,7 +52,8 @@ describe("a choice decided by a draw, read by a function inspecting one value", 
       ["ISBLANK(IF(A1>0,A11,RAND()))", true, 0],
       ["ISBLANK(IF(RAND()>2,Sheet9!B2,A11))", "#REF!", 0],
       ["ISBLANK(SWITCH(RAND()<0.5,1,A11,Sheet9!A1))", false, 1],
-      ["IFERROR(ISBLANK(IF(RAND()<2,Sheet9!A1,RAND())),RAND())", SCRIPT[0], 1],
+      // A missing sheet's cell IFERROR catches reads as a filled cell holding its #REF! (#870).
+      ["IFERROR(ISBLANK(IF(RAND()<2,Sheet9!A1,RAND())),RAND())", false, 1],
     ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), [expected, draws], String(formula)));
   });
 });

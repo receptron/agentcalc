@@ -64,7 +64,8 @@ describe("a LET at a range end writtenLetEnd.ts does not permit", () => {
         "=SUM(LET(x,IFERROR(Missing!C1,A2),x):A5)",
         "=SUM(LET(x,IFNA(A2,Missing!C1),x):A5)",
       ]),
-      [-1, "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", 1, "#REF!", "#REF!"],
+      // The caught missing sheet's cell reads as a cell holding its #REF! (#870), so x ends the range at that cell.
+      [-1, "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", 1, "#VALUE!", "#REF!"],
     );
   });
 
