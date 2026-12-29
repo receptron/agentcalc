@@ -20,7 +20,7 @@ import {
 import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, readAheadFirst, refusesLogicalAhead, settlingTests } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import { liftedOnce } from "./liftedOnce";
+import { answersAlikeOnce, liftedOnce } from "./liftedOnce";
 import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
 import { enterHandedEvaluation, leaveHandedEvaluation, type Handings } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
@@ -50,7 +50,7 @@ import { withDefinedNames } from "./definedNameExpansion";
 import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { finiteAnswer } from "./finiteAnswer";
-import { arrayOperands } from "./arrayExpression";
+import { arrayOperands, type ArrayOperand } from "./arrayExpression";
 import { rekeyedCall } from "./rewrittenCallKeys";
 import { carryReadAheadThroughRewrite, enterReadAheadArgument, leaveReadAheadArgument } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
@@ -116,6 +116,8 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { enterUndecidingReader, isUndecidedArgument, leaveUndecidingReader, type ReaderCell } from "./undecidedReaders";
+import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
 import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
 import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
@@ -321,12 +323,15 @@ type ReferencedReading = { answer: FormulaValue } | { expr: string } | { call: H
 /** What `evaluateNamed` reads ahead of the formula's calls: the answer, where reading settles one, or the forms read on. */
 type NamedReading = { answer: FormulaValue } | { resolved: string; probe: UnionAnswer; written: WrittenForms; context: EvaluatorContext };
 
+const readerCell = (context: EvaluatorContext): ReaderCell => ({ sheet: context.currentSheet, ...context.currentCell });
+
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): FormulaValue {
   // Read, and the evaluation opened, in calls that have returned: a chain of cells holds only this frame's values per cell.
   const reading = namedReading(writtenFormula, givenContext);
   if ("answer" in reading) return reading.answer;
   const opened = evaluationOpened(reading);
+  const readerOpened = enterUndecidingReader(reading.resolved, readerCell(reading.context));
   try {
     // Calls, then references, read in sequence here, and the call answered: a frame calling them would stay under each.
     const read = callsEvaluated(spreadUnionArguments(reading.resolved, opened.answer), reading.written, reading.context);
@@ -340,6 +345,7 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
     }
     return calledAnswer(read.call, answer);
   } finally {
+    if (readerOpened) leaveUndecidingReader();
     evaluationClosed(opened);
   }
 }
@@ -484,6 +490,19 @@ function referencesEvaluated(evaluated: string, context: EvaluatorContext): Form
   return leftoverAnswer(expr);
 }
 
+const DECISION_TESTS: DecisionTests = { answersAlike: answersAlikeOnce };
+
+/** `call` with the IF conditions `conditionsDecidedAhead` names calculated now, ahead of its lift over `lifted`. */
+function withIfDecisionsAhead(call: string, lifted: readonly ArrayOperand[], context: EvaluatorContext): string {
+  const spans = isUndecidedArgument(call, readerCell(context)) ? [] : conditionsDecidedAhead(call, lifted, DECISION_TESTS);
+  if (spans.length === 0) return call;
+  return withConditionsDecided(
+    call,
+    spans,
+    spans.map(({ start, end }) => context.evaluateFormula(call.slice(start, end)) === true),
+  );
+}
+
 /** `referenced` read up to its cell references, its calls evaluated: its answer, where one is settled first, or the expression left. */
 function callsEvaluated(referenced: string, written: WrittenForms, context: EvaluatorContext): ReferencedReading {
   const { inlined, resolved, ranges, isCellPart } = written;
@@ -531,6 +550,11 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
+      const decided = lifted.length > 0 ? withIfDecisionsAhead(call, lifted, context) : call;
+      if (decided !== call) {
+        carryReadAheadThroughRewrite(context.currentCell, call, decided, rekeyedCall(funcName, argsStr, decided));
+        return { answer: standingFor(isCellPart(), context)(decided) };
+      }
       const withReferences = referencedOperands(call, lifted, context);
       if (withReferences !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));
