@@ -9,8 +9,9 @@ import { isRecord } from "./guards";
 import { indexToColumn } from "./parser";
 import { normalizeData } from "./normalizeData";
 import { nameSpecsOf } from "./definedNames";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { caughtMissingSheetAreas, withBracketRunsBlanked, type MissingSheetArea } from "./caughtMissingReferences";
-import { sheetNameMatching, writtenSheetPrefix } from "./sheetNames";
+import { folded, writtenSheetPrefix } from "./sheetNames";
 
 // Written nowhere in a workbook that has shadows (none is built where a sheet name or formula writes it), so only the
 // references caughtMissingReferences.ts writes reach a shadow.
@@ -27,9 +28,10 @@ export interface ShadowReading {
 
 /** Whether `name` is a shadow's in a calculation reading shadows as `reading`; never without shadows. */
 export const isShadowSheetIn = (reading: ShadowReading | undefined, name: string): boolean => reading?.isShadowSheet(name) ?? false;
-// Each shadow's rows are built from A1 to its farthest caught cell, and every opened sheet reads them all again; a missing
-// sheet whose shadow would take the shadows together past this many cells is read as before.
+// Each shadow's rows are built from A1 to its farthest caught cell, and every opened sheet reads every sheet again; a
+// missing sheet whose shadow would take the shadows together past either many cells or many sheets is read as before.
 const MAX_SHADOW_CELLS = 16_384;
+const MAX_SHADOW_SHEETS = 64;
 
 /** Whether `text` writes the shadows' mark, so it could name a shadow. */
 export const writesShadowMark = (text: string): boolean => text.includes(SHADOW_MARK);
@@ -72,7 +74,8 @@ function someText(texts: Iterable<string>, test: (text: string) => boolean): boo
 // Text that may name IFERROR; and the pieces of a formula, each read once: a text or an error literal, skipped; a quoted
 // name; or a bare run, a sheet's name where `!` follows it. Both read loosely, the tokens deciding after.
 const MAY_CATCH = /iferror/i;
-const FORMULA_PIECE = /"(?:[^"]|"")*"?|#[\w/]+[!?]?|'((?:[^']|'')*)'|([^\s!'"(),+\-*/&=<>^{};:%@#]+)/g;
+const ERROR_LITERAL = SPREADSHEET_ERRORS.map((literal) => literal.replace(/[/!?]/g, "\\$&")).join("|");
+const FORMULA_PIECE = new RegExp(String.raw`"(?:[^"]|"")*"?|${ERROR_LITERAL}|'((?:[^']|'')*)'|([^\s!'"(),+\-*/&=<>^{};:%@#]+)`, "gi");
 
 /** Whether `written` may write a sheet prefix `isSheet` refuses, told in one pass without reading its tokens, a table's
  *  column read past whole as the rewrite reads it. */
@@ -91,22 +94,29 @@ function mayNameMissingSheet(written: string, isSheet: (name: string) => boolean
 const sheetsWriteShadowMark = (sheets: readonly SheetData[]): boolean =>
   sheets.some((sheet) => typeof sheet.name !== "string" || writesShadowMark(sheet.name)) || someText(workbookTexts(sheets), writesShadowMark);
 
-/** The caught areas of each missing sheet, by the first spelling of its name. */
-function caughtAreasBySheet(sheets: readonly SheetData[]): Map<string, MissingSheetArea[]> {
-  const names = sheets.map((sheet) => sheet.name);
-  const isSheet = (name: string): boolean => sheetNameMatching(names, name) !== null;
-  const bySheet = new Map<string, MissingSheetArea[]>();
+/** One missing sheet's caught areas, each once, under the first spelling of its name. */
+interface CaughtSheet {
+  missing: string;
+  areas: Map<string, MissingSheetArea>;
+}
+
+/** The caught areas of each missing sheet, keyed by its name without case. */
+function caughtAreasBySheet(sheets: readonly SheetData[]): Map<string, CaughtSheet> {
+  const names = new Set(sheets.map((sheet) => folded(sheet.name)));
+  const isSheet = (name: string): boolean => names.has(folded(name));
+  const bySheet = new Map<string, CaughtSheet>();
   for (const formula of cellFormulas(sheets)) {
     if (!mayNameMissingSheet(formula, isSheet)) continue;
     caughtMissingSheetAreas(formula, isSheet).forEach((area) => {
-      const missing = sheetNameMatching([...bySheet.keys()], area.sheet) ?? area.sheet;
-      const group = bySheet.get(missing) ?? [];
-      group.push(area);
-      bySheet.set(missing, group);
+      const group = bySheet.get(folded(area.sheet)) ?? { missing: area.sheet, areas: new Map() };
+      group.areas.set(areaKey(area), area);
+      bySheet.set(folded(area.sheet), group);
     });
   }
   return bySheet;
 }
+
+const areaKey = (area: MissingSheetArea): string => [area.startRow, area.endRow, area.startColumn, area.endColumn].join(",");
 
 /** The last row and column any of `areas` reaches. */
 const farthestCell = (areas: readonly MissingSheetArea[]): { row: number; column: number } =>
@@ -118,15 +128,16 @@ const shadowCells = (areas: readonly MissingSheetArea[]): number => {
   return far.row * far.column;
 };
 
-/** The missing sheets given shadows, in the order the workbook first catches them, while the shadows stay within the cap. */
-function withinCap(bySheet: ReadonlyMap<string, MissingSheetArea[]>): [string, MissingSheetArea[]][] {
+/** The missing sheets given shadows, in the order the workbook first catches them, while the shadows stay within the caps. */
+function withinCap(bySheet: ReadonlyMap<string, CaughtSheet>): [string, MissingSheetArea[]][] {
   const kept: [string, MissingSheetArea[]][] = [];
   const total = { cells: 0 };
-  bySheet.forEach((areas, missing) => {
-    const cells = shadowCells(areas);
-    if (total.cells + cells > MAX_SHADOW_CELLS) return;
+  bySheet.forEach(({ missing, areas }) => {
+    const distinct = [...areas.values()];
+    const cells = shadowCells(distinct);
+    if (kept.length === MAX_SHADOW_SHEETS || total.cells + cells > MAX_SHADOW_CELLS) return;
     total.cells += cells;
-    kept.push([missing, areas]);
+    kept.push([missing, distinct]);
   });
   return kept;
 }
@@ -152,18 +163,27 @@ export function missingSheetShadows(sheets: readonly SheetData[]): SheetData[] {
   return withinCap(caughtAreasBySheet(sheets)).map(([missing, areas]) => ({ name: shadowSheetName(missing), data: shadowData(missing, areas) }));
 }
 
-/** The shadow among `shadows` whose cells cover all of `area`, by name; null where none does. */
-export function shadowCovering(shadows: readonly SheetData[], area: MissingSheetArea): string | null {
-  const name = sheetNameMatching(
-    shadows.map((shadow) => shadow.name),
-    shadowSheetName(area.sheet),
-  );
-  const shadow = shadows.find((each) => each.name === name);
-  if (shadow === undefined) return null;
+/** Whether every cell of `area` is filled in `shadow`. */
+function covers(shadow: SheetData, area: MissingSheetArea): boolean {
   for (let row = area.startRow; row <= area.endRow; row += 1) {
     for (let column = area.startColumn; column <= area.endColumn; column += 1) {
-      if (formulaOf(shadow.data[row - 1]?.[column - 1]) === null) return null;
+      if (formulaOf(shadow.data[row - 1]?.[column - 1]) === null) return false;
     }
   }
-  return shadow.name;
+  return true;
+}
+
+/** The shadow among `shadows` whose cells cover all of an area, by name, null where none does; each area told once. */
+export function coveringShadowOf(shadows: readonly SheetData[]): (area: MissingSheetArea) => string | null {
+  const byName = new Map(shadows.map((shadow) => [folded(shadow.name), shadow]));
+  const told = new Map<string, string | null>();
+  return (area) => {
+    const key = `${folded(area.sheet)}!${areaKey(area)}`;
+    const known = told.get(key);
+    if (known !== undefined) return known;
+    const shadow = byName.get(folded(shadowSheetName(area.sheet)));
+    const name = shadow !== undefined && covers(shadow, area) ? shadow.name : null;
+    told.set(key, name);
+    return name;
+  };
 }

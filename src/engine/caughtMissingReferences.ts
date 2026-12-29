@@ -51,12 +51,12 @@ const endNamesSheet = (end: ReferenceEnd, sheet: string): boolean => {
 };
 
 /** The nearest token before `index` that is not whitespace, found without copying the tokens. */
-function solidBefore(tokens: readonly FormulaToken[], index: number): FormulaToken | undefined {
+function solidIndexBefore(tokens: readonly FormulaToken[], index: number): number {
   for (let at = index - 1; at >= 0; at -= 1) {
     const token = tokens[at];
-    if (token !== undefined && !isWhitespace(token)) return token;
+    if (token !== undefined && !isWhitespace(token)) return at;
   }
-  return undefined;
+  return -1;
 }
 
 /** The index of the nearest token after `index` that is not whitespace, or the tokens' length; found without copying them. */
@@ -87,8 +87,25 @@ function endsOperand(tokens: readonly FormulaToken[], to: number): boolean {
 }
 
 /** Whether tokens `from` up to `to` stand as a whole operand: an operator or bracket on each side. */
+// The call a calculation reads away as `@` (implicitIntersection.ts), leaving its argument where the call stood.
+const READ_AWAY_CALL = /^(?:_xlfn\.)?SINGLE$/i;
+
+/** Whether the token at `index` is a wrapper a calculation may read away: a `(`, an `@`, or SINGLE's name. */
+const wrapsNext = (tokens: readonly FormulaToken[], index: number): boolean => {
+  const token = tokens[index];
+  return isOther(token, "(") || isOther(token, "@") || (token?.kind === "word" && READ_AWAY_CALL.test(token.text) && isOther(solidAfter(tokens, index), "("));
+};
+
+/** Whether the wrappers opening just before token `from` follow a `:`; read away, they would leave the reference one
+ *  end of a span or a range. */
+function wrappedAfterColon(tokens: readonly FormulaToken[], from: number): boolean {
+  const at = { index: solidIndexBefore(tokens, from) };
+  while (wrapsNext(tokens, at.index)) at.index = solidIndexBefore(tokens, at.index);
+  return isOther(tokens[at.index], ":");
+}
+
 const standsAlone = (tokens: readonly FormulaToken[], from: number, to: number): boolean =>
-  BEFORE_REFERENCE.has(otherText(solidBefore(tokens, from)) ?? "") && endsOperand(tokens, to);
+  BEFORE_REFERENCE.has(otherText(tokens[solidIndexBefore(tokens, from)]) ?? "") && !wrappedAfterColon(tokens, from) && endsOperand(tokens, to);
 
 /** The reference at `index` and the tokens it takes; a cell-like word just before `!` is its sheet (`Q1!A1`), as a calculation reads it. */
 function referenceFrom(tokens: readonly FormulaToken[], index: number): { reference: FormulaReference | null; length: number } {
@@ -181,8 +198,10 @@ export function withBracketRunsBlanked(formula: string): string {
   const pieces: string[] = [];
   const cursor = { at: 0 };
   while (cursor.at < formula.length) {
-    const close = formula[cursor.at] === "[" ? closingTextBracket(formula, cursor.at) : -1;
-    const end = close < 0 ? keptPieceEnd(formula, cursor.at) : close + 1;
+    const opens = formula[cursor.at] === "[";
+    const close = opens ? closingTextBracket(formula, cursor.at) : -1;
+    // An unclosed `[` closes nothing after it either, so the rest is kept whole rather than searched again.
+    const end = opens && close < 0 ? formula.length : close < 0 ? keptPieceEnd(formula, cursor.at) : close + 1;
     pieces.push(close < 0 ? formula.slice(cursor.at, end) : `[${BLANK.repeat(close - cursor.at - 1)}]`);
     cursor.at = end;
   }

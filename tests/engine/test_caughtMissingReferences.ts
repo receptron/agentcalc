@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { caughtMissingSheetAreas, withCaughtMissingSheetsShadowed, type MissingSheetArea } from "../../src/engine/caughtMissingReferences.ts";
-import { missingSheetShadows, shadowCovering, writesShadowMark } from "../../src/engine/missingSheetShadows.ts";
+import { coveringShadowOf, missingSheetShadows, writesShadowMark } from "../../src/engine/missingSheetShadows.ts";
 import { formulaTokens } from "../../src/engine/formulaTokens.ts";
 import type { SheetData } from "../../src/engine/types.ts";
 
@@ -35,7 +35,9 @@ describe("withCaughtMissingSheetsShadowed", () => {
     assert.equal(shadowed("=IFERROR(COUNT(Missing!A1:INDEX(S!A:A,2)),1)"), "=IFERROR(COUNT(Shade!A1:INDEX(S!A:A,2)),1)");
     assert.equal(shadowed("=IFERROR(COUNT(Missing!A1 : (S!B2)),1)"), "=IFERROR(COUNT(Shade!A1 : (S!B2)),1)");
   });
+});
 
+describe("withCaughtMissingSheetsShadowed, references it does not rewrite", () => {
   it("leaves a reference outside IFERROR's first argument, on a known sheet, or not one sheet's cells as written", () => {
     [
       "=SUM(Missing!A1,IFERROR(1,Missing!A1))",
@@ -64,6 +66,9 @@ describe("withCaughtMissingSheetsShadowed", () => {
       "=IFERROR(COUNT(Missing!A1:Q1!B2:B3),1)",
       "=IFERROR(COUNT(Missing!A1:B),1)",
       "=IFERROR(COUNT(INDEX(S!A:A,1):Missing!A1),1)",
+      "=IFERROR(COUNTA('First':@Missing!A1),7)",
+      "=IFERROR(COUNTA('First':@(Missing!A1)),7)",
+      "=IFERROR(COUNTA(First:SINGLE( (Missing!A1))),7)",
       '=IFERROR("Missing!A1",1)',
       '=IFERROR(INDIRECT("Missing!A1"),1)',
       "=SUM(Missing!A1)",
@@ -161,9 +166,12 @@ describe("missingSheetShadows", () => {
         [true, [[{ v: "='My Missing'!A1" }]]],
       ],
     );
-    assert.equal(shadowCovering(shadows, { sheet: "MISSING", startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 }), shadows[0]?.name);
-    assert.equal(shadowCovering(shadows, { sheet: "Missing", startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }), null);
-    assert.equal(shadowCovering(shadows, { sheet: "Elsewhere", startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }), null);
+    const shadowCovering = coveringShadowOf(shadows);
+    assert.equal(shadowCovering({ sheet: "MISSING", startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 }), shadows[0]?.name);
+    assert.equal(shadowCovering({ sheet: "Missing", startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }), null);
+    assert.equal(shadowCovering({ sheet: "Missing", startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }), null);
+    assert.equal(shadowCovering({ sheet: "Elsewhere", startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }), null);
+    assert.equal(coveringShadowOf([])({ sheet: "Missing", startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }), null);
   });
 
   it("builds none for a workbook catching no missing sheet, one reaching too far to build, or one writing the shadows' mark", () => {
@@ -214,7 +222,9 @@ describe("missingSheetShadows over large or loosely written workbooks", () => {
     assert.equal(one([[{ v: 1 }]], [{ name: "N", refersTo: "=IFERROR(Missing!A1,1)" }]), 0);
     assert.equal(one([[{ v: "=IFERROR(Missing!A1,1)" }]], [{ name: "N", refersTo: "IFERROR(Missing!XFD2,0)" }]), 1);
   });
+});
 
+describe("missingSheetShadows within its caps", () => {
   it("keeps the shadows together within the cap, the missing sheets first caught kept", () => {
     const row = ["Gone0!A16384", "Gone1!A1", "Gone2!A16384", "Gone3!B1"].map((reference) => ({ v: `=IFERROR(${reference},7)` }));
     assert.deepEqual(
@@ -228,11 +238,28 @@ describe("missingSheetShadows over large or loosely written workbooks", () => {
     );
   });
 
+  it("keeps at most so many shadows, and builds a rectangle caught again once", () => {
+    const MANY = 800;
+    const row = Array.from({ length: MANY }, (_, at) => ({ v: `=IFERROR(Gone${at}!A1,7)` }));
+    const shadows = missingSheetShadows([{ name: "S", data: [row] }]);
+    assert.ok(shadows.length > 0 && shadows.length < MANY);
+    assert.equal(shadows[0]?.name.slice(1), "Gone0");
+    const REPEATS = 5_000;
+    const repeated = Array.from({ length: REPEATS }, () => [{ v: "=IFERROR(COUNT(Missing!A1:XFD1),7)" }]);
+    const started = performance.now();
+    assert.equal(missingSheetShadows([{ name: "S", data: repeated }])[0]?.data[0]?.length, 16_384);
+    const BUDGET_MS = 2_000;
+    assert.ok(performance.now() - started < BUDGET_MS);
+  });
+
   it("reads a long formula's sheet prefixes in one pass", () => {
     const LONG = 200_000;
     const sheets: SheetData[] = [{ name: "S", data: [Array.from({ length: 10 }, () => ({ v: `=IFERROR(S!A1,"${"a".repeat(LONG)}")+IFERROR(#REF!,0)` }))] }];
+    const UNCLOSED = 100_000;
+    const brackets: SheetData[] = [{ name: "S", data: [[{ v: `=IFERROR(S!A1,0)+${"[".repeat(UNCLOSED)}` }]] }];
     const started = performance.now();
     assert.deepEqual(missingSheetShadows(sheets), []);
+    assert.deepEqual(missingSheetShadows(brackets), []);
     const BUDGET_MS = 2_000;
     assert.ok(performance.now() - started < BUDGET_MS);
   });

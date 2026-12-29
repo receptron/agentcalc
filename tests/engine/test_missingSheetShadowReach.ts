@@ -45,7 +45,49 @@ describe("a missing sheet's reference no shadow reads", () => {
   });
 });
 
-describe("a missing sheet's reference on a shadow, and where the shadow stops", () => {
+describe("a missing sheet's reference where the shadow stops", () => {
+  it("reads a span ending where intersection or SINGLE wraps a caught cell over the tabs alone, as before", () => {
+    const tabs = (formula: string, before = ""): unknown =>
+      shown(
+        [
+          { name: "S", data: [[{ v: before }, { v: formula }]] },
+          { name: "Err", data: [[{ v: "=Missing!A1" }]] },
+          ...["First", "Next", "After"].map((name) => ({ name, data: [[{ v: 1 }]] })),
+        ],
+        [0, 1],
+      );
+    ["=IFERROR(COUNTA('First':@Missing!A1),7)", "=IFERROR(COUNTA('First':@(Missing!A1)),7)", "=IFERROR(COUNTA('First':SINGLE(Missing!A1)),7)"].forEach(
+      (formula) => {
+        assert.equal(tabs(formula), 1, formula);
+        assert.equal(tabs(formula, "=IFERROR(Other!A1,7)"), 1, formula);
+      },
+    );
+  });
+
+  it("finds a caught cell after a division or a spill, spaced or not", () => {
+    const pair = (first: string): unknown => shown([{ name: "S", data: [[{ v: first }, { v: "=IFERROR(ISBLANK(OFFSET(Missing!A1,0,1)),7)" }]] }], [0, 1]);
+    ["=IFERROR(#N/A/Missing!B1,7)", "=IFERROR(#N/A/ Missing!B1,7)", "=IFERROR(A2#/Missing!B1,7)"].forEach((first) => assert.equal(pair(first), false, first));
+    const overCap = shown([{ name: "S", data: [[{ v: "=IFERROR(#N/A/Missing!XFD2,7)" }, { v: "=IFERROR(COUNT(Missing!A1),7)" }]] }], [0, 1]);
+    assert.equal(overCap, 7);
+  });
+
+  it("keeps a pivot whose source names a shadow off it", () => {
+    const pivot = {
+      anchor: { row: 2, col: 0 },
+      source: `'${SHADOW_OF_MISSING}'!A1:B2`,
+      rows: ["x"],
+      columns: [],
+      values: ["y"],
+      functions: ["SUM"],
+      filters: [],
+    };
+    const sheet: SheetData = { name: "S", data: [[{ v: "=IFERROR(Missing!A1:B2,7)" }]] };
+    Reflect.set(sheet, "pivots", [pivot]);
+    assert.equal(shown([sheet], [2, 0]), "#REF!");
+  });
+});
+
+describe("a missing sheet's reference on a shadow", () => {
   it("reads a range whose ends spell the missing sheet in two cases on its shadow", () => {
     assert.equal(alone("=IFERROR(ROWS(Missing!A1:missing!B2),7)"), 2);
   });

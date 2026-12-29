@@ -76,8 +76,8 @@ import { workbookIterationSettings, type IterationSettings } from "./iterationSe
 import { iterated, passOrder, type IterationPass, type LoopValues } from "./iterativeCalculation";
 import { withTablesFor, type SheetCalculation } from "./dataTableFill";
 import { normalizeData } from "./normalizeData";
-import { missingSheetShadows, shadowCovering, withShadowsUnread, type ShadowReading } from "./missingSheetShadows";
-import { withCaughtMissingSheetsShadowed, type MissingSheetArea } from "./caughtMissingReferences";
+import { coveringShadowOf, missingSheetShadows, withShadowsUnread, type ShadowReading } from "./missingSheetShadows";
+import { withCaughtMissingSheetsShadowed } from "./caughtMissingReferences";
 
 // `skipFormatting` is internal, not a public knob: a cross-sheet reference
 // computes its target sheet only to READ values, so the display-formatting pass
@@ -144,11 +144,17 @@ function calculatedAsIs(sheet: SheetData, givenSheets: SheetData[] | undefined, 
   return calculatedWithLoops(calculateTraced, trace, sheetNames, MAX_LOOP_CALCULATIONS);
 }
 
+/** `sheet` with its pivots' formulas at their anchors, as a calculation reads its cells. */
+function withPivotsPlaced(sheet: SheetData): SheetData {
+  const pivots = Array.isArray(sheet.pivots) ? sheet.pivots : [];
+  return pivots.length === 0 ? sheet : { ...sheet, data: withPivotAnchors(normalizeData(sheet.data), pivots, sheet.name) };
+}
+
 /** The workbook with the shadows of the missing sheets its formulas catch (missingSheetShadows.ts) after its sheets, and
  *  the shadows' names; as given when there are none. */
 function withMissingSheetShadows(sheet: SheetData, allSheets: SheetData[] | undefined): { allSheets: SheetData[] | undefined; shadowSheetNames: string[] } {
   const sheets = allSheets ?? [sheet];
-  const shadows = missingSheetShadows(sheets);
+  const shadows = missingSheetShadows(sheets.map(withPivotsPlaced));
   const shadowSheetNames = shadows.map((shadow) => shadow.name);
   return { allSheets: shadows.length === 0 ? allSheets : [...sheets, ...shadows], shadowSheetNames };
 }
@@ -224,8 +230,8 @@ function shadowReadingOf(
   isWorkbookSheet: (name: string) => boolean,
 ): ShadowReading | undefined {
   if (shadowSheetNames.length === 0) return undefined;
-  const shadows = sheets.filter((each) => shadowSheetNames.includes(each.name));
-  const shadowOf = (area: MissingSheetArea): string | null => shadowCovering(shadows, area);
+  const built = new Set(shadowSheetNames);
+  const shadowOf = coveringShadowOf(sheets.filter((each) => built.has(each.name)));
   return {
     read: (formula) => withCaughtMissingSheetsShadowed(formula, isWorkbookSheet, shadowOf),
     isShadowSheet: (name) => sheetNameMatching(shadowSheetNames, name) !== null,
@@ -261,6 +267,8 @@ function openSheet(
   const data = processedData;
   const sheetName = sheet.name;
   const sheetNames = orderedSheetNames(sheet, allSheets);
+  // A 3-D span runs over the workbook's own tabs: a shadow it would end at names no tab, as its missing sheet does.
+  const tabNames = sheetNames.filter((name) => !calculation.shadowSheetNames.includes(name));
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
@@ -392,7 +400,7 @@ function openSheet(
     // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
     const written = asWritten ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
     const writtenLiterals = internalLiterals(written);
-    const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
+    const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), tabNames);
     const missing = missingSheetOperand(source, sheetNames);
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
     return { body, missing, writtenSource: asWritten ? resolved : null, holds, catches: catchesUntoldIn(writtenLiterals) };

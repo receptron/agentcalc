@@ -3,7 +3,8 @@
  * reaches the sheet named Data.
  */
 
-const folded = (name: string): string => name.toLowerCase();
+/** A sheet name as the workbook compares names, without case. */
+export const folded = (name: string): string => name.toLowerCase();
 
 /** A sheet name as written in a formula, read as the workbook names it: a quoted name without its quotes, a doubled quote as one. */
 export const unquotedSheetName = (written: string): string => (written.startsWith("'") ? written.slice(1, -1).replaceAll("''", "'") : written);
