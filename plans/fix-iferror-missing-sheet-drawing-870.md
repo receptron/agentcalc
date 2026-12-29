@@ -19,7 +19,10 @@ shapes that can be handled with certainty, and leave every other formula as on m
   `#REF!` when that argument is exactly one cell on a sheet the workbook lacks. IFERROR over a cell holding `#REF!`
   answers its fallback, so the call answers as before. The formula is read so only as a whole, and only when it is
   written from these pieces alone:
-  - number literals, cells of its own sheet (`A1`, `$B$2`), `+ - * / ^`, brackets, commas and spaces;
+  - number literals, cells of its own sheet (`A1`, `$B$2`) and `+ - * / ^`;
+  - brackets opening a call, or grouping after an operator, comma, bracket or the start; commas between a call's
+    arguments; spaces beside an operator, bracket, comma or the formula's edge. So nothing invokes (`SUM(1)(2)`),
+    intersects (`A1 B1`) or unites (`(A1,B1)`) a value;
   - calls of `SUM` and `RAND`, spelled in ASCII letters, with no number or name run into a name (`1SUM`);
   - caught IFERROR calls. Each is written `IFERROR(` with no space, and its whole first argument is one cell in A1
     form on a missing sheet with a non-empty, unbracketed prefix written as a sheet prefix is. Each stands as a value: at the top of the formula,
@@ -28,6 +31,9 @@ shapes that can be handled with certainty, and leave every other formula as on m
   includes held draws (any choosing call, LET, XLOOKUP's read-ahead), range ends, reference arguments (`SUMIF`),
   array constants and the formula's own text (`FORMULATEXT`). Each was a counterexample in review or in the
   differential, so the shape admits no piece that could meet one.
+- Only the evaluated source changes. The cell keeps its formula as written, so `FORMULATEXT` in another cell reads it
+  as written, as in Excel. The oracle (the same formula reading each caught cell through a sheet whose cell holds the
+  missing reference) is taken with that stored text and the other cells' inputs fixed.
 - `calculator.ts` `cellForms`: the formula is read so before anything else, and only when names and tables leave it
   as written.
 

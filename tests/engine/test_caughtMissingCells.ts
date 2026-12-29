@@ -42,11 +42,23 @@ describe("withCaughtMissingCellsAsErrors outside the shape it permits", () => {
     unchanged(["IFERROR(Missing!A1,IFERROR(Missing!A2,1))", "SUM(IFERROR(Missing!A1,1),IFERROR(Missing!A2,1):A3)"]);
   });
 
-  it("leaves any piece but numbers, own cells, + - * / ^, SUM, RAND and caught IFERROR calls", () => {
+  it("leaves any piece but numbers, own cells, + - * / ^, brackets, SUM, RAND and caught IFERROR calls", () => {
     unchanged(["SUM(IFERROR(Missing!A1,1),IF(RAND()<0.5,1,2))", "IFERROR(Missing!A1,1)>RAND()", "IFERROR(Missing!A1,1)&RAND()", "IFERROR(Missing!A1,{1;2})"]);
     unchanged(["SUM(IFERROR(Missing!A1,1),LET(x,2,x))", "IFERROR(Missing!A1,1)+LEN(FORMULATEXT(C1))", 'IFERROR(Missing!A1,"x")', "IFERROR(Missing!A1,#N/A)"]);
     unchanged(["SUM(IFERROR(Missing!A1,1),Missing!B1)", "SUM(IFERROR(Missing!A1,1),S!A1)", "SUM(IFERROR(Missing!A1,1),A1:A2)", "IFERROR(Missing!A1,MyName)"]);
     unchanged(["SUM(IFERROR(Missing!A1,1),IFERROR(RAND(),2))", "IFERROR(Missing!A1,1)+XLOOKUP(2,A1:A2,B1:B2)", "SUM(IFERROR(Missing!A1,1),Table1[x])"]);
+  });
+
+  it("leaves a value invoked, intersected or united", () => {
+    unchanged(["IFERROR(Missing!A1,1)+SUM(1)(2)", "IFERROR(Missing!A1,1)+SUM(1) (2)", "IFERROR(Missing!A1,1)+A1 B1", "IFERROR(Missing!A1,1)+1 2"]);
+    unchanged(["IFERROR(Missing!A1,1)+SUM((A1,B1))", "IFERROR(Missing!A1,1)+(A1,B1)", "IFERROR(Missing!A1,1),A1", "SUM(IFERROR(Missing!A1,1)+(1,2))"]);
+    unchanged(["IFERROR(Missing!A1,1)+A1(2)", "IFERROR(Missing!A1,1)+2(3)", "(1)(IFERROR(Missing!A1,1))"]);
+  });
+
+  it("reads spaces beside an operator, bracket, comma or the edge, and grouping brackets", () => {
+    assert.equal(read(" IFERROR(Missing!A1,1) + RAND() "), " IFERROR(#REF!,1) + RAND() ");
+    assert.equal(read("IFERROR(Missing!A1,1)*(2+RAND())"), "IFERROR(#REF!,1)*(2+RAND())");
+    assert.equal(read("SUM( IFERROR(Missing!A1,1) , (RAND()) )"), "SUM( IFERROR(#REF!,1) , (RAND()) )");
   });
 
   it("leaves IFERROR named apart from a call, a spaced call and unpaired brackets", () => {

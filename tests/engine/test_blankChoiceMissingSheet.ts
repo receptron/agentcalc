@@ -121,15 +121,31 @@ const BESIDE: SourceCell[][] = [
   [{ v: 4 }, { v: 6 }],
 ];
 
-/** What C1 answers with `formula` in it beside `BESIDE`, and its draws, RAND answering 0.9 then 0.1. */
-const drawnBeside = (formula: string, sheets: { name: string; data: SourceCell[][] }[] = []) =>
+/** Sheet S with `formula` in C1 beside `BESIDE`, and its draws, RAND answering 0.9 then 0.1. */
+const sheetBeside = (formula: string, sheets: { name: string; data: SourceCell[][] }[] = []) =>
   withScriptedDraws([0.9, 0.1], () => {
     const data = BESIDE.map((row, at) => (at === 0 ? [...row, { v: formula }] : row));
-    return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }, ...sheets])[0]?.data[0]?.[2] ?? null;
+    return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }, ...sheets])[0];
   });
 
+/** What C1 answers with `formula` in it beside `BESIDE`, and its draws. */
+const drawnBeside = (formula: string, sheets: { name: string; data: SourceCell[][] }[] = []) => {
+  const { answer, draws } = sheetBeside(formula, sheets);
+  return { answer: answer?.data[0]?.[2] ?? null, draws };
+};
+
+const ORACLE_CELL = /'?Missing'?!\$?A\$?1/gi;
+
+/** The whole sheet's outcome but the formula's text: every answer, each error's cell and kind, and the draws. */
+const outcomeOf = ({ answer, draws }: ReturnType<typeof sheetBeside>) => ({
+  data: answer?.data,
+  errorPositions: answer?.errorPositions,
+  errors: answer?.errors?.map(({ cell, type }) => ({ cell, type })),
+  draws,
+});
+
 /** The same, with the formula's missing sheet's cells read through a sheet whose cells hold those references. */
-const overErrorCell = (formula: string) => drawnBeside(formula.replace(/'?Missing'?!\$?A\$?1/gi, "Err!A1"), [ERROR_CELL]);
+const overErrorCell = (formula: string) => outcomeOf(sheetBeside(formula.replace(ORACLE_CELL, "Err!A1"), [ERROR_CELL]));
 
 describe("IFERROR over a missing sheet's cell in a cell that draws, in the shape caughtMissingCells.ts permits (#870)", () => {
   it("answers the issue's rows, drawing once", () => {
@@ -146,9 +162,8 @@ describe("IFERROR over a missing sheet's cell in a cell that draws, in the shape
       "=IFERROR(Missing!A1,A1*RAND())^2/RAND()",
       "=IFERROR(Missing!A1,1)+IFERROR(missing!A1,$B$2)+RAND()",
     ].forEach((formula) => {
-      const answered = drawnBeside(formula);
-      assert.notEqual(answered.answer, "#REF!", formula);
-      assert.deepEqual(answered, overErrorCell(formula), formula);
+      assert.notEqual(drawnBeside(formula).answer, "#REF!", formula);
+      assert.deepEqual(outcomeOf(sheetBeside(formula)), overErrorCell(formula), formula);
     });
   });
 
@@ -174,8 +189,41 @@ describe("IFERROR over a missing sheet's cell in a cell that draws, in the shape
       ["=IFERROR(Missing!A1,1)+RAND()+ſUM(1)", "#REF!", 0],
       ["=IFERROR(Missing!A1,1)+RAND()+1SUM(1)", "#REF!", 0],
       ["=IFERROR($!A1,1)+RAND()", "#VALUE!", 1],
+      ["=IFERROR(Missing!A1,1)+RAND()+SUM(1)(2)", "#REF!", 0],
+      ["=IFERROR(Missing!A1,1)+RAND()+SUM(1) (2)", "#REF!", 0],
+      ["=IFERROR(Missing!A1,1)+RAND()+A1 B1", "#REF!", 0],
+      ["=IFERROR(Missing!A1,1)+RAND()+SUM((A1,B1))", "#REF!", 0],
+      ["=IFERROR(Missing!A1,1)+RAND()+(A1,B1)", "#REF!", 0],
     ];
     AS_BEFORE.forEach(([formula, answer, draws]) => assert.deepEqual(drawnBeside(formula), { answer, draws }, formula));
+  });
+
+  it("leaves the whole sheet as before outside the shape", () => {
+    const formula = "=(IFERROR(Missing!A1,1))+RAND()";
+    const cell = { row: 0, col: 2 };
+    assert.deepEqual(sheetBeside(formula), {
+      answer: {
+        name: "S",
+        data: [
+          [2, 3, "#REF!"],
+          [4, 6],
+        ],
+        formulas: [{ cell, formula, dependencies: [], result: REF_ERROR }],
+        errors: [{ cell, formula, error: "Invalid reference: Missing!A1", type: "invalid_ref" }],
+        errorPositions: [{ ...cell, code: "#REF!" }],
+      },
+      draws: 0,
+    });
+  });
+
+  it("keeps the cell's formula as written for what reads its text", () => {
+    const formula = "=IFERROR(Missing!A1,1)+RAND()";
+    const { answer } = withScriptedDraws(
+      [0.9],
+      () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: "=FORMULATEXT(C1)" }, { v: null }, { v: formula }]] }])[0],
+    );
+    assert.deepEqual(answer?.data[0], [formula, null, 1.9]);
+    assert.equal(answer?.formulas.find(({ cell }) => cell.col === 2)?.formula, formula);
   });
 });
 

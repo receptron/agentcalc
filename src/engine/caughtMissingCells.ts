@@ -2,12 +2,15 @@
  * IFERROR's first argument written as one cell of a missing sheet, read as the `#REF!` that cell answers, so the call
  * answers its second argument as it would over a cell holding that reference. A formula is read so only as a whole,
  * and only when it is written from these pieces alone: number literals, cells of its own sheet (`A1`, `$B$2`), the
- * operators `+ - * / ^`, brackets, commas, spaces, and calls of `SUM`, `RAND` and `IFERROR` spelled in ASCII, no two
- * names or a number and a name run together. Every IFERROR must be a caught call: `IFERROR(` with its whole first
- * argument one cell, in A1 form, on a sheet the workbook lacks, its prefix written as a sheet prefix is and not empty,
- * standing as a value at the top of the formula or as an argument of a SUM standing so. A `#REF!` literal is read
- * apart from a cell holding it wherever main tells a missing sheet (held draws, range ends, reference arguments, the
- * formula's text), so nothing else may stand beside it. Any other formula is left as written. Pure.
+ * operators `+ - * / ^`, calls of `SUM`, `RAND` and `IFERROR` spelled in ASCII, brackets opening a call or following an
+ * operator, comma, bracket or the formula's start, commas between a call's arguments, and spaces beside an operator,
+ * bracket, comma or the formula's edge; no two names or a number and a name run together. So nothing invokes,
+ * intersects or unites a value. Every IFERROR must be a caught call: `IFERROR(` with its whole first argument one
+ * cell, in A1 form, on a sheet the workbook lacks, its prefix written as a sheet prefix is and not empty, standing as a
+ * value at the top of the formula or as an argument of a SUM standing so. A `#REF!` literal is read apart from a cell
+ * holding it wherever main tells a missing sheet (held draws, range ends, reference arguments), so nothing else may
+ * stand beside it. Only the evaluated source changes: the cell keeps its formula as written, and what reads its text
+ * (FORMULATEXT) reads it so. Any other formula is left as written. Pure.
  */
 
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
@@ -141,11 +144,34 @@ function caughtCellAt(
   return isOther(tokens[solidAfter(tokens, to - 1)], ",") && standsAsValue(tokens, calls, call, known) ? { from, to } : null;
 }
 
+/** Whether the bracket pair `call` holds a call's arguments: a permitted name written right before its `(`. */
+const isCallBracket = (tokens: readonly FormulaToken[], call: Call): boolean => CALLS.has(wordAt(tokens, call.name) ?? "");
+
+/** Whether each bracket pair opens a call or groups after an operator, comma, bracket or the start: none invokes a value. */
+const opensPermitted = (tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>): boolean =>
+  [...calls.values()].every((call) => isCallBracket(tokens, call) || besideValue(tokens, solidBefore(tokens, call.open), "("));
+
+/** Whether every comma separates a call's arguments: one in a bare bracket or at the top unites references. */
+function commasInCalls(tokens: readonly FormulaToken[], calls: ReadonlyMap<number, Call>): boolean {
+  const open: number[] = [];
+  return tokens.every((token, index) => {
+    if (isOther(token, "(")) open.push(index);
+    if (isOther(token, ")")) open.pop();
+    const enclosing = calls.get(open.at(-1) ?? -1);
+    return !isOther(token, ",") || (enclosing !== undefined && isCallBracket(tokens, enclosing));
+  });
+}
+
+/** Whether the space at `index` stands beside an operator, bracket, comma or the formula's edge: between two values it intersects them. */
+const spacePermitted = (tokens: readonly FormulaToken[], index: number): boolean =>
+  besideValue(tokens, solidBefore(tokens, index), "(") || besideValue(tokens, solidAfter(tokens, index), ")");
+
 /** The tokens' length a permitted piece at `index` takes outside the caught cells: 0 for none. */
 function pieceLength(tokens: readonly FormulaToken[], index: number): number {
   const token = tokens[index];
   if (token === undefined) return 0;
-  if (isWhitespace(token) || token.kind === "number") return 1;
+  if (isWhitespace(token)) return spacePermitted(tokens, index) ? 1 : 0;
+  if (token.kind === "number") return 1;
   if (token.kind === "other") return OPERATORS.has(token.text) || PUNCTUATION.has(token.text) ? 1 : 0;
   if (CALLS.has(wordAt(tokens, index) ?? "") && isOther(tokens[index + 1], "(")) return 1;
   const reference = referenceAt(tokens, index);
@@ -172,7 +198,7 @@ function piecesPermitted(tokens: readonly FormulaToken[], caught: readonly Span[
 /** The caught cells of `tokens` when the whole formula is written from the permitted pieces; null otherwise. */
 function caughtCellsIn(tokens: readonly FormulaToken[], isSheet: (name: string) => boolean): Span[] | null {
   const calls = callsOf(tokens);
-  if (calls === null) return null;
+  if (calls === null || !opensPermitted(tokens, calls) || !commasInCalls(tokens, calls)) return null;
   const catcherNames = tokens.flatMap((_, index) => (wordAt(tokens, index) === CATCHER ? [index] : []));
   const known = new Map<number, boolean>();
   const caught = catcherNames.flatMap((index) => {
