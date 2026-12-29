@@ -1,0 +1,50 @@
+# AGGREGATE binds a calculated value as LET binds it (part of #598)
+
+## Problem
+
+`AGGREGATE`'s reference form (functions 1–13) hands a calculated argument that draws nothing to the function it
+delegates to as written. That function then reads a text or logical the argument answers as one written in its own
+call: `SUM` counts `"2"`, `COUNT` counts `TRUE`, and a text that is no number is `#VALUE!`. The same argument bound
+by `LET` is read as a bound value, which counts only numbers. With A1:A2 holding 1 and 11:
+
+| formula                                     | main      | bound by `LET` |
+| ------------------------------------------- | --------- | -------------- |
+| `AGGREGATE(9,4,A1:A2,IFERROR(GCD(1,),"2"))` | 14        | 12             |
+| `AGGREGATE(9,4,A1:A2,IF(TRUE,"x"))`         | `#VALUE!` | 12             |
+| `AGGREGATE(2,4,A1:A2,IF(TRUE,TRUE))`        | 3         | 2              |
+| `AGGREGATE(3,4,A1:A2,IF(TRUE,""))`          | 2         | 3              |
+
+The owner settled the open question on #598: these answer as the `LET` form does.
+
+## Rule
+
+`drawnPlan` (`src/engine/aggregateDrawnValues.ts`) already binds each drawing argument that can answer only a value,
+holding its value ahead of the call in written order (`aggregateHandler`). It now also binds each argument that
+`isBoundValue` permits, and only those:
+
+- it is a call (`mayAnswerReference`) and not a sole reference: a plain value written in the call is still refused
+  with `#VALUE!` (`AGGREGATE(9,4,A1:A2,2)`, `"2"`, `A1&""`), as Excel's recorded answers have it;
+- it answers alike when read again (`evaluatesAlike` with built-ins only): no draw, clock or workbook function;
+- it is within Excel's nesting limit, hands no callback and calls only kept built-ins (no Database function);
+- it can answer only a value, by `isDrawnValue`'s own check without the draw (`answersOnlyValue`, or
+  `letAnswersOnlyValue` for one `LET` call): no range, spill, sheet, union, chart or callable choice, so it never
+  answers a reference.
+
+Such an argument has no effect but its value, so binding it ahead of the other arguments changes only how its value is
+read. A failing call in it now reports its diagnostic in written order, as `LET` binding it does.
+
+Functions 14–19 are untouched.
+
+## Left as on main
+
+- a choice that writes a reference beside its value (`IF(TRUE,"",A1)`), which `LET` resolves as a reference first;
+- a text calling an unknown function or a call the evaluator refuses for its count (`IFERROR(RAND(1),"2")`), which
+  the draw check reads as before;
+- a chart in the argument (`IF(TRUE,SPARKLINE({1,2}))`).
+
+## Proof
+
+- `tests/engine/test_aggregateBoundValue.ts`: each row against its `LET` form, the controls, `isBoundValue` both ways.
+- A differential over generated `AGGREGATE` calls (functions 1–7, 9, 10, 12; options 0, 3, 4, 6; the argument in
+  each place, alone and twice) run on main and on this branch, each beside its `LET` form: every answer that changed
+  now equals its `LET` form, and no `LET` form changed.

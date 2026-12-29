@@ -195,6 +195,8 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
     );
   });
 
+  // A1's 1 and the caught "2" handed to SUM as written, which counts it.
+  const CAUGHT_TEXT_AS_WRITTEN = 3;
   it("reads a text calling a function it does not know, or a name fragment, as before", () => {
     [
       'IFERROR(#N/A/FOO(1),"2")',
@@ -208,9 +210,7 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
       'IFERROR(RAND (),"2")',
       'IFERROR(SUM({RAND()}),"2")',
       'IFERROR(SUM({1,RAND()}),"2")',
-    ].forEach((text) =>
-      [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), answer(`=AGGREGATE(9,${options},A1,IFERROR(1/0,"2"))`), text)),
-    );
+    ].forEach((text) => [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), CAUGHT_TEXT_AS_WRITTEN, text)));
   });
 
   it("reads every argument as before beside a Database function, whose criteria cells may draw", () => {
