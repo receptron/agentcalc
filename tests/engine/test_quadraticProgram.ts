@@ -12,7 +12,7 @@ import { forTrials, type Random } from "./seededRandom.ts";
 import { dot, drawn, generatedProblem, small, transposed } from "./quadraticProgramGenerator.ts";
 import { boundedLeastSquares } from "../../src/engine/functions/bounded-least-squares-math.ts";
 import { assertClose, objective, scaleOf, SLACK } from "./quadraticProgramChecks.ts";
-import { checkAgainstExact } from "./quadraticProgramVerdict.ts";
+import { checkAgainstExact, GENERATED_CHECKS } from "./quadraticProgramVerdict.ts";
 import {
   solveQuadraticProgram,
   type QuadraticOptimum,
@@ -242,7 +242,7 @@ function spec(q: number[][], c: number[], lower: number[], upper: number[]): Qua
 
 function checkOptimal(problem: QuadraticProgramSpec, point: number[], optimum: QuadraticOptimum, random: Random): void {
   const scale = scaleOf(problem, [...optimum.x, ...point]);
-  checkAgainstExact(problem, optimum.x, `seed ${SEED}`);
+  checkAgainstExact(problem, optimum.x, `seed ${SEED}`, GENERATED_CHECKS);
   assert.ok(Math.abs(objective(problem, optimum.x) - optimum.fun) <= SLACK * scale * scale, `seed ${SEED} objective is that of x`);
   Array.from({ length: SAMPLED_POINTS }).forEach(() => {
     const share = random();

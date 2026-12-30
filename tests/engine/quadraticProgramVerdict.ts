@@ -1,6 +1,6 @@
 // Judges a QUADPROG answer against the program's exact optimum (quadraticProgramExact.ts): each row met within the
 // rounding of the whole answer, and Q·x and the objective at x within what that rounding moves them of an exact
-// optimum's, that of the program x's own row misses move it to where they are within rounding (rowRoundedOptimum):
+// optimum's (for a generated program, that of the program x's own row misses move it to, rowRoundedOptimum):
 // residuals, not a distance to the optimal set. Residuals and allowances are both exact fractions.
 
 import assert from "node:assert/strict";
@@ -133,7 +133,13 @@ export function toDouble(value: Rational): number {
 
 /** Which checks a verdict makes: every one, or rows and objective alone where Q·x, a forward error, is out of reach;
  *  the latter with the row deficit (rowDeficitAllowance) allowed below the optimum, for a rescaled program. */
-export type VerdictChecks = "rows, Q·x and objective" | "rows and objective" | "rows and objective, row deficit allowed";
+export type VerdictChecks =
+  "rows, Q·x and objective" | "rows, Q·x and objective of the row-rounded optimum" | "rows and objective" | "rows and objective, row deficit allowed";
+
+/** The checks a generated program of small integer rows is held to: Q·x and the objective against rowRoundedOptimum.
+ *  The plain checks stay the default, as a hand program's row of tiny coefficient can hide a whole step in a
+ *  rounding-sized slack, which the moved reference would accept. */
+export const GENERATED_CHECKS: VerdictChecks = "rows, Q·x and objective of the row-rounded optimum";
 
 /** The optimum Q·x and the objective are held to: `optimum`'s active set with each active row's right side moved to
  *  its value at x, when every move is within ownTermsAllowance and the moved program certifies; else `optimum`.
@@ -167,8 +173,8 @@ export function exactAnswerFaults(problem: QuadraticProgramSpec, exactX: readonl
   const rows = constraintRows(problem);
   const certified = certifiedOptimum(problem, nearlyActive(rows, exactX));
   if (certified === null) return ["no active set certifies an optimum"];
-  const optimum = checks === "rows, Q·x and objective" ? rowRoundedOptimum(problem, rows, certified, exactX) : certified;
-  const curvature = checks === "rows, Q·x and objective" ? curvatureFaults(problem, exactX, optimum.x) : [];
+  const optimum = checks === GENERATED_CHECKS ? rowRoundedOptimum(problem, rows, certified, exactX) : certified;
+  const curvature = checks === "rows, Q·x and objective" || checks === GENERATED_CHECKS ? curvatureFaults(problem, exactX, optimum.x) : [];
   const objective =
     checks === "rows and objective, row deficit allowed" ? deficitObjectiveFaults(problem, rows, optimum, exactX) : objectiveFaults(problem, exactX, optimum.x);
   return [...exactFeasibilityFaults(rows, exactX), ...curvature, ...objective];
@@ -220,11 +226,12 @@ function deficitObjectiveFaults(
 }
 
 /** Every way the answer x falls short of the program's exact optimum; empty when it is the optimum up to rounding. */
-export const answerFaults = (problem: QuadraticProgramSpec, x: readonly number[]): string[] => exactAnswerFaults(problem, x.map(rationalOf));
+export const answerFaults = (problem: QuadraticProgramSpec, x: readonly number[], checks?: VerdictChecks): string[] =>
+  exactAnswerFaults(problem, x.map(rationalOf), checks);
 
 /** Fails, naming each fault, unless x is the program's exact optimum up to rounding. */
-export function checkAgainstExact(problem: QuadraticProgramSpec, x: readonly number[], label: string): void {
-  const faults = answerFaults(problem, x);
+export function checkAgainstExact(problem: QuadraticProgramSpec, x: readonly number[], label: string, checks?: VerdictChecks): void {
+  const faults = answerFaults(problem, x, checks);
   assert.deepEqual(faults, [], `${label} at x ${JSON.stringify(x)}`);
 }
 

@@ -1,4 +1,4 @@
-# fix: judge QUADPROG's Q·x and objective against the optimum its own row rounding moves to (#1001)
+# fix: judge generated QUADPROG answers against the optimum their own row rounding moves to (#1001)
 
 ## Symptom
 
@@ -10,37 +10,44 @@ objective sit off the exact optimum's by more than the verdict allows.
 - The program's exact optimum is the drawn integer point; cvxpy (Clarabel) agrees on it and on its value.
 - Five rows are active there, so they alone fix x: a vertex. Their matrix is ill-conditioned and the multipliers are
   large.
-- QUADPROG's answer meets every row within about one rounding of its terms: backward stable.
-- `numpy.linalg.solve` (LAPACK LU) on exactly those five rows, the vertex's own system, fails the same verdict the same
-  way. No backward-stable double solve can give the forward accuracy the verdict asked for.
+- QUADPROG's answer meets every active row within about one rounding of its terms: backward stable.
+- Whether a double solve of those five rows also meets the old allowance depends on the elimination: LAPACK's LU
+  (`numpy.linalg.solve`) fails it the same way, plain partial pivoting in the rows' written order passes it (Codex,
+  round 1). Backward stability alone does not guarantee the accuracy the verdict asked for.
 
-So the test's claim is wrong for this program class, not the solver: the verdict held Q·x and the objective to the
-entry error `CLOSE_SHARE × max|x|` around the exact optimum, a forward-error claim that fails wherever the active rows
-fix x through an ill-conditioned system.
+So the generated test's claim is the defect, not the solver: it held Q·x and the objective to the entry error
+`CLOSE_SHARE × max|x|` around the exact optimum, a forward-error claim that a backward-stable answer need not meet
+where the active rows fix x through an ill-conditioned system.
 
-## What must hold
+## What the generated check now asserts
 
 x is, within its entry error along Q's directions, the exact optimum of a program whose active rows' right sides each
-move by at most their rounding allowance. The move is not free: it is x's own miss on each active row. So:
+move by at most their own rounding. The move is not free: it is x's own miss on each active row.
 
 1. Take the certified optimum's active set and x's exact miss on each of its rows.
-2. When every miss is within that row's allowance (`Σ|a_k| × CLOSE_SHARE × max|x_j|`, the feasibility check's), solve
-   the same active set's KKT system exactly with those right sides moved, and accept it as the reference only when it
-   certifies for the moved program (every other row met exactly, inequality multipliers ≥ 0).
+2. When every miss is within `CLOSE_SHARE × (Σ|a_k·x_k| + |b|)`, the row's own terms at x, solve the same active set's
+   KKT system exactly with those right sides moved, and take it as the reference only when it certifies for the moved
+   program (every other row met exactly, inequality multipliers ≥ 0).
 3. Otherwise keep the unmoved optimum. Then judge Q·x and the objective against the reference as before.
 
-With every miss zero the reference is the old one. At a vertex the moved optimum is x itself, so only the rows judge
-it, which is all a rounded solve can promise there.
+The bound counts only the row's own terms: the feasibility allowance (`Σ|a_k| × CLOSE_SHARE × max|x|`) would excuse a
+slack row beside a large entry (#138 rounds 30 and 31).
 
 ## Scope
 
-- Only the default verdict ("rows, Q·x and objective"). The rescaled verdicts keep their own handling (row deficit,
-  rows and objective) and are unchanged.
+- Only the generated check (`checkOptimal`) and the seed's pin opt in (`GENERATED_CHECKS`). The default verdict stays
+  strict: a hand program's row of tiny coefficient (`x + 2⁻⁴⁵·y ≤ 1 + 2⁻⁴⁶`) leaves a stalled iterate a
+  rounding-sized slack that hides a whole step, and the moved reference would accept it (Codex, round 1). The hand
+  regressions pin exactly such stalls.
+- The rescaled verdicts are unchanged.
 - No solver change.
 
-## Tests
+## Tests (`tests/engine/test_quadraticProgramExact.ts`)
 
-- The seed's program pinned in `test_quadraticProgram.ts`.
-- Verdict tests in `test_quadraticProgramExact.ts`: QUADPROG's answer to it accepted; a point that leaves an active row
-  slack by more than its allowance rejected (the move is not taken).
-- A capped seed sweep around the seed, old verdict against new.
+- The seed's program pinned, QUADPROG's answer accepted under `GENERATED_CHECKS`.
+- A point that leaves an active row slack by more than its own rounding is rejected (the move is not taken).
+- The half-step program's stalled point: rejected by the default checks, accepted by `GENERATED_CHECKS`, the optimum
+  accepted by both.
+- `shiftedOptimum` refuses a move past a zero-slack row outside the active set, and one that turns a zero multiplier
+  negative.
+- A seed sweep around the seed, origin/main's verdict against this one.

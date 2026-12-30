@@ -10,7 +10,7 @@ import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-
 import { exactSolution, nearestDouble, type Rational } from "./exactRational.ts";
 import { box, mappedAnswer, none, zero } from "./quadraticProgramFixtures.ts";
 import { certifiedOptimum, constraintRows, exactObjective, exactOptimum, shiftedOptimum, subsetsUpTo } from "./quadraticProgramExact.ts";
-import { answerFaults, checkAgainstExact, feasibilityFaults } from "./quadraticProgramVerdict.ts";
+import { answerFaults, checkAgainstExact, feasibilityFaults, GENERATED_CHECKS } from "./quadraticProgramVerdict.ts";
 
 const fraction = (numerator: bigint, denominator = 1n): Rational => ({ numerator, denominator });
 
@@ -488,13 +488,33 @@ function vertexWithFirstRowAt(shift: number): number[] {
 
 describe("a vertex its rows fix through an ill-conditioned system (#1001)", () => {
   it("accepts QUADPROG's answer, whose rows' rounding moves x past its entry error", () => {
-    checkAgainstExact(roundedVertex, mappedAnswer(roundedVertex), "QUADPROG's answer");
+    checkAgainstExact(roundedVertex, mappedAnswer(roundedVertex), "QUADPROG's answer", GENERATED_CHECKS);
   });
 
   it("rejects a point that leaves an active row slack by more than its rounding", () => {
     const slack = vertexWithFirstRowAt(-(2 ** -30));
     assert.deepEqual(feasibilityFaults(constraintRows(roundedVertex), slack), []);
-    assert.ok(answerFaults(roundedVertex, slack).some((fault) => fault.startsWith("objective")));
+    assert.ok(answerFaults(roundedVertex, slack, GENERATED_CHECKS).some((fault) => fault.startsWith("objective")));
+  });
+
+  it("leaves the plain checks strict, as a rounding-sized slack beside a tiny coefficient can hide a whole step", () => {
+    // Optimum (1, 0.5); x + 2⁻⁴⁵·y ≤ 1 + 2⁻⁴⁶ is slack by 2⁻⁴⁶ at the stalled (1, 0), within its own rounding.
+    const halfStep: QuadraticProgramSpec = {
+      q: [
+        [1, 0],
+        [0, 1],
+      ],
+      c: [0, -1],
+      inequalities: { coefficients: [[1, 2 ** -45]], rhs: [1 + 2 ** -46] },
+      equalities: none,
+      bounds: [
+        { lower: 1, upper: 2 },
+        { lower: 0, upper: 2 },
+      ],
+    };
+    assert.notDeepEqual(answerFaults(halfStep, [1, 0]), []);
+    assert.deepEqual(answerFaults(halfStep, [1, 0], GENERATED_CHECKS), []);
+    assert.deepEqual(answerFaults(halfStep, [1, 0.5]), []);
   });
 });
 
