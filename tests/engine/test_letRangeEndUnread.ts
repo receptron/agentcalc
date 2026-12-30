@@ -27,6 +27,7 @@ describe("a plain LET range end naming a cell that depends on the formula", () =
         ["=ROWS(B2:LET(x,B1,x))", "=ROWS(B2:B1)"],
         ["=COLUMNS(LET(x,B1,y,x,y):B2)", "=COLUMNS(B1:B2)"],
         ["=ROWS(LET(x,A2,B1):B2)", "=ROWS(B1:B2)"],
+        ["=ROWS(LET(x,B1:B2,x):B2)", "=ROWS(B1:B2:B2)"],
       ].forEach(([formula = "", written = ""]) => assert.deepEqual(firstRow(formula, b1), firstRow(written, b1), `${formula} beside ${b1}`));
       assert.deepEqual(firstRow("=ROWS(LET(x,B1,x):B2)", b1)[0], 2, b1);
     }));
