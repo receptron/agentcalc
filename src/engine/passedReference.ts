@@ -12,8 +12,8 @@
  *   its one value, the second when it holds no error; else the error the range end then answers (the call's own error,
  *   #NUM! past the doubles, else #VALUE!), so the first is never read again. A drawing first that is a pick (an IF,
  *   IFS, CHOOSE or SWITCH given a count it takes, each of whose arguments is a plain cell, perhaps bracketed, a written
- *   value, answers a value by its grammar or is a pick) is read, where `readsPicksAhead` holds (the call stands in the
- *   cell's own formula as written and nothing else there draws), by deciding its deciding arguments once each, as its
+ *   value, answers a value by its grammar or is a pick) is read, where `readsPicksAhead` holds (the call ends a range
+ *   beside one cell in the cell's own formula as written, nothing glued to it, and nothing else there draws), by deciding its deciding arguments once each, as its
  *   handler does (choiceOutcome.ts), and reading the argument it picks so: a picked cell the call does not catch is
  *   passed, one on a sheet the workbook does not have read as its value. Any other first is read as one value.
  * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
@@ -60,8 +60,9 @@ export interface PassingReader {
   readsAnewAhead: boolean;
   /** `readsAnewAhead`, and the call stands in no call refused for its argument count, whose arguments are never read. */
   readsValueAhead: boolean;
-  /** `readsValueAhead`, the call stands in the cell's own formula as written, and nothing else written there draws, so
-   *  a drawing pick decided ahead takes its draws in their written turn (choiceRanges.ts `drawsNothingAround`). */
+  /** `readsValueAhead`, the call ends a range beside one cell in the cell's own formula as written, nothing glued to
+   *  it, and nothing else written there draws, so a drawing pick decided ahead takes its draws in their written turn
+   *  (choiceRanges.ts `decidesPickAhead`). */
   readsPicksAhead: boolean;
   /** Whether the choosing function `name` takes `count` arguments, as registered and as IFS takes them in pairs. */
   takesChoiceArguments: (name: string, count: number) => boolean;

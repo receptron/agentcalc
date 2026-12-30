@@ -3,7 +3,7 @@
 ## Problem
 
 On origin/main, with A1:A3 = 1, 2, 3 and RAND scripted at 0.7, `=SUM(IFERROR(IF(RAND()<0.5,1/0,A1),A1):A3)` answers
-`#VALUE!` where `=LET(d,IFERROR(IF(RAND()<0.5,1/0,A1),A1),SUM(d:A3))` and `=SUM(A1:A3)` answer 6, one draw each.
+`#VALUE!` where `=LET(d,IFERROR(IF(RAND()<0.5,1/0,A1),A1),SUM(d:A3))` answers 6 with one draw, as `=SUM(A1:A3)` does.
 `passedReference.ts` `calculatedFallbackPassed` reads a first argument that may answer anew as one value, without
 asking whether it may answer a reference: the IF picks A1, the read turns it into 1, IFERROR does not catch 1, and the
 range end answers `endErrorCode(1)`, `#VALUE!`. `IFNA(IF(RAND()<0.5,NA(),A1),A1)` does the same.
@@ -17,9 +17,10 @@ told from the text alone before anything is read:
   arguments is a plain cell (perhaps bracketed), a written value, text answering a value by its grammar, or a pick;
 - the fallback is one plain cell (`calculatedFallbackPassed`), under the gates that already apply there
   (`readsAnewAhead`, `liftsOverTable`) and `readsValueAhead`;
-- the call stands in the cell's own formula as written, not a piece of it read later, and nothing else written in
-  that formula draws (choiceRanges.ts `drawsNothingAround`): deciding it ahead then keeps every draw in its written
-  turn, and the draw is the one main already took there.
+- the call ends a range beside one cell in the cell's own formula as written, the range being the whole formula or a
+  whole argument of a plain reader (plainDecision.ts `endsBesideOneCell`: nothing glued to it, no intersection, union
+  or chain), and nothing else written in that formula draws (choiceRanges.ts `decidesPickAhead`): deciding it ahead
+  then keeps every draw in its written turn, and the draw is the one main already took there.
 
 A pick is read by deciding its deciding arguments once each, as its handler does (`choiceOutcome.ts`), and reading
 the argument it picks by the same rule. A picked plain cell the call does not catch is passed as written; a caught one
@@ -27,8 +28,8 @@ falls back as before. A cell on a sheet the workbook does not have is read as it
 is read as the value the whole call would answer.
 
 Everything else reads exactly as on main. That covers a drawing first that is no pick (`OFFSET(…)`, a pick with a
-range, `INDEX` or name arm, a `LET`), a pick beside a range fallback, in a piece of the formula, or beside another
-draw. These are deliberately refused even where the written-in-place form would agree.
+range, `INDEX` or name arm, a `LET`), a pick beside a range fallback, in a piece of the formula, glued to an
+intersection, union or chain, read by another function (`COUNTIF`), or beside another draw. These are deliberately refused even where the written-in-place form would agree.
 
 ## Verification
 
