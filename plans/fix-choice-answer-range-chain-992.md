@@ -35,11 +35,15 @@ sampling or clock name anywhere outside its literals (`writesDrawingName`), and 
 not call than a logical, or a cell, a sheet, a number or a LET- or LAMBDA-bound name that no function answers to
 (`writesOnlyPlainNames`: a function handed by name may answer anew, however it is spelled or bound), decided once on the whole
 argument the reader was handed and kept for every choice inside it (`chainReadingFor`) (`aggregateChosenOf`, chosenArgument.ts).
-The cell's own formula as written must answer alike each time by the same scans (`cellFormulaAnswersAlike`): a formula
-with a draw, a sampler or the clock anywhere, a sibling argument included, or with a defined name (not a plain name),
-reads every chain as on main. It is read from the cell (`ownFormula`), not the evaluator's root text, because a reader
-evaluated in a nested context has no root text and must decide as the outermost reader does
-(`COUNT(C,IF(COUNT(C),NA(),1))`); the decision is kept per evaluator context, so a call scans the formula once.
+The cell's own formula as written must also permit it (`cellFormulaAnswersAlike`, `cellFormulaReadsChains`): it answers
+alike each time by the same scans (no draw, sampler or clock anywhere, a sibling argument included; a cell-shaped name
+off Excel's grid, such as `XFE1`, is a name), it uses no defined name (one the workbook expands, a spelling a LET
+binds later included), and it writes at most one range operator beside a call (`rangeOperatorsBesideCalls`). Otherwise
+every chain in it reads as on main. Two chains in one formula can be read apart: one reader resolves its chain while
+another cannot follow its own (a LET bound to a table, `LET(x,SEQUENCE(1),IF(x,R,1))`), so a comparison of the two
+differs from both main and the written form. The formula is read from the cell (`ownFormula`), not the evaluator's root
+text, because a reader evaluated in a nested context has no root text and must decide as the outermost one does
+(`IF(TRUE,SUM(C),0)`). The decision is kept per evaluator context, so a call scans the formula once.
 The evaluator marks the context of a permitted function it calls (`readsChosenRangeChains`); a function handing its
 context to another (SUBTOTAL, AGGREGATE) keeps its own mark. `chosenOf` itself, and so every probe of an argument
 ahead of its call (`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.

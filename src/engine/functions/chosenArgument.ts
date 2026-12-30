@@ -28,6 +28,8 @@ import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import type { EvaluatorContext } from "../evaluatorContext";
+import { withDefinedNames, type NameScope } from "../definedNameExpansion";
+import { CELL_FORM } from "../textForm";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
 import { answersAlikeReadAhead, closingBracket, indexCallReference, ownFormula, resolvedCall } from "../referenceCalls";
@@ -41,7 +43,7 @@ import { argumentStarts, wholeCallIn } from "../argumentStarts";
 import { passedRange } from "../passingRangeChain";
 import { passesByText } from "../passingCall";
 import { resolveChoiceRanges } from "../choiceRanges";
-import { writesDrawingName, writesOnlyPlainNames } from "../chosenRangeChainReaders";
+import { rangeOperatorsBesideCalls, writesDrawingName, writesOnlyPlainNames } from "../chosenRangeChainReaders";
 
 type Remembered = Attempted;
 
@@ -240,10 +242,17 @@ function cellFormulaAnswersAlike(evaluator: EvaluatorContext | undefined): boole
   if (evaluator === undefined) return false;
   const known = CELL_FORMULA_ALIKE.get(evaluator);
   if (known !== undefined) return known;
-  const cellFormula = ownFormula(evaluator);
-  const alike = cellFormula.trim() !== "" && answersAlikeEachTime(cellFormula);
+  const alike = cellFormulaReadsChains(ownFormula(evaluator).replace(/^=/, ""), evaluator.definedNames);
   CELL_FORMULA_ALIKE.set(evaluator, alike);
   return alike;
+}
+
+/** Whether a cell's formula `body` may have its chains read: it answers alike each time, uses no defined name of
+ *  `names` (one may draw, or hide behind a LET binding the scan reads as plain), and writes at most one range operator
+ *  beside a call, as two chains one reader resolves and another cannot follow would be read apart. */
+function cellFormulaReadsChains(body: string, names: NameScope | undefined): boolean {
+  if (body.trim() === "" || !answersAlikeEachTime(body) || rangeOperatorsBesideCalls(body) > 1) return false;
+  return names === undefined || withDefinedNames(body, names, CELL_FORM) === body;
 }
 
 /** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references

@@ -21,10 +21,10 @@ const EMPTY_TEXT_ROWS: StoredCellValue[][] = [[1], ['=""'], [7]];
 const NESTED_TOTAL_ROWS: StoredCellValue[][] = [[1], ["=SUBTOTAL(9,A1)"], [7]];
 const NA_MIDDLE_ROWS: StoredCellValue[][] = [[1], ["=NA()"], [7]];
 
-/** What `formula` answers in A4 below ROWS, with the workbook name D referring to `refersTo`. */
-const belowWithName = (formula: string, refersTo: string): CellValue => {
+/** What `formula` answers in A4 below ROWS, with the workbook name `name` referring to `refersTo`. */
+const belowWithName = (formula: string, refersTo: string, name = "D"): CellValue => {
   const data = [...ROWS.map((row) => row.map((v) => ({ v }))), [{ v: formula }]];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names: [{ name: "D", scope: "workbook", refersTo }] }]);
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names: [{ name, scope: "workbook", refersTo }] }]);
   return shown(sheet?.data[3]?.[0] ?? null);
 };
 
@@ -197,19 +197,38 @@ describe("a chosen range chain in a formula that draws anywhere", () => {
   });
 });
 
-describe("chosen range chains read by aggregates nested in one another", () => {
-  const C = "IF(TRUE,A1:IFERROR(A3,A3),1)";
-  const W = "IF(TRUE,A1:A3,1)";
-  // A nested aggregate is evaluated in a context of its own, and decides from the same cell formula as the outer one.
-  it("answers as the written ranges at every level", () => {
-    const pairs: [string, string][] = [
-      [`=COUNT(${C},IF(COUNT(${C}),NA(),1))`, `=COUNT(${W},IF(COUNT(${W}),NA(),1))`],
-      [`=SUM(${C},COUNT(${C}))`, `=SUM(${W},COUNT(${W}))`],
-      [`=SUM(COUNT(${C}),${C})`, `=SUM(COUNT(${W}),${W})`],
-      [`=IF(COUNT(${C})>0,SUM(${C}),0)`, `=IF(COUNT(${W})>0,SUM(${W}),0)`],
-    ];
-    expectWritten(ROWS, pairs);
-    expectWritten([[1], [""], [""]], pairs.slice(0, 1));
-    expectWritten([[1], ["x"], ["y"]], pairs.slice(0, 1));
+describe("a cell formula writing more than one chain, or a defined name", () => {
+  const R = "A1:IFERROR(A3,A3)";
+  const C = `IF(TRUE,${R},1)`;
+  // One reader may resolve a chain another cannot follow (a nested context, a LET bound to a table), so both read as on main.
+  it("reads every chain as on main", () => {
+    expectAnswers(ROWS, [
+      [`=SUM(${C},COUNT(${C}))`, "#VALUE!"],
+      [`=SUM(COUNT(${C}),${C})`, "#VALUE!"],
+      [`=IF(COUNT(${C})>0,SUM(${C}),0)`, 0],
+      [`=COUNT(${C},LET(x,SEQUENCE(1),IF(x,${R},1)))`, 1],
+      [`=SUM(${C},LET(x,SEQUENCE(1),IF(x,${R},1)))`, "#VALUE!"],
+    ]);
+    [ROWS, [[1], [""], [""]], [[1], ["x"], ["y"]]].forEach((rows) => expectAnswers(rows, [[`=COUNT(${C},IF(COUNT(${C}),NA(),1))`, 1]]));
+  });
+
+  // A reader evaluated inside another call decides from the cell's formula as an outermost one does.
+  it("answers as the written range for one chain under a reader nested in another call", () => {
+    expectWritten(ROWS, [
+      [`=IF(TRUE,SUM(${C}),0)`, "=IF(TRUE,SUM(IF(TRUE,A1:A3,1)),0)"],
+      [`=1+SUM(${C})`, "=1+SUM(IF(TRUE,A1:A3,1))"],
+    ]);
+  });
+
+  // A defined name may draw, even off the grid (`XFE1`) or ahead of a LET binding of its spelling.
+  it("reads a chain as on main where the formula uses a defined name, with main's draws", () => {
+    const drawn = (formula: string, name: string): { answer: CellValue; draws: number } =>
+      withScriptedDraws([0.2, 0.8], () => belowWithName(formula, "=RAND()", name));
+    assert.deepEqual(drawn(`=COUNT(${C},IF(XFE1<1,${R},1))`, "XFE1"), { answer: 0, draws: 1 });
+    assert.deepEqual(drawn(`=SUM(IF(XFE1<1,${R},1))`, "XFE1"), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(drawn(`=COUNT(${C},IF(LET(x,D,D,1,x)<1,${R},1))`, "D"), { answer: 0, draws: 1 });
+    assert.deepEqual(drawn(`=SUM(IF(LET(D,D,D)<1,${R},1))`, "D"), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(drawn(`=SUM(LET(x,D,D,1,x),${C})`, "D"), { answer: "#VALUE!", draws: 1 });
+    assert.equal(belowWithName(`=SUM(${C})`, "=1"), 10);
   });
 });

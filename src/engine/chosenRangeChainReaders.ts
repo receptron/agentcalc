@@ -5,6 +5,7 @@ import { NAME_CHARACTERS } from "./nameCharacters";
 import { answersAnew } from "./answersAlike";
 import { SAMPLERS } from "./streamSeedSlot";
 import { bindingScopes, isBoundAt, type BindingScope } from "./bindingScopes";
+import { isOnExcelGrid } from "./excelGrid";
 
 // Each reads its arguments' cells in order and nothing else of them: no filtering, counting from the text, or reading
 // another argument first.
@@ -25,6 +26,9 @@ const LOGICAL_NAME = /^(TRUE|FALSE)$/i;
 const STARTS_WITH_DIGIT = /^\d/;
 const NEXT_SIGNIFICANT = /\s*(.)/y;
 const UNSCANNED = /[$']/;
+const RANGE_OPERATOR = /:/g;
+const CLOSES_BEFORE = /\)\s*$/;
+const CALL_AFTER = new RegExp(`^\\s*[${NAME_CHARACTERS}]+\\s*\\(`, "u");
 
 /** The character after `end` in `blanked`, past spaces; "" at the end. */
 function nextCharacter(blanked: string, end: number): string {
@@ -50,7 +54,7 @@ function isPlainName(blanked: string, run: string, at: number, scopes: readonly 
   if (next === "(") return names.isBuiltIn(upper);
   if (names.isFunction(upper)) return false;
   if (next === "!" || STARTS_WITH_DIGIT.test(run)) return true;
-  return CELL_NAME.test(run) || isBoundAt(scopes, upper, at);
+  return (CELL_NAME.test(run) && isOnExcelGrid(run)) || isBoundAt(scopes, upper, at);
 }
 
 /** Whether every name `text` writes outside its literals is a plain one (`isPlainName`); anything else, such as a
@@ -61,4 +65,13 @@ export function writesOnlyPlainNames(text: string, names: FunctionNames): boolea
   if (UNSCANNED.test(blanked)) return false;
   const scopes = bindingScopes(text);
   return Array.from(blanked.matchAll(NAME_RUN)).every((match) => isPlainName(blanked, match[0], match.index ?? 0, scopes, names));
+}
+
+/** How many range operators `text` writes beside a call outside its literals (`A1:IFERROR(A3,A3)`, `INDEX(…):A3`):
+ *  each may stand for a chain. */
+export function rangeOperatorsBesideCalls(text: string): number {
+  const blanked = blankedLiterals(text);
+  return Array.from(blanked.matchAll(RANGE_OPERATOR)).filter(({ index = 0 }) => {
+    return CLOSES_BEFORE.test(blanked.slice(0, index)) || CALL_AFTER.test(blanked.slice(index + 1));
+  }).length;
 }
