@@ -13,6 +13,7 @@ import { isValidName } from "./boundNames";
 import { isSoleReference } from "./spillCandidate";
 import { isUnion } from "./referenceAreas";
 import { NAME_SOURCE } from "./nameCharacters";
+import { runsOutsideFixedRowCells } from "./fixedRowColumn";
 
 /** What holding a LET's leading draws needs. */
 export interface DrawHolding {
@@ -59,9 +60,10 @@ export function letWithLeadingDrawsHeld(text: string, holding: DrawHolding): str
   return drawn.count === 0 ? null : `LET(${args.join(",")})`;
 }
 
-// Every run spelled as a name, wherever it is written (a range's end, a sheet, text): the check fails closed.
+// Every run spelled as a name, wherever it is written (a range's end, a sheet, text), but a fixed-row cell's column: the check fails closed.
 const NAME_RUN = new RegExp(NAME_SOURCE, "gu");
 
 /** Whether `written` names any of the `earlier` names (upper case) anywhere: the probe and LET may each write a bound
  *  name in differently (a reference bracketed or not, a LAMBDA's captured names), so the run reads none. */
-const namesAny = (written: string, earlier: readonly string[]): boolean => (written.match(NAME_RUN) ?? []).some((run) => earlier.includes(run.toUpperCase()));
+const namesAny = (written: string, earlier: readonly string[]): boolean =>
+  runsOutsideFixedRowCells(NAME_RUN, written).some((run) => earlier.includes(run.toUpperCase()));
