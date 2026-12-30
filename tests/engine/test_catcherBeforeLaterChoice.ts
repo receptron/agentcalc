@@ -33,9 +33,9 @@ const WRAPS: readonly ((range: string) => string)[] = [
 /** The answer's error code, or the answer itself. */
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
-/** What `formula` answers below the sheet while RAND answers `script`, and how many draws it takes. */
-function drawn(formula: string, script: readonly number[]): { answer: CellValue; draws: number } {
-  const { answer, draws } = withScriptedDraws(script, () => valueBelow(ROWS, formula));
+/** What `formula` answers below `rows` while RAND answers `script`, and how many draws it takes. */
+function drawn(formula: string, script: readonly number[], rows: StoredCellValue[][] = ROWS): { answer: CellValue; draws: number } {
+  const { answer, draws } = withScriptedDraws(script, () => valueBelow(rows, formula));
   return { answer: shown(answer), draws };
 }
 
@@ -102,5 +102,13 @@ describe("a drawing catcher beside ':' before a drawn choice written after it", 
       ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [HIGH, LOW, HIGH], "#REF!", 6],
     ];
     cases.forEach(([formula, script, answer, draws]) => assert.deepEqual(drawn(formula, script), { answer, draws }, `${formula} ${script.join(",")}`));
+  });
+});
+
+describe("a drawing catcher beside ':' whose fallback is a formula reading the formula's cell", () => {
+  it("reads as before", () => {
+    const rows: StoredCellValue[][] = [[1], ["=A5+1"], [3], [4]];
+    const formula = "=NA()+SUM(IFERROR(1/(RAND()>0.5),A2):IF(RAND()<0.5,A3,A4))";
+    assert.deepEqual(drawn(formula, [LOW, HIGH, LOW], rows), { answer: "#N/A", draws: 2 });
   });
 });
