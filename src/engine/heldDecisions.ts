@@ -19,6 +19,7 @@ import { deepestBracket } from "./aggregateDrawnValues";
 import { followsNameCharacter, NAME_SOURCE } from "./nameCharacters";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { isOnExcelGrid } from "./excelGrid";
+import { runsOutsideFixedRowCells } from "./fixedRowColumn";
 import { HELD_VALUE } from "./boundNames";
 import { SAMPLERS } from "./streamSeedSlot";
 import { splitSheetReference } from "./sheetReference";
@@ -212,7 +213,7 @@ export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   // none and nothing else in the formula may answer anew (a draw, a clock or a sampler named). The evaluator bounds
   // range chains and drops a unary plus before LET binds, which may bare a union or decision the held decider hides.
   const rest = masked(formula, held);
-  const alone = drawsNothing(rest, reader) && !NAMES_SAMPLER.test(blankedLiterals(rest)) && rewrittenAlike(formula);
+  const alone = drawsNothing(rest, reader) && !namesSampler(rest) && rewrittenAlike(formula);
   return keepsEvery(loose, strict) && alone && loose.every(bindsAsHeld(formula, reader)) ? held : withLeadingDraw(formula, strict, reader);
 }
 
@@ -246,7 +247,7 @@ function withLeadingDraw(formula: string, decisions: Span[], reader: DecisionRea
  *  failing before it reads its first. */
 function mayLead(formula: string): boolean {
   const blanked = blankedLiterals(formula);
-  return !blanked.toUpperCase().includes(`${HELD_VALUE}(`) && !NAMES_SAMPLER.test(blanked) && !groupsList(blanked);
+  return !blanked.toUpperCase().includes(`${HELD_VALUE}(`) && !namesSamplerIn(blanked) && !groupsList(blanked);
 }
 
 /** `formula` with each of `spans` (in order, apart) written as 0. */
@@ -264,10 +265,13 @@ function masked(formula: string, spans: readonly Span[]): string {
 const drawsNothing = (text: string, reader: DecisionReader): boolean =>
   evaluatesAlike(text, reader.isBuiltIn) && !reader.handsAnew(text) && handedDrawStarts(text).size === 0;
 
-const NAMES_SAMPLER = new RegExp(String.raw`(?<![\w.])(?:${[...SAMPLERS.keys()].map((name) => name.replace(".", String.raw`\.`)).join("|")})(?![\w.])`, "i");
+const NAMES_SAMPLER = new RegExp(String.raw`(?<![\w.])(?:${[...SAMPLERS.keys()].map((name) => name.replace(".", String.raw`\.`)).join("|")})(?![\w.])`, "gi");
 
 /** Whether `text` names a sampler anywhere outside quoted text, called or not (a helper handed it, a LET name hiding it). */
-export const namesSampler = (text: string): boolean => NAMES_SAMPLER.test(blankedLiterals(text));
+export const namesSampler = (text: string): boolean => namesSamplerIn(blankedLiterals(text));
+
+/** Whether literal-blanked `blanked` names a sampler, a fixed-row cell spelled as one (`LHS$1`) being a reference. */
+const namesSamplerIn = (blanked: string): boolean => runsOutsideFixedRowCells(NAMES_SAMPLER, blanked).length > 0;
 
 const OPEN = /\(/g;
 

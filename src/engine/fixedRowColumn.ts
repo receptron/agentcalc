@@ -22,3 +22,14 @@ export function isFixedRowCellAt(text: string, at: number): boolean {
   if (column === "" || (dot !== "" && !TRIM_COLON.test(text.slice(at + word.length)))) return false;
   return isOnExcelGrid(`${column}${row}`);
 }
+
+/** Whether the run starting at `at` in `text` is the column of a fixed-row cell, `$` before it allowed (`A$1`, `$A$1`):
+ *  a reference's column, never a name. */
+export function isFixedRowColumnAt(text: string, at: number): boolean {
+  if (characterBefore(text, at) !== "$") return isFixedRowCellAt(text, at);
+  return !CONTINUES_WORD.test(characterBefore(text, at - 1)) && isFixedRowCellAt(text.slice(at), 0);
+}
+
+/** The runs a global `pattern` finds in `text`, but those starting a fixed-row cell's column. */
+export const runsOutsideFixedRowCells = (pattern: RegExp, text: string): string[] =>
+  [...text.matchAll(pattern)].filter(({ index }) => !isFixedRowColumnAt(text, index)).map(([run]) => run);
