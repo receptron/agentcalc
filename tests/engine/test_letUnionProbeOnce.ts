@@ -10,7 +10,9 @@ import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const SCRIPT = [0.3, 0.8, 0.1];
-const CAPTURING = ["LET(f,LAMBDA(q,q),LET(LAMBDA,LAMBDA(q,r,(A1,B1)),f))", "LET(fal\u017fe,(A1,B1),v,1=2,v)", "LET(v,1=2,LET(fal\u017fe,(A1,B1),v))"];
+const CAPTURING = ["LET(f,LAMBDA(q,q),LET(LAMBDA,LAMBDA(q,r,(A1,B1)),f))"];
+// A name matched as FALSE (`falſe`) would capture the FALSE written in for `v`; it is refused, so no union is answered.
+const MATCHED_AS_LOGICAL = ["LET(fal\u017fe,(A1,B1),v,1=2,v)", "LET(v,1=2,LET(fal\u017fe,(A1,B1),v))"];
 
 describe("a LET binding writing a union it does not answer", () => {
   it("draws its value once, as the value written in place does", () => {
@@ -41,6 +43,10 @@ describe("a LET binding writing a union it does not answer", () => {
       ...CAPTURING.flatMap((value): (readonly [string, unknown, number])[] => [
         [`LET(x,${value},AREAS(x))`, 2, 0],
         [`LET(x,${value},SUM(x))`, 3, 0],
+      ]),
+      ...MATCHED_AS_LOGICAL.flatMap((value): (readonly [string, unknown, number])[] => [
+        [`LET(x,${value},AREAS(x))`, "#NAME?", 0],
+        [`LET(x,${value},SUM(x))`, "#NAME?", 0],
       ]),
       // A LAMBDA called inside a function's arguments or an operator answers no union of the whole.
       ["LET(x,LET(f,LAMBDA(q,q),v,RAND(),SUM((A1,B1),f(v))),SUM(x))", 3.3, 1],
@@ -149,6 +155,7 @@ describe("mayAnswerUnion", () => {
       "LET(IF,LAMBDA(q,r,s,(A1,B1)),IF(1,2,3))",
       "LET(fal\u017fe,(A1,B1),FALSE)",
       ...CAPTURING,
+      ...MATCHED_AS_LOGICAL,
       "LET(f,LAMBDA(q,(A1,B1)),(f(1),C1))",
       "x",
     ].forEach((text) => assert.equal(mayAnswerUnion(text), true, text));
