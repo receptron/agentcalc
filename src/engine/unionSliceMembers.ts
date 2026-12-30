@@ -36,13 +36,20 @@ export const MEMBER_NAME_BOUND = /(?<![\p{L}\p{N}_.$])(?:TAKE|DROP|INDEX)(?![\p{
 
 /** Whether `text` is a TAKE, DROP or INDEX of one written reference, not holding the own cell, at literal positions. */
 export function isLiteralMemberCall(text: string, reachesOwnCell: (reference: string) => boolean): boolean {
+  const member = literalMember(text);
+  return member !== null && !reachesOwnCell(member.source);
+}
+
+/** For a TAKE, DROP or INDEX of one written reference at literal positions: its name, its count of arguments and that
+ *  reference, without brackets; null for any other text. */
+export function literalMember(text: string): { name: string; count: number; source: string } | null {
   const call = wholeCall(text);
-  if (call === null || !MEMBER_CALLS.has(call.name) || call.args.length < 2) return false;
+  if (call === null || !MEMBER_CALLS.has(call.name) || call.args.length < 2) return null;
   const [written = "", ...positions] = call.args.map((arg) => arg.trim());
   // Bracketed (`(A1:A4)`) or not, the source is told apart from the own cell as the reference it writes.
   const source = stripOuterParens(written).trim();
-  if (!isWrittenReference(source) || reachesOwnCell(source)) return false;
-  return positions.every((position) => LITERAL_POSITION.test(position));
+  if (!isWrittenReference(source) || !positions.every((position) => LITERAL_POSITION.test(position))) return null;
+  return { name: call.name, count: call.args.length, source };
 }
 
 /** A member as the written union holds it: a written reference or union as itself, a literal member call as its
