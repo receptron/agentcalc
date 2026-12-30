@@ -16,6 +16,8 @@ evaluates it as one value: the piece resolves to `A1:A3`, read as one value, `#V
   the cell's own formula holds the argument and calls only `SUM`, `MAX`, `MIN`, `AVERAGE`, `COUNT`, `COUNTA`, the
   catchers, `NA`, `SQRT` and `RAND`, its other words all cells (no choice or reference call is scheduled around it).
   Resolving such a catcher in or out of its turn calculates nothing that could answer differently.
+- Only an argument written directly in the aggregate: a branch a choice inside it picked is read as before, the choice
+  having been decided by reading its arguments as before.
 - For such an argument `argumentValues` resolves its catchers (`resolveChoiceRanges` on the piece, as evaluating it
   did) and reads a sole reference it resolves to as that reference's cells; any other resolution is evaluated as the
   rewritten text, so nothing is calculated twice.
