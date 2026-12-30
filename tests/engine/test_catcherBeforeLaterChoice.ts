@@ -30,6 +30,30 @@ const WRAPS: readonly ((range: string) => string)[] = [
   (range) => `LET(x,1,SUM(${range}))`,
 ];
 
+// Shapes the rule does not reach, at main's answers and draw counts.
+const READS_AS_BEFORE: readonly (readonly [string, readonly number[], CellValue, number])[] = [
+  // A draw written before the catcher.
+  ["=RAND()+COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1)", [LOW, HIGH, LOW], 1.7, 3],
+  // A drawn choice after it answering a value, or a LET.
+  ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,5),1)", [LOW, HIGH, LOW], "#VALUE!", 2],
+  ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,5),1)", [HIGH, LOW, HIGH], 0, 1],
+  ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):LET(r,RAND(),IF(r<0.5,A3,A4)),1)", [LOW, HIGH, LOW], 0, 0],
+  // Two drawn choices after it, one answering a value, in either order.
+  ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4))+SUM(A1:IF(RAND()<0.5,A2,5))", [LOW, LOW, HIGH], "#VALUE!", 3],
+  ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A2,5))+SUM(A1:IF(RAND()<0.5,A3,A4))", [HIGH, LOW, LOW], 13, 3],
+  // In an argument read only when needed.
+  ["=XLOOKUP(9,A1:A4,A1:A4,COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1))", [HIGH, LOW, HIGH], 1, 2],
+  // A catcher whose bracket does not touch its name, a reference call held for a branch, an OFFSET base computed.
+  ["=SUM(IFERROR (1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4))", [LOW, HIGH, LOW], "#VALUE!", 2],
+  ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4))+IF(A1>5,INDEX(A1:A4,1),0)", [HIGH, LOW, HIGH], 10, 2],
+  ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4))+SUM(OFFSET(INDEX(A1:A4,1),0,0))", [HIGH, LOW, HIGH], 11, 2],
+  // No later choice drawing: a LET written beside one cell still reads its names in place.
+  ["=SUM(IFERROR(1/(RAND()>0.5),A1):A2)+SUM(A1:LET(x,A3,x))", [LOW, HIGH, LOW], 9, 1],
+  // A fallback that may read the formula's own cell.
+  ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [LOW, HIGH, LOW], "#N/A", 2],
+  ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [HIGH, LOW, HIGH], "#REF!", 6],
+];
+
 /** The answer's error code, or the answer itself. */
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
@@ -48,6 +72,8 @@ describe("a drawing catcher beside ':' before a drawn choice written after it", 
       ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1:A2):IF(RAND()<0.5,A3,A4),1)", [HIGH, LOW], "#VALUE!"],
       // INDIRECT beside it reads A1 after both draws.
       ['=SUM(IFERROR(1/(RAND()>0.5),A2):IF(RAND()<0.5,A3,A4))+INDIRECT("A1")', [LOW, HIGH], 10],
+      // A later choice that does not draw need not be one the list permits.
+      ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4))+SUM(A1:IF(A1>0,A2,A3))", [LOW, HIGH], 13],
     ];
     cases.forEach(([formula, script, answer]) => assert.deepEqual(drawn(formula, script), { answer, draws: 2 }, `${formula} ${script.join(",")}`));
   });
@@ -88,28 +114,19 @@ describe("a drawing catcher beside ':' before a drawn choice written after it", 
   });
 
   it("reads as before where the rule does not reach", () => {
-    const cases: readonly (readonly [string, readonly number[], CellValue, number])[] = [
-      // A draw written before the catcher.
-      ["=RAND()+COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1)", [LOW, HIGH, LOW], 1.7, 3],
-      // A drawn choice after it answering a value, or a LET.
-      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,5),1)", [LOW, HIGH, LOW], "#VALUE!", 2],
-      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,5),1)", [HIGH, LOW, HIGH], 0, 1],
-      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):LET(r,RAND(),IF(r<0.5,A3,A4)),1)", [LOW, HIGH, LOW], 0, 0],
-      // Two drawn choices after it, one answering a value, in either order.
-      ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4))+SUM(A1:IF(RAND()<0.5,A2,5))", [LOW, LOW, HIGH], "#VALUE!", 3],
-      ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A2,5))+SUM(A1:IF(RAND()<0.5,A3,A4))", [HIGH, LOW, LOW], 13, 3],
-      // In an argument read only when needed.
-      ["=XLOOKUP(9,A1:A4,A1:A4,COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1))", [HIGH, LOW, HIGH], 1, 2],
-      // A fallback that may read the formula's own cell.
-      ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [LOW, HIGH, LOW], "#N/A", 2],
-      ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [HIGH, LOW, HIGH], "#REF!", 6],
-    ];
-    cases.forEach(([formula, script, answer, draws]) => assert.deepEqual(drawn(formula, script), { answer, draws }, `${formula} ${script.join(",")}`));
+    READS_AS_BEFORE.forEach(([formula, script, answer, draws]) =>
+      assert.deepEqual(drawn(formula, script), { answer, draws }, `${formula} ${script.join(",")}`),
+    );
   });
 });
 
-describe("a drawing catcher beside ':' whose fallback is a formula reading the formula's cell", () => {
-  it("reads as before", () => {
+describe("a drawing catcher beside ':' in further shapes", () => {
+  it("reads each of two catchers in ranges of their own before the choice written after them", () => {
+    const formula = "=SUM(A2:IFERROR(1/(RAND()>0.5),A1))+SUM(A2:IFERROR(1/(RAND()>0.5),A1))+SUM(IF(RAND()<0.5,A3,A4):A4)";
+    assert.deepEqual(drawn(formula, [LOW, LOW, HIGH]), { answer: 10, draws: 3 });
+  });
+
+  it("reads as before where the fallback is a formula reading the formula's cell", () => {
     const rows: StoredCellValue[][] = [[1], ["=A5+1"], [3], [4]];
     const formula = "=NA()+SUM(IFERROR(1/(RAND()>0.5),A2):IF(RAND()<0.5,A3,A4))";
     assert.deepEqual(drawn(formula, [LOW, HIGH, LOW], rows), { answer: "#N/A", draws: 2 });
