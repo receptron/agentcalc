@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { logBetaShiftRatio } from "../../src/engine/functions/beta-shift-ratio-math.ts";
@@ -53,16 +53,6 @@ describe("BAYES.ABTEST's exact sum against mpmath", () => {
       const tolerance = largeCountQuadrature ? LARGE_COUNT_QUADRATURE_AGREEMENT * reference : agreement(reference);
       assert.ok(typeof found === "number" && Math.abs(found - reference) <= tolerance, `${String(found)} vs ${reference}`);
     });
-  });
-});
-
-// A's β of 1E-310 puts its tail past the largest double, where the quadrature answers no number.
-const UNPLACED_TAIL = "=BAYES.ABTEST(0,0,10000,10001,1,1E-310)";
-
-describe("BAYES.ABTEST's mirrored route where the quadrature cannot place an arm", () => {
-  it(UNPLACED_TAIL, () => {
-    const found = formulaValue(UNPLACED_TAIL);
-    assert.ok(typeof found === "number" && found >= 0 && found < 1, String(found));
   });
 });
 

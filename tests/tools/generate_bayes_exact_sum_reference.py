@@ -67,6 +67,8 @@ LISTED_ARMS = [
     ("9999", "19998", "10267", "22033"),
     # A's α rounds to 10000 beside the prior, B's stays 9E-13: the mirrored walk starts at a tiny α beside huge βs.
     ("10000", "1E308", "0", "1E303", "9E-13", "1"),
+    # A's β of 1E-309 puts its tail past where the quadrature can place it: 1 minus the sum still answers.
+    ("1", "1", "0", "0", "1E-310", "1E-309"),
 ]
 # (q, p, r) for ln[B(q, p + r)/B(q, p)]: tiny, huge and ordinary shapes on both sides of Stirling's reach in p.
 SHIFT_RATIO_SHAPES = [

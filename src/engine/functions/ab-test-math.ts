@@ -35,8 +35,8 @@ const sumsBetas = (a: BetaShape, b: BetaShape): boolean => Number.isFinite(a.bet
 export const quadratureBBeatsA = (a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number =>
   Math.min(1, Math.max(0, quadrature.overBetaUpperTail(a, b)));
 
-// 1 − s magnifies s's relative rounding by s/(1 − s): at most threefold while the answer is at least this; below it the
-// quadrature holds the tail better.
+// 1 − s magnifies s's relative rounding by s/(1 − s), which this answer bounds; a heuristic cut, not a bound on which
+// route is closer.
 const SMALLEST_SUBTRACTED_ANSWER = 1 / 4;
 
 /** P(pB > pA) where only A's α is summable: 1 minus the exact sum over A's while that is at least a quarter, else the

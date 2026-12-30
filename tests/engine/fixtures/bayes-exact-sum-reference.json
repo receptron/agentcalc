@@ -74,6 +74,10 @@
       "largeCountQuadrature": true
     },
     {
+      "formula": "=BAYES.ABTEST(1,1,0,0,1E-310,1E-309)",
+      "expected": [0.04545454545454525]
+    },
+    {
       "formula": "=BAYES.ABTEST(2.53940072375269E+25,9.30870443237807E+25,192,692,1,0.5)",
       "expected": [0.6224255922562931]
     },
