@@ -8,7 +8,7 @@
  * - SWITCH of a drawn comparison or RANDBETWEEN of two whole numbers, with a default, each value written as a number
  *   or logical and each result and the default a cell.
  * A drawn comparison is RAND() or RANDBETWEEN of two ordered whole numbers beside a comparison operator and a written
- * number, either way round, with no space inside. Pure: reads text only.
+ * number, either way round, with no space inside. No call takes more arguments than SWITCH may. Pure: reads text only.
  */
 
 import { wholeCall } from "./heldDecisions";
@@ -23,6 +23,8 @@ const DRAWN_COMPARISON = new RegExp(`^(?:(${DRAW})${COMPARISON}${NUMBER}|${NUMBE
 const DRAWN_WHOLE = /^RANDBETWEEN\((\d{1,9}),(\d{1,9})\)$/i;
 const CASE_VALUE = new RegExp(`^(?:${NUMBER}|TRUE|FALSE)$`, "i");
 const PAIR = 2;
+// SWITCH's limit, one below CHOOSE's: past its own limit a call fails.
+const MOST_ARGUMENTS = 254;
 
 /** Whether the argument `text` is one cell of this sheet on Excel's grid, spaces around it aside. */
 const isCell = (text: string): boolean => CELL.test(text.trim()) && isOnExcelGrid(text.trim());
@@ -64,7 +66,7 @@ function isDrawnSwitch(args: readonly string[]): boolean {
 /** Whether `call` is one of the permitted choosing calls, always answering one of its written cells. */
 export function choosesDrawnCell(call: string): boolean {
   const parts = wholeCall(call);
-  if (parts === null) return false;
+  if (parts === null || parts.args.length > MOST_ARGUMENTS) return false;
   const [first = "", ...rest] = parts.args;
   switch (parts.name) {
     case "IF":

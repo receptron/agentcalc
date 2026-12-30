@@ -6,6 +6,8 @@ import { choosesDrawnCell } from "../../src/engine/drawnCellChoice.ts";
 
 // Past the doubles: a literal this long reads as infinity.
 const OVERFLOWING_DIGITS = 310;
+// With its index or expression, each call below takes more arguments than SWITCH may.
+const PAST_SWITCH_ARGUMENTS = 254;
 
 describe("choosesDrawnCell", () => {
   it("admits IF, IFS, CHOOSE and SWITCH that always answer one of their written cells", () => {
@@ -59,6 +61,8 @@ describe("choosesDrawnCell", () => {
       `IF(RAND()<${"9".repeat(OVERFLOWING_DIGITS)},A3,A4)`,
       "IF(RANDBETWEEN(1,9999999999)>3,A3,A4)",
       "CHOOSE(RANDBETWEEN (1,2),A3,A4)",
+      `CHOOSE(RANDBETWEEN(1,2)${",A3".repeat(PAST_SWITCH_ARGUMENTS)})`,
+      `SWITCH(RAND()>0.5${",TRUE,A3".repeat(PAST_SWITCH_ARGUMENTS / 2)},A4)`,
       "",
     ].forEach((call) => assert.equal(choosesDrawnCell(call), false, call));
   });

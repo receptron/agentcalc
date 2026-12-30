@@ -299,18 +299,22 @@ function catchersBeforeLaterChoices(formula: string, isBracketed: () => boolean,
   let text = formula;
   let at = catcherFrom(text, 0);
   while (at !== null) {
-    const step = readsBefore(text, at) ? rewrittenAt(text, at, isBracketed, context, null) : null;
+    const step = readsBefore(text, at, context) ? rewrittenAt(text, at, isBracketed, context, null) : null;
     text = step?.joined ?? text;
     at = catcherFrom(text, at.start + 1);
   }
   return text;
 }
 
-/** Whether the catcher at `at` of `text` passes `readsBeforeLaterChoices`, so nothing else replaces it here. */
-function readsBefore(text: string, at: CallAt): boolean {
+/** Whether the catcher at `at` of `text` passes `readsBeforeLaterChoices` and falls back on a reference holding only
+ *  written values away from the formula's cell, so nothing else replaces it here: reading any other fallback ahead may
+ *  read the formula's own cell. */
+function readsBefore(text: string, at: CallAt, context: EvaluatorContext): boolean {
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, at.start + at.opening.length - 1);
-  return close !== -1 && readsBeforeLaterChoices(text, blanked, at.start, close);
+  if (close === -1 || !readsBeforeLaterChoices(text, blanked, at.start, close)) return false;
+  const fallback = wholeCall(text.slice(at.start, close + 1))?.args[1] ?? "";
+  return holdsWrittenValues(context)(fallback.trim());
 }
 
 /** The first catcher, its bracket touching its name, starting at or after `from` of `text`; null for none. */

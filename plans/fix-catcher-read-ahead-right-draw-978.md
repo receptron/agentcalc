@@ -13,10 +13,13 @@ Before the last-first pass, each catcher (IFERROR or IFNA, bracket touching the 
 first where all of these hold, and nowhere else:
 
 - its call has two arguments and draws, its first answers a value by its grammar (valueGrammar.ts; one that may answer
-  a reference would lose it, read ahead as a value), and nothing written before it draws;
+  a reference would lose it, read ahead as a value), its fallback is a reference on this sheet holding only written
+  values away from the formula's cell (one that may read that cell would read it in a loop), and nothing written
+  before it draws;
 - every choosing call written after it that ends a range (IF, IFS, CHOOSE, SWITCH, LET) and draws always answers one
   of the cells written in it (drawnCellChoice.ts: IF of a drawn comparison and two cells; IFS ending in TRUE; CHOOSE of
-  RANDBETWEEN within its count; SWITCH with a default and written case values), and there is at least one such call;
+  RANDBETWEEN within its count; SWITCH with a default and written case values; every token written exactly, ordered
+  bounds, numbers that are finite doubles, no more arguments than SWITCH takes), and there is at least one such call;
 - the checks the catcher's read-ahead already passes: it stands in no argument read only when needed, no reference
   call is held back, and no OFFSET base is computed once it is held;
 - the formula is not a catcher chain (catcherRangePartner.ts), which keeps its own written-order reading;
@@ -29,7 +32,10 @@ evaluated. Anything else reads as on main.
 
 - A drawing range choice after the catcher that may answer no cell, fail, or answer a value, call or LET: the
   catcher's error code written beside one left unresolved reads differently, so these keep main's order.
-- A catcher whose first argument may answer a reference (`IFERROR(IF(RAND()<0.5,1/0,A1),A1)`).
+- A catcher whose first argument may answer a reference (`IFERROR(IF(RAND()<0.5,1/0,A1),A1)`; on main too, #989).
+- A catcher whose fallback is not a reference holding only written values (the formula's own cell, a formula cell).
+- Where the LET form departs from written order for its own reason (a drawing catcher's name ending a range beside
+  INDIRECT, #990), the written-order answer is kept.
 - A catcher inside an argument read only when needed (XLOOKUP's fallback): the drawn IF beside it is still decided at
   the formula's level (#719).
 - A fallback holding an error answers its error code, not the reference (#841).

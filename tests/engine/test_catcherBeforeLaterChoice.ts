@@ -18,7 +18,7 @@ const OVERFLOWING_DIGITS = 310;
 const SCRIPTS: readonly (readonly number[])[] = Array.from({ length: 2 ** SCRIPT_LENGTH }, (_, n) =>
   Array.from({ length: SCRIPT_LENGTH }, (__, bit) => ((n >> bit) & 1 ? HIGH : LOW)),
 );
-const CATCHERS = ["IFERROR(1/(RAND()>0.5),A1)", "IFERROR(1/(RAND()>0.5),A1:A2)", "IFNA(IF(RAND()>0.5,1,NA())+0,A2)"];
+const CATCHERS = ["IFERROR(1/(RAND()>0.5),A1)", "IFERROR(1/(RAND()>0.5),A1:A2)", "IFNA(IF(RAND()>0.5,1,NA())+0,A2)", "IFERROR(RANDBETWEEN(1,2)/0,A1)"];
 const CHOICES = ["IF(RAND()<0.5,A3,A4)", "IFS(RAND()<0.5,A3,TRUE,A4)", "CHOOSE(RANDBETWEEN(1,2),A3,A4)", "SWITCH(RANDBETWEEN(1,2),1,A3,A4)"];
 // Each writes `catcher:choice` (as `d` for its LET form) where the catcher is the first draw written.
 const WRAPS: readonly ((range: string) => string)[] = [
@@ -46,6 +46,8 @@ describe("a drawing catcher beside ':' before a drawn choice written after it", 
       ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1)", [HIGH, LOW], "#VALUE!"],
       ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1:A2):IF(RAND()<0.5,A3,A4),1)", [LOW, HIGH], 1],
       ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1:A2):IF(RAND()<0.5,A3,A4),1)", [HIGH, LOW], "#VALUE!"],
+      // INDIRECT beside it reads A1 after both draws.
+      ['=SUM(IFERROR(1/(RAND()>0.5),A2):IF(RAND()<0.5,A3,A4))+INDIRECT("A1")', [LOW, HIGH], 10],
     ];
     cases.forEach(([formula, script, answer]) => assert.deepEqual(drawn(formula, script), { answer, draws: 2 }, `${formula} ${script.join(",")}`));
   });
@@ -95,6 +97,9 @@ describe("a drawing catcher beside ':' before a drawn choice written after it", 
       ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):LET(r,RAND(),IF(r<0.5,A3,A4)),1)", [LOW, HIGH, LOW], 0, 0],
       // In an argument read only when needed.
       ["=XLOOKUP(9,A1:A4,A1:A4,COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1))", [HIGH, LOW, HIGH], 1, 2],
+      // A fallback that may read the formula's own cell.
+      ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [LOW, HIGH, LOW], "#N/A", 2],
+      ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [HIGH, LOW, HIGH], "#REF!", 6],
     ];
     cases.forEach(([formula, script, answer, draws]) => assert.deepEqual(drawn(formula, script), { answer, draws }, `${formula} ${script.join(",")}`));
   });
