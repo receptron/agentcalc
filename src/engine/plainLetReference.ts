@@ -6,7 +6,7 @@
  */
 
 import { callParts } from "./unionCalls";
-import { isValidName } from "./boundNames";
+import { isValidName, matchedForm } from "./boundNames";
 import { isSoleReference } from "./spillCandidate";
 import { isOnExcelGrid } from "./excelGrid";
 
@@ -39,14 +39,14 @@ function endNamesBound(text: string, scope: Scope): boolean {
   if (ends.length < 2) return false;
   const parts = ends.map((end) => RANGE_END.exec(end.trim()));
   const fromFirstRow = parts[0]?.[2] === BOUNDED_COLUMN_START;
-  return parts.some((part) => part !== null && (part[2] === "" || fromFirstRow) && scope.has((part[1] ?? "").toUpperCase()));
+  return parts.some((part) => part !== null && (part[2] === "" || fromFirstRow) && scope.has(matchedForm(part[1] ?? "")));
 }
 
 /** The plain reference `written` stands for in `scope`: a bound name's, or itself when it is a plain reference
  *  no end of which is a bound name; null for anything else. */
 function referenceIn(written: string, scope: Scope): string | null {
   const text = written.trim();
-  const named = scope.get(text.toUpperCase());
+  const named = scope.get(matchedForm(text));
   if (named !== undefined) return named;
   return isPlainReference(text) && !endNamesBound(text, scope) ? text : null;
 }
@@ -59,7 +59,7 @@ function letScope(pairs: string[]): Scope | null {
   const bindsAll = bindings.every(([name = "", value = ""]) => {
     const reference = referenceIn(value, scope);
     if (!isValidName(name.trim()) || reference === null) return false;
-    scope.set(name.trim().toUpperCase(), reference);
+    scope.set(matchedForm(name.trim()), reference);
     return true;
   });
   return bindsAll ? scope : null;
