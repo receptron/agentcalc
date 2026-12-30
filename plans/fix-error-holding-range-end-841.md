@@ -43,6 +43,7 @@ Anything outside the permitted forms reads as before.
 - #982: the LET agreement check and the catch decision read the cell, so a cell depending on the formula loops
   where the written reference does not (as on main, error or not).
 - #984: a LET deciding a choice whose decided cell holds an error still answers the error.
+- #987: a whole column or row passed beside `:` loses its whole-line extent (on main with error-free cells).
 - #983: a catcher range end inside an outer call's deciding argument loses the range's spill (as on main for an
   error-free cell).
 

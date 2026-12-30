@@ -62,18 +62,6 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     );
     const twoErrors: StoredCellValue[][] = [["=1/0"], [2], ["=1/0"], [4]];
     assert.deepEqual(valueBelow(twoErrors, "=ROWS(LET(x,A2,LET (y,A1,A3)):A4)"), valueBelow(twoErrors, "=LET(x,A2,LET (y,A1,A3))"));
-    // Outside ASCII a name may upper-case to a cell or another name LET does not read alike (`ı1` to `I1`, `ǰ` to `J̌`):
-    // an equal error then proves nothing, and such a LET reads as before, deliberately even where it names its cell.
-    const sameErrorAtI1: StoredCellValue[][] = [["=1/0", "", "", "", "", "", "", "", "=1/0"], [2], ["=1/0"], [4]];
-    [
-      "LET(\u01311,A3,I1:I1)",
-      "LET(x,I1,\u01311,A3,y,x,y)",
-      "LET(\u01311,A3,\u01311)",
-      "LET(\u01f0,A1,J\u030c)",
-      "LET(\u01f0,A1,y,J\u030c,y)",
-      "LET(\u01f0,A3,\u01f0)",
-    ].forEach((call) => assert.deepEqual(valueBelow(sameErrorAtI1, `=ROWS(${call}:A4)`), valueBelow(sameErrorAtI1, `=${call}`), call));
-    assert.equal(valueBelow(sameErrorAtI1, "=ROWS(LET(x,A3,S!I1:I2):A4)"), valueBelow(sameErrorAtI1, "=ROWS(S!I1:I2:A4)"));
     ["=ROWS(LET(x,IFNA(B3,A1),x):A5)", "=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)"].forEach((formula) => assert.equal(shownBelow(formula), "#DIV/0!", formula));
   });
 
@@ -81,6 +69,34 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     assert.equal(shownBelow("=SUM(LET(x,B3,x):A5)"), "#DIV/0!");
     assert.equal(shownBelow("=SUM(IFNA(B3,A1):A5)"), "#DIV/0!");
     assert.equal(shownBelow("=SUM(IFERROR(1/0,B3):A5)"), "#DIV/0!");
+  });
+});
+
+describe("a plain LET beside `:` over a cell holding an error, by how its text is written", () => {
+  it("reads a LET written outside ASCII as before, refusing an error agreement and keeping strict agreement", () => {
+    // Outside ASCII a name may upper-case to a cell or another name LET does not read alike (`ı1` to `I1`, `ǰ` to `J̌`):
+    // an equal error then proves nothing, and such a LET reads as before, deliberately even where it names its cell.
+    const sameErrorAtI1: StoredCellValue[][] = [["=1/0", "", "", "", "", "", "", "", "=1/0"], [2], ["=1/0"], [4]];
+    ["LET(\u01311,A3,I1:I1)", "LET(x,I1,\u01311,A3,y,x,y)", "LET(\u01311,A3,\u01311)", "LET(\u01f0,A3,\u01f0)"].forEach((call) =>
+      assert.deepEqual(valueBelow(sameErrorAtI1, `=ROWS(${call}:A4)`), valueBelow(sameErrorAtI1, `=${call}`), call),
+    );
+    assert.equal(valueBelow(sameErrorAtI1, "=ROWS(LET(x,A3,S!I1:I2):A4)"), valueBelow(sameErrorAtI1, "=ROWS(S!I1:I2:A4)"));
+    // A1 holds the combining-mark LET's own #NAME?, so only the ASCII gate refuses the agreement.
+    const nameErrorAtA1: StoredCellValue[][] = [["=unknown"], [2], [3], [4]];
+    ["LET(\u01f0,A1,J\u030c)", "LET(\u01f0,A1,y,J\u030c,y)"].forEach((call) => {
+      assert.deepEqual(valueBelow(nameErrorAtA1, `=ROWS(${call}:A4)`), valueBelow(nameErrorAtA1, `=${call}`), call);
+      assert.notDeepEqual(valueBelow(nameErrorAtA1, `=ROWS(${call}:A4)`), valueBelow(nameErrorAtA1, "=ROWS(A1:A4)"), call);
+    });
+    const numbers: StoredCellValue[][] = [[1, "", "", "", "", "", "", "", 7], [2], [3], [4]];
+    ["\u01311", "\u01f0", "\u0390"].forEach((name) => assert.equal(valueBelow(numbers, `=ROWS(LET(${name},A3,${name}):A4)`), 2, name));
+    assert.equal(valueBelow(numbers, "=ROWS(LET(\u01311,A3,S!I1:I2):A4)"), valueBelow(numbers, "=ROWS(S!I1:I2:A4)"));
+  });
+
+  it("passes a plain LET spaced by ASCII tabs or line breaks over a cell holding an error", () => {
+    const errorAtA1: StoredCellValue[][] = [["=1/0"], [2]];
+    ["=ROWS(LET(x,\tA1,x):A2)", "=ROWS(LET(x,\nA1,\r\nx):A2)"].forEach((formula) =>
+      assert.equal(valueBelow(errorAtA1, formula), valueBelow(errorAtA1, "=ROWS(A1:A2)"), JSON.stringify(formula)),
+    );
   });
 });
 

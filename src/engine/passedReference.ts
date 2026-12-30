@@ -68,7 +68,7 @@ export interface PassingReader {
 
 const FALLBACK_ARGUMENTS = 2;
 // Outside ASCII a name may upper-case to another name or a cell (`ı1` to `I1`, `ﬀ` to `FF`) LET does not read alike.
-const OUTSIDE_ASCII = /[^\x20-\x7e]/;
+const OUTSIDE_ASCII = /[^\t\n\r\x20-\x7e]/;
 const PASSING_DIRECTLY: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "LET"]);
 
 /** Whether `text` is an IFERROR, IFNA or LET call, which only `directlyPassed` reads beside a range operator. */
