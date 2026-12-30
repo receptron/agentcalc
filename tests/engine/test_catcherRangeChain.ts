@@ -4,10 +4,21 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { catcherOpening, heldAround, isCatcherChainFormula, keptStart, laterCatchers, rightCatcher, spansCell } from "../../src/engine/catcherRangePartner.ts";
+import {
+  catcherOpening,
+  heldAround,
+  isCatcherChainFormula,
+  keptStart,
+  laterCatchers,
+  rightCatcher,
+  boxCellNames,
+  boxHolds,
+  chainBox,
+} from "../../src/engine/catcherRangePartner.ts";
 import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
 import { functionRegistry, isPublicBuiltIn } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import type { CellArea } from "../../src/engine/cellArea.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
@@ -19,6 +30,7 @@ const SCRIPT = [0.4, 0.7, 0.2];
 const CLOCK = 46000;
 // The formula cell the unit cases read from, past the cells they write: J10.
 const BELOW = { row: 9, col: 9 };
+const awayFromBelow = (box: CellArea): boolean => !boxHolds(box, BELOW);
 // Long enough that a recursive walk of the chain would overflow the stack.
 const LONG = 12000;
 const DRAW_CALL = /RAND(?:BETWEEN)?\(/g;
@@ -27,7 +39,8 @@ const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer)
 const answersValue = (text: string): boolean => answersValueByGrammar(text, isPublicBuiltIn);
 
 /** What `formula` answers below `ROWS` while RAND answers `SCRIPT`, and how many draws it took. */
-const drawn = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws(SCRIPT, () => shown(valueBelow(ROWS, formula)));
+const drawn = (formula: string, rows: StoredCellValue[][] = ROWS): { answer: CellValue; draws: number } =>
+  withScriptedDraws(SCRIPT, () => shown(valueBelow(rows, formula)));
 
 /** How many draws `formula` writes. */
 const writtenDraws = (formula: string): number => formula.match(DRAW_CALL)?.length ?? 0;
@@ -42,11 +55,13 @@ function drawingNothing(formula: string): string {
   return written;
 }
 
-/** What `formula` answers below `ROWS` while NOW answers `CLOCK`, and the calls to RAND and NOW in the order made. */
+/** What `formula` answers below `ROWS` while NOW answers `CLOCK`, and the calls to RAND, RANDBETWEEN and NOW in the
+ *  order made. */
 function tracedCalls(formula: string): { answer: CellValue; calls: string[] } {
   const now = functionRegistry.get("NOW");
   const rand = functionRegistry.get("RAND");
-  assert.ok(now && rand);
+  const between = functionRegistry.get("RANDBETWEEN");
+  assert.ok(now && rand && between);
   const calls: string[] = [];
   const traced =
     (name: string, answer: typeof rand.handler): typeof rand.handler =>
@@ -56,10 +71,12 @@ function tracedCalls(formula: string): { answer: CellValue; calls: string[] } {
     };
   functionRegistry.register({ ...now, handler: traced("NOW", () => CLOCK) });
   functionRegistry.register({ ...rand, handler: traced("RAND", rand.handler) });
+  functionRegistry.register({ ...between, handler: traced("RANDBETWEEN", between.handler) });
   try {
     return { answer: shown(valueBelow(ROWS, formula)), calls };
   } finally {
     functionRegistry.register(now);
+    functionRegistry.register(between);
     functionRegistry.register(rand);
   }
 }
@@ -138,7 +155,7 @@ describe("catcherRangePartner", () => {
   it("walks a long chain without overflowing the stack", () => {
     const chain = `X:${"A1:".repeat(LONG)}IFNA(1,A1):IFNA(2,A2)`;
     assert.equal(laterCatchers(chain, 0).length, 2);
-    assert.ok(!isCatcherChainFormula(`=SUM(${"A1:".repeat(LONG)}IFERROR(RAND()/0,A1):A4)`, answersValue, BELOW));
+    assert.ok(!isCatcherChainFormula(`=SUM(${"A1:".repeat(LONG)}IFERROR(RAND()/0,A1):A4)`, answersValue, awayFromBelow));
   });
 
   it("tells a catcher call by its name touching its bracket", () => {
@@ -165,22 +182,26 @@ describe("isCatcherChainFormula", () => {
       "=SUM(IFERROR(1E5*RAND()/0,A1):IFERROR(-(2*RAND())/0,A2))",
       "=SUM(IFERROR(RAND()+RAND()/0,A1):IFERROR(RANDBETWEEN(2,1),A2))",
       "=SUM(IFERROR( RAND()/0 ,A1) : IFERROR(1/0,A2) )",
-    ].forEach((formula) => assert.ok(isCatcherChainFormula(formula, answersValue, BELOW), formula));
+    ].forEach((formula) => assert.ok(isCatcherChainFormula(formula, answersValue, awayFromBelow), formula));
   });
 
-  it("boxes the cells a chain writes against the formula's own cell", () => {
-    assert.ok(spansCell("A1:IFERROR(1/0,C3)", { row: 1, col: 1 }));
-    assert.ok(spansCell("C1:IFNA(A3/0,A1)", { row: 1, col: 1 }));
-    assert.ok(spansCell("A1:A2", undefined));
-    assert.ok(!spansCell("A1:IFERROR(1/0,C3)", { row: 3, col: 0 }));
-    assert.ok(!spansCell("A1:B2", { row: 0, col: 2 }));
-    assert.ok(!spansCell("", { row: 0, col: 0 }));
-    assert.ok(!spansCell("IFERROR(1E5*RAND(),A1):A2", { row: 4, col: 4 }));
-    assert.ok(spansCell("IFERROR(E5*RAND(),A1):A2", { row: 4, col: 4 }));
+  it("boxes the cells a chain writes, numbers such as 1E5 left out", () => {
+    assert.deepEqual(chainBox("C1:IFNA(A3/0,$A$1)"), { firstRow: 0, lastRow: 2, firstCol: 0, lastCol: 2 });
+    assert.deepEqual(chainBox("IFERROR(1E5*RAND(),A1):A2"), { firstRow: 0, lastRow: 1, firstCol: 0, lastCol: 0 });
+    assert.deepEqual(chainBox("IFERROR(E5*RAND(),A1):A2"), { firstRow: 0, lastRow: 4, firstCol: 0, lastCol: 4 });
+    assert.equal(chainBox(""), null);
+    assert.ok(boxHolds({ firstRow: 0, lastRow: 2, firstCol: 0, lastCol: 2 }, { row: 1, col: 1 }));
+    assert.ok(!boxHolds({ firstRow: 0, lastRow: 2, firstCol: 0, lastCol: 2 }, { row: 3, col: 0 }));
+    assert.deepEqual(boxCellNames({ firstRow: 0, lastRow: 1, firstCol: 25, lastCol: 26 }, 4), ["Z1", "AA1", "Z2", "AA2"]);
+    assert.deepEqual(boxCellNames({ firstRow: 0, lastRow: 1, firstCol: 25, lastCol: 26 }, 3), []);
+  });
+
+  it("refuses a chain whose box the caller refuses", () => {
+    assert.ok(!isCatcherChainFormula("=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))", answersValue, () => false));
   });
 
   it("refuses any other formula", () => {
-    REFUSED.forEach((formula) => assert.ok(!isCatcherChainFormula(formula, answersValue, BELOW), formula));
+    REFUSED.forEach((formula) => assert.ok(!isCatcherChainFormula(formula, answersValue, awayFromBelow), formula));
   });
 });
 
@@ -198,25 +219,6 @@ describe("a plain reader of a chain whose ends are catchers, one drawing", () =>
       assert.deepEqual(drawn(written), { answer, draws }, written);
       assert.deepEqual(drawn(drawingNothing(written)).answer, answer, written);
     });
-  });
-
-  it("draws the ends in written order", () => {
-    // Drawn in written order, 0.4, 0.7 then 0.2 make each quotient divide by zero; drawn in any other order, some do not.
-    assert.deepEqual(drawn("=SUM(IFERROR(1/(RAND()-0.4),A1):IFERROR(1/(RAND()-0.7),A4))"), { answer: 6, draws: 2 });
-    assert.deepEqual(drawn("=SUM(IFERROR((RAND()-0.4)^-1,A1):IFERROR((RAND()-0.7)^-1,A2):IFERROR((RAND()-0.2)^-1,A4))"), { answer: 6, draws: 3 });
-    assert.deepEqual(drawn("=SUM(IFERROR((RAND()-0.7)^-1,A1):IFERROR((RAND()-0.4)^-1,A4))"), { answer: "#VALUE!", draws: 2 });
-  });
-
-  it("reads the clock once, answering as the clock's value written", () => {
-    const formula = "=SUM(IFERROR(NOW()/0,A1):IFERROR(1/0,A4))";
-    assert.deepEqual(tracedCalls(formula), { answer: 6, calls: ["NOW"] });
-    assert.equal(drawn(formula.replace("NOW()", String(CLOCK))).answer, 6);
-  });
-
-  it("reads a clock written after a draw, once, after the draw", () => {
-    const formula = "=SUM(IFERROR(RAND()/0,A1):IFERROR(NOW(),A4))";
-    const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
-    assert.deepEqual(seen, { answer: { answer: "#VALUE!", calls: ["RAND", "NOW"] }, draws: 1 });
   });
 
   it("answers as the formula drawing nothing under each permitted reader", () => {
@@ -247,6 +249,34 @@ describe("a plain reader of a chain whose ends are catchers, one drawing", () =>
   });
 });
 
+describe("the order a permitted chain draws and reads the clock in", () => {
+  it("draws the ends in written order", () => {
+    // Drawn in written order, 0.4, 0.7 then 0.2 make each quotient divide by zero; drawn in any other order, some do not.
+    assert.deepEqual(drawn("=SUM(IFERROR(1/(RAND()-0.4),A1):IFERROR(1/(RAND()-0.7),A4))"), { answer: 6, draws: 2 });
+    assert.deepEqual(drawn("=SUM(IFERROR((RAND()-0.4)^-1,A1):IFERROR((RAND()-0.7)^-1,A2):IFERROR((RAND()-0.2)^-1,A4))"), { answer: 6, draws: 3 });
+    assert.deepEqual(drawn("=SUM(IFERROR((RAND()-0.7)^-1,A1):IFERROR((RAND()-0.4)^-1,A4))"), { answer: "#VALUE!", draws: 2 });
+  });
+
+  it("reads the clock once, answering as the clock's value written", () => {
+    const formula = "=SUM(IFERROR(NOW()/0,A1):IFERROR(1/0,A4))";
+    assert.deepEqual(tracedCalls(formula), { answer: 6, calls: ["NOW"] });
+    assert.equal(drawn(formula.replace("NOW()", String(CLOCK))).answer, 6);
+  });
+
+  it("reads a clock written after a draw, once, after the draw", () => {
+    const formula = "=SUM(IFERROR(RAND()/0,A1):IFERROR(NOW(),A4))";
+    const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
+    assert.deepEqual(seen, { answer: { answer: "#VALUE!", calls: ["RAND", "NOW"] }, draws: 1 });
+  });
+
+  it("takes a RANDBETWEEN draw in its turn", () => {
+    const formula = "=SUM(IFERROR(1/(RANDBETWEEN(2,2)-2),A1):IFERROR(RAND()/0,A4))";
+    const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
+    assert.deepEqual(seen, { answer: { answer: 6, calls: ["RANDBETWEEN", "RAND"] }, draws: 2 });
+    assert.equal(drawn("=SUM(IFERROR(1/(2-2),A1):IFERROR(0.4/0,A4))").answer, 6);
+  });
+});
+
 describe("any other formula", () => {
   it("reads as before", () => {
     [
@@ -266,5 +296,14 @@ describe("any other formula", () => {
       ["=SUM(IFERROR(RAND() RAND()/0,A1):IFERROR(RAND()/0,A4))", "#VALUE!", 2],
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4):)", "#VALUE!", 1],
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawn(String(formula)), { answer, draws }, String(formula)));
+  });
+
+  it("reads as before where a cell in the chain's box holds a formula, which might read the formula's own cell", () => {
+    const formula = "=SUM(IFERROR(RAND()/0,A1):IFNA(1/(RAND()-0.6)+NA(),A2))";
+    assert.deepEqual(drawn(formula), { answer: 1, draws: 2 });
+    [
+      [[1], ["=A5"], [""], [5]],
+      [[1], ["=A4"], [""], [5]],
+    ].forEach((rows) => assert.deepEqual(drawn(formula, rows), { answer: "#VALUE!", draws: 1 }, String(rows[1])));
   });
 });

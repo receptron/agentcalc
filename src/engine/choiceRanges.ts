@@ -42,7 +42,8 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
 import { mayWriteLetBeside } from "./writtenLetEnd";
-import { catcherOpening, heldAround, isCatcherChainFormula, keptStart, laterCatchers, rightCatcher } from "./catcherRangePartner";
+import { boxCellNames, boxHolds, catcherOpening, heldAround, isCatcherChainFormula, keptStart, laterCatchers, rightCatcher } from "./catcherRangePartner";
+import type { CellArea } from "./cellArea";
 import { answersValueByGrammar } from "./valueGrammar";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
@@ -224,6 +225,20 @@ function nextCatcherAt(step: Rewrite): CallAt | null {
   return start === null || opening === null ? null : { start, opening, inChain: true };
 }
 
+// Past this many cells a chain's box is not searched for formulas, and its catchers read as before.
+const MOST_BOX_CELLS = 1024;
+
+/** Whether `box` is small, away from the formula's own cell, and holds only values: a formula or spill in it could
+ *  read the formula's own cell, which a catcher reaching that cell would then read in a loop. */
+const holdsOnlyValues =
+  (context: EvaluatorContext) =>
+  (box: CellArea): boolean => {
+    const { currentCell, cellFormula, spillAreaOf } = context;
+    if (currentCell === undefined || cellFormula === undefined || boxHolds(box, currentCell)) return false;
+    const names = boxCellNames(box, MOST_BOX_CELLS);
+    return names.length > 0 && names.every((name) => cellFormula(name) === null && (spillAreaOf?.(name) ?? null) === null);
+  };
+
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
 export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;
@@ -232,7 +247,7 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
   // Read from the formula as received: a rewrite on another sheet writes brackets of its own.
   const isBracketed = (): boolean => (known.bracketed ??= holdsBracketedRangeOperand(formula));
   const cellFormula = isCellFormula(formula, context) ? formula : null;
-  const inChain = cellFormula !== null && isCatcherChainFormula(cellFormula, (text) => answersValueByGrammar(text, isPublicBuiltIn), context.currentCell);
+  const inChain = cellFormula !== null && isCatcherChainFormula(cellFormula, (text) => answersValueByGrammar(text, isPublicBuiltIn), holdsOnlyValues(context));
   const resolved = starts.reduceRight(
     (text, match) => resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain }, isBracketed, context, cellFormula),
     formula,

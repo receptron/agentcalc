@@ -2,8 +2,8 @@
  * A chain of ranges whose ends are catchers and plain cells, one catcher drawing. Each end alone is read ahead only
  * where nothing else in the formula answers anew, so where one end draws, each kept the others from being read ahead.
  * Permitted here, and nothing else (`isCatcherChainFormula`): the cell's whole formula is one plain reader of one
- * argument, that argument the chain, and no cell it writes is boxed with the formula's own cell (which would read
- * itself). Every end is a plain cell of this sheet or an IFERROR or IFNA call (bracket touching the name), at least two
+ * argument, that argument the chain, and the box of the cells it writes is one the caller admits (resolveChoiceRanges:
+ * small, away from the formula's own cell, holding no formula or spill that could lead back to it). Every end is a plain cell of this sheet or an IFERROR or IFNA call (bracket touching the name), at least two
  * of them, of two arguments: the second a plain cell, the first answering a value by its grammar, written only of
  * cells, numbers, operators and calls to RAND, RANDBETWEEN (of two numbers), NOW, TODAY and NA, and with nothing that
  * may fail before its last draw, so no draw is skipped. There a catcher is checked with the catchers after it held as
@@ -16,6 +16,8 @@ import { parseFunctionArgs } from "./expressionText";
 import { rangeOrCellArea } from "./formulaRefs";
 import { type FormulaToken, formulaTokens, isOther } from "./formulaTokens";
 import type { CellCoordinates } from "./cellCoordinates";
+import type { CellArea } from "./cellArea";
+import { indexToColumn } from "./parser";
 
 /** A call by position: where its name starts and where its bracket closes. */
 export interface CallSpan {
@@ -161,22 +163,39 @@ function writtenCells(chain: string): string[] {
   return tokens.filter((token, index) => token.kind === "word" && CELL_WORD.test(token.text) && !isOther(tokens[index + 1], "(")).map((token) => token.text);
 }
 
-/** Whether the box spanning every cell written in `chain` holds `own`; an unknown own cell counts as held. */
-export function spansCell(chain: string, own: CellCoordinates | undefined): boolean {
-  const areas = writtenCells(chain).map((cell) => rangeOrCellArea(cell.replaceAll("$", "")));
-  if (own === undefined || areas.some((area) => area === null)) return true;
-  const inRows = areas.some((area) => (area?.firstRow ?? 0) <= own.row) && areas.some((area) => (area?.lastRow ?? 0) >= own.row);
-  const inCols = areas.some((area) => (area?.firstCol ?? 0) <= own.col) && areas.some((area) => (area?.lastCol ?? 0) >= own.col);
-  return inRows && inCols;
+/** The box spanning every cell written in `chain`; null where it writes none or one past the grid. */
+export function chainBox(chain: string): CellArea | null {
+  const read = writtenCells(chain).map((cell) => rangeOrCellArea(cell.replaceAll("$", "")));
+  const areas = read.filter((area): area is CellArea => area !== null);
+  if (areas.length === 0 || areas.length < read.length) return null;
+  return {
+    firstRow: Math.min(...areas.map((area) => area.firstRow)),
+    lastRow: Math.max(...areas.map((area) => area.lastRow)),
+    firstCol: Math.min(...areas.map((area) => area.firstCol)),
+    lastCol: Math.max(...areas.map((area) => area.lastCol)),
+  };
 }
 
-/** Whether `formula`, the whole formula of the cell `own`, is a plain reader of one chain of ranges whose ends are
- *  plain cells and permitted catchers, at least two of them, every cell it writes boxed away from `own`. */
-export function isCatcherChainFormula(formula: string, answersValue: (text: string) => boolean, own: CellCoordinates | undefined): boolean {
+/** Whether `box` holds `cell`. */
+export const boxHolds = (box: CellArea, cell: CellCoordinates): boolean =>
+  cell.row >= box.firstRow && cell.row <= box.lastRow && cell.col >= box.firstCol && cell.col <= box.lastCol;
+
+/** The names of the cells in `box`, row by row; empty past `limit` cells. */
+export function boxCellNames(box: CellArea, limit: number): string[] {
+  const rows = box.lastRow - box.firstRow + 1;
+  const cols = box.lastCol - box.firstCol + 1;
+  if (rows * cols > limit) return [];
+  return Array.from({ length: rows * cols }, (_, at) => `${indexToColumn(box.firstCol + (at % cols))}${box.firstRow + Math.floor(at / cols) + 1}`);
+}
+
+/** Whether `formula`, a cell's whole formula, is a plain reader of one chain of ranges whose ends are plain cells and
+ *  permitted catchers, at least two of them, the box of the cells it writes one `safeBox` admits. */
+export function isCatcherChainFormula(formula: string, answersValue: (text: string) => boolean, safeBox: (box: CellArea) => boolean): boolean {
   const reader = formula.includes('"') ? null : READER.exec(formula);
   const open = reader === null ? -1 : reader[0].length - 1;
   if (reader === null || closingBracket(formula, open) !== formula.trimEnd().length - 1) return false;
   const chain = formula.slice(open + 1, formula.trimEnd().length - 1).trim();
   const catchers = chainEnds(chain)?.filter((end) => catcherOpening(end) !== null) ?? [];
-  return catchers.length > 1 && catchers.every((end) => isPermittedCatcher(end, answersValue)) && !spansCell(chain, own);
+  const box = catchers.length > 1 && catchers.every((end) => isPermittedCatcher(end, answersValue)) ? chainBox(chain) : null;
+  return box !== null && safeBox(box);
 }
