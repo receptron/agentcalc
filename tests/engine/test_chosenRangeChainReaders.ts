@@ -109,9 +109,44 @@ describe("callsBack", () => {
     );
   });
 
-  it("finds each helper called on its own, the documented ones among them", () => {
-    ["LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "GROUPBY", "PIVOTBY"].forEach((name) => assert.ok(CALLS_BACK.has(name), name));
-    CALLS_BACK.forEach((name) => assert.equal(callsBack(`${name}(1)`), true, name));
+  it("finds each helper called on its own, every one named here", () => {
+    const helpers = [
+      "LAMBDA",
+      "MAP",
+      "REDUCE",
+      "SCAN",
+      "BYROW",
+      "BYCOL",
+      "MAKEARRAY",
+      "RESAMPLE",
+      "GROUPBY",
+      "PIVOTBY",
+      "ROLLING",
+      "BOOTSTRAP.CI",
+      "CURVEFIT",
+      "EXPANDING",
+      "ROLLING2",
+      "PERMUTATION.TEST",
+      "DERIV.TEXT",
+      "INTEG.TEXT",
+      "TAYLOR",
+      "ODE.SOLVE",
+      "ODE.BVP",
+      "INTEGRATE",
+      "INTEGRATE2",
+      "ROOT",
+      "DERIVATIVE",
+      "MINIMIZE",
+      "MAXIMIZE",
+      "MINIMIZE.SCALAR",
+      "MAXIMIZE.SCALAR",
+      "SOLVE.SYSTEM",
+      "NSUM",
+      "NPRODUCT",
+      "INVLAPLACE",
+    ];
+    assert.deepEqual([...CALLS_BACK].sort(), [...helpers].sort());
+    helpers.forEach((name) => assert.equal(callsBack(`${name}(1)`), true, name));
   });
 
   it("finds none in a literal, a name not called, or a plain formula", () => {

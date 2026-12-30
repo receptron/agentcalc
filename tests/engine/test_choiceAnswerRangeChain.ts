@@ -168,6 +168,13 @@ describe("a chosen range chain left as on main for other arguments and readers",
     assert.deepEqual(counted("=IFERROR(IF(TRUE,A1:IFNA(A3,A3),1)+RAND(),RAND())"), { answer: 0.2, draws: 1 });
   });
 
+  it("counts nothing through a catcher passing a cell that holds an error, as on main", () => {
+    expectAnswers(NA_ROWS, [
+      ["=COUNT(IF(TRUE,A1:IFERROR(A3,A3),1))", 0],
+      ["=COUNT(IF(TRUE,A1:IFNA(A3,A3),1))", 0],
+    ]);
+  });
+
   it("passes the fallback of a catcher whose first cell holds an error, as the range written there", () => {
     expectWritten(NA_ROWS, [
       ["=SUM(IF(TRUE,A1:IFERROR(A3,A2),1))", "=SUM(IF(TRUE,A1:A2,1))"],
