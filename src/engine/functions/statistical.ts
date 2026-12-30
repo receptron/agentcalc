@@ -50,6 +50,10 @@ import { blankReferenceAnswer } from "../blankReferenceArgument";
 import { isCellReferenceArgument } from "../cellReferenceArgument";
 import { withOneValueHoldsWritten } from "../oneValueHolds";
 import { isHeldValueCall } from "./let-lambda";
+import { endsAtPassingCall } from "../passingRangeEnd";
+import { resolveChoiceRanges } from "../choiceRanges";
+import { withRangeChainsBoundedInEvaluatorForm } from "../evaluatorFormReading";
+import { isSoleReference } from "../spillCandidate";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -80,7 +84,18 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
   if (chosen || isCellReferenceArgument(arg)) return rangeArgumentValues(arg, readRange(arg));
   if (readsAsTable(arg)) return rangeArgumentValues(arg, calledCellsOrFailure(arg, readRange));
-  return [{ value: context.evaluateFormula(arg), isScalar: true }];
+  const passed = passedChainText(arg, context);
+  if (passed !== null && isSoleReference(passed)) return rangeArgumentValues(passed, readRange(passed));
+  return [{ value: context.evaluateFormula(passed ?? arg), isScalar: true }];
+}
+
+/** `arg`, a range chain ending at an IFERROR, IFNA or LET (`endsAtPassingCall`), with each such call written as what it
+ *  passes, read now in the argument's turn; null for any other argument or where nothing is written in. */
+function passedChainText(arg: string, context: FunctionContext): string | null {
+  const evaluatorContext = context.evaluatorContext;
+  if (evaluatorContext === undefined || !endsAtPassingCall(arg)) return null;
+  const resolved = resolveChoiceRanges(arg, evaluatorContext);
+  return resolved === arg ? null : withRangeChainsBoundedInEvaluatorForm(resolved);
 }
 
 /** The cells read for `arg`, as a range's; a failure read in their place as a value written there. */

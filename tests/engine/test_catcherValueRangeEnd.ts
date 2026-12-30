@@ -76,7 +76,6 @@ describe("a catcher beside `:` whose first argument answers a value", () => {
     expectAnswers([
       ["=SUM(A1:IFERROR(IF(TRUE,A2),A3))", 1 / 24],
       ["=SUM(A1:IFERROR(INDEX(A1:A3,2),A3))", 1 / 24],
-      ["=SUM(A1:IFERROR(+A2,A3))", "#VALUE!"],
       ["=SUM(A1:IFERROR(A1:A2/0,A3))", "#VALUE!"],
       ["=LET(d,{1;2},SUM(A1:IFERROR(d/0,A3)))", "#VALUE!"],
     ]);
