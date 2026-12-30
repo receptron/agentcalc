@@ -66,8 +66,6 @@ describe("directlyPassed with a drawn pick for a first argument", () => {
     assert.equal(directlyPassed("IFERROR(IF(RAND()<0.5,1/0,B2),C3)", reader), "C3");
     assert.equal(directlyPassed("IFERROR(IF(RAND()<0.5,F8,B2),C3)", reader), "C3");
     assert.equal(directlyPassed("IFNA(IF(RAND()<0.5,NA(),B2), C3 )", reader), "C3");
-    assert.equal(directlyPassed("IFERROR(IF(RAND()<0.5,1/0,B2),C3:C4)", reader), "C3:C4");
-    assert.equal(directlyPassed("IFERROR(IF(RAND()>0.5,1/0,B2),C3:C4)", reader), "B2");
   });
 
   it("passes the error a range end answers for a value a drawn pick picks and the call does not catch", () => {
@@ -85,11 +83,11 @@ describe("directlyPassed with a drawn pick for a first argument", () => {
     assert.equal(directlyPassed("IFERROR(IF(RAND()>0.5,1/0,B2),C3)", recording), "B2");
     assert.deepEqual(read, ["RAND()>0.5", "B2"]);
     read.length = 0;
-    assert.equal(directlyPassed("IFERROR(IF(RAND()<0.5,1/0,B2),C3:C4)", recording), "C3:C4");
-    assert.deepEqual(read, ["C3:C4", "RAND()<0.5", "1/0"]);
+    assert.equal(directlyPassed("IFERROR(IF(RAND()<0.5,1/0,B2),C3)", recording), "C3");
+    assert.deepEqual(read, ["RAND()<0.5", "1/0", "C3"]);
     read.length = 0;
-    assert.equal(directlyPassed("IFNA(CHOOSE(RAND(),B2),C3:C4)", recording), "#VALUE!");
-    assert.deepEqual(read, ["C3:C4", "RAND()"]);
+    assert.equal(directlyPassed("IFNA(CHOOSE(RAND(),B2),C3)", recording), "#VALUE!");
+    assert.deepEqual(read, ["RAND()"]);
   });
 });
 
@@ -135,7 +133,7 @@ describe("directlyPassed with a drawing first that is no pick, or one held back"
 });
 
 describe("directlyPassed with a drawn pick it may not decide ahead", () => {
-  it("reads a pick as one value, and nothing beside a range fallback, where it may not be decided ahead or takes a count its function does not", () => {
+  it("reads a pick as one value where it may not be decided ahead or takes a count its function does not, and nothing beside a range fallback", () => {
     const read: string[] = [];
     const recording = { ...PICK_READER, evaluateKeepingTables: (text: string) => (read.push(text.trim()), pickEvaluate(text)) };
     const cases: [string, PassingReader][] = [
@@ -144,6 +142,9 @@ describe("directlyPassed with a drawn pick it may not decide ahead", () => {
       ["IFS(RAND()>0.5,B2,C3)", recording],
       ["SWITCH(RANDBETWEEN(1,2),B2)", recording],
     ];
+    ["IF(RAND()<0.5,1/0,B2)", "IF(RAND()>0.5,1/0,B2)", "CHOOSE(RAND(),B2)"].forEach((first) => {
+      assert.equal(directlyPassed(`IFNA(${first},C3:C4)`, recording), null, first);
+    });
     cases.forEach(([first, passing]) => {
       read.length = 0;
       assert.equal(directlyPassed(`IFERROR(${first},C3)`, passing), "#VALUE!", first);

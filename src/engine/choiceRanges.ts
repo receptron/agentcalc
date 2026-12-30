@@ -76,7 +76,7 @@ interface CallAt {
   inChain: boolean;
   /** Whether a catcher is read ahead before the range-ending choosing calls written after it (`readsBeforeLaterChoices`). */
   beforeLater?: boolean;
-  /** The text the pass started from, its choosing calls not yet replaced; where none is known, no pick is read ahead. */
+  /** The cell's own formula as written, where the call stands in it unmoved; elsewhere no pick is read ahead. */
   written?: string;
 }
 
@@ -226,9 +226,9 @@ function readAhead(text: string, blanked: string, at: CallAt, close: number): Om
   return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, picks: value && drawsNothingAround(at) };
 }
 
-/** Whether nothing written around the call at `at` in the text the pass started from draws: the calls after it are
- *  already replaced by their cells there, their draws taken, so only that text tells whether deciding it now keeps
- *  every draw in its written turn. */
+/** Whether nothing written around the call at `at` in the cell's own formula draws: the calls after it are already
+ *  replaced by their cells, their draws taken, and a piece is read after draws outside it, so only the whole formula as
+ *  written tells whether deciding the call now keeps every draw in its written turn. */
 function drawsNothingAround({ written, start, opening }: CallAt): boolean {
   const close = written === undefined ? -1 : closingBracket(blankedLiterals(written), start + opening.length - 1);
   return written !== undefined && close !== -1 && answersAlikeAhead(`${written.slice(0, start)}${PLACE_HELD}${written.slice(close + 1)}`);
@@ -349,7 +349,8 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
   // The text around a call is read from the cell's formula by position, which a catcher read ahead has moved.
   const cellFormula = ahead === formula ? asWritten : null;
   const resolved = matchesStartingNames(blankedLiterals(ahead), CHOOSING_CALL).reduceRight(
-    (text, match) => resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain, written: ahead }, isBracketed, context, cellFormula),
+    (text, match) =>
+      resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain, written: cellFormula ?? undefined }, isBracketed, context, cellFormula),
     ahead,
   );
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);

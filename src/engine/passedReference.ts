@@ -12,13 +12,13 @@
  *   its one value, the second when it holds no error; else the error the range end then answers (the call's own error,
  *   #NUM! past the doubles, else #VALUE!), so the first is never read again. A drawing first that is a pick (an IF,
  *   IFS, CHOOSE or SWITCH given a count it takes, each of whose arguments is a plain cell, perhaps bracketed, a written
- *   value, answers a value by its grammar or is a pick), where the reader may read picks ahead (`readsPicksAhead`), is
- *   read by deciding its deciding arguments once each, as its handler does (choiceOutcome.ts), and reading the
- *   argument it picks so: a picked cell the call does not catch is passed, one on a sheet the workbook does not have
- *   read as its value. Any other first is read as one value.
- * - The same with a first that answers a value by its grammar, drawing or not, or that is a drawing pick read so, and a second
- *   that is a plain range reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told
- *   before the first is read: where the call catches the first's one value, the second.
+ *   value, answers a value by its grammar or is a pick) is read, where `readsPicksAhead` holds (the call stands in the
+ *   cell's own formula as written and nothing else there draws), by deciding its deciding arguments once each, as its
+ *   handler does (choiceOutcome.ts), and reading the argument it picks so: a picked cell the call does not catch is
+ *   passed, one on a sheet the workbook does not have read as its value. Any other first is read as one value.
+ * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
+ *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told before the first is
+ *   calculated: where the call catches the first's one value, the second.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
  *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
  *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does.
@@ -60,8 +60,8 @@ export interface PassingReader {
   readsAnewAhead: boolean;
   /** `readsAnewAhead`, and the call stands in no call refused for its argument count, whose arguments are never read. */
   readsValueAhead: boolean;
-  /** `readsValueAhead`, and nothing else written in the formula around the call draws, so a drawing pick decided
-   *  ahead takes its draws in their written turn (choiceRanges.ts `drawsNothingAround`). */
+  /** `readsValueAhead`, the call stands in the cell's own formula as written, and nothing else written there draws, so
+   *  a drawing pick decided ahead takes its draws in their written turn (choiceRanges.ts `drawsNothingAround`). */
   readsPicksAhead: boolean;
   /** Whether the choosing function `name` takes `count` arguments, as registered and as IFS takes them in pairs. */
   takesChoiceArguments: (name: string, count: number) => boolean;
@@ -130,14 +130,14 @@ function calculatedFallbackPassed(name: string, first: string, second: string, r
 }
 
 /** As `calculatedFallbackPassed`, for a second that is a range of written values (`holdsWrittenValues`) and a first
- *  answering a value by its grammar, a draw included, or a pick (one otherwise answering a reference would lose it): null
- *  unless the second's cells hold no error, read before the first, so no read of the first is ever discarded; else as
- *  `uncaughtEnd` where the call does not catch the first's one value, and the second where it does. */
+ *  answering a value by its grammar, a draw included (one answering a reference would lose it): null unless the
+ *  second's cells hold no error, read before the first, so no read of the first is ever discarded; else the second
+ *  where the call catches the first's one value, and the error code the range end answers where it does not. */
 function calculatedRangeFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  if (!reader.answersValue(first) && (!reader.readsPicksAhead || pickParts(first, reader) === null)) return null;
-  if (!readsFirstAhead(name, first, second, reader)) return null;
+  if (!reader.answersValue(first) || !readsFirstAhead(name, first, second, reader)) return null;
   if (!holdsNoError(reader.evaluateKeepingTables(second))) return null;
-  return uncaughtEnd(name, readFirst(first, reader)) ?? second.trim();
+  const value = reader.evaluateKeepingTables(first);
+  return value === null || isCellArray(value) || !catches(name, value) ? endErrorCode(value) : second.trim();
 }
 
 /** A catcher's first argument read once: its one value, and the plain cell a pick picked, if it did. */

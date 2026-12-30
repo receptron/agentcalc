@@ -39,7 +39,7 @@ describe("a drawing catcher beside ':' whose first argument picks a cell", () =>
     const pairs: [string, string, string][] = [
       ["=SUM(IFERROR(IF(RAND()<0.5,1/0,A2),A1):A3)", "=SUM(A2:A3)", "=SUM(A1:A3)"],
       ["=SUM(A1:IFERROR(IF(RAND()<0.5,1/0,A2),A3))", "=SUM(A1:A2)", "=SUM(A1:A3)"],
-      ["=ROWS(IFNA(IF(RAND()<0.5,NA(),A2),A1:A1):A3)", "=ROWS(A2:A3)", "=ROWS(A1:A3)"],
+      ["=ROWS(IFNA(IF(RAND()<0.5,NA(),A2),A1):A3)", "=ROWS(A2:A3)", "=ROWS(A1:A3)"],
       ["=SUM(IFERROR(IF(RAND() < 0.5,1/0,(A2)),A1):A3)", "=SUM(A2:A3)", "=SUM(A1:A3)"],
       ["=SUM(IFERROR(IF(RAND()>=0.5,A2,1/0),A1):A3)", "=SUM(A2:A3)", "=SUM(A1:A3)"],
     ];
@@ -55,24 +55,26 @@ describe("a drawing catcher beside ':' whose first argument picks a cell", () =>
     assert.deepEqual(drawn(EARLY, formula), { ...drawn(EARLY, "=SUM(A1:A3)"), draws: 2 });
   });
 
-  it("takes the pick's draw in its written turn after a draw written before it", () => {
-    const formula = "=IF(RAND()<2,SUM(IFERROR(IF(RAND()<0.5,1/0,A1),A2):A3),0)";
-    assert.deepEqual(drawn(LATE, formula), { answer: 5, draws: 2 });
-    assert.deepEqual(drawn(EARLY, formula), { answer: 6, draws: 2 });
-  });
-
   it("reads a picked value the call does not catch as the error the range end answers", () => {
     assert.deepEqual(drawn(EARLY, "=SUM(IFERROR(IF(RAND()<0.5,5,A1),A1):A3)"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawn(EARLY, "=SUM(IFNA(IF(RAND()<0.5,1/0,A1),A1):A3)"), { answer: "#DIV/0!", draws: 1 });
   });
 
   it("passes the cell a pick picks through a pick that draws nothing", () => {
-    expectSame(LATE, "=COUNTIF(IFNA(IF(RAND(),IF(TRUE,A2,A1),A1),A1:A1):A3,2)", "=LET(d,IFNA(IF(RAND(),IF(TRUE,A2,A1),A1),A1:A1),COUNTIF(d:A3,2))");
+    expectSame(LATE, "=COUNTIF(IFNA(IF(RAND(),IF(TRUE,A2,A1),A1),A1):A3,2)", "=LET(d,IFNA(IF(RAND(),IF(TRUE,A2,A1),A1),A1),COUNTIF(d:A3,2))");
     assert.deepEqual(drawn(LATE, "=SUM(IFERROR(IF(RAND(),IF(TRUE,A2,A1),A1),A1):A3)"), { answer: 5, draws: 1 });
   });
 
-  it("reads a pick as before beside another draw, where its function never reads it, or with a count its function does not take", () => {
+  it("reads a pick as before beside another draw, in a piece of the formula, beside a range fallback, where its function never reads it, or with a count its function does not take", () => {
     const before: [string, { answer: CellValue; draws: number }][] = [
+      ["=IF(RAND()<2,SUM(IFERROR(IF(RAND()<0.5,1/0,A1),A2):A3),0)", { answer: 5, draws: 2 }],
+      ["=SUM(IFERROR(IF(RAND()<0.5,A1,A2),A1):A3)+SUM(IF(RAND()<0.5,A2,A1):A3)", { answer: "#VALUE!", draws: 2 }],
+      ["=IF(TRUE,SUM(IFERROR(IF(RAND()<0.5,A1,A2),A1):A3)+SUM(IF(RAND()<0.5,A2,A1):A3),1)", { answer: "#VALUE!", draws: 2 }],
+      ["=LET(x,A2,SUM(IFERROR(IF(RAND(),x,A1),A1):A3))", { answer: "#VALUE!", draws: 1 }],
+      ["=ROWS(IFNA(IF(RAND()<0.5,NA(),A2),A1:A1):A3)", { answer: "#VALUE!", draws: 1 }],
+      ["=NA()+SUM(IFERROR(IF(RAND(),A2,A1),A1:A1):A3)", { answer: "#N/A", draws: 0 }],
+      ["=SUM(IFERROR(IF(RAND(),Missing!A2,A1),A1:A1):A3)", { answer: "#REF!", draws: 0 }],
+      ["=SUM(IFNA(IF(RAND(),Missing!A2,A1),A1):A3)", { answer: "#REF!", draws: 1 }],
       ["=SUM(IFERROR(IF(RAND()<0.5,A1,A2),A1):IF(RAND()<0.5,A2,A3))", { answer: "#VALUE!", draws: 2 }],
       ["=SUM(IFERROR(IF(RAND()<0.5,A1,A2),A1):A3,IF(RAND()<0.5,A2,A3):A3)", { answer: "#VALUE!", draws: 2 }],
       ["=SUM(RAND(),IFERROR(IF(RAND()<0.5,1/0,A1),A1):A3)", { answer: "#VALUE!", draws: 2 }],

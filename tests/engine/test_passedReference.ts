@@ -242,8 +242,8 @@ describe("directlyPassed with a fallback of several cells", () => {
     assert.equal(directlyPassed("IFERROR(RAND()/0,C3:C4)", heldBack), null);
     assert.equal(directlyPassed("IFERROR(1/0,C3:C4)", lifted), null);
     assert.equal(directlyPassed("IFERROR(IF(TRUE,F8),C3:C4)", recording), null);
-    assert.equal(directlyPassed("IFERROR(IF(RAND()>=0,B2:C3,C3),C3:C4)", recording), null);
-    assert.equal(directlyPassed("IFNA(CHOOSE(RAND(),INDEX(B2:C3,1)),C3:C4)", recording), null);
+    assert.equal(directlyPassed("IFERROR(IF(RAND()>=0,B2,C3),C3:C4)", recording), null);
+    assert.equal(directlyPassed("IFNA(CHOOSE(RAND(),B2),C3:C4)", recording), null);
     assert.equal(directlyPassed("IFERROR(B2,C3:C4,1)", recording), null);
     assert.deepEqual(read, []);
   });
