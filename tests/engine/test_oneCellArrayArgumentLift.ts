@@ -68,6 +68,13 @@ describe("a one-cell array argument", () => {
     assert.deepEqual(columnC("=SEQUENCE(IFERROR(2+0,0))"), [1, 2, null]);
   });
 
+  it("is lifted over a call that was itself lifted over a one-cell array, as its LET form", () => {
+    assert.deepEqual(columnC("=SEQUENCE(INDEX(A1:A3,{0}))"), [1, null, null]);
+    assert.deepEqual(columnC("=SEQUENCE(INDEX(A1:A3,{0}))"), columnC("=LET(h,{0},SEQUENCE(INDEX(A1:A3,h)))"));
+    assert.deepEqual(columnC("=SEQUENCE(IFERROR(INDEX(A1:A3,{0})+0,0))"), [1, null, null]);
+    assert.deepEqual(columnC("=SEQUENCE(ABS({2}))"), [1, null, null]);
+  });
+
   it("answers one cell across as well as down", () => {
     assert.deepEqual(rowOne("=SEQUENCE({2},2)"), [1, null, null]);
     assert.deepEqual(rowOne("=SEQUENCE(1,{2})"), [1, null, null]);

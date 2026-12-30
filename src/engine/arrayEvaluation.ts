@@ -57,13 +57,19 @@ function rangeTable(range: string): OperandTable {
   return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}`, isRange: true };
 }
 
-/** A call operand's value, its blank elements kept; read for its shape too when the whole formula's shape is asked for.
- *  A value its choice's decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
+/** A call operand's value, its blank elements kept; read for its shape too when the whole formula's shape is asked for,
+ *  or where it may answer a one-cell array (`mayAnswerOneCellArray`). A one-cell error read so is no array: a function
+ *  handed an error answers it (oneCellTables.ts). A value its choice's decision calculated (decidingOperands.ts),
+ *  `handed`, is taken in place of calculating it. */
 function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue): { value: FormulaValue; isArray: boolean } {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
-  if (evaluateTable && (context.keepsOneCellTable === true || mayAnswerOneCellArray(text))) {
+  if (evaluateTable && context.keepsOneCellTable === true) {
     const value = handed ?? evaluateTable(text);
     return { value: normalizedValue(value), isArray: isCellArray(value) };
+  }
+  if (evaluateTable && mayAnswerOneCellArray(text)) {
+    const value = handed ?? evaluateTable(text);
+    return { value: normalizedValue(value), isArray: isCellArray(value) && !isSpreadsheetErrorValue(normalizedValue(value)) };
   }
   const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
   return { value: normalizedValue(handed ?? evaluate(text)), isArray: false };
@@ -72,21 +78,30 @@ function callValue(text: string, context: EvaluatorContext, handed?: FormulaValu
 // A catcher answers its first argument, and a read keeping the shape keeps that argument's (a LET binding it shows so).
 const SHAPE_KEEPING_CATCHERS = new Set(["IFERROR", "IFNA"]);
 
-/** Whether a call operand is a call whose one-cell answer may be an array (oneCellTables.ts), or a catcher whose first
- *  argument is one, an array constant, or a calculation over either; read with its shape kept to tell. Any other is read as it always was: reading
- *  it so may take its calls element by element, drawing otherwise. */
+/** Whether a call operand may answer a one-cell array, so is read with its shape kept to tell. PERMITTED: a call
+ *  `keepsOneCellAnswer` names; a catcher whose first argument is, or calculates over, a one-cell array constant or a
+ *  call this permits; any other call one whole argument of which is such a constant or call (`INDEX(A1:A3,{0})`). Any
+ *  other is read as a value, as it always was: read so, calls inside it are taken element by element, drawing otherwise. */
 function mayAnswerOneCellArray(text: string): boolean {
   const call = wholeCall(text);
   if (call === null) return false;
-  if (!SHAPE_KEEPING_CATCHERS.has(call.name)) return keepsOneCellAnswer(call.name, call.args, holdsTable);
-  return holdsOneCellArrayOperand(stripOuterParens((call.args[0] ?? "").trim()));
+  if (keepsOneCellAnswer(call.name, call.args, holdsTable)) return true;
+  const unbracketed = call.args.map((arg) => stripOuterParens(arg.trim()));
+  if (SHAPE_KEEPING_CATCHERS.has(call.name)) return calculatesOverOneCellArray(unbracketed[0] ?? "");
+  return unbracketed.some((arg) => isOneCellArrayConstant(arg) || mayAnswerOneCellArray(arg));
 }
 
-/** Whether `text` is, or is a calculation over, an array constant or a call `mayAnswerOneCellArray` permits. */
-function holdsOneCellArrayOperand(text: string): boolean {
-  if (isWrittenArrayConstant(text) || mayAnswerOneCellArray(text)) return true;
-  return arrayOperands(text, CALL_NAMES).some(({ kind, text: operand }) => kind === "constant" || (kind === "call" && mayAnswerOneCellArray(operand)));
+/** Whether `text` is, or calculates over, a one-cell array constant or a call `mayAnswerOneCellArray` permits; a whole
+ *  call is decided once, by `mayAnswerOneCellArray`. */
+function calculatesOverOneCellArray(text: string): boolean {
+  if (isOneCellArrayConstant(text)) return true;
+  if (wholeCall(text) !== null) return mayAnswerOneCellArray(text);
+  return arrayOperands(text, CALL_NAMES).some(
+    (operand) => (operand.kind === "constant" && isOneCellArrayConstant(operand.text)) || (operand.kind === "call" && mayAnswerOneCellArray(operand.text)),
+  );
 }
+
+const isOneCellArrayConstant = (text: string): boolean => isWrittenArrayConstant(text) && parseArrayConstant(text)?.flat().length === 1;
 
 /** Whether one element's formula answers a reference to a blank cell (`XLOOKUP((2),D1:D3,E1:E3)` with E2
  *  blank): Excel keeps that element blank (blankElement.ts) rather than reading the cell as 0. */

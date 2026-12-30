@@ -27,10 +27,12 @@ Where the read keeps a one-cell table's shape (`keepsOneCellTable`, a LET body) 
 before. Elsewhere the call still reads its arguments as it always has, so draws, errors and read-ahead are unchanged,
 and `evaluateCallOverArrays` reports that it saw a one-cell array; `calledAnswer` then keeps the handler's first cell.
 
-`callValue` reads a call operand with the shape kept outside a shape-keeping read only where the call is one
-`keepsOneCellAnswer` names, or an `IFERROR` / `IFNA` whose first argument is one, an array constant, or a calculation over either (a LET binding
-such a catcher keeps the array). Any other call is read as before: reading every call so takes calls inside it element
-by element and changes draws away from the LET form (`=ROUND({2}/0,0)&"|"&RAND()`).
+`callValue` reads a call operand with the shape kept outside a shape-keeping read only where it is PERMITTED to
+answer a one-cell array (`mayAnswerOneCellArray`): a call `keepsOneCellAnswer` names; an `IFERROR` / `IFNA` whose first
+argument is, or calculates over, a one-cell array constant or such a call; any other call one whole argument of which
+is such a constant or call (`INDEX(A1:A3,{0})`, itself lifted). Any other call is read as before: reading every call
+so takes calls inside it element by element and changes draws away from the LET form. A one-cell error read so is no
+array, as `answerKeepingOneCell` never keeps one.
 
 ## Left out
 
