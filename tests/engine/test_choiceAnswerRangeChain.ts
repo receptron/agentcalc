@@ -94,6 +94,11 @@ describe("a chosen range chain left as on main", () => {
     assert.deepEqual(counted("=SUM(IFERROR(SUM(IF(RAND()<0.5,A1:IFERROR(A3,A3),1))+A1:A2,20))"), { answer: 23, draws: 2 });
     assert.deepEqual(counted("=SUM(IF(RAND()<2,A1:IFERROR(A3,A3),1))"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(counted("=SUM(IFERROR(SUM(IF(REDUCE(1,{100},RANDBETWEEN)<50,A1:IFERROR(A3,A3),1))+A1:A2,20))"), { answer: 22, draws: 2 });
+    assert.deepEqual(counted("=SUM(IFERROR(SUM(IF(RAND()<0.5,IF(TRUE,A1:IFERROR(A3,A3),1),A1:IFERROR(A3,A3)))+A1:A2,20))"), { answer: 40, draws: 2 });
+    assert.deepEqual(
+      counted("=SUM(IFERROR(OR(IF(RAND()<0.5,IF(TRUE,A1:IFERROR(A3,A3),1),A1:IFERROR(A3,A3)))+A1:A2,20))"),
+      counted("=SUM(IFERROR(OR(IF(RAND()<0.5,IF(TRUE,A1:LET(x,A3,x+0),1),A1:LET(x,A3,x+0)))+A1:A2,20))"),
+    );
     expectAnswers(ROWS, [["=SUM(IF(NOW()>0,A1:LET(x,A3,x),1))", "#VALUE!"]]);
   });
 

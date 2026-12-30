@@ -227,6 +227,11 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
  *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a permitted
  *  reader resolves it (chosenRangeChainReaders.ts), and only for an argument answering alike each time: a probe ahead of
  *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
+/** `context` for reading the whole argument `arg` a reader was handed: one that may draw, sample or read the clock
+ *  anywhere reads no chosen range chain at any depth, as each choice inside it is decided again under a lift. */
+export const chainReadingFor = (arg: string, context: FunctionContext): FunctionContext =>
+  context.readsChosenRangeChains === true && !answersAlikeEachTime(arg) ? { ...context, readsChosenRangeChains: false } : context;
+
 export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const reading = chosenOf(arg, context);
   if (reading?.kind !== "argument" || context.readsChosenRangeChains !== true || !answersAlikeEachTime(arg)) return reading;
