@@ -58,6 +58,9 @@ export interface EvaluatorContext {
   /** Whether the referenced cell may hold nothing, told without calculating a table that could spill into it
    *  (cellEmptiness.ts). */
   mayBeCellEmpty?: ((ref: string) => boolean) | undefined;
+  /** Whether a range holds only cells written as values or blank, which no table could spill into, told without
+   *  calculating anything (writtenValuesOnly.ts). */
+  writtenValuesOnly?: ((range: string) => boolean) | undefined;
   currentCell?: CellCoordinates | undefined;
   currentSheet?: string | undefined;
   /** The formula a referenced cell holds; see FunctionContext. */

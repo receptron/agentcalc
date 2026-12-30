@@ -42,7 +42,17 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
 import { mayWriteLetBeside } from "./writtenLetEnd";
-import { boxCellNames, boxHolds, catcherOpening, heldAround, isCatcherChainFormula, keptStart, laterCatchers, rightCatcher } from "./catcherRangePartner";
+import {
+  boxHolds,
+  boxReference,
+  boxSize,
+  catcherOpening,
+  heldAround,
+  isCatcherChainFormula,
+  keptStart,
+  laterCatchers,
+  rightCatcher,
+} from "./catcherRangePartner";
 import type { CellArea } from "./cellArea";
 import { answersValueByGrammar } from "./valueGrammar";
 
@@ -225,18 +235,18 @@ function nextCatcherAt(step: Rewrite): CallAt | null {
   return start === null || opening === null ? null : { start, opening, inChain: true };
 }
 
-// Past this many cells a chain's box is not searched for formulas, and its catchers read as before.
+// Past this many cells a chain's box is not checked, and its catchers read as before.
 const MOST_BOX_CELLS = 1024;
 
-/** Whether `box` is small, away from the formula's own cell, and holds only values: a formula or spill in it could
- *  read the formula's own cell, which a catcher reaching that cell would then read in a loop. */
+/** Whether `box` is small, away from the formula's own cell, and written only as values or blanks no table could spill
+ *  into, told without calculating anything: a formula there could read the formula's own cell, which a catcher
+ *  reaching it would then read in a loop. */
 const holdsOnlyValues =
   (context: EvaluatorContext) =>
   (box: CellArea): boolean => {
-    const { currentCell, cellFormula, spillAreaOf } = context;
-    if (currentCell === undefined || cellFormula === undefined || boxHolds(box, currentCell)) return false;
-    const names = boxCellNames(box, MOST_BOX_CELLS);
-    return names.length > 0 && names.every((name) => cellFormula(name) === null && (spillAreaOf?.(name) ?? null) === null);
+    const { currentCell, writtenValuesOnly } = context;
+    if (currentCell === undefined || writtenValuesOnly === undefined || boxHolds(box, currentCell)) return false;
+    return boxSize(box) <= MOST_BOX_CELLS && writtenValuesOnly(boxReference(box));
   };
 
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */

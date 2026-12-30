@@ -27,9 +27,11 @@ Stated as what is permitted (catcherRangePartner.ts `isCatcherChainFormula`, pur
 - Before a first argument's last draw stand only earlier RAND() calls, signs, brackets and one finite number with its
   operator. Anything that may fail there (NA, a cell, a division) ends the expression before the draw is taken, so the
   next catcher would take that draw and the order would no longer be the written one.
-- The box spanning the cells the chain writes is small, does not hold the formula's own cell, and holds no formula
-  or spill (resolveChoiceRanges `holdsOnlyValues`): a formula there could read the formula's own cell, and a catcher
-  reaching it would then read in a loop.
+- The box spanning the cells the chain writes is small, does not hold the formula's own cell, holds no formula, and
+  no table above and to the left of its far corner could ever spill into it (resolveChoiceRanges `holdsOnlyValues`,
+  through `writtenValuesOnly.ts`, which reads the sheet as written and calculates nothing): a formula or spill there
+  could read the formula's own cell, and a catcher reaching it would then read in a loop. Checking calculates nothing,
+  so a formula refused here draws as on main.
 
 In such a formula, `readsCallAhead` checks a catcher with the catchers after it in the chain held as well, and once a
 catcher is replaced by its cell, `withRightCatcherRead` reads the next one ahead on that text, as a piece of the cell's
@@ -41,7 +43,7 @@ one) reaching formulas whose other arguments, unread arguments, repeated readers
 draw unlike both main and the formula drawing nothing; the rule was narrowed to the shape above. Round 2 added the
 unfailing lead before a draw, token-based reading of numbers such as `1E5`, and iterative walks of the chain.
 Round 3 refused spaces inside a first argument and an empty end, and made the follow-up reads a loop. Round 4
-widened the own-cell check to any formula or spill in the box.
+widened the own-cell check to any formula or spill in the box; round 5 made that check calculate nothing.
 
 ## Left out (filed separately)
 

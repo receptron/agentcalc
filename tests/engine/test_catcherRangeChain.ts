@@ -11,7 +11,8 @@ import {
   keptStart,
   laterCatchers,
   rightCatcher,
-  boxCellNames,
+  boxReference,
+  boxSize,
   boxHolds,
   chainBox,
 } from "../../src/engine/catcherRangePartner.ts";
@@ -192,8 +193,10 @@ describe("isCatcherChainFormula", () => {
     assert.equal(chainBox(""), null);
     assert.ok(boxHolds({ firstRow: 0, lastRow: 2, firstCol: 0, lastCol: 2 }, { row: 1, col: 1 }));
     assert.ok(!boxHolds({ firstRow: 0, lastRow: 2, firstCol: 0, lastCol: 2 }, { row: 3, col: 0 }));
-    assert.deepEqual(boxCellNames({ firstRow: 0, lastRow: 1, firstCol: 25, lastCol: 26 }, 4), ["Z1", "AA1", "Z2", "AA2"]);
-    assert.deepEqual(boxCellNames({ firstRow: 0, lastRow: 1, firstCol: 25, lastCol: 26 }, 3), []);
+    assert.equal(boxReference({ firstRow: 0, lastRow: 1, firstCol: 25, lastCol: 26 }), "Z1:AA2");
+    assert.equal(boxSize({ firstRow: 0, lastRow: 1, firstCol: 25, lastCol: 26 }), 4);
+    assert.equal(chainBox(`IFERROR(1,B2):${"A1:".repeat(LONG * 10)}C3`)?.lastCol, 2);
+    assert.ok(isCatcherChainFormula(`=SUM(IFERROR(RAND()/0,A1):${"A1:".repeat(LONG * 10)}IFERROR(RAND()/0,A2))`, answersValue, awayFromBelow));
   });
 
   it("refuses a chain whose box the caller refuses", () => {
@@ -305,5 +308,24 @@ describe("any other formula", () => {
       [[1], ["=A5"], [""], [5]],
       [[1], ["=A4"], [""], [5]],
     ].forEach((rows) => assert.deepEqual(drawn(formula, rows), { answer: "#VALUE!", draws: 1 }, String(rows[1])));
+  });
+
+  it("reads as before where a table could spill into the chain's box, without calculating it to find out", () => {
+    const spilling: readonly (readonly [StoredCellValue[][], string, CellValue, number])[] = [
+      [
+        [
+          ["", 1],
+          ["=SEQUENCE(2)+RAND()", ""],
+          ["", ""],
+          ["", 5],
+        ],
+        "=SUM(IFERROR(1/(RAND()-0.7),B1):IFERROR(RAND()/0,B4))",
+        "#VALUE!",
+        2,
+      ],
+      [[["=SEQUENCE(3)+A5"], [""], [""], [5]], "=SUM(IFERROR(RAND()/0,A2):IFERROR(RAND()/0,A4))", "#REF!", 3],
+      [[["=SEQUENCE(3)"], [""], [""], [5]], "=SUM(IFERROR(RAND()/0,A2):IFERROR(RAND()/0,A4))", "#VALUE!", 1],
+    ];
+    spilling.forEach(([rows, formula, answer, draws]) => assert.deepEqual(drawn(formula, rows), { answer, draws }, String(rows[0])));
   });
 });

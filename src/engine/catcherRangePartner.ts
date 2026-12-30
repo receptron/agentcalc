@@ -3,7 +3,7 @@
  * where nothing else in the formula answers anew, so where one end draws, each kept the others from being read ahead.
  * Permitted here, and nothing else (`isCatcherChainFormula`): the cell's whole formula is one plain reader of one
  * argument, that argument the chain, and the box of the cells it writes is one the caller admits (resolveChoiceRanges:
- * small, away from the formula's own cell, holding no formula or spill that could lead back to it). Every end is a plain cell of this sheet or an IFERROR or IFNA call (bracket touching the name), at least two
+ * small, away from the formula's own cell, written only as values or blanks that no table could spill into). Every end is a plain cell of this sheet or an IFERROR or IFNA call (bracket touching the name), at least two
  * of them, of two arguments: the second a plain cell, the first answering a value by its grammar, written only of
  * cells, numbers, operators and calls to RAND, RANDBETWEEN (of two numbers), NOW, TODAY and NA, and with nothing that
  * may fail before its last draw, so no draw is skipped. There a catcher is checked with the catchers after it held as
@@ -166,27 +166,27 @@ function writtenCells(chain: string): string[] {
 /** The box spanning every cell written in `chain`; null where it writes none or one past the grid. */
 export function chainBox(chain: string): CellArea | null {
   const read = writtenCells(chain).map((cell) => rangeOrCellArea(cell.replaceAll("$", "")));
-  const areas = read.filter((area): area is CellArea => area !== null);
-  if (areas.length === 0 || areas.length < read.length) return null;
-  return {
-    firstRow: Math.min(...areas.map((area) => area.firstRow)),
-    lastRow: Math.max(...areas.map((area) => area.lastRow)),
-    firstCol: Math.min(...areas.map((area) => area.firstCol)),
-    lastCol: Math.max(...areas.map((area) => area.lastCol)),
-  };
+  return read.reduce<CellArea | null>((box, area, index) => {
+    if (area === null || (box === null && index > 0)) return null;
+    if (box === null) return area;
+    return {
+      firstRow: Math.min(box.firstRow, area.firstRow),
+      lastRow: Math.max(box.lastRow, area.lastRow),
+      firstCol: Math.min(box.firstCol, area.firstCol),
+      lastCol: Math.max(box.lastCol, area.lastCol),
+    };
+  }, null);
 }
 
 /** Whether `box` holds `cell`. */
 export const boxHolds = (box: CellArea, cell: CellCoordinates): boolean =>
   cell.row >= box.firstRow && cell.row <= box.lastRow && cell.col >= box.firstCol && cell.col <= box.lastCol;
 
-/** The names of the cells in `box`, row by row; empty past `limit` cells. */
-export function boxCellNames(box: CellArea, limit: number): string[] {
-  const rows = box.lastRow - box.firstRow + 1;
-  const cols = box.lastCol - box.firstCol + 1;
-  if (rows * cols > limit) return [];
-  return Array.from({ length: rows * cols }, (_, at) => `${indexToColumn(box.firstCol + (at % cols))}${box.firstRow + Math.floor(at / cols) + 1}`);
-}
+/** How many cells `box` holds. */
+export const boxSize = (box: CellArea): number => (box.lastRow - box.firstRow + 1) * (box.lastCol - box.firstCol + 1);
+
+/** `box` written as a range reference. */
+export const boxReference = (box: CellArea): string => `${indexToColumn(box.firstCol)}${box.firstRow + 1}:${indexToColumn(box.lastCol)}${box.lastRow + 1}`;
 
 /** Whether `formula`, a cell's whole formula, is a plain reader of one chain of ranges whose ends are plain cells and
  *  permitted catchers, at least two of them, the box of the cells it writes one `safeBox` admits. */
