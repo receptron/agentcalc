@@ -9,16 +9,21 @@ reference to compare them (`answersAgree`); calculating B1 reaches A1, the cell 
 ## Rule (what is permitted)
 
 A LET that `plainLetReference` reads (every bound value and the calculation a plain reference or a name bound to one)
-passes that reference without reading anything, where the cell's own formula as written:
+passes that reference without reading anything, only where all of these hold:
 
-- is in ASCII (outside it a LET name may upper-case to a cell or another name, so LET reads it otherwise than its text);
-- draws, samples and reads the clock nowhere, calls only built-ins other than database functions and writes no name it
-  does not call but references, logicals and LET-bound names (`answersAlikeEachTime`);
-- uses no defined name and calls no LAMBDA or helper that calls back (`callsBack`).
+- it stands where a LET's names may already be written in place (`ahead.lets`, choiceRanges.ts): the range is the
+  whole formula or a whole argument of a plain reader (`READERS`) held by no other call, its other end one cell
+  (`endsBesideOneCell`), and the formula around it calls only those readers and choices, holding no text, sheet,
+  array, arithmetic or name outside ASCII (`mayWriteLetBeside`);
+- the cell's own formula may have its chains read (`cellFormulaAnswersAlike`, #995): no draw, sampler or clock, no
+  defined name, database function, LAMBDA or callback helper, and at most one range operator beside a call;
+- the LET's name touches its bracket (`adjacentCallParts`): `LET (` is no call to the evaluator.
 
-This is `isPlainCellFormula` (split out of #995's `cellFormulaReadsChains`, same checks) plus the ASCII test, decided
-once per evaluator context. Everything else reads as on main: a LET deciding a choice (`letReference`), a LET with a
-bracketed or calculated binding, and every formula outside the list.
+Everything else reads as on main, the agreement check included.
+
+Review round 1 found the first version (plain cell formula only, any placement) passing the reference into an
+intersection the splice then ignored, into a formula whose sibling chain is read by the count of the original text,
+and through a spaced `LET (`; the placement was narrowed to the existing `lets` one rather than patched case by case.
 
 ## Catchers
 
@@ -33,9 +38,15 @@ reference does; main read the error. This overlaps #841 (PR #981) for plain LETs
 
 ## Verification
 
-- Old vs new over generated plain LET range ends beside value, blank, error and A1-depending cells and several readers:
+- Old vs new over generated plain LET range ends beside value, blank, error and A1-depending cells and several readers
+  (inside and outside the placement):
   every changed answer equals the formula with the reference written in place; formulas drawing, reading the clock,
   calling LAMBDA/MAP/BYROW, a database function, or holding non-ASCII text answer as on main.
-- The split of `cellFormulaReadsChains` compared with the old body over generated formula texts.
-- `tests/engine/test_letRangeEndUnread.ts`: issue rows, the excluded forms, catchers vs IF spelling, a seeded
-  comparison with the written reference.
+- `tests/engine/test_letRangeEndUnread.ts`: issue rows, the excluded formulas and placements, a spaced `LET (`,
+  catchers vs IF spelling, a seeded comparison with the written reference; each rule condition removed turns it red.
+
+## Left open (part of #982)
+
+The same loop in a LET range end at any other placement (a choice's answer, a nested LET binding, a bracketed or
+`$`-anchored end, an intersection, a reader outside `READERS`) and in a drawing formula (the scripted-draw case in
+the issue).

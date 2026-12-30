@@ -37,7 +37,7 @@ describe("a plain LET range end naming a cell that depends on the formula", () =
 
 describe("a formula outside the plain ones", () => {
   // Each still reads the cell to compare, as before, so B1 depending on A1 loops.
-  const OUTSIDE = [
+  const OUTSIDE_FORMULAS = [
     "=ROWS(LET(x,B1,x):B2)+0*RAND()",
     "=ROWS(LET(x,B1,x):B2)+0*NOW()",
     "=ROWS(LET(x,B1,x):B2)+LAMBDA(q,q)(0)",
@@ -45,11 +45,26 @@ describe("a formula outside the plain ones", () => {
     "=ROWS(LET(x,B1,x):B2)+0*DSUM(A2:B2,1,A2:B2)",
     '=ROWS(LET(x,B1,x):B2)+0*LEN("é")',
   ];
+  const OUTSIDE_PLACEMENTS = [
+    // Placements other than a whole argument of a plain reader, beside one cell, with only plain readers around.
+    "=ROWS(LET(x,B1,x):B2 B2:C2)",
+    "=ROWS(LET(x,B1,x):B2)+COUNT(IF(TRUE,A2:IFERROR(B2,B2),0))",
+    "=ROWS(IF(TRUE,LET(x,B1,x):B2,0))",
+    "=ROW(LET(x,B1,x):B2)",
+    "=ROWS(LET(x,$B$1,x):B2)",
+    // More than one range operator beside a call: a sibling chain would be read otherwise than the written formula reads it.
+    "=COUNTA(LET(x,B1,x):B2,IF(TRUE,A2:IFERROR(B2,B2),0))",
+  ];
 
-  it("reads the LET's cell as before", () => OUTSIDE.forEach((formula) => assert.deepEqual(firstRow(formula, "=A1*0+1")[0], "#REF!", formula)));
+  it("reads the LET's cell as before", () =>
+    [...OUTSIDE_FORMULAS, ...OUTSIDE_PLACEMENTS].forEach((formula) => assert.deepEqual(firstRow(formula, "=A1*0+1")[0], "#REF!", formula)));
 
   it("still answers as the reference written in place where nothing depends on the formula", () =>
-    OUTSIDE.forEach((formula) => assert.deepEqual(firstRow(formula, "7"), firstRow(formula.replace("LET(x,B1,x)", "B1"), "7"), formula)));
+    OUTSIDE_FORMULAS.forEach((formula) => assert.deepEqual(firstRow(formula, "7"), firstRow(formula.replace("LET(x,B1,x)", "B1"), "7"), formula)));
+});
+
+describe("a LET whose name is spaced from its bracket", () => {
+  it("is no call, as the evaluator reads it", () => assert.deepEqual(firstRow("=ROWS(LET (x,B1,x):B2)", "7")[0], firstRow("=LET (x,B1,x)", "7")[0]));
 });
 
 describe("a catcher range end naming a cell that depends on the formula", () => {
@@ -63,7 +78,7 @@ describe("a catcher range end naming a cell that depends on the formula", () => 
 const baseSeed = Number(process.env["LET_UNREAD_SEED"] ?? Date.now() % 1_000_000);
 const CELLS = ["B1", "B2", "C1", "C2", "A2", "A1"];
 const VALUES = ["1", "", "t", "=1/0", "=NA()", "=A1*0+1", "=A1+1", "=C2", "5"];
-const READERS = ["ROWS(#)", "COLUMNS(#)", "SUM(#)", "COUNT(#)", "COUNTBLANK(#)", "ROW(#)", "ISREF(#)", "INDEX(#,1,1)"];
+const READERS = ["ROWS(#)", "COLUMNS(#)", "SUM(#)", "COUNT(#)", "COUNTA(#)", "AVERAGE(#)", "MIN(#)", "MAX(#)", "#"];
 const SAMPLES = 60;
 // B1, C1, A2 and B2 beside the formula in A1.
 const GRID_CELLS = 4;

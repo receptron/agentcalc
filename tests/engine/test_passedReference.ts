@@ -507,6 +507,14 @@ describe("forms outside the permitted ones", () => {
     ]);
   });
 
+  it("read a plain LET naming a cell that holds an error as the range written there", () => {
+    const values = engineValues(["SUM(A1:LET(x,F8,x))", "SUM(A1:F8)", "ROWS(A1:LET(x,F8,x))", "ROWS(A1:F8)"]);
+    assert.deepEqual(values.get("SUM(A1:LET(x,F8,x))"), NA_ERROR);
+    assert.deepEqual(values.get("SUM(A1:F8)"), NA_ERROR);
+    assert.equal(values.get("ROWS(A1:LET(x,F8,x))"), 8);
+    assert.equal(values.get("ROWS(A1:F8)"), 8);
+  });
+
   it("answer as on main where an argument holds an error", () => {
     const texts = ["ROWS(A1:IFERROR(F8,F8))", "ROWS(A1:IFNA(IFNA(F8,D5),D5))", "ROWS(A1:IFERROR(1/0,(F8)))", "ROWS(A1:IFNA(INDEX(F1:F9,8),D5))"];
     engineValues(texts).forEach((value, text) => assert.deepEqual(value, DIV_ZERO_ERROR, text));
