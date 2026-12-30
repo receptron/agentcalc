@@ -67,6 +67,17 @@ export function withoutOneValueFolds(text: string): string {
   return [text.slice(0, folds[0]?.start ?? text.length), ...kept.map((rest) => `0${rest}`)].join("");
 }
 
+// What a lone fold's text may write beside it once literals are blanked: numbers (an exponent's E), logicals, operators.
+const LOGICAL_OR_EXPONENT = /TRUE|FALSE|(?<=\d)E[-+]?(?=\d)/gi;
+const NAME_OR_REFERENCE_SIGN = /[A-Za-z_\\$!:#@[\]]/;
+
+/** Whether `text` holds exactly one one-value fold and beside it only literals and operators: no call, name or
+ *  reference, so calculating it draws the fold once and nothing else. */
+export function isLoneFoldExpression(text: string): boolean {
+  const beside = blankedLiterals(withoutOneValueFolds(text)).replace(/"_*"/g, "0").replace(LOGICAL_OR_EXPONENT, " ");
+  return oneValueFoldSpans(text).length === 1 && !NAME_OR_REFERENCE_SIGN.test(beside);
+}
+
 /** Whether `text` is one REDUCE call folding a one-value draw from a literal, written whole. */
 export function isOneValueFold(text: string): boolean {
   const written = text.trim();

@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { isLoneFoldExpression } from "../../src/engine/oneValueFolds.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -21,19 +22,53 @@ describe("ROWS and COLUMNS of an argument holding a one-value fold (#879)", () =
       [`ROWS(${FOLD})`, `LET(b,${FOLD},ROWS(b))`],
       [`COLUMNS(${FOLD}>{1,2})`, `LET(b,${FOLD},COLUMNS(b>{1,2}))`],
       [`ROWS(${FOLD}/0)`, `LET(b,${FOLD},ROWS(b/0))`],
-      [`${DRAW}&"|"&ROWS(${FOLD}>50)&"|"&${DRAW}`, `LET(a,${DRAW},b,${FOLD},c,${DRAW},a&"|"&ROWS(b>50)&"|"&c)`],
-      [`ROWS(${FOLD}>50)&"|"&${DRAW}`, `LET(b,${FOLD},ROWS(b>50)&"|"&${DRAW})`],
+      [`ROWS(-${FOLD}^2>=1E+2)`, `LET(b,${FOLD},ROWS(-b^2>=1E+2))`],
       ['ROWS(REDUCE("x",{1;2},(RANDBETWEEN))>50)', 'LET(b,REDUCE("x",{1;2},(RANDBETWEEN)),ROWS(b>50))'],
       ["COLUMNS(REDUCE(1,A1:A2,RANDBETWEEN))", "LET(b,REDUCE(1,A1:A2,RANDBETWEEN),COLUMNS(b))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
   });
 
-  // Main's readings: a choice handing the fold's draw is not read ahead, and an argument holding no fold is read as written.
-  it("read as before where the argument was not read ahead or holds no fold", () => {
+  // Main's readings: outside a whole-cell call another draw may run out of order around the reading ahead, and an
+  // argument that is not one fold beside literals and operators may draw more than once or out of order within it.
+  it("read as before outside a whole-cell call or where the argument is not one fold beside literals and operators", () => {
     [
       [`ROWS(IF(${FOLD}>50,{1;2},1))`, 2, 2],
+      [`ROWS(${FOLD}+${FOLD}>110)`, 1, 4],
+      [`ROWS(SEQUENCE(1+(${FOLD}+${FOLD}>110)))`, 1, 8],
+      [`COLUMNS(SEQUENCE(1,1+(${FOLD}+${FOLD}>110)))`, 1, 8],
+      [`ROWS(SEQUENCE(ABS(${FOLD}+SEQUENCE(1))))`, 35, 4],
+      [`ROWS(SEQUENCE(${FOLD}))&"|"&${FOLD}&"|"&${DRAW}`, "87|85|34", 4],
+      [`ROWS(SEQUENCE(1+(${FOLD}>50)))+0*${FOLD}+0*${DRAW}`, 2, 4],
+      [`ROWS(${FOLD}>A1)`, 1, 2],
+      [`${DRAW}&"|"&ROWS(${FOLD}>50)&"|"&${DRAW}`, "85|1|34", 4],
+      [`ROWS(${FOLD}>50)&"|"&${FOLD}&"|"&${DRAW}`, "1|85|34", 4],
+      [`ROWS(${FOLD})+0`, 1, 2],
       ["ROWS(RAND()>0.5)", 1, 1],
       ["COLUMNS(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50)", 1, 1],
     ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), { answer: expected, draws }, String(formula)));
+  });
+});
+
+describe("isLoneFoldExpression", () => {
+  it("accepts one fold beside only literals and operators", () => {
+    [FOLD, `${FOLD}>50`, `-${FOLD}^2>=1E+2`, `${FOLD}&"A1"`, `${FOLD}>{1,2}`, `${FOLD}=TRUE`].forEach((text) =>
+      assert.equal(isLoneFoldExpression(text), true, text),
+    );
+  });
+
+  it("refuses a second fold, a call, a name, a reference or no fold", () => {
+    [
+      `${FOLD}+${FOLD}`,
+      `ABS(${FOLD})`,
+      `${FOLD}>A1`,
+      `${FOLD}>$B$1`,
+      `${FOLD}>S!A1`,
+      `${FOLD}>E1`,
+      `${FOLD}>bq`,
+      `${FOLD}>#REF!`,
+      `${FOLD}>@A1`,
+      "1+2",
+      "",
+    ].forEach((text) => assert.equal(isLoneFoldExpression(text), false, text));
   });
 });

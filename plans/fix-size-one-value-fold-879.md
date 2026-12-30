@@ -10,18 +10,25 @@ calculating it again through `lookupTable`.
 
 ## Rule
 
-`sizedTable` (`src/engine/functions/lookup.ts`) sizes an argument holding a one-value fold (oneValueFolds.ts) by the
-table noted for it ahead (`readAheadTableOf`), and only that argument: the reading stands for the argument as `LET`
-binding the fold does, since reading it again would draw again. `readAheadTableOf` answers only where the argument was
-read once and is written once among the call's arguments; any other argument, and one not read ahead, is read through
-`lookupTable` as before. `calledGrid` already reads a lookup array this way.
+`sizedTable` (`src/engine/functions/lookup.ts`) sizes an argument by the table noted for it ahead (`readAheadTableOf`)
+only where the call is the cell's whole formula (`isCellFormula`) and the argument is one one-value fold (oneValueFolds.ts) beside nothing but literals and operators
+(`isLoneFoldExpression`: no call, name or reference outside the fold, and exactly one fold). Calculating such an
+argument draws the fold once and nothing else, so the reading stands for it as `LET` binding the fold does, and reading it
+again would draw again. `readAheadTableOf` answers only where the argument was read once and is written once among the
+call's arguments. Every other argument, and one not read ahead, is read through `lookupTable` as before: a call, a second
+fold or a reference beside the fold may draw more than once, or out of written order, within that one reading; and in a
+call with operators or callers around it, a draw written elsewhere in the cell may already run out of written order
+around the reading ahead (`ROWS(F>50)&"|"&F` draws the second fold first on main too), so reusing it would change the
+answer to one that is neither main's nor the LET form's.
+`calledGrid` already reads a lookup array by its reading ahead.
 
 ## Left as on main
 
 - an argument the read-ahead turns away, such as a choice handing the fold's draw (`ROWS(IF(F>50,{1;2},1))`), still
   read twice;
-- an `INDEX` of a fold (`ROWS(INDEX(F>{1,2},1,0))`) draws fewer times than on main but still more than its LET form,
-  as `INDEX` reads its table twice itself;
+- an argument with a call, a second fold or a reference beside its fold (`ROWS(SEQUENCE(1+(F>50)))`, `ROWS(F+F>110)`,
+  `ROWS(F>A1)`, `ROWS(INDEX(F>{1,2},1,0))`), still read twice;
+- a `ROWS`/`COLUMNS` call with anything around it (`ROWS(F>50)+0`, `RAND()&ROWS(F>50)`);
 - `ROW` and `COLUMN`, which #879 does not report.
 
 ## Proof
@@ -30,5 +37,6 @@ read once and is written once among the call's arguments; any other argument, an
   answers. Run on main's `lookup.ts`, the first case goes red.
 - A differential over generated `ROWS`/`COLUMNS` calls (an argument holding a literal- or text-start fold in each of a set
   of expressions, and arguments holding none, alone and inside `&RAND()`, `RAND()&`, `SUM` and `+0`) run on main and on
-  this branch, each beside the same formula with its folds bound by LET: every answer that changed equals its LET form
-  but the `INDEX` rows above, which draw fewer times than on main, and no LET form holding a fold changed.
+  this branch, each beside the same formula with its folds bound by LET in written order: every answer that changed
+  equals its LET form, and no LET form holding a fold changed. `RANDBETWEEN` beside the fold shares its stream, so a
+  draw out of order shows.
