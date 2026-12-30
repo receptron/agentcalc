@@ -58,9 +58,20 @@ describe("writesOnlyPlainNames", () => {
     ].forEach((text) => assert.equal(writesOnlyPlainNames(text, names), true, text));
   });
 
-  it("refuses a function handed by name, cell-shaped or bound by a later LET name, a workbook call, a defined name, or a LET name used outside its call", () => {
-    ["IF(REDUCE(1,{1},TICK)=1,A1,1)", "IF(TICK(1)=1,A1,1)", "IF(Rate>0,A1,1)", "IF(LET(x,1,x)+x>0,A1,1)", "IF(ABCD1>0,A1,1)"].forEach((text) =>
-      assert.equal(writesOnlyPlainNames(text, names), false, text),
-    );
+  it("refuses a function handed by name, cell-shaped or bound by a later LET name, a workbook call, a defined name, a LET name used outside its call, `$` or a quoted sheet name", () => {
+    [
+      "IF(REDUCE(1,{1},TICK)=1,A1,1)",
+      "IF(TICK(1)=1,A1,1)",
+      "IF(Rate>0,A1,1)",
+      "IF(LET(x,1,x)+x>0,A1,1)",
+      "IF(ABCD1>0,A1,1)",
+      "IF(REDUCE(1,{1},ABC1)=1,A1,1)",
+      "IF(LET(x,REDUCE(1,{1},TICK),TICK,1,x)=2,A1,1)",
+      "IF(REDUCE(0,{1},SUM)>0,A1,1)",
+      "IF(TRUE,A1:LET(a,A$3,a),1)",
+      "IF(TRUE,A1:LET(a,$A$3,a),1)",
+      "IF(TRUE,A1:LET(_,'S'!A3,_),1)",
+      "IF(TRUE,A1:IFERROR($A3,$A3),1)",
+    ].forEach((text) => assert.equal(writesOnlyPlainNames(text, names), false, text));
   });
 });

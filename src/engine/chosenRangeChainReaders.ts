@@ -24,6 +24,7 @@ const CELL_NAME = /^[A-Za-z]{1,3}\d+$/;
 const LOGICAL_NAME = /^(TRUE|FALSE)$/i;
 const STARTS_WITH_DIGIT = /^\d/;
 const NEXT_SIGNIFICANT = /\s*(.)/y;
+const UNSCANNED = /[$']/;
 
 /** The character after `end` in `blanked`, past spaces; "" at the end. */
 function nextCharacter(blanked: string, end: number): string {
@@ -56,6 +57,8 @@ function isPlainName(blanked: string, run: string, at: number, scopes: readonly 
  *  workbook function handed by name or a defined name, may answer anew. */
 export function writesOnlyPlainNames(text: string, names: FunctionNames): boolean {
   const blanked = blankedLiterals(text);
+  // The scan reads names by their characters alone, so `$` and a quoted sheet name would split into stray runs.
+  if (UNSCANNED.test(blanked)) return false;
   const scopes = bindingScopes(text);
   return Array.from(blanked.matchAll(NAME_RUN)).every((match) => isPlainName(blanked, match[0], match.index ?? 0, scopes, names));
 }

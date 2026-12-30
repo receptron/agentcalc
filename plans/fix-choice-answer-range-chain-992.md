@@ -65,8 +65,9 @@ The registry's `answersTable` reads as on main too.
 - A calculated or drawing catcher end (`A1:IFERROR(1/0,A3)`, `A1:IFERROR(RAND()/0,A3)`): as on main (#991).
 - IF, CHOOSE, INDEX and other choice or reference-call ends inside a choice's answer (`IF(TRUE,A1:IF(TRUE,A3),1)`):
   as on main, filed separately.
-- An argument spelled with an absolute reference (`A$3`), a quoted sheet name or a leading-dot number (`.5`): the name
-  scan does not read those as plain, so they read as on main.
+- An argument holding a `$` (`A$3`, `$A$3`, anywhere in it, a LET binding included), a quoted sheet name or a
+  leading-dot number (`.5`): the name scan reads names by their characters alone and refuses them, so they read as on
+  main.
 - A chain of three operands or more (`A1:IFERROR(A3,A3):A2`): resolved here to no one reference, and read as a table it
   loses its blank cells.
 - A call lifted over the choice (`ABS(IF(TRUE,A1:IFERROR(A3,A3),1))`): the registry reads a formula's shape from its

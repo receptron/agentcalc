@@ -53,6 +53,7 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
   it("answers as the written range for each reader and choice", () => {
     expectWritten(ROWS, [
       ["=MAX(IF(TRUE,IFERROR(A3,A3):A1,1))", "=MAX(IF(TRUE,A3:A1,1))"],
+      ["=MIN(IF(TRUE,A1:IFERROR(A3,A3),1))", "=MIN(IF(TRUE,A1:A3,1))"],
       ["=AVERAGE(CHOOSE(1,A1:IFNA(A3,A3),1))", "=AVERAGE(CHOOSE(1,A1:A3,1))"],
       ["=SUM(IFERROR(1/0,A1:IFERROR(A3,A3)))", "=SUM(IFERROR(1/0,A1:A3))"],
       ["=SUM(IF(FALSE,1,(A1:IFERROR(A3,A3))))", "=SUM(IF(FALSE,1,(A1:A3)))"],
@@ -116,9 +117,13 @@ describe("a chosen range chain left as on main for other arguments and readers",
       counted("=SUM(IFERROR(OR(IF(RAND()<0.5,IF(TRUE,A1:LET(x,A3,x+0),1),A1:LET(x,A3,x+0)))+A1:A2,20))"),
     );
     expectAnswers(ROWS, [["=SUM(IF(NOW()>0,A1:LET(x,A3,x),1))", "#VALUE!"]]);
-    // Spellings the name scan does not read as plain: an absolute reference, a leading-dot number.
+    // Spellings the name scan does not read as plain: an absolute reference, a quoted sheet name, a leading-dot number.
     expectAnswers(ROWS, [
       ["=SUM(IF(TRUE,A1:IFERROR(A$3,A$3),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:LET(a,A$3,a),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:LET(a,$A$3,a),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:LET(_,'S'!A3,_),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:IFERROR($A3,$A3),1))", "#VALUE!"],
       ["=SUM(IF(.5<1,A1:IFERROR(A3,A3),1))", "#VALUE!"],
     ]);
   });
