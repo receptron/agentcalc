@@ -8,6 +8,7 @@
 import { blankedLiterals } from "./percentOperator";
 import { closingBrackets } from "./referenceCalls";
 import { formulaTokens } from "./formulaTokens";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 
@@ -16,7 +17,7 @@ export function lastUnreadPlace(choice: string): number {
   const blanked = blankedLiterals(choice);
   const closes = closingBrackets(blanked);
   const end = { at: 0, last: Number.POSITIVE_INFINITY };
-  formulaTokens(blanked).forEach(({ kind, text }) => {
+  formulaTokens(blanked, SPREADSHEET_ERRORS).forEach(({ kind, text }) => {
     const literal = LOGICAL.test(text) && blanked[end.at + text.length] !== "(";
     if (kind === "word" && !literal) end.last = Math.min(end.last, readFrom(blanked, closes, end.at, text.length));
     end.at += text.length;

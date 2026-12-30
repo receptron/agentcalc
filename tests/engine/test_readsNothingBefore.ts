@@ -14,6 +14,9 @@ describe("lastUnreadPlace", () => {
       ['SWITCH(1,"a",0,SORT(RAND()),1)', "SORT"],
       ["CHOOSE(-(1+2)%,SORT(RAND()))", "SORT"],
       ["IF(#N/A,SORT(RAND()))", "SORT"],
+      ["IFS(FALSE,#CALC!,SORT(RAND()>0.5),2)", "SORT"],
+      ["SWITCH(1,0,#SPILL!,SORT(RAND()),2)", "SORT"],
+      ["IF(#ERROR!,SORT(RAND()))", "SORT"],
       ["IF(SORT(RAND(", "SORT"],
     ].forEach(([choice = "", marker = ""]) => assert.equal(before(choice, marker), true, choice));
   });

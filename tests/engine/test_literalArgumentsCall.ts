@@ -109,7 +109,7 @@ describe("isLiftedOverNothing", () => {
     assert.equal(isLiftedOverNothing(nested(MAX_BRACKET_DEPTH), SCALAR_CALLS), false);
     assert.equal(isLiftedOverNothing(`SORT(${"(".repeat(MAX_BRACKET_DEPTH)}1${")".repeat(MAX_BRACKET_DEPTH)})`, SCALAR_CALLS), false);
     const asked: string[] = [];
-    const counting: ScalarCalls = { permits: () => true, answersTable: (_name, call) => asked.push(call) < 0 };
+    const counting: ScalarCalls = { permits: (name) => asked.push(name) > 0, answersTable: (_name, call) => asked.push(call) < 0 };
     assert.equal(isLiftedOverNothing(nested(3000), counting), false);
     assert.deepEqual(asked, []);
   });
