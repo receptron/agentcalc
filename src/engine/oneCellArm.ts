@@ -1,6 +1,6 @@
 /**
  * Whether a written argument picks one cell by its text alone: a cell, or an INDEX, TAKE or DROP of one written
- * reference at literal positions whose answer is one cell of it. Anything else (a value, a calculated position, a
+ * reference, unbracketed, at literal positions whose answer is one cell of it. Anything else (a value, a calculated position, a
  * table, a reference past the sheet) is not. Pure.
  */
 
@@ -12,17 +12,20 @@ import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
 import type { CellArea } from "./cellArea";
 
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
+const REFERENCE = /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/i;
 
 /** Whether `text`, brackets aside, picks one cell (see the file's note). */
 export function picksOneCell(text: string): boolean {
   const written = stripOuterParens(text.trim()).trim();
-  if (CELL.test(written)) return areaOnSheet(written) !== null;
+  if (CELL.test(written)) return isCellOnSheet(written);
   const member = literalMember(written);
-  const area = member === null ? null : areaOnSheet(member.source);
-  if (member === null || area === null) return false;
-  const positions = (wholeCall(written)?.args ?? []).slice(1).map(Number);
-  return slicesOneCell(member.name, positions, area);
+  const [source = "", ...positions] = wholeCall(written)?.args ?? [];
+  const area = member !== null && REFERENCE.test(source.trim()) ? areaOnSheet(source.trim()) : null;
+  return member !== null && area !== null && slicesOneCell(member.name, positions.map(Number), area);
 }
+
+/** Whether `text` is one cell written plainly, no brackets, inside the sheet's grid. */
+export const isCellOnSheet = (text: string): boolean => CELL.test(text) && areaOnSheet(text) !== null;
 
 /** The area a written reference names, or null where it names none or leaves the sheet. */
 function areaOnSheet(reference: string): CellArea | null {
