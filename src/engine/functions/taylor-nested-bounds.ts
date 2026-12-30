@@ -9,7 +9,7 @@
  * the loss reads it. Only an argument whose start is trusted has a route here. Pure.
  */
 
-import { boundKeepsPlain, isBounded, isExactZero, isSupportedFactor, showsLoss, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
+import { boundKeepsPlain, isBounded, isExactZero, isSupportedFactor, liesBelowNormal, showsLoss, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import { keptFrom, termReadsLoss, unbounded, type BoundedSeries, type RangeKept, type Read, type SeriesView } from "./taylor-rational-bounds";
 import { boundedExpSeries, boundedSineCosine, type Series } from "./taylor-series-math";
 
@@ -63,15 +63,20 @@ export const readOf = (lost: boolean, bound: Bounded | undefined): Read => {
   return { value: isExactZero(known) ? 0 : NOT_EXACT_ZERO, lost, bounded: !lost || isSupportedFactor(known) };
 };
 
+// The plain recurrence loses a coefficient the doubles cannot hold, so a step reading it reads a loss as a reached one is.
+const partnerLost = (reached: boolean, bound: Bounded | undefined): boolean => reached || bound === undefined || !isBounded(bound) || liesBelowNormal(bound);
+
 /** Per coefficient of each series, whether its step reads a loss (termReadsLoss): a term a_j·g_{k−j} whose argument
- *  coefficient `argument` reads as lost, or whose partner coefficient is reached, beside a factor that is not an exact 0. */
+ *  coefficient `argument` reads as lost, or whose partner coefficient is reached or lost by the doubles themselves
+ *  (partnerLost), beside a factor that is not an exact 0. */
 export function lossReach({ series, partners }: NestedRecurrence, argument: (j: number) => Read): boolean[][] {
   const reached: boolean[][] = series.map(() => []);
   const length = series[0]?.length ?? 0;
   Array.from({ length }, (_, k) => k).forEach((k) =>
     series.forEach((_, s) => {
       const partner = partners[s] ?? s;
-      const readsLoss = (j: number): boolean => termReadsLoss(argument(j), readOf(reached[partner]?.[k - j] === true, series[partner]?.[k - j]));
+      const readsLoss = (j: number): boolean =>
+        termReadsLoss(argument(j), readOf(partnerLost(reached[partner]?.[k - j] === true, series[partner]?.[k - j]), series[partner]?.[k - j]));
       reached[s]?.push(Array.from({ length: k }, (_, i) => i + 1).some(readsLoss));
     }),
   );

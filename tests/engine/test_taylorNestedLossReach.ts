@@ -67,6 +67,16 @@ describe("lossReach: the coefficients a lost argument coefficient reaches", () =
     assert.deepEqual(lossReach(zeros, readsOf([exact(0), LOST, exact(0)], [1]))[0], [false, false, false]);
   });
 
+  it("reaches a step reading a recurrence coefficient the doubles lose or cannot bound, with nothing lost in the argument", () => {
+    const argument = [exact(0), exact(1), exact(0)];
+    assert.deepEqual(lossReach(expRecurrence([exact(1), LOST, exact(1)]), readsOf(argument, []))[0], [false, false, true]);
+    assert.deepEqual(lossReach(expRecurrence([exact(1), ROUNDED_ZERO, exact(1)]), readsOf(argument, []))[0], [false, false, true]);
+    assert.deepEqual(lossReach(expRecurrence([exact(1), UNBOUNDED, exact(1)]), readsOf(argument, []))[0], [false, false, true]);
+    // A 0 whose bound reaches normal sizes is the recurrence's own rounding, as showsLoss reads it, and loses nothing.
+    const normalRounding: Bounded = { value: scaledOf(0, 0), uncertainty: scaledOf(1, -50) };
+    assert.deepEqual(lossReach(expRecurrence([exact(1), normalRounding, exact(1)]), readsOf(argument, []))[0], [false, false, false]);
+  });
+
   it("reaches nothing where no argument coefficient is lost, and answers empty for an empty series", () => {
     const argument = [exact(0.5), exact(1), exact(2)];
     const series = boundedExpSeries([0.5, 1, 2], argument);
