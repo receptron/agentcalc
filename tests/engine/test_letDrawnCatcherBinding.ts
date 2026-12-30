@@ -134,6 +134,7 @@ describe("a drawing catcher bound by LET outside the permitted shape", () => {
       ["LET(IFERROR,LAMBDA(t,u,RAND()),x,IFERROR(RAND()/0,A11),y,RAND(),ISREF(x)&y)", "FALSE0.8", 2],
       ["LET(IFNA,LAMBDA(t,u,RAND()),x,IFNA(RAND()/0,A11),y,RAND(),ISREF(x)&y)", "FALSE0.8", 2],
       ["LET(r,(A1,B1),x,IFERROR(SUM(r)*RAND()/0,A11),y,RAND(),ISREF(x)&y)", "FALSE0.8", 2],
+      ["LET(f,LAMBDA(t,t-t),a,5,x,IFERROR(f(RAND()/0),A$11),y,RAND(),ISREF(x)&y)", "FALSE0.6", 3],
     ].forEach(([formula = "", value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });
 });
