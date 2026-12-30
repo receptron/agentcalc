@@ -29,7 +29,7 @@ export interface WaitingTests {
 
 /** Whether `arg` holds a value calculated ahead of the call (a choice decided, and drawn, before it): its draws are out of
  *  written order already. */
-const holdsValue = (arg: string): boolean => HELD_CALL.test(blankedLiterals(arg));
+export const holdsValue = (arg: string): boolean => HELD_CALL.test(blankedLiterals(arg));
 
 /** Whether `range` is written only in values and RANGE_CALLS, so it settles as an error or one value. */
 function settlesAsValue(range: string): boolean {
