@@ -100,6 +100,12 @@ describe("answersWrittenValueDrawingNothing", () => {
       "IF(A1:x,1,2)",
       "IF(SUM(A1:A2)>0,1,2)",
       "IF(#N/A/RANDBETWEEN,1,2)",
+      "IF(A1#/RANDBETWEEN,1,2)",
+      "IF(A1#/x,1,2)",
+      "IF([x],1,2)",
+      "IF($x,1,2)",
+      "IF($A$1,1,2)",
+      "IF(@A1,1,2)",
     ].forEach((text) => assert.equal(answersWrittenValueDrawingNothing(text, REGISTERED_BUILT_INS), false, text));
   });
 

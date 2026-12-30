@@ -120,7 +120,8 @@ describe("a choice whose decider hands a draw on by name", () => {
 const MISSING_ROWS = [[{ v: "Missing!A1" }], [{ v: 2 }]];
 
 describe("a choice whose value is an error", () => {
-  // Each answer and draw count is main's: the error it names is still checked against its value's, once it has one.
+  // Each answer and draw count is main's: the error it names is still checked against its value's, once it has one. A
+  // decider failing with an engine failure is calculated once more than on main, unseen in the answer and diagnostic.
   it("answers and draws as before, an engine failure and a missing sheet behind the chosen error included", () => {
     const pinned: readonly (readonly [string, CellValue, number, StoredRows])[] = [
       ["=XMATCH(NA(),IF(ABS(),1,2))", "#ERROR!", 0, DRAWING_ROWS],
@@ -135,5 +136,21 @@ describe("a choice whose value is an error", () => {
       assert.deepEqual(calculatedCounting(formula, ["RAND", "RANDBETWEEN"], rows), { answer, calls: draws }, formula),
     );
     assert.equal(calculatedCounting("=IFERROR(XMATCH(RAND(),IF(ABS(),1,2)),RAND())", ["RAND"], DRAWING_ROWS).calls, 1);
+  });
+});
+
+describe("a decider failing with an engine failure", () => {
+  it("reports the failure main reports", () => {
+    [
+      ["=XMATCH(NA(),IF(ABS(),1,2))", "ABS requires at least 1 argument"],
+      ["=XMATCH(NA(),IF(AVERAGE.WEIGHTED(1,1,1),1,2))", "AVERAGE.WEIGHTED requires values and weights in pairs"],
+    ].forEach(([formula, diagnostic]) => {
+      const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: formula ?? "" }]] }]);
+      assert.deepEqual(
+        sheet?.errors?.map(({ error }) => error),
+        [diagnostic],
+        formula,
+      );
+    });
   });
 });

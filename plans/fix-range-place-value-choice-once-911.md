@@ -18,7 +18,10 @@ by name (`REDUCE(A1,{100},RANDBETWEEN)`) is refused: the probe calculates the de
 For such a text decided ahead, `computedRangeError` reads its value first. A value that is no error is no range error
 whatever the probe would name, so the probe is not asked. A value that is an error is checked against the error the
 probe names, as before, so an engine failure in a decider (`IF(ABS(),1,2)`) and a missing sheet behind the chosen error
-(`IFS(TRUE,#DIV/0!,INDIRECT(A1),1)`) answer as on main.
+(`IFS(TRUE,#DIV/0!,INDIRECT(A1),1)`) answer as on main. A decider failing with an engine failure is calculated once
+more than on main (its value is read, then the probe fails on it): the answer (`#ERROR!`) and the recorded diagnostic
+are main's, and nothing in it draws. Avoiding it would mean probing first for every formula, or knowing ahead which
+built-in calls fail inside their handler.
 
 `choiceAnswerTexts` is lifted out of `answersWrittenReference` (writtenReferenceChoice.ts) so both rules share the answer
 places of each choice.
@@ -39,5 +42,5 @@ places of each choice.
   failures and missing sheets behind an error pinned at main's answers and draw counts (that block passes on main).
 - `tests/engine/test_writtenValueChoice.ts`: the rule both ways.
 - Old beside new over generated formulas (range-place functions × generated choices of literals, references, arrays,
-  calls, missing sheets, engine failures and drawing deciders, callbacks handed by name included): answers identical, no
-  formula calculating more often, and every formula holding a draw drawing exactly as often.
+  calls, missing sheets, engine failures and drawing deciders, callbacks handed by name included): answers and recorded
+  diagnostics identical, no formula calculating more often apart from the failing deciders above, and every formula holding a draw drawing exactly as often.
