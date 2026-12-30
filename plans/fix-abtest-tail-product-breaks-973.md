@@ -14,11 +14,14 @@ breaks (about (αA − 1)/βB), and on the ordinary quadrature route as well as 
 
 ## Change
 
-- `src/engine/functions/beta-quadrature-math.ts`: `tailProductBreaks(a, b)` places breaks at the spreads of
-  Beta(αA + αB, βB), B weighted by A's distribution near 0, keeping only those below A's mean and below ½: the form
-  holds only for x far below 1 and below A's bulk, and breaks among A's own bulk or about a mean near 1 only split
-  the tolerance and cost digits (equal huge arms, arms whose means are both near 1). A first gate, below A's lowest
-  break, missed the region where that break nearly cancels to 0 and the next lies far above. The ordinary `overBetaUpperTail` adds them; `overBeta` (loss, lift) does
+- `src/engine/functions/beta-quadrature-math.ts`: `tailProductBreaks(a, b)` places breaks at the spreads of the
+  integrand's own shape near 0, Beta(αA + αB, βA + βB): A's density x^(αA − 1)·e^(−βA·x) times B's distribution,
+  which there falls as (βB·x)^(αB − 1)·e^(−βB·x). It places them only where that shape is a peak of its own, its mean
+  more than one of A's spreads below A's mean and below ½, and keeps those below A's mean and ½, where the form holds.
+  Within A's bulk or about a mean near 1 breaks only split the tolerance and cost digits (equal huge arms, arms whose
+  means are both near 1). The rule went through three narrower forms in review (B's scale alone; below A's lowest
+  break; below A's mean), each with a counterexample; it now says what the breaks describe rather than where they
+  must not go. The ordinary `overBetaUpperTail` adds them; `overBeta` (loss, lift) does
   not, as those integrands do not fall with B's distribution there and extra pieces only split their tolerance.
 - `src/engine/functions/beta-quadrature-large-count-math.ts`: the large-count `overBetaUpperTail` adds them beside
   the product peak's breaks.

@@ -76,6 +76,8 @@ LISTED_ARMS = [
     # A's mean small enough that its breaks below the mean straddle that region far apart, at both count regimes.
     ("9", "1E6", "0", "4E9", "1E-16", "1"),
     ("9", "1E6", "0", "1E10", "1E-16", "1"),
+    # A's second shape as large as B's: A's own decay sets where that region lies as much as B's.
+    ("700", "1E50", "0", "1.5E50", "1E-16", "1"),
 ]
 # (q, p, r) for ln[B(q, p + r)/B(q, p)]: tiny, huge and ordinary shapes on both sides of Stirling's reach in p.
 SHIFT_RATIO_SHAPES = [
@@ -113,6 +115,11 @@ TAIL_PRODUCT_PRIOR_BETAS = (1.0, 1.5, 0.5, 4.0)
 TAIL_PRODUCT_A_COUNTS = 60
 TAIL_PRODUCT_A_FAILURE_DECADES = (0, 7)
 TAIL_PRODUCT_B_DECADES = (1, 16)
+COMPARABLE_DECAY_SEED = 9731
+COMPARABLE_DECAY_CASES = 12
+COMPARABLE_DECAY_A_COUNTS = 1000
+COMPARABLE_DECAY_A_FAILURE_DECADES = (6, 50)
+COMPARABLE_DECAY_B_RATIO_DECADES = (0, 1.5)
 
 
 def literal_value(text):
@@ -182,6 +189,14 @@ def tail_product_arms(rng):
     return tuple(text(float(value)) for value in (sa, na, 0, nb, pa, pb))
 
 
+def comparable_decay_arms(rng):
+    pb = rng.choice(TAIL_PRODUCT_PRIOR_BETAS)
+    sa = rng.randint(1, COMPARABLE_DECAY_A_COUNTS)
+    na = sa + round(10 ** rng.uniform(*COMPARABLE_DECAY_A_FAILURE_DECADES))
+    nb = round(na * 10 ** rng.uniform(*COMPARABLE_DECAY_B_RATIO_DECADES))
+    return tuple(text(float(value)) for value in (sa, na, 0, nb, TAIL_PRODUCT_PRIOR_ALPHAS[0], pb))
+
+
 def takes_large_count_quadrature(arms, answer):
     trials = (literal_value(arms[1]), literal_value(arms[3]))
     return not summable(shapes(arms)[2]) and answer < QUADRATURE_TAIL and max(trials) >= LARGE_COUNT
@@ -224,6 +239,7 @@ def main():
         seeded_batch(SEED, SEEDED_CASES, seeded_arms)
         + seeded_batch(MIRRORED_SEED, MIRRORED_CASES, mirrored_arms)
         + seeded_batch(TAIL_PRODUCT_SEED, TAIL_PRODUCT_CASES, tail_product_arms)
+        + seeded_batch(COMPARABLE_DECAY_SEED, COMPARABLE_DECAY_CASES, comparable_decay_arms)
     )
     OUT.write_text(json.dumps({"cases": [entry for entry in cases if entry] + seeded}, indent=1) + "\n")
     shifts = [{"shapes": list(shapes), "expected": shift_ratio(*shapes)} for shapes in SHIFT_RATIO_SHAPES]

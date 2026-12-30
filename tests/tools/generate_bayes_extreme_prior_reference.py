@@ -125,6 +125,12 @@ def gamma_probability(arm_a, arm_b):
     return mp.betainc(arm_a[0], arm_b[0], 0, mp.mpf(1) / 2, regularized=True)
 
 
+def gamma_ratio_probability(arm_a, arm_b):
+    # Both betas huge: each arm is Gamma(alpha) / beta, so P(pB > pA) = P(G_A / (G_A + G_B) < bA / (bA + bB)).
+    (aa, ba), (ab, bb) = arm_a, arm_b
+    return mp.betainc(aa, ab, 0, ba / (ba + bb), regularized=True)
+
+
 def b_log_probability(arm_a, arm_b):
     # Beside a B far below A, P(pB > x) is too deep a tail for mpmath's betainc where A's density weights it; the
     # integral of I_y(aA, bA) against B's density over u = ln y needs only A's distribution near 0, which is not.
@@ -280,6 +286,7 @@ def main():
         formula_case((10, 12, 0, 145987), (0.5, one), "prob_b_better", b_log_probability),
         formula_case((4, 7, 0, 23759022), (0.001, 0.001), "prob_b_better", b_log_probability),
         formula_case((9, 1000000, 0, 4000000000), (1e-8, one), "prob_b_better", whole_beta_a_probability),
+        formula_case((700, 1e50, 0, 1.5e50), (0.5, one), "prob_b_better", gamma_ratio_probability),
         # Both means near 1: the breaks for B far below A must not be placed there.
         formula_case((4000000000, 4000000000, 4000000000, 4000001000), (0.5, 3), "prob_b_better", whole_beta_a_probability),
         formula_case((100000000, 100000000, 100000000, 100000150), (0.5, 3), "prob_b_better", whole_beta_a_probability),
