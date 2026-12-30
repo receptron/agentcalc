@@ -12,11 +12,11 @@ more than its own size, and deeper tails come out many times too large or as 0.
   quarter, where the subtraction magnifies the sum's relative rounding at most threefold. Below it the answer comes
   from `quadratureBBeatsA`, which integrates the tail directly. Where the quadrature cannot place an arm (it answers
   NaN, e.g. A's β under a prior β of 1E-310), 1 minus the sum still answers, as before.
-- Within the term budget no finite sum gives the tail itself: B's α is not a whole number within EXACT_TERMS, the sum
-  over A's α gives the complement, and the tail is the infinite remainder of that series, which converges only as a
-  power of its index.
-- Beside a prior β near the smallest double the quadrature can still zero or lose such a tail; that is the
-  quadrature's own limit, #972.
+- The sum over A's α gives only the complement; its tail is the infinite remainder of that series. Reflecting both arms
+  (p → 1 − p, α and β swapped) gives a direct sum over A's β where that is whole and within EXACT_TERMS; a scratch
+  sweep found it less accurate than the ordinary quadrature on small tails at ordinary counts, so it is not used.
+- The answer below the cut is the quadrature's, with the quadrature's limits: beside a prior β near the smallest
+  double (#972) and for B's tiny α beside a huge β (#973) it can still lose the tail.
 
 ## Verification
 
