@@ -98,6 +98,11 @@ describe("a drawing catcher bound by LET answers as the two-step form (#963 revi
     assert.deepEqual(measured(formula), measured("LET(f,LAMBDA(t,t-t),h_,f(RAND()/0),x,IFERROR(h_,A11),y,RAND(),SUM(x:A12)+y)"));
   });
 
+  it("writes the names before it over the whole catcher once its first argument is bound (#963 review 3)", () => {
+    const formula = "LET(z,A$1,a,5,x,IFERROR(IF(RAND()>0,z,1/0),B2),SUM(x))";
+    assert.deepEqual(measured(formula), measured("LET(z,A$1,a,5,h_,IF(RAND()>0,z,1/0),x,IFERROR(h_,B2),SUM(x))"));
+  });
+
   it("reads as before in a formula whose decisions are not held", () => {
     assert.deepEqual(measured("LET(d,IFERROR(RAND()/0,A11),SUM(d:A12))+IF(TRUE,0,#REF!)"), ["#VALUE!", 1]);
   });
@@ -114,6 +119,9 @@ describe("a drawing catcher bound by LET outside the permitted shape", () => {
       ["LET(d,IFNA(RANDBETWEEN(2,1),(A11,A12)),y,RAND(),ISREF(d)&y)", "FALSE0.3", 2],
       ["LET(x,IFERROR(LAMBDA(A1,RAND()),A11),y,RAND(),SUM(x:A12))", "#VALUE!", 1],
       ["LET(r,A11,x,IFERROR(RANDBETWEEN(2,1),r),y,RAND(),SUM(x:A12)&y)", "#VALUE!", 2],
+      ["LET(IFERROR,LAMBDA(t,u,RAND()),x,IFERROR(RAND()/0,A11),y,RAND(),ISREF(x)&y)", "FALSE0.8", 2],
+      ["LET(IFNA,LAMBDA(t,u,RAND()),x,IFNA(RAND()/0,A11),y,RAND(),ISREF(x)&y)", "FALSE0.8", 2],
+      ["LET(r,(A1,B1),x,IFERROR(SUM(r)*RAND()/0,A11),y,RAND(),ISREF(x)&y)", "FALSE0.8", 2],
     ].forEach(([formula = "", value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });
 });

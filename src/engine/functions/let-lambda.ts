@@ -227,23 +227,25 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
 const CATCHER_READER = { isBuiltIn: isBuiltInName, isFunctionName: isFunctionValueName };
 
 /** The catcher `written` is, as written, where `drawnCatcherParts` permits both it and its reading with the names
- *  `bound` written into its first argument and its fallback apart; null otherwise. */
+ *  `bound` written into its first argument and its fallback apart, and no name in `bound` is spelled as the catcher;
+ *  null otherwise. */
 function catcherAfter(written: string, bound: readonly Binding[]): DrawnCatcher | null {
   const asWritten = drawnCatcherParts(written, CATCHER_READER);
-  if (asWritten === null) return null;
+  if (asWritten === null || bound.some((binding) => binding.name.toUpperCase() === asWritten.name)) return null;
   const [first, fallback] = [substituteNames(asWritten.first, bound), substituteNames(asWritten.fallback, bound)];
   return drawnCatcherParts(`${asWritten.name}(${first},${fallback})`, CATCHER_READER) === null ? null : asWritten;
 }
 
 /** What a LET name bound to `written`, as written with the names `bound` before it, stands for (`bindingFor`), a
  *  catcher `catcherAfter` permits read as `LET(h,first,x,IFERROR(h,fallback),…)`: its first argument bound in the
- *  binding's turn as a name of its own just before it, the names before written into each argument apart. */
+ *  binding's turn as a name of its own just before it, then the catcher written as that name leaves it. */
 function bindingAfter(name: string, written: string, bound: readonly Binding[], context: FunctionContext, holdings: Holdings): Binding {
   const catcher = mayHoldDecisions() ? catcherAfter(written, bound) : null;
   if (catcher === null) return bindingFor(name, substituteNames(written, bound), context, holdings);
-  // The first argument's own name is written only where it stands, so the fallback is never read for it.
+  // The first argument's own name is written only where it stands, so the fallback is never read for it; the names
+  // before are then written over the whole call, as over a catcher of a name bound just before it.
   const first = substituteName(name, bindingAfter(name, catcher.first, bound, context, holdings));
-  return bindingFor(name, `${catcher.name}(${first},${substituteNames(catcher.fallback, bound)})`, context, holdings);
+  return bindingFor(name, substituteNames(`${catcher.name}(${first},${catcher.fallback})`, bound), context, holdings);
 }
 
 /** What a name bound to `written` stands for when its drawing fallbacks are held (`readWithFallbacksHeld`): the one

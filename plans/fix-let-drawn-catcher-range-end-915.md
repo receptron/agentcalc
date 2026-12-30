@@ -25,23 +25,26 @@ earlier are substituted into it. What is PERMITTED (`catcherAfter` in let-lambda
 - its first argument may answer anew (`evaluatesAlike` refuses it) and binds as one thing: no LAMBDA (`writtenLambda`,
   whatever its parameters), choice among functions or union;
 - its fallback is a reference written on the grid (`isWrittenReference`: a cell or range, a sheet allowed);
-- all of that holds both as written and with the earlier names written into the first argument and the fallback apart.
+- all of that holds both as written and with the earlier names written into the first argument and the fallback apart;
+- no earlier name is spelled as the catcher (`LET(IFERROR,LAMBDA(…),x,IFERROR(…),…)` calls that LAMBDA).
 
 There the first argument is bound as a name of its own would be in the same place (`bindingAfter` on it as written,
-so the earlier names go into it alone and a catcher written as the first argument is read so in turn), written in its
-place as `substituteName` writes a bound name; the earlier names are written into the fallback apart, and that text is
-bound by `bindingFor`. The fallback is never scanned for the first argument's own name, so a fallback such as `D$2`
-keeps its column under a name `d`. The name so answers as `LET(h_,first,x,CATCHER(h_,fallback),…)` with a fresh name
-`h_`, with the same draws in the same order. Any other text binds as on main: `bindingFor` over the text with the
-earlier names substituted, as before.
+so the earlier names go into it alone and a catcher written as the first argument is read so in turn), and written in
+its place as `substituteName` writes a bound name, beside the fallback as written; the earlier names are then written
+over that whole call, as over `CATCHER(h_,fallback)` once `h_` is written in, and the text is bound by `bindingFor`.
+The fallback is never scanned for the first argument's own name, so a fallback such as `D$2` keeps its column under a
+name `d`. The name so answers as `LET(h_,first,x,CATCHER(h_,fallback),…)` with a fresh name `h_`, with the same draws
+in the same order. Any other text binds as on main: `bindingFor` over the text with the earlier names substituted, as
+before.
 
 ## Left out
 
 - A fallback that is not a reference written (a value, `INDEX(…)`, a union, a spill reference, a name bound to a
   reference such as `r` in `LET(r,A11,x,IFERROR(RANDBETWEEN(2,1),r),…)`), a first argument that writes a union once
   the earlier names are in it, a bracketed or spaced catcher, three arguments, a catcher inside an expression: as main.
-- A LET name spelled as a column written into a reference with a fixed row (`A$1` under a name `a`) is broken on main
-  (#965); where a two-step form reads its own text through that bug, the one-step form answers as main.
+- A LET name spelled as a column is written into a reference with a fixed row on main (`A$1` under a name `a`, #965).
+  The one-step form reads through it exactly as the fresh-helper form does, so where that bug decides the answer the two
+  agree, and may differ from main; a fallback the bug corrupts is no reference written, so that binding reads as main.
 - A LAMBDA called with such a catcher (`LAMBDA(d,SUM(d:A3))(IFERROR(RANDBETWEEN(2,1),A2))`) is still `#VALUE!`, on main
   and here: LAMBDA arguments are not bound through `bindingFor`.
 - The target is the two-step form, not Excel: where the two-step form itself answers a value for a first argument that
