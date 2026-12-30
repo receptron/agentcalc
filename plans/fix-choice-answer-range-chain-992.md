@@ -48,17 +48,18 @@ Anything else reads as on main, the registry's `answersTable` included.
 - A chain of three operands or more (`A1:IFERROR(A3,A3):A2`): resolved here to no one reference, and read as a table it
   loses its blank cells.
 - A call lifted over the choice (`ABS(IF(TRUE,A1:IFERROR(A3,A3),1))`): the registry reads a formula's shape from its
-  text alone, so claiming a table there cannot tell a catcher whose cell holds an error, which passes nothing; claimed,
+  text alone, so claiming a table there cannot tell a catcher that passes a cell holding an error, which passes nothing; claimed,
   `IFERROR(IF(TRUE,A1:IFERROR(A3,A3),1)+RAND(),RAND())` drew its sibling before the fallback. It reads as on main.
 - A catcher range in the deciding argument (`SUM(IFERROR(A1:IFERROR(A3,A3),1))`): #983.
-- A passing catcher whose cell holds an error passes nothing, as on main (#841, PR #981).
+- A catcher that passes a cell holding an error (`IFERROR(A3,A3)` with A3 an error) passes nothing, as on main (#841,
+  PR #981). One whose first cell holds an error passes its fallback (`A1:IFERROR(A3,A2)` reads A1:A2).
 
 ## Verification
 
 - `tests/engine/test_passingRangeChain.ts`: the pure rule in both directions.
 - `tests/engine/test_choiceAnswerRangeChain.ts`: the issue's formulas, each reader against the written range, the
   blank cell kept (also where the written range under a choice writing a drawing call loses it, #613), a drawn
-  decider's draw count, an error-holding catcher's sibling draw, ends unread in a place read only when needed, and the
+  decider's draw count, the sibling draw of a catcher passing an error, ends unread in a place read only when needed, and the
   left-out forms as on main.
 - A generated comparison of main, the written form and this branch over passing and non-passing ends, choosing calls,
   readers and A3 values (a number, `#N/A`, text, blank, `#DIV/0!`), answers and draw counts compared whole: no formula

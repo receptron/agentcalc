@@ -12,8 +12,9 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 const ROWS: StoredCellValue[][] = [[1], [2], [7]];
 // A2 blank: a passed range keeps its blank cell, as the range written there does.
 const BLANK_ROWS: StoredCellValue[][] = [[1], [""], [7]];
-// A3 holds an error: the catcher passes nothing (#841).
+// A3 holds an error: a catcher passing A3 passes nothing (#841), one falling back to A2 passes A2.
 const ERROR_ROWS: StoredCellValue[][] = [[1], [2], ["=1/0"]];
+const NA_ROWS: StoredCellValue[][] = [[1], [2], ["=NA()"]];
 
 /** The answer's error code, or the answer itself. */
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
@@ -91,9 +92,16 @@ describe("a chosen range chain left as on main", () => {
     expectWritten(ROWS, [["=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A3,A3),1)))", "=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:A3,1)))"]]);
   });
 
-  it("leaves a catcher whose cell holds an error passing nothing, its sibling draw untaken, as on main", () => {
+  it("leaves a catcher passing a cell that holds an error passing nothing, its sibling draw untaken, as on main", () => {
     const counted = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.2, 0.8], () => shown(valueBelow(ERROR_ROWS, formula)));
     assert.deepEqual(counted("=IFERROR(IF(TRUE,A1:IFERROR(A3,A3),1)+RAND(),RAND())"), { answer: 0.2, draws: 1 });
     assert.deepEqual(counted("=IFERROR(IF(TRUE,A1:IFNA(A3,A3),1)+RAND(),RAND())"), { answer: 0.2, draws: 1 });
+  });
+
+  it("passes the fallback of a catcher whose first cell holds an error, as the range written there", () => {
+    expectWritten(NA_ROWS, [
+      ["=SUM(IF(TRUE,A1:IFERROR(A3,A2),1))", "=SUM(IF(TRUE,A1:A2,1))"],
+      ["=SUM(IF(TRUE,A1:IFNA(A3,A2),1))", "=SUM(IF(TRUE,A1:A2,1))"],
+    ]);
   });
 });
