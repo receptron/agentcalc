@@ -60,6 +60,16 @@ describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
     pairs.forEach(([withLoss, without]) => assert.deepEqual(answerOf(withLoss, 3), answerOf(without, 3), withLoss));
   });
 
+  // A loss below a normal coefficient's rounding allowance is #618's rational guard's to judge, for a call as for its polynomial.
+  it("answers a product with a reached coefficient as the same series written as a polynomial answers", () => {
+    const pairs: [string, string, number][] = [
+      [`(1+2^1000*x)*SIN(${UNLIFTED}*x+x^2)-x^2`, `(1+2^1000*x)*(${UNLIFTED}*x+x^2)-x^2`, 2],
+      [`(1+2^1000*x)*EXP(${UNLIFTED}*x^2+x^3)-x^3`, `(1+2^1000*x)*(1+${UNLIFTED}*x^2+x^3)-x^3`, 3],
+      [`(1+2^1000*x)*COS(x^2+${UNLIFTED}*x^4+x^5)+x^7`, `(1+2^1000*x)*(1-x^4/2-${UNLIFTED}*x^6-x^7)+x^7`, 7],
+    ];
+    pairs.forEach(([call, polynomial, order]) => assert.deepEqual(answerOf(call, order), answerOf(polynomial, order), call));
+  });
+
   it("checks a cosine by its own coefficients the loss reaches, not the sine's", () => {
     assert.deepEqual(answerOf(`2^60*(COS(x+${LOST}*x^2)-1+0.5*x^2)`, 2), [0, 0, 0]);
     assert.deepEqual(answerOf(`2^60*(COSH(x+${LOST}*x^2)-1-0.5*x^2)`, 2), [0, 0, 0]);
