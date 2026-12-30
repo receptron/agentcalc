@@ -3,10 +3,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
-import { readAheadTableIn } from "../../src/engine/computedRangeReads.ts";
+import { readAheadTableIn, type RangePlaceRead } from "../../src/engine/computedRangeReads.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // A1:A3 hold 1, 2, 3 and A4 is blank; B1:B4 hold 10, 20, 30, 40.
@@ -112,15 +112,19 @@ describe("a one-value lookup array the evaluator keeps", () => {
   });
 });
 
+/** The noted readings of `text`, each value read without a draw. */
+const undrawn = (text: string, values: readonly FormulaValue[]): Map<string, RangePlaceRead[]> =>
+  new Map([[text, values.map((value) => ({ value, drew: false }))]]);
+
 describe("readAheadTableIn", () => {
   it("answers a value read once for an argument written once", () => {
-    assert.deepEqual(readAheadTableIn(new Map([["D(1)", [5]]]), ["2", "D(1)", "B4"])("D(1)"), [[5]]);
-    assert.deepEqual(readAheadTableIn(new Map([["D(1)", [[[1, 2]]]]]), ["2", " D(1) "])("D(1)"), [[1, 2]]);
+    assert.deepEqual(readAheadTableIn(undrawn("D(1)", [5]), ["2", "D(1)", "B4"])("D(1)"), [[5]]);
+    assert.deepEqual(readAheadTableIn(undrawn("D(1)", [[[1, 2]]]), ["2", " D(1) "])("D(1)"), [[1, 2]]);
   });
 
   it("answers nothing for an argument read twice, written alike twice, or not read", () => {
-    assert.equal(readAheadTableIn(new Map([["D(1)", [5, 6]]]), ["2", "D(1)"])("D(1)"), undefined);
-    assert.equal(readAheadTableIn(new Map([["D(1)", [5]]]), ["D(1)", "(D(1))"])("D(1)"), undefined);
+    assert.equal(readAheadTableIn(undrawn("D(1)", [5, 6]), ["2", "D(1)"])("D(1)"), undefined);
+    assert.equal(readAheadTableIn(undrawn("D(1)", [5]), ["D(1)", "(D(1))"])("D(1)"), undefined);
     assert.equal(readAheadTableIn(new Map(), ["2", "D(1)"])("D(1)"), undefined);
   });
 });

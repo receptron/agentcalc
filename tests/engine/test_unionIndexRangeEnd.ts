@@ -75,15 +75,22 @@ describe("a union or bracketed range end among other draws", () => {
     const besideOtherDraws: readonly (readonly [string, number])[] = [
       [`=SUM(RAND(),${drawnEnd})`, 4],
       [`=SUM(${drawnEnd},RAND())`, 4],
-      [`=SUM(${drawnEnd},A1:INDEX(A1:A4,1+INT(3*RAND())))`, 4],
       [`=SUM(${drawnEnd},OFFSET(A1,INT(2*RAND()),0))`, 4],
       [`=SUM(${drawnEnd})+RAND()`, 4],
       [`=RAND()+SUM(${drawnEnd})`, 5],
-      ["=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())+INT(RAND())))", 6],
     ];
     besideOtherDraws.forEach(([formula, draws]) =>
       [LOW_FIRST, HIGH_FIRST].forEach((script) => assert.deepEqual(drawnAnswer(formula, script), { answer: "#VALUE!", draws }, formula)),
     );
+  });
+
+  it("reads drawing ends written as whole arguments of a top-level aggregate in turn (#823)", () => {
+    const twoChains = "=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())),A1:INDEX(A1:A4,1+INT(3*RAND())))";
+    assert.deepEqual(drawnAnswer(twoChains, LOW_FIRST), { answer: 9, draws: 2 });
+    assert.deepEqual(drawnAnswer(twoChains, HIGH_FIRST), { answer: 11, draws: 2 });
+    const twoDraws = "=SUM(A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())+INT(RAND())))";
+    assert.deepEqual(drawnAnswer(twoDraws, LOW_FIRST), { answer: 3, draws: 2 });
+    assert.deepEqual(drawnAnswer(twoDraws, HIGH_FIRST), { answer: 10, draws: 2 });
   });
 
   it("takes a choice's draw before a later sibling's, in written order", () => {

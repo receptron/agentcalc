@@ -92,6 +92,34 @@ describe("a draw among a lifted function's arguments", () => {
   });
 });
 
+describe("a draw among the arguments of a function of two numbers", () => {
+  const TWO_NUMBERS = ["QUOTIENT", "MROUND", "COMBIN", "COMBINA", "PERMUT", "ATAN2"];
+
+  it("answers as the draw bound by LET, on either side of the table", () => {
+    TWO_NUMBERS.forEach((name) =>
+      [
+        [`=TEXTJOIN(",",,${name}({7;9},RAND()*5+1))&"|"&RAND()`, `=LET(r,RAND()*5+1,TEXTJOIN(",",,${name}({7;9},r)))&"|"&RAND()`],
+        [`=TEXTJOIN(",",,${name}(RAND()*5+9,S!A1:A3))&"|"&RAND()`, `=LET(r,RAND()*5+9,TEXTJOIN(",",,${name}(r,S!A1:A3)))&"|"&RAND()`],
+        [
+          `=TEXTJOIN(",",,${name}(RANDARRAY(2,1,5,50,TRUE),RANDBETWEEN(1,4)))&"|"&RAND()`,
+          `=LET(t,RANDARRAY(2,1,5,50,TRUE),r,RANDBETWEEN(1,4),TEXTJOIN(",",,${name}(t,r)))&"|"&RAND()`,
+        ],
+      ].forEach(([lifted = "", bound = ""]) => assert.equal(answer(lifted), answer(bound), lifted)),
+    );
+  });
+
+  it("draws per element, as on main, where an element before the draw holds no number", () => {
+    const wrapped = (name: string) => `=IFERROR(TEXTJOIN(",",,${name}({#N/A;"x"},RAND())),"err")&"|"&RAND()`;
+    TWO_NUMBERS.forEach((name) =>
+      assert.deepEqual(
+        withScriptedDraws([0.2, 0.8, 0.3], () => valueBelow([[1]], wrapped(name))),
+        { answer: "err|0.3", draws: 3 },
+        name,
+      ),
+    );
+  });
+});
+
 describe("where a lifted function spreads a draw, and where not", () => {
   it("does not look through a table of many elements, so it draws per element there", () => {
     [
@@ -130,5 +158,7 @@ describe("where a lifted function spreads a draw, and where not", () => {
     assert.deepEqual(spreadOperands("POWER(RAND()*5,SEQUENCE(1,1,RAND()*10)+0)"), [{ text: "SEQUENCE(1,1,RAND()*10)" }]);
     assert.deepEqual(spreadOperands("MOD({1;2},RAND())"), [{ text: "{1;2}" }, { text: "RAND()", spreadDraw: true }]);
     assert.deepEqual(spreadOperands("ROUND(RAND(),{1;2})"), [{ text: "RAND()", spreadDraw: true }, { text: "{1;2}" }]);
+    assert.deepEqual(spreadOperands("QUOTIENT({7;9},RAND())"), [{ text: "{7;9}" }, { text: "RAND()", spreadDraw: true }]);
+    assert.deepEqual(spreadOperands("BITAND({7;9},RAND())"), [{ text: "{7;9}" }]);
   });
 });

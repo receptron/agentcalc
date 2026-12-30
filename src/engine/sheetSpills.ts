@@ -157,6 +157,8 @@ export function sheetSpills(sources: SpillSources) {
   };
 
   const spillsPendingReaching = (row: number, col: number): boolean => candidatesUpTo(row).some((candidate) => candidate.col <= col && !isEvaluated(candidate));
+  const spillsMayReach = (row: number, col: number): boolean =>
+    spillCandidates.slice(0, endOfRowsUpTo(spillCandidates, row)).some((candidate) => candidate.col <= col);
 
   /** A table calculated early. If it read a cell still being calculated before it began, it has no
    *  answer yet: what it changed is undone, and the read goes ahead without it. */
@@ -240,5 +242,15 @@ export function sheetSpills(sources: SpillSources) {
     return { rows: calculated.length, columns: longestRowLength() };
   };
 
-  return { spilledCells, unspilledTables, placeResult, ensureSpillsReaching, spillsPendingReaching, noteCellUndo, settleDeferredTables, sheetExtent };
+  return {
+    spilledCells,
+    unspilledTables,
+    placeResult,
+    ensureSpillsReaching,
+    spillsPendingReaching,
+    spillsMayReach,
+    noteCellUndo,
+    settleDeferredTables,
+    sheetExtent,
+  };
 }

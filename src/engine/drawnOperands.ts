@@ -210,10 +210,14 @@ export function liftedSpreadingDraws(name: string, call: string, lifted: ArrayOp
   return whole !== null && scan.keepsWhole(whole.text) ? [...tables, whole].sort((one, other) => one.start - other.start) : lifted;
 }
 
-/** Functions whose handler reads every argument as a number in written order (mathematical.ts `overNumbers`), stopping
- *  only at one that fails: given numbers before the draw, every element reads it. Other handlers check an argument
- *  before reading the draw, or read later ones first (RATIONAL, VALUETOTEXT, BASE), so they are not listed. */
-const READS_NUMBERS_IN_ORDER: ReadonlySet<string> = new Set(["ROUND", "ROUNDUP", "ROUNDDOWN", "FLOOR", "CEILING", "POWER", "MOD", "TRUNC", "LOG"]);
+/** Functions whose handler reads every argument as a number in written order, stopping only at one that fails
+ *  (mathematical.ts `overNumbers`, more-mathematical.ts `ofNumbers`): given numbers before the draw, every element reads
+ *  it. Other handlers check an argument before reading the draw, or read later ones first (RATIONAL, VALUETOTEXT, BASE),
+ *  so they are not listed. */
+const READS_NUMBERS_IN_ORDER: ReadonlySet<string> = new Set([
+  ...["ROUND", "ROUNDUP", "ROUNDDOWN", "FLOOR", "CEILING", "POWER", "MOD", "TRUNC", "LOG"],
+  ...["QUOTIENT", "MROUND", "COMBIN", "COMBINA", "PERMUT", "ATAN2"],
+]);
 
 /** What `liftedSpreadingDraws` scans a call with: its call names, which names are built in, and whether the call's own
  *  reading keeps a whole argument's drawn value. */

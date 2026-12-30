@@ -27,7 +27,7 @@ function endReference(end: string, context: EvaluatorContext): string {
 
 /** `ends` joined, each call end replaced right to left by its reference as the range operator joins a call's answer: in
  *  a chain naming a sheet every end keeps its own (rangeOperandBrackets.ts). */
-function joinedEnds(ends: readonly string[], references: readonly string[], own: string | null): string {
+export function joinedEnds(ends: readonly string[], references: readonly string[], own: string | null): string {
   const starts = ends.map((_, at) => ends.slice(0, at).reduce((length, end) => length + end.length + RANGE_OPERATOR.length, 0));
   return ends.reduceRight((text, end, at) => {
     const [reference = end, start = 0] = [references[at], starts[at]];
