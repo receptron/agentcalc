@@ -250,11 +250,14 @@ function cellFormulaAnswersAlike(evaluator: EvaluatorContext | undefined): boole
   return alike;
 }
 
-/** Whether a cell's formula `body` may have its chains read: it answers alike each time, uses no defined name of
- *  `names` (one may draw, or hide behind a LET binding the scan reads as plain), writes at most one range operator
- *  beside a call and calls nothing back: a chain one reading resolves and another cannot follow would be read apart. */
-function cellFormulaReadsChains(body: string, names: NameScope | undefined): boolean {
-  if (body.trim() === "" || !answersAlikeEachTime(body) || rangeOperatorsBesideCalls(body) > 1 || callsBack(body)) return false;
+/** Whether a cell's formula `body` may have its chains read: it is plain (`isPlainCellFormula`) and writes at most one
+ *  range operator beside a call: a chain one reading resolves and another cannot follow would be read apart. */
+const cellFormulaReadsChains = (body: string, names: NameScope | undefined): boolean => isPlainCellFormula(body, names) && rangeOperatorsBesideCalls(body) <= 1;
+
+/** Whether a cell's formula `body` is plain: it answers alike each time, uses no defined name of `names` (one may draw,
+ *  or hide behind a LET binding the scan reads as plain) and calls nothing back. */
+export function isPlainCellFormula(body: string, names: NameScope | undefined): boolean {
+  if (body.trim() === "" || !answersAlikeEachTime(body) || callsBack(body)) return false;
   return names === undefined || withDefinedNames(body, names, CELL_FORM) === body;
 }
 

@@ -14,7 +14,7 @@ import { DEFERRED_CALL } from "./boundNames";
 import { handedForCall, handedForPick } from "./handedArgumentsKept";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
-import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
+import { alikeReferenceOf, isPlainCellFormula, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference, namesMissingSheet } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
@@ -29,7 +29,7 @@ import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
 import { namesHandedAlone, readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { SAMPLERS } from "./streamSeedSlot";
-import { answersAlikeReadAhead } from "./referenceCalls";
+import { answersAlikeReadAhead, ownFormula } from "./referenceCalls";
 import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
 import { answersAnew } from "./answersAlike";
@@ -212,7 +212,22 @@ const passingReader = (
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
+  passesPlainLetsUnread: passesPlainLetsUnread(context),
 });
+
+const LETS_UNREAD = new WeakMap<EvaluatorContext, boolean>();
+// Outside ASCII a LET name may upper-case to a cell or another name, so LET reads it otherwise than its text says.
+const ASCII_FORMULA = /^[\t\n\v\f\r -~]*$/;
+
+/** Whether `context`'s cell formula, as written, is in ASCII and plain (`isPlainCellFormula`): decided once per context. */
+function passesPlainLetsUnread(context: EvaluatorContext): boolean {
+  const known = LETS_UNREAD.get(context);
+  if (known !== undefined) return known;
+  const body = ownFormula(context).replace(/^=/, "");
+  const unread = ASCII_FORMULA.test(body) && isPlainCellFormula(body, context.definedNames);
+  LETS_UNREAD.set(context, unread);
+  return unread;
+}
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,
  *  which a lift over it keeps one value. */

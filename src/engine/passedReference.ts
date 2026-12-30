@@ -19,9 +19,11 @@
  * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
  *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told before the first is
  *   calculated: where the call catches the first's one value, the second.
- * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
- *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
- *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does.
+ * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts): that
+ *   reference, read nowhere, where the reader permits it (`passesPlainLetsUnread`: the cell's own formula is plain).
+ * - Any other such LET, or else the one cell the injected `letReference` reads with its names written in place and its
+ *   choosing calls decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that
+ *   reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
  * evaluated here, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.
@@ -73,6 +75,10 @@ export interface PassingReader {
   /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
    *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
   holdsWrittenValues: (text: string) => boolean;
+  /** Whether a plain LET (plainLetReference.ts) passes its reference unread: the cell's own formula as written is in
+   *  ASCII, draws, samples and reads the clock nowhere, calls only built-ins other than database functions, uses no
+   *  defined name and calls nothing back (chosenArgument.ts `isPlainCellFormula`). */
+  passesPlainLetsUnread: boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -209,9 +215,13 @@ export function endErrorCode(value: FormulaValue | null): string {
   return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;
 }
 
-/** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does. */
+/** LET's plain reference, unread where the reader permits (`passesPlainLetsUnread`); else it, or the reference the LET
+ *  answers written in place, when the LET answers what that reference does. */
 function letPassed(text: string, reader: PassingReader): string | null {
-  const passed = plainLetReference(text, reader.takesLetArguments) ?? reader.letReference(text);
+  const plain = plainLetReference(text, reader.takesLetArguments);
+  // Reading the cell to compare would calculate it, so a cell depending on this formula would loop where the reference written does not.
+  if (plain !== null && reader.passesPlainLetsUnread) return plain;
+  const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
   return answersAgree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
 }
