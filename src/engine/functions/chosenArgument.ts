@@ -221,7 +221,7 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
 /** `reading` with a chosen range chain passing references written as the range it bounds (passingRangeChain.ts), as
  *  the evaluator reads that answer on its own, so the reader reads that range as written there. */
 function withPassedRange(reading: ChosenReading | null, context: FunctionContext): ChosenReading | null {
-  if (reading?.kind !== "argument") return reading;
+  if (reading?.kind !== "argument" || context.holdsChosenRangeChains === true) return reading;
   // A context built from an evaluator's (a LET probe's, a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
   const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));

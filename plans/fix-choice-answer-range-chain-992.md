@@ -33,7 +33,12 @@ Then:
    `chosenOf` (aggregates, `writtenInPlace`, `referenceNamedBy`, `argumentReading`) reads that reference.
 2. `chosenReferenceBy` also looks for the reference of a choice with a passing chain among its arguments; what it finds
    is decided as before (`alikeReferenceOf`, which never decides a drawn call ahead).
-   Anything else reads as on main, the registry's `answersTable` included.
+3. Neither applies where an argument is probed before its function reads it, in a place the function reads only when
+   needed (`readsArgumentWhenNeeded`: an XLOOKUP or FILTER fallback, ISOMITTED): resolving the chain reads its end
+   cells, so a fallback never read would read them, its own cell included. The probe carries
+   `holdsChosenRangeChains`, and the chain reads as on main there.
+
+Anything else reads as on main, the registry's `answersTable` included.
 
 ## Left out
 
@@ -53,7 +58,12 @@ Then:
 - `tests/engine/test_passingRangeChain.ts`: the pure rule in both directions.
 - `tests/engine/test_choiceAnswerRangeChain.ts`: the issue's formulas, each reader against the written range, the
   blank cell kept (also where the written range under a choice writing a drawing call loses it, #613), a drawn
-  decider's draw count, an error-holding catcher's sibling draw, and the left-out forms as on main.
+  decider's draw count, an error-holding catcher's sibling draw, ends unread in a place read only when needed, and the
+  left-out forms as on main.
 - A generated comparison of main, the written form and this branch over passing and non-passing ends, choosing calls,
   readers and A3 values (a number, `#N/A`, text, blank, `#DIV/0!`), answers and draw counts compared whole: no formula
-  that answered as its written form on main answers otherwise here.
+  that answered as its written form on main answers otherwise here. Its scope is those formulas: a chain beside other
+  drawn choices in one call can now answer where the written form does not (with the #978 read-ahead,
+  `SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A2,A3),IF(RAND()<0.5,A1:IFERROR(A3,A3),1))` answers its scripted
+  ranges' sum where the written form answers `#VALUE!`), and a drawing end cell is read before the formula's earlier
+  draws, as main's own top-level catcher reads it (#996).

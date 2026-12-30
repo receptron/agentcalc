@@ -73,6 +73,23 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
       ["=IF(A1=1,IFNA(A3,A3):A1,1)*2", "#VALUE!"],
     ]);
   });
+});
+
+describe("a chosen range chain left as on main", () => {
+  // The formula stands in A4: an end at A4 is its own cell, read only if the fallback is needed.
+  it("reads no end ahead in a place its function reads only when needed", () => {
+    expectAnswers(ROWS, [
+      ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A4,A4),1))", 1],
+      ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:IFNA(A4,A4),1))", 1],
+      ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:LET(x,A4,x),1))", 1],
+      ["=SUM(FILTER(A1:A3,A1:A3>0,IF(TRUE,A1:IFERROR(A4,A4),1)))", 10],
+      ["=ISOMITTED(IF(TRUE,A1:LET(x,A4,x),1))", false],
+      ["=XLOOKUP(1,A1:A3,A1:A3,IF(A4>0,A1:IFERROR(A3,A3),1))", 1],
+      ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A4,A4),INDEX(A1:A3,1)))", 1],
+      ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A4,A4),B1:B2))", 1],
+    ]);
+    expectWritten(ROWS, [["=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A3,A3),1)))", "=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:A3,1)))"]]);
+  });
 
   it("leaves a catcher whose cell holds an error passing nothing, its sibling draw untaken, as on main", () => {
     const counted = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.2, 0.8], () => shown(valueBelow(ERROR_ROWS, formula)));

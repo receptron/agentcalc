@@ -16,6 +16,9 @@ import type { NameScope } from "./definedNameExpansion";
  * Evaluation context for formulas
  */
 export interface EvaluatorContext {
+  /** Set where an argument is probed before its function reads it: a chosen range chain is then read as on main, as
+   *  resolving it reads its end cells ahead (passingRangeChain.ts). */
+  holdsChosenRangeChains?: boolean | undefined;
   getCellValue: (ref: string) => CellValue;
   getRangeValues: (range: string) => CellValue[];
   getRangeValuesRaw?: ((range: string) => CellValue[]) | undefined;

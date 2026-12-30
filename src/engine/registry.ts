@@ -114,6 +114,9 @@ export interface FunctionContext {
   isCellFormula?: boolean | undefined;
   /** The evaluator's context the call is read in, whose names and sheet extents a held reference resolves with. */
   evaluatorContext?: EvaluatorContext | undefined;
+  /** Set where an argument is probed before its function reads it: a chosen range chain is then read as on main, as
+   *  resolving it reads its end cells ahead (passingRangeChain.ts). */
+  holdsChosenRangeChains?: boolean | undefined;
   /** The cell whose formula is being calculated, 0-based; absent outside a sheet (`ROW()`). */
   currentCell?: CellCoordinates | undefined;
   /** The name of the sheet that cell is on. */

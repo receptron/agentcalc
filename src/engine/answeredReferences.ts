@@ -242,7 +242,8 @@ function blankAnswerFor(name: string, context: EvaluatorContext): BlankAnswer | 
  *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
 function chosenReferenceBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
   const call = callParts(text);
-  if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayAnswerReference)) return null;
+  const mayAnswer = context.holdsChosenRangeChains === true ? mayNameReference : mayAnswerReference;
+  if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayAnswer)) return null;
   const reference = referenceOf(text);
   return reference === null || !isSoleReference(reference) ? null : reference;
 }
@@ -322,7 +323,8 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
 /** A function's argument, a choosing call that answers a reference handed over as that reference, as
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function handedArgument(name: string, place: number, arg: string, context: EvaluatorContext): string {
-  return referenceAnsweredBy(arg, context, true) ?? slicedArgument(name, place, arg, context) ?? arg;
+  const probing = readsArgumentWhenNeeded(name, place) ? { ...context, holdsChosenRangeChains: true } : context;
+  return referenceAnsweredBy(arg, probing, true) ?? slicedArgument(name, place, arg, context) ?? arg;
 }
 
 /** A slice at `place` handed over as its reference, unless the function reads that place only when it needs it. */
