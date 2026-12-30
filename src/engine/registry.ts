@@ -81,8 +81,8 @@ export interface FunctionContext {
   /** The table the evaluator read for an argument at a range place, for its error, kept or not; undefined where it read none. */
   readAheadTableOf?: ((arg: string) => CellValue[][] | undefined) | undefined;
   /** The table the evaluator read once for an argument at a range place, for its error, where that reading drew nothing,
-   *  and its text reads again alike (rereadValueText.ts: numbers, operators and a few calls, no reference or text), so
-   *  reading the argument again answers it; undefined anywhere else. */
+   *  its text reads again alike (rereadValueText.ts: numbers, operators and a few calls, no reference or text) and only
+   *  the call's first argument writes it alike besides, so reading the argument again answers it; undefined elsewhere. */
   undrawnReadAheadTableOf?: ((arg: string) => CellValue[][] | undefined) | undefined;
   /** A range's numbers as `getRangeValues` reads them, or a call's table's numbers with its blank elements
    *  left out rather than read as 0 (COUNT). */

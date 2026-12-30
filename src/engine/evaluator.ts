@@ -653,7 +653,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
         keptTableOf: keptTableIn(ranges, args),
         readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
-        undrawnReadAheadTableOf: undrawnReadAheadTableIn(rangePlaceReads),
+        undrawnReadAheadTableOf: undrawnReadAheadTableIn(rangePlaceReads, args),
         getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
         evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
         evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),

@@ -79,7 +79,7 @@ export const isOneValueLookupArray = (range: string): boolean =>
 
 /** The table the call `range` answers; a one value the evaluator read ahead for its error stands for it, as reading it
  *  again would calculate it again, a Database call's draws or a chart included, which the evaluator keeps no value for.
- *  A reading that drew nothing stands for it where another argument is written alike too, as that one reads alike. */
+ *  A reading that drew nothing stands for it where the lookup value is written alike too, as that one reads alike. */
 const calledGrid = (context: FunctionContext, range: string, read: (call: string) => CellValue[][]): CellValue[][] =>
   (isOneValueLookupArray(range) ? (context.readAheadTableOf?.(range) ?? context.undrawnReadAheadTableOf?.(range)) : undefined) ?? read(range);
 

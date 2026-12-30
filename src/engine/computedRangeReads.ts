@@ -378,15 +378,21 @@ const REREAD_CALLS: ReadonlySet<string> = new Set([...NUMERIC_CALLS, "LEN", "N",
 
 const isRereadCall = (name: string): boolean => REREAD_CALLS.has(name) && functionRegistry.isBuiltIn(name);
 
+/** Whether `arg` is written alike by no other argument but the call's first, which a lookup reads after its range places
+ *  are read ahead, so reusing the reading leaves its draws and charts where the same call with them bound by LET does. */
+const alikeOnlyFirst = (args: readonly string[], arg: string): boolean =>
+  args.filter((written, place) => place > 0 && keptKey(written) === keptKey(arg)).length <= 1;
+
 /** The table read ahead for an argument whose reading drew nothing, blank elements kept: only where that text was read
- *  once for the call, no draw was counted and `readsAgainAlike` permits it, so reading it again, at its place or where
- *  another argument writes it alike, answers this value. A reading that drew stands only for its own place
- *  (`readAheadTableIn`). */
+ *  once for the call, no draw was counted, `readsAgainAlike` permits it, and only the call's first argument writes it
+ *  alike besides (`alikeOnlyFirst`), so reading it again, at its place or there, answers this value. A reading that drew
+ *  stands only for its own place (`readAheadTableIn`). */
 export const undrawnReadAheadTableIn =
-  (reads: ReadonlyMap<string, readonly RangePlaceRead[]>) =>
+  (reads: ReadonlyMap<string, readonly RangePlaceRead[]>, args: readonly string[]) =>
   (arg: string): CellArray | undefined => {
     const read = soleRead(reads, arg);
-    return read === undefined || read.drew || !readsAgainAlike(arg, isRereadCall) ? undefined : grid(read.value);
+    const permitted = read !== undefined && !read.drew && alikeOnlyFirst(args, arg) && readsAgainAlike(arg, isRereadCall);
+    return permitted ? grid(read.value) : undefined;
   };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });

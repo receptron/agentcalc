@@ -157,6 +157,8 @@ describe("the chart a cell shows", () => {
       [`=IF(XMATCH(${CHART},${CHART},LEN(SPARKLINE({3,4}))),"",0)`, `=LET(e,${CHART},f,${CHART},IF(XMATCH(e,f,LEN(SPARKLINE({3,4}))),"",0))`],
     ];
     pairs.forEach(([formula = "", bound = ""]) => assert.deepEqual(shownChart(formula), shownChart(bound), formula));
+    // Written alike only by an unused fallback, the lookup array is read again after the lookup value's chart, as on main.
+    assert.deepEqual(shownChart('=XLOOKUP(LEN(SPARKLINE({3,4})),LEN(SPARKLINE({1,2})),{""},LEN(SPARKLINE({1,2})))'), [[1, 2]]);
     assert.deepEqual(shownChart(pairs[0]?.[0] ?? ""), [[3, 4]]);
   });
 });
@@ -180,29 +182,39 @@ describe("the declined pick of an aggregate (left as on main)", () => {
 const noted = (text: string, readings: readonly (readonly [FormulaValue, boolean])[]): Map<string, RangePlaceRead[]> =>
   new Map([[text, readings.map(([value, drew]) => ({ value, drew }))]]);
 
+// A lookup's value and array written alike.
+const ARGS = ["SPARKLINE({1})", "SPARKLINE({1})"];
+
 describe("undrawnReadAheadTableIn", () => {
   it("answers a value read once without a draw, its text bracketed or not", () => {
-    assert.deepEqual(undrawnReadAheadTableIn(noted("SPARKLINE({1})", [[5, false]]))("(SPARKLINE({1}))"), [[5]]);
-    assert.deepEqual(undrawnReadAheadTableIn(noted("SUM(1)", [[[[1, 2]], false]]))("SUM(1)"), [[1, 2]]);
+    assert.deepEqual(undrawnReadAheadTableIn(noted("SPARKLINE({1})", [[5, false]]), ["2", "(SPARKLINE({1}))"])("(SPARKLINE({1}))"), [[5]]);
+    assert.deepEqual(undrawnReadAheadTableIn(noted("SUM(1)", [[[[1, 2]], false]]), ARGS)("SUM(1)"), [[1, 2]]);
   });
 
   it("answers nothing for a reading that drew, a text read twice or not read", () => {
-    assert.equal(undrawnReadAheadTableIn(noted("SPARKLINE({1})", [[5, true]]))("SPARKLINE({1})"), undefined);
+    assert.equal(undrawnReadAheadTableIn(noted("SPARKLINE({1})", [[5, true]]), ARGS)("SPARKLINE({1})"), undefined);
     assert.equal(
       undrawnReadAheadTableIn(
         noted("SPARKLINE({1})", [
           [5, false],
           [5, false],
         ]),
+        ARGS,
       )("SPARKLINE({1})"),
       undefined,
     );
-    assert.equal(undrawnReadAheadTableIn(new Map())("SPARKLINE({1})"), undefined);
+    assert.equal(undrawnReadAheadTableIn(new Map(), ARGS)("SPARKLINE({1})"), undefined);
+  });
+
+  it("answers nothing where an argument other than the first writes the text alike too", () => {
+    const read = noted("SPARKLINE({1})", [[5, false]]);
+    assert.equal(undrawnReadAheadTableIn(read, ["2", "SPARKLINE({1})", "1", "(SPARKLINE({1}))"])("SPARKLINE({1})"), undefined);
+    assert.deepEqual(undrawnReadAheadTableIn(read, ["(SPARKLINE({1}))", "SPARKLINE({1})", "1"])("SPARKLINE({1})"), [[5]]);
   });
 
   it("answers nothing for a text that may answer otherwise when read again", () => {
     ["DSUM(A1:B4,2,C1:C2)", "A1+0", "TICK(1)", 'LEN("5-Jul")', "5&-7"].forEach((text) =>
-      assert.equal(undrawnReadAheadTableIn(noted(text, [[5, false]]))(text), undefined, text),
+      assert.equal(undrawnReadAheadTableIn(noted(text, [[5, false]]), [text])(text), undefined, text),
     );
   });
 });

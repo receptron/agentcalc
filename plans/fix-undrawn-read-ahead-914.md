@@ -18,8 +18,10 @@ no cell to count against. `undrawnReadAheadTableIn` (computedRangeReads.ts) answ
 read once for the call, no draw was counted, and `readsAgainAlike` (rereadValueText.ts, pure) permits the text: written
 only of numbers, array constants of numbers, operators, logical words and calls to `LEN`, `N`, `SPARKLINE`, `XMATCH` and
 the calls a permitted LET may write (`NUMERIC_CALLS`). Such a text reads no cell, name, workbook function, clock or text
-(no string literal or `&`, which may read as a date in the year a read sees), so reading it again, at its place or where
-another argument writes it alike, answers this value.
+(no string literal or `&`, which may read as a date in the year a read sees), and no argument but the call's first writes
+it alike besides (a lookup reads its value after the range places are read ahead), so reading it again, at its place or
+there, answers this value and leaves draws and charts where the LET form does. An unused fallback written alike
+(`XLOOKUP(B,A,{""},A)`) keeps main's reading.
 
 - `calledGrid` (lookupReading.ts) searches a one-value lookup array by `readAheadTableOf`, else by this value.
 - `sizeHandler` (lookup.ts) sizes an argument as one cell only where its value is that one reading and the reading is
