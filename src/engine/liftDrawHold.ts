@@ -72,7 +72,7 @@ const isHeldOperand = (operand: ArrayOperand, read: LiftRead, spans: readonly Ar
 
 // What may stand next to a held operand, spaces aside: a space or bracket after a value reads it as a call or an intersection.
 const BEFORE_HELD: ReadonlySet<string> = new Set(["(", ",", "+", "-", "*", "/", "^", "&", "=", "<", ">"]);
-const AFTER_HELD: ReadonlySet<string> = new Set([")", ",", "+", "-", "*", "/", "^", "&", "=", "<", ">", "%"]);
+const AFTER_HELD: ReadonlySet<string> = new Set([")", ",", "+", "-", "*", "/", "^", "&", "=", "<", ">"]);
 
 /** Whether `operand` stands in `call` between an opening bracket, a comma or an operator and a closing bracket, a comma
  *  or an operator, so its held value is read as LET's bound name is. */

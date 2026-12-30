@@ -146,6 +146,23 @@ describe("a catcher lifted over several calls", () => {
     assert.deepEqual(drawn(lifted), drawn(bound));
   });
 
+  it("holds a drawing call beside each bracket, comma and operator, as the LET form", () => {
+    const operators = ["+", "-", "*", "/", "^", "&", "=", "<", ">"];
+    const written = [
+      ...operators.flatMap((operator) => [`IFNA(2${operator}X,0)`, `IFNA(X${operator}2,0)`]),
+      "IfNa(1/X%,0)",
+      "IFNA((X)/2,0)",
+      "IFERROR(1/0,X*2)",
+      "IFERROR(X,Y*2)",
+      "IFERROR(X/0,Y)",
+    ];
+    written.forEach((form) => {
+      const formula = `=${form.replaceAll(/[XY]/g, "RANDARRAY(1)")}`;
+      const bound = `=LET(h,RANDARRAY(1),k,RANDARRAY(1),${form.replaceAll("X", "h").replaceAll("Y", "k")})`;
+      assert.deepEqual(drawn(formula), form.includes("Y") ? drawn(bound) : drawn(`=LET(h,RANDARRAY(1),${form.replaceAll("X", "h")})`), formula);
+    });
+  });
+
   it("holds a drawing call standing after a constant operand, as the LET form", () =>
     assert.deepEqual(drawn("=IFNA({#N/A},RANDARRAY(1)*2)"), drawn("=LET(h,RANDARRAY(1),IFNA({#N/A},h*2))")));
 
