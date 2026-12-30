@@ -32,8 +32,8 @@ Then a permitted reader (SUM, AVERAGE, MIN, MAX, COUNT, AND, OR, XOR; chosenRang
 passing chain as the reference the evaluator resolves it to on its own (`resolveChoiceRanges`), where that is one plain
 reference and the argument answers alike each time it is evaluated: it calls only built-ins and writes no drawing,
 sampling or clock name anywhere outside its literals (`writesDrawingName`), and writes no other name it does
-not call than a cell, a sheet, a number, a logical or one a LET or LAMBDA binds (`writesOnlyPlainNames`: a workbook
-function handed by name may answer anew), decided once on the whole
+not call than a logical, or a cell, a sheet, a number or a LET- or LAMBDA-bound name that no function answers to
+(`writesOnlyPlainNames`: a function handed by name may answer anew, however it is spelled or bound), decided once on the whole
 argument the reader was handed and kept for every choice inside it (`chainReadingFor`) (`aggregateChosenOf`, chosenArgument.ts).
 The evaluator marks the context of a permitted function it calls (`readsChosenRangeChains`); a function handing its
 context to another (SUBTOTAL, AGGREGATE) keeps its own mark. `chosenOf` itself, and so every probe of an argument
@@ -65,6 +65,8 @@ The registry's `answersTable` reads as on main too.
 - A calculated or drawing catcher end (`A1:IFERROR(1/0,A3)`, `A1:IFERROR(RAND()/0,A3)`): as on main (#991).
 - IF, CHOOSE, INDEX and other choice or reference-call ends inside a choice's answer (`IF(TRUE,A1:IF(TRUE,A3),1)`):
   as on main, filed separately.
+- An argument spelled with an absolute reference (`A$3`), a quoted sheet name or a leading-dot number (`.5`): the name
+  scan does not read those as plain, so they read as on main.
 - A chain of three operands or more (`A1:IFERROR(A3,A3):A2`): resolved here to no one reference, and read as a table it
   loses its blank cells.
 - A call lifted over the choice (`ABS(IF(TRUE,A1:IFERROR(A3,A3),1))`): the registry reads a formula's shape from its

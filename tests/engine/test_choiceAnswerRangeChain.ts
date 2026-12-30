@@ -28,13 +28,13 @@ const expectWritten = (rows: StoredCellValue[][], pairs: readonly (readonly [str
   pairs.forEach(([formula, written]) => assert.deepEqual(shown(valueBelow(rows, formula)), shown(valueBelow(rows, written)), formula));
 
 /** A workbook function answering 1, 2, … on each call, counted from its own `calls`. */
-function ticking(counter: { calls: number }): FunctionDefinition {
-  return { name: "TICK", minArgs: 1, maxArgs: 2, handler: () => (counter.calls += 1) };
+function ticking(name: string, counter: { calls: number }): FunctionDefinition {
+  return { name, minArgs: 1, maxArgs: 2, handler: () => (counter.calls += 1) };
 }
 
-const ticked = (formula: string): { answer: CellValue; calls: number } => {
+const ticked = (formula: string, name = "TICK"): { answer: CellValue; calls: number } => {
   const counter = { calls: 0 };
-  const answer = functionRegistry.withOverlay(new Map([["TICK", ticking(counter)]]), () => shown(valueBelow(ROWS, formula)));
+  const answer = functionRegistry.withOverlay(new Map([[name, ticking(name, counter)]]), () => shown(valueBelow(ROWS, formula)));
   return { answer, calls: counter.calls };
 };
 
@@ -61,6 +61,8 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
       ["=COUNT(SWITCH(1,1,A1:LET(x,A3,y,x,y)))", "=COUNT(SWITCH(1,1,A1:A3))"],
       ["=SUM(IF(A1=1,S!A1:IFERROR(S!A3,S!A3),1))", "=SUM(IF(A1=1,S!A1:S!A3,1))"],
       ["=ROWS(IFS(TRUE,A1:IFERROR(A3,A3)))", "=ROWS(IFS(TRUE,A1:A3))"],
+      ["=SUM(IFS(TRUE,A1:IFERROR(A3,A3)))", "=SUM(IFS(TRUE,A1:A3))"],
+      ["=SUM(IFNA(NA(),A1:IFERROR(A3,A3)))", "=SUM(IFNA(NA(),A1:A3))"],
     ]);
     expectWritten(BLANK_ROWS, [["=COUNT(IF(TRUE,A1:IFERROR(A3,A3),1))", "=COUNT(IF(TRUE,A1:A3,1))"]]);
   });
@@ -99,7 +101,9 @@ describe("a chosen range chain left as on main", () => {
     ]);
     expectWritten(ROWS, [["=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A3,A3),1)))", "=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:A3,1)))"]]);
   });
+});
 
+describe("a chosen range chain left as on main for other arguments and readers", () => {
   // A call lifted over the aggregate evaluates it again, so a resolved chain would add up two decisions of one draw.
   it("reads a choice a draw or the clock decides as on main", () => {
     const counted = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.2, 0.8], () => shown(valueBelow(ROWS, formula)));
@@ -112,6 +116,11 @@ describe("a chosen range chain left as on main", () => {
       counted("=SUM(IFERROR(OR(IF(RAND()<0.5,IF(TRUE,A1:LET(x,A3,x+0),1),A1:LET(x,A3,x+0)))+A1:A2,20))"),
     );
     expectAnswers(ROWS, [["=SUM(IF(NOW()>0,A1:LET(x,A3,x),1))", "#VALUE!"]]);
+    // Spellings the name scan does not read as plain: an absolute reference, a leading-dot number.
+    expectAnswers(ROWS, [
+      ["=SUM(IF(TRUE,A1:IFERROR(A$3,A$3),1))", "#VALUE!"],
+      ["=SUM(IF(.5<1,A1:IFERROR(A3,A3),1))", "#VALUE!"],
+    ]);
   });
 
   // Each filters, counts from the text or reads another argument first: none is a permitted reader.
@@ -130,6 +139,9 @@ describe("a chosen range chain left as on main", () => {
   // A workbook function handed by name may answer anew, so a lift deciding the choice again reads as on main.
   it("reads a choice a workbook function handed by name decides as on main", () => {
     assert.deepEqual(ticked("=SUM(IFERROR(SUM(IF(REDUCE(1,{1},TICK)=1,A1:IFERROR(A3,A3),1))+A1:A2,20))+TICK(1)"), { answer: 26, calls: 3 });
+    assert.deepEqual(ticked("=SUM(IFERROR(SUM(IF(REDUCE(1,{1},ABC1)=1,A1:IFERROR(A3,A3),1))+A1:A2,20))+ABC1(1,1)", "ABC1"), { answer: 26, calls: 3 });
+    const C = "A1:IFERROR(A3,A3)";
+    assert.deepEqual(ticked(`=SUM(IFERROR(SUM(IF(LET(x,REDUCE(1,{1},TICK),TICK,1,x)=2,${C},${C}))+A1:A2,20))+TICK(1,1)`), { answer: 45, calls: 5 });
     assert.deepEqual(
       ticked("=SUM(IFERROR(OR(IF(REDUCE(1,{1},TICK)=1,A1:IFERROR(A3,A3),1))+A1:A2,20))+TICK(1)"),
       ticked("=SUM(IFERROR(OR(IF(REDUCE(1,{1},TICK)=1,A1:LET(x,A3,x+0),1))+A1:A2,20))+TICK(1)"),

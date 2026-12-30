@@ -31,21 +31,31 @@ function nextCharacter(blanked: string, end: number): string {
   return NEXT_SIGNIFICANT.exec(blanked)?.[1] ?? "";
 }
 
+/** What the registry knows of a name: whether it is a built-in, and whether any function, a workbook one included,
+ *  answers to it. */
+export interface FunctionNames {
+  isBuiltIn: (name: string) => boolean;
+  isFunction: (name: string) => boolean;
+}
+
 /** Whether the name run `run` at `at` is one a reader may meet in an argument answering alike: a built-in it calls, a
- *  sheet's name, a cell, a number, a logical, or a name a LET or LAMBDA around it binds. */
-function isPlainName(blanked: string, run: string, at: number, scopes: readonly BindingScope[], isBuiltIn: (name: string) => boolean): boolean {
+ *  logical, or, when no function answers to it (so it cannot be handed on as one, whatever binds or spells it), a sheet's
+ *  name, a cell, a number or a name a LET or LAMBDA around it binds. */
+function isPlainName(blanked: string, run: string, at: number, scopes: readonly BindingScope[], names: FunctionNames): boolean {
   // A text literal is blanked in place to underscores between its quotes.
-  if (blanked[at - 1] === '"') return true;
+  if (blanked[at - 1] === '"' || LOGICAL_NAME.test(run)) return true;
+  const upper = run.toUpperCase();
   const next = nextCharacter(blanked, at + run.length);
-  if (next === "(") return isBuiltIn(run.toUpperCase());
+  if (next === "(") return names.isBuiltIn(upper);
+  if (names.isFunction(upper)) return false;
   if (next === "!" || STARTS_WITH_DIGIT.test(run)) return true;
-  return CELL_NAME.test(run) || LOGICAL_NAME.test(run) || isBoundAt(scopes, run.toUpperCase(), at);
+  return CELL_NAME.test(run) || isBoundAt(scopes, upper, at);
 }
 
 /** Whether every name `text` writes outside its literals is a plain one (`isPlainName`); anything else, such as a
  *  workbook function handed by name or a defined name, may answer anew. */
-export function writesOnlyPlainNames(text: string, isBuiltIn: (name: string) => boolean): boolean {
+export function writesOnlyPlainNames(text: string, names: FunctionNames): boolean {
   const blanked = blankedLiterals(text);
   const scopes = bindingScopes(text);
-  return Array.from(blanked.matchAll(NAME_RUN)).every((match) => isPlainName(blanked, match[0], match.index ?? 0, scopes, isBuiltIn));
+  return Array.from(blanked.matchAll(NAME_RUN)).every((match) => isPlainName(blanked, match[0], match.index ?? 0, scopes, names));
 }

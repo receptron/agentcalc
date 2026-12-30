@@ -142,6 +142,7 @@ const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
 const ADJACENT_CALLED_NAME = /^([A-Z][\w.]*)\(/i;
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+const FUNCTION_NAMES = { isBuiltIn, isFunction: (name: string): boolean => functionRegistry.get(name) !== undefined };
 
 const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn);
 
@@ -150,7 +151,7 @@ const readAheadAlike = (text: string): boolean => answersAlikeReadAhead(text, bl
 /** Whether `text` answers alike each time it is evaluated: it calls only built-ins, writes no drawing, sampling or
  *  clock name anywhere (`REDUCE(1,{100},RANDBETWEEN)`), and writes no name it does not call other than a reference, a
  *  logical or one a LET binds (`REDUCE(1,{1},TICK)`, a workbook function handed by name). */
-const answersAlikeEachTime = (text: string): boolean => evaluatedAlike(text) && !writesDrawingName(text) && writesOnlyPlainNames(text, isBuiltIn);
+const answersAlikeEachTime = (text: string): boolean => evaluatedAlike(text) && !writesDrawingName(text) && writesOnlyPlainNames(text, FUNCTION_NAMES);
 
 type Pick = (args: string[], context: FunctionContext) => string | null;
 

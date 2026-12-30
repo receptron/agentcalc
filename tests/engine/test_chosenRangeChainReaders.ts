@@ -40,9 +40,13 @@ describe("writesDrawingName", () => {
 });
 
 describe("writesOnlyPlainNames", () => {
-  const isBuiltIn = (name: string): boolean => ["IF", "IFERROR", "LET", "SUM", "REDUCE", "CHOOSE", "LAMBDA"].includes(name);
+  const BUILT_INS = ["IF", "IFERROR", "LET", "SUM", "REDUCE", "CHOOSE", "LAMBDA", "TRUE", "FALSE"];
+  const names = {
+    isBuiltIn: (name: string): boolean => BUILT_INS.includes(name),
+    isFunction: (name: string): boolean => [...BUILT_INS, "TICK", "ABC1"].includes(name),
+  };
 
-  it("permits built-in calls, cells, sheets, numbers, logicals and names a LET or LAMBDA binds", () => {
+  it("permits built-in calls, cells, sheets, numbers, logicals and names a LET or LAMBDA binds that no function answers to", () => {
     [
       "IF(TRUE,A1:IFERROR(A3,A3),1)",
       "IF(A1=1,S!A1:IFERROR(S!A3,S!A3),1)",
@@ -51,12 +55,12 @@ describe("writesOnlyPlainNames", () => {
       'IF(A1="TICK",A1,1)',
       "IF(REDUCE(0,{1},LAMBDA(a,b,a+b))>0,A1,1)",
       "",
-    ].forEach((text) => assert.equal(writesOnlyPlainNames(text, isBuiltIn), true, text));
+    ].forEach((text) => assert.equal(writesOnlyPlainNames(text, names), true, text));
   });
 
-  it("refuses a name handed by name, a workbook call, a defined name, or a LET name used outside its call", () => {
+  it("refuses a function handed by name, cell-shaped or bound by a later LET name, a workbook call, a defined name, or a LET name used outside its call", () => {
     ["IF(REDUCE(1,{1},TICK)=1,A1,1)", "IF(TICK(1)=1,A1,1)", "IF(Rate>0,A1,1)", "IF(LET(x,1,x)+x>0,A1,1)", "IF(ABCD1>0,A1,1)"].forEach((text) =>
-      assert.equal(writesOnlyPlainNames(text, isBuiltIn), false, text),
+      assert.equal(writesOnlyPlainNames(text, names), false, text),
     );
   });
 });
