@@ -44,3 +44,6 @@ refused, where Excel, comparing by its simple mapping, may accept it.
 bindable name's matched form is never reserved and nothing else is refused; the issue's formulas are `#NAME?` and pass no
 reference; `ǰ`, `ıa` stay bound; the defined name is refused; generated names in LET answer their binding or `#NAME?` as
 `isValidName` says.
+
+`tests/engine/test_letUnionProbeOnce.ts` bound `falſe` to capture a written FALSE; those formulas are now `#NAME?`, and
+the union probe still treats them as possibly answering a union.
