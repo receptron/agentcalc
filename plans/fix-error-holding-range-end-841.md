@@ -21,8 +21,13 @@ is now the call's answer whatever its cells hold:
   a plain reference, where it does. Neither is read for errors any more.
 - A calculated first argument with a one-cell or written-values range fallback: the fallback where the call catches
   the first's one value, without reading the fallback.
-- LET: kept only where the LET answers what its reference does (`answersAgree`), which now reads each cell as IFERROR
-  reads it (a number that is not finite as #NUM!) and lets errors of one code agree, as equal values already did.
+- LET with plain references only (`plainLetReference`): kept where the LET answers what its reference does, now by
+  `answersAgreeErrorsIncluded`, which reads each cell as IFERROR reads it (a number that is not finite as #NUM!) and
+  lets errors of one code agree. Such a LET answers its reference by its writing alone, so an equal error is the
+  reference's own.
+- A LET deciding a call (`letReference`) keeps main's `answersAgree`, no error agreeing: there the LET's error may be
+  a call's own (an inner spaced `LET (…)`, an IF / IFS / SWITCH given a count it does not take) and equal the cell's
+  by chance (review round 2; the third finding on this rule, so the rule was narrowed rather than patched).
 - Each form is a call only with its name written against its bracket (`adjacentCallParts`): a spaced name
   (`LET (x,A1,A3)`) is no call to the evaluator, and with equal errors agreeing its own error could otherwise pass the
   cell it would name. Spaced catchers passed a reference on main; they now read as the evaluator reads them.
@@ -32,6 +37,7 @@ Anything outside the permitted forms reads as before.
 
 - #982: the LET agreement check and the catch decision read the cell, so a cell depending on the formula loops
   where the written reference does not (as on main, error or not).
+- #984: a LET deciding a choice whose decided cell holds an error still answers the error.
 - #983: a catcher range end inside an outer call's deciding argument loses the range's spill (as on main for an
   error-free cell).
 

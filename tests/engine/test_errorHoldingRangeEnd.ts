@@ -39,8 +39,6 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
       ["=ROWS(IFERROR(1/0,B3):A5)", "=ROWS(B3:A5)"],
       ["=ROWS(IFERROR(RAND()/0,B3):A5)", "=ROWS(B3:A5)"],
       ["=ROWS(IFERROR(A1/0,B3):A5)", "=ROWS(B3:A5)"],
-      ["=ROWS(LET(x,IFNA(B3,A1),x):A5)", "=ROWS(B3:A5)"],
-      ["=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)", "=ROWS(B3:A5)"],
       ["=ROWS(IFNA(B3,A1):IFNA(NA(),A2))", "=ROWS(B3:A2)"],
       ["=ISREF(LET(x,B3,x):A5)", "=ISREF(B3:A5)"],
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
@@ -54,6 +52,17 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
       ["=ROWS(IFERROR (A1,A3):A4)", "=IFERROR (A1,A3)"],
       ["=ROWS(IFNA (A1,A3):A4)", "=IFNA (A1,A3)"],
     ].forEach(([formula = "", alone = ""]) => assert.deepEqual(valueBelow(twoErrors, formula), valueBelow(twoErrors, alone), formula));
+  });
+
+  it("reads a LET deciding a call as before where the cell it decides holds an error, the LET's error perhaps the call's own", () => {
+    // A3 holds IF's argument-count error, as an IF of three arguments past its test would; A1 and A2 hold numbers.
+    const countError: StoredCellValue[][] = [[1], [2], ["=IF(1,2,3,4)"], [4]];
+    ["IF(TRUE,A3,A1,A2)", "IFS(TRUE,A3,FALSE)", "SWITCH(1,A3)"].forEach((call) =>
+      assert.deepEqual(valueBelow(countError, `=ROWS(LET(x,${call},x):A4)`), valueBelow(countError, `=LET(x,${call},x)`), call),
+    );
+    const twoErrors: StoredCellValue[][] = [["=1/0"], [2], ["=1/0"], [4]];
+    assert.deepEqual(valueBelow(twoErrors, "=ROWS(LET(x,A2,LET (y,A1,A3)):A4)"), valueBelow(twoErrors, "=LET(x,A2,LET (y,A1,A3))"));
+    ["=ROWS(LET(x,IFNA(B3,A1),x):A5)", "=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)"].forEach((formula) => assert.equal(shownBelow(formula), "#DIV/0!", formula));
   });
 
   it("still reads the error where the range's cells are read", () => {

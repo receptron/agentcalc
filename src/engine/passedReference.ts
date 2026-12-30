@@ -15,8 +15,9 @@
  *   catches the first's one value, the second.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
  *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
- *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does.
- * A reference passed is the call's answer whatever its cells hold: an error in them is read only where the range's
+ *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does:
+ *   holding an error, only the plain reference passes, since a decided LET's error may come from a call in it.
+ * A reference a catcher or a plain-reference LET passes is the call's answer whatever its cells hold: an error in them is read only where the range's
  * cells are (`ROWS(IFNA(B3,A1):A5)` is `ROWS(B3:A5)` beside B3 holding #DIV/0!), as an IF in the call's place reads it.
  * Each is a call only with its name written against its bracket: `IFERROR (B2,1)` is a name, no call, as the evaluator
  * reads it. Neither is followed when an argument is a reference to a sheet the workbook does not have.
@@ -27,7 +28,7 @@
  */
 
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
-import { answersAgree } from "./answersAgree";
+import { answersAgree, answersAgreeErrorsIncluded } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
 import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
@@ -135,11 +136,14 @@ export function endErrorCode(value: FormulaValue | null): string {
   return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;
 }
 
-/** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does. */
+/** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does:
+ *  an error included only for the plain reference, which the LET answers by its writing alone. */
 function letPassed(text: string, reader: PassingReader): string | null {
-  const passed = plainLetReference(text, reader.takesLetArguments) ?? reader.letReference(text);
+  const plain = plainLetReference(text, reader.takesLetArguments);
+  const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
-  return answersAgree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
+  const agree = plain === null ? answersAgree : answersAgreeErrorsIncluded;
+  return agree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
 }
 
 /** The reference the IFERROR, IFNA or LET call `text` passes through, as written; null for any other text and
