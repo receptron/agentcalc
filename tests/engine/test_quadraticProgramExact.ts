@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { exactSolution, nearestDouble, type Rational } from "./exactRational.ts";
-import { box, mappedAnswer, none, zero } from "./quadraticProgramFixtures.ts";
+import { box, mappedAnswer, none, roundedVertex, zero } from "./quadraticProgramFixtures.ts";
 import { certifiedOptimum, constraintRows, exactObjective, exactOptimum, shiftedOptimum, subsetsUpTo } from "./quadraticProgramExact.ts";
 import { answerFaults, checkAgainstExact, feasibilityFaults, GENERATED_CHECKS } from "./quadraticProgramVerdict.ts";
 
@@ -442,40 +442,6 @@ describe("the generated programs whose answers a rounded step left beside an opt
     checkAgainstExact(problem, mappedAnswer(problem), "QUADPROG's answer");
   });
 });
-
-/** QUADPROG_SEED=925807: five rows fix the optimum (−2, −2, 1, 1, 0) through an ill-conditioned system. */
-const roundedVertex: QuadraticProgramSpec = {
-  q: [
-    [29, 3, -1, -13, 9],
-    [3, 18, 9, -12, 9],
-    [-1, 9, 54, 21, 15],
-    [-13, -12, 21, 26, -3],
-    [9, 9, 15, -3, 9],
-  ],
-  c: [4, 4, 1, -2, 4],
-  inequalities: {
-    coefficients: [
-      [0, -5, 5, -1, -1],
-      [5, 3, 5, -3, -2],
-      [-3, 2, 2, 0, 5],
-    ],
-    rhs: [14, -14, 4],
-  },
-  equalities: {
-    coefficients: [
-      [3, -4, -5, 0, -1],
-      [-1, 0, 4, -1, 3],
-    ],
-    rhs: [-3, 5],
-  },
-  bounds: [
-    { lower: -3, upper: -1 },
-    { lower: -4, upper: 0 },
-    { lower: -1, upper: 3 },
-    { lower: 0, upper: 3 },
-    { lower: -2, upper: 2 },
-  ],
-};
 
 /** QUADPROG_SEED=548, first program: x₀ ≤ 1 and 3·x₀ + x₁ = 5 meet at the optimum (1, 2). */
 const pastBound: QuadraticProgramSpec = {
