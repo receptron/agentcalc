@@ -331,7 +331,7 @@ const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolea
 /** Whether `call` is lifted over an array, one cell included: for a choosing function only a deciding operand counts,
  *  since a scalar decision answers its chosen argument whole and the unused arms are never read (registry.ts). */
 function liftsOverArray(call: string, operands: ArrayOperand[], tables: OperandTable[]): boolean {
-  if (!holdsArray(tables) || !permitsOneCellLift(call)) return false;
+  if (!holdsArray(tables) || !permitsOneCellLift()) return false;
   const name = call.slice(0, call.indexOf("(")).trim();
   if (!answersChosenArgument(name)) return true;
   const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));

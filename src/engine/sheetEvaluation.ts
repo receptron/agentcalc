@@ -3,6 +3,7 @@
  * and a cell formula's answer with why its table cannot spill.
  */
 import { enterCellFormula } from "./drawingOffsetBase";
+import { enterOneCellLiftFormula } from "./oneCellLiftPermitted";
 import { isPermittedOffsetFormula } from "./permittedOffsetFormula";
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
 import type { CellValue, FormulaValue, RowHiding, SourceCell, SpreadsheetCell } from "./types";
@@ -200,6 +201,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     // Both the written source and the formula as evaluated must permit it, so no rewrite ahead changes what was permitted;
     // the cell's calculation ends it (cellFormulaDepth).
     enterCellFormula(writtenSource !== null && isPermittedOffsetFormula(writtenSource) && isPermittedOffsetFormula(standing));
+    enterOneCellLiftFormula([writtenSource, standing]);
     const value = evaluateFormulaFn(standing, {
       ...evaluationContext(),
       refusesTable,

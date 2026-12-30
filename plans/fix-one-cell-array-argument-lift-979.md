@@ -23,10 +23,13 @@ answering one value. An operand that is an array of one cell (an array constant,
 answering a one-cell table) makes the call answer only the first cell of what it answers, wherever it is read: that is
 what lifting over a one-element array gives, the element's answer reduced to its first cell.
 
-Permitted only where the call calls built-in functions that answer alike each time (`oneCellLiftPermitted.ts`,
-`evaluatesAlike`): a call that draws, samples or reads the clock anywhere in its arguments reads exactly as on main,
-spill and draws included. Telling a table an operand spilled on main from a one-cell table a call answers takes the
-draws a second reading would take, so that case fails closed (#1003).
+Permitted only in a cell formula that, as written and as evaluated, calls only built-in functions answering alike
+(`evaluatesAlike`) and names no drawing, sampling or clock function anywhere, called, handed on as a callback, or
+seeded (`oneCellLiftPermitted.ts`). The decision is the whole cell formula's, at its depth among the cells under
+evaluation, so a rewrite or a draw-free child cannot escape it. A cell formula with a defined name or a table written
+in, or any formula outside a cell, reads exactly as on main, spill and draws included. Telling a table an operand
+spilled on main from a one-cell table a call answers takes the draws a second reading would take, so that case fails
+closed (#1003).
 
 Where the read keeps a one-cell table's shape (`keepsOneCellTable`, a LET body) the call is lifted element by element as
 before. Elsewhere the call still reads its arguments as it always has, so draws, errors and read-ahead are unchanged,
@@ -51,6 +54,9 @@ refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 - A call holding a draw, sample or clock read answers its whole answer over a one-cell array, as on main, where Excel
   and its LET form answer one cell (`ABS(SEQUENCE({2},1,RAND())+0)`, `SEQUENCE(ABS(RANDARRAY(1,1,2,2,TRUE)+0))`): #1003.
 - An unused failing fallback (`IFERROR({2},SORT(1/0))`) loses the successful deciding array, as on main (#1003).
+
+- An error constant: `SEQUENCE(IFERROR({#N/A},2))` answers one cell, where binding `{#N/A}` by LET and catching it
+  spills; the LET binding answers a value (TYPE 16) where the constant is an array (TYPE 64), as on main.
 
 - A catcher over a lifted call's error (`IFERROR(VLOOKUP(1,{1;2},SORT(…)/0,FALSE),9)`) answers a value where Excel
   answers a one-cell array, so `SEQUENCE` over it spills in the direct and the LET form alike, as on main.

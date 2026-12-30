@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { valueBelow } from "./formulaAnswers.ts";
+import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -227,16 +227,20 @@ describe("a call lifted over a one-cell array beside a draw (#979)", () => {
     );
   });
 
-  it("reads a call holding a draw as it always did", () => {
+  it("reads a cell formula naming a draw, a sample or the clock as it always did", () => {
     const script = [0.2, 0.7, 0.4];
-    assert.deepEqual(
-      withScriptedDraws(script, () => valueBelow([], "=ABS(SEQUENCE({2},1,RAND())+0)")),
-      { answer: 0.2, draws: 1 },
+    const drawn = (formula: string): { answer: CellValue[]; draws: number } => withScriptedDraws(script, () => columnC(formula));
+    assert.deepEqual(drawn("=ABS(SEQUENCE({2},1,RAND())+0)"), { answer: [0.2, 1.2, null], draws: 1 });
+    assert.deepEqual(drawn("=IFERROR(SEQUENCE({2},1,RAND())+0,0)"), { answer: [0.2, 1.2, null], draws: 1 });
+    assert.deepEqual(drawn("=ABS(SEQUENCE({2})+SORT(RAND()))"), { answer: [1.2, 2.2, null], draws: 1 });
+    ["=SEQUENCE(ABS(RANDARRAY(1,1,2,2,TRUE)+0))", "=SEQUENCE({2},1,IF(NOW()>0,A1,A3))", "=SEQUENCE({2},1,SUM(SAMPLE(A1:A3,1,42)))"].forEach((formula) =>
+      assert.deepEqual(columnC(formula), [1, 2, null], formula),
     );
-    assert.deepEqual(
-      withScriptedDraws(script, () => valueBelow([], "=IFERROR(SEQUENCE({2},1,RAND())+0,0)")),
-      { answer: 0.2, draws: 1 },
-    );
-    assert.deepEqual(columnC("=SEQUENCE(ABS(RANDARRAY(1,1,2,2,TRUE)+0))"), [1, 2, null]);
+  });
+
+  it("lifts in a cell formula that only reads a drawing cell", () => {
+    const column = [["=RAND()"], [""], [""]];
+    assert.deepEqual(spilledColumnBeside("=SEQUENCE({2})+0*A1", column), [1]);
+    assert.deepEqual(spilledColumnBeside("=SEQUENCE(2)+0*A1", column), [1, 2]);
   });
 });
