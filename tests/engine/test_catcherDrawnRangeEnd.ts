@@ -76,10 +76,10 @@ describe("a catcher with a drawn first argument as a range end", () => {
     );
   });
 
-  it("answers as the range written with a fallback holding a number past the doubles", () => {
+  it("answers #NUM! for a fallback holding a number past the doubles, as main does", () => {
     [Infinity, Number.NaN].forEach((stored) =>
       ["=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)", "=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1:A1):A2)"].forEach((formula) =>
-        assert.equal(shown(valueBelow([[stored], [2]], formula)), shown(valueBelow([[stored], [2]], "=SUM(A1:A2)")), `${formula} over ${stored}`),
+        assert.equal(shown(valueBelow([[stored], [2]], formula)), "#NUM!", `${formula} over ${stored}`),
       ),
     );
   });

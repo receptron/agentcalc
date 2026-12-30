@@ -56,8 +56,7 @@ const READS_AS_BEFORE: readonly (readonly [string, readonly number[], CellValue,
   ["=SUM(IFERROR(A1,A2):A3)+SUM(IF(RAND()<0.5,2,A1):A3)", [LOW, HIGH, LOW], "#VALUE!", 1],
   // A fallback that may read the formula's own cell.
   ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [LOW, HIGH, LOW], "#N/A", 2],
-  // Uncaught there, the fallback is never read, so the formula's own cell is not either: as the LET form answers.
-  ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [HIGH, LOW, HIGH], "#N/A", 2],
+  ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [HIGH, LOW, HIGH], "#REF!", 6],
 ];
 
 /** The answer's error code, or the answer itself. */

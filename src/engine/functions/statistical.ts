@@ -50,7 +50,7 @@ import { blankReferenceAnswer } from "../blankReferenceArgument";
 import { isCellReferenceArgument } from "../cellReferenceArgument";
 import { withOneValueHoldsWritten } from "../oneValueHolds";
 import { isHeldValueCall } from "./let-lambda";
-import { endsAtPassingCall } from "../passingRangeEnd";
+import { endsAtAlikeCatcher } from "../passingRangeEnd";
 import { resolveChoiceRanges } from "../choiceRanges";
 import { withRangeChainsBoundedInEvaluatorForm } from "../evaluatorFormReading";
 import { isSoleReference } from "../spillCandidate";
@@ -89,16 +89,13 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   return [{ value: context.evaluateFormula(passed ?? arg), isScalar: true }];
 }
 
-/** `arg`, a range chain ending at an IFERROR, IFNA or LET (`endsAtPassingCall`), with each such call written as what it
- *  passes, read now in the argument's turn, until none is left that may be; null where nothing is written in. A call
- *  kept beside a drawing one is resolved once that one is written as its cell. */
+/** `arg`, a range chain ending at an alike catcher (`endsAtAlikeCatcher`), with each catcher written as the cell it
+ *  passes, read now in the argument's turn; null where nothing is written in. */
 function passedChainText(arg: string, context: FunctionContext): string | null {
   const evaluatorContext = context.evaluatorContext;
-  if (evaluatorContext === undefined || !endsAtPassingCall(arg)) return null;
+  if (evaluatorContext === undefined || !endsAtAlikeCatcher(arg)) return null;
   const resolved = resolveChoiceRanges(arg, evaluatorContext);
-  if (resolved === arg) return null;
-  const bounded = withRangeChainsBoundedInEvaluatorForm(resolved);
-  return passedChainText(bounded, context) ?? bounded;
+  return resolved === arg ? null : withRangeChainsBoundedInEvaluatorForm(resolved);
 }
 
 /** The cells read for `arg`, as a range's; a failure read in their place as a value written there. */

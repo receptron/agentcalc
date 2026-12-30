@@ -1,19 +1,19 @@
-// A range ending at an IFERROR or IFNA whose first argument is calculated reads as the range written with the
-// reference it passes: an aggregate beside a draw reads its cells (#VALUE! before), and a fallback holding an error is
-// passed, its error read only where the range's cells are (#991).
+// An aggregate beside a draw reads a range ending at an IFERROR or IFNA whose first argument is calculated and answers
+// alike as the range written with the cell it passes (#VALUE! before, #991). A drawing first is read as before, its
+// draw kept in its turn.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { endsAtPassingCall } from "../../src/engine/passingRangeEnd.ts";
+import { endsAtAlikeCatcher } from "../../src/engine/passingRangeEnd.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // Draws told apart, so a draw taken out of its turn changes the answer.
 const SCRIPT = [0.1, 0.7, 0.3];
-// A1 = 1 and A2 = 2 above A3, A4 = 4; the formula is written in A5.
-const A3_HOLDINGS: readonly StoredCellValue[] = [7, "=NA()", "=1/0", "", "x"];
+// A1 = 1 and A2 = 2 above A3, A4 = 4; the formula is written in A5. A fallback holding an error passes its error as before.
+const A3_HOLDINGS: readonly StoredCellValue[] = [7, "=7", "", "x"];
 const rowsHolding = (a3: StoredCellValue): StoredCellValue[][] => [[1], [2], [a3], [4]];
 
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
@@ -61,12 +61,15 @@ describe("an aggregate over a range ending at a catcher with a calculated first 
     expectWritten(pairs);
   });
 
-  it("takes a drawn first argument's draw in its turn, before or after the other draws", () => {
-    expectWritten([
-      ["=SUM(A1:IFERROR(RAND()/0,A3),RAND()*10)", "=SUM(RAND()*0,A1:A3,RAND()*10)"],
-      ["=SUM(RAND()*10,A1:IFERROR(RAND()/0,A3))", "=SUM(RAND()*10,RAND()*0,A1:A3)"],
-      ["=SUM(RAND()*10,IFNA(RAND()*NA(),A1):A3,RAND()*100)", "=SUM(RAND()*10,RAND()*0,A1:A3,RAND()*100)"],
-    ]);
+  it("leaves a drawing first argument as before, so no choice written after it takes its draw", () => {
+    const later = "=COUNT(IFERROR(1/(RAND()>0.5),A3):IF(RAND()<0.5,A1,A2))";
+    const laterLet = "=LET(d,IFERROR(1/(RAND()>0.5),A3),COUNT(d:IF(RAND()<0.5,A1,A2)))";
+    const caughtFirst = withScriptedDraws([0.7, 0.2, 0.7], () => [later, laterLet].map((f) => shown(valueBelow(rowsHolding("=NA()"), f))));
+    assert.equal(caughtFirst[0], caughtFirst[1]);
+    const earlier = "=SUM(RAND()*10,A1:IFERROR(1/(RAND()>0.5),A3),A1:IF(RAND()<0.5,A2,A4))";
+    const earlierLet = "=LET(v,RAND()*10,d,IFERROR(1/(RAND()>0.5),A3),SUM(v,A1:d,A1:IF(RAND()<0.5,A2,A4)))";
+    const drawnBefore = withScriptedDraws([0.2, 0.7, 0.4], () => [earlier, earlierLet].map((f) => shown(valueBelow(rowsHolding(7), f))));
+    assert.equal(drawnBefore[0], drawnBefore[1]);
   });
 
   it("answers the range end's error where the call does not catch the first argument", () => {
@@ -80,30 +83,27 @@ describe("an aggregate over a range ending at a catcher with a calculated first 
     expectWritten([
       ["=SUM(IFERROR(1/0,A1):IFNA(NA(),A3),RAND())", "=SUM(A1:A3,RAND())"],
       ["=SUM(A1:IFERROR(1/0,A3):A2,RAND())", "=SUM(A1:A3:A2,RAND())"],
-      ["=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A3),RAND()*10)", "=SUM(RAND()*0,A1:A3,RAND()*10)"],
     ]);
   });
 
-  it("reads each of two chains whose drawn end keeps a catcher beside it, a draw each in turn", () => {
+  it("reads each of two chains of catchers beside a draw", () => {
     const rows: StoredCellValue[][] = [[1], [""], [""], [5]];
     ["COUNT", "SUM"].forEach((name) => {
-      const formula = `=${name}(IFERROR(RAND()/0,A1):IFERROR(1/0,A4),IFERROR(RAND()/0,A1):IFERROR(1/0,A2))`;
-      assert.deepEqual(drawn(formula, rows), { answer: drawn(`=${name}(A1:A4,A1:A2)`, rows).answer, draws: 2 }, formula);
+      const formula = `=${name}(IFERROR(1/0,A1):IFERROR(1/0,A4),IFERROR(1/0,A1):IFERROR(1/0,A2),RAND())`;
+      assert.deepEqual(drawn(formula, rows), drawn(`=${name}(A1:A4,A1:A2,RAND())`, rows), formula);
     });
   });
 
-  it("reads the cell a choice before the catcher picks, and a first argument written with a sign, as the range written", () => {
-    const rows: StoredCellValue[][] = [[1], [""], [""], [5]];
-    assert.deepEqual(drawn("=SUM(IF(RAND()<2,A1,A2):IFERROR(RANDBETWEEN(2,1),A4))", rows), { answer: drawn("=SUM(A1:A4)", rows).answer, draws: 2 });
+  it("reads a first argument written with a sign as the range written", () => {
     const signed: StoredCellValue[][] = [[1], [""], [""]];
     assert.equal(shown(valueBelow(signed, "=SUM(A1:IFERROR(+A2,A3))")), shown(valueBelow(signed, "=SUM(A1:A2)")));
   });
 });
 
-describe("endsAtPassingCall", () => {
-  it("tells a range chain of written cells and at least one IFERROR, IFNA or LET end", () => {
-    ["A1:IFERROR(1/0,A3)", "IFNA(NA(),A1):A3", "IFERROR(1/0,A1):IFNA(NA(),A3)", "A1:LET(x,A3,x)", "A1:IFERROR(1/0,A3):A2", "S!A1:IFERROR(1/0,A3)"].forEach(
-      (arg) => assert.equal(endsAtPassingCall(arg), true, arg),
+describe("endsAtAlikeCatcher", () => {
+  it("tells a range chain of written cells and at least one IFERROR or IFNA end whose first answers alike", () => {
+    ["A1:IFERROR(1/0,A3)", "IFNA(NA(),A1):A3", "IFERROR(1/0,A1):IFNA(NA(),A3)", "A1:IFERROR(+A2,A3)", "A1:IFERROR(1/0,A3):A2", "S!A1:IFERROR(1/0,A3)"].forEach(
+      (arg) => assert.equal(endsAtAlikeCatcher(arg), true, arg),
     );
   });
 
@@ -120,6 +120,11 @@ describe("endsAtPassingCall", () => {
       "A1:IFERROR(1/0,A3)+A2",
       "SUM(A1:IFERROR(1/0,A3))",
       "A1:A3:IFERROR",
-    ].forEach((arg) => assert.equal(endsAtPassingCall(arg), false, arg));
+      "A1:LET(x,A3,x)",
+      "A1:IFERROR(RAND()/0,A3)",
+      "IFNA(RAND()*NA(),A1):A3",
+      "A1:IFERROR(1/0,A3,A2)",
+      "A1:IFERROR(NOW(),A3)",
+    ].forEach((arg) => assert.equal(endsAtAlikeCatcher(arg), false, arg));
   });
 });
