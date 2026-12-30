@@ -138,6 +138,16 @@ describe("a formula outside the shape read in turn (#823)", () => {
       [`=SUM(A1:IF(TRUE,INDIRECT("A3"),A2),${chosen})`, "#VALUE!", 1],
       [`=SUM(${chosen},IF(TRUE,A1:OFFSET(A1,2,0),A1))`, "#VALUE!", 1],
       [`=SUM(${chosen},CHOOSE(1,A1:INDEX(A1:A4,2)))`, "#VALUE!", 1],
+      [`=SUM(${chosen},OFFSET(A1,COUNT(A1:INDEX(OFFSET(A2,0,0),1)),0))`, "#VALUE!", 1],
+      [`=SUM(OFFSET(A1,COUNT(A1:INDEX(OFFSET(A2,0,0),1)),0),${chosen})`, "#VALUE!", 1],
+      [`=SUM(${chosen},INDEX(A1:A4,COUNT(A1:INDEX(OFFSET(A2,0,0),1))))`, "#VALUE!", 1],
+      [`=SUM(${chosen},A1:OFFSET(A1,COUNT(A1:INDEX(OFFSET(A2,0,0),1)),0))`, "#VALUE!", 1],
+      [`=SUM(${chosen},(A1,OFFSET(A2,0,0)))`, "#VALUE!", 1],
+      [`=SUM((A1,OFFSET(A2,0,0)),${chosen})`, "#VALUE!", 1],
+      [`=COUNTA(${chosen},(A1,OFFSET(A2,0,0)))`, 2, 1],
+      [`=COUNTA(${chosen},(A1,INDIRECT("A2")))`, 2, 1],
+      [`=COUNTA(${chosen},(A1,TRIMRANGE(A1:A4)))`, 2, 1],
+      [`=SUM(${chosen},OFFSET(IF(TRUE,A2,A3),0,0))`, "#VALUE!", 1],
     ];
     rows.forEach(([formula, answer, draws]) => assert.deepEqual(answerOf(formula, SCRIPT), { answer, draws }, formula));
   });
@@ -221,6 +231,10 @@ describe("readsInTurn", () => {
       "=COUNTA(A1:INDEX(A1:A4,1+INT(3*RAND())),A1:TRIMRANGE(A1:A4))",
       "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())))+LAMBDA(x,x)(1)",
       "=COUNTA(A1:INDEX(A1:A4,1+INT(3*RAND())),A1:IF(TRUE,OFFSET(A1,2,0),A2))",
+      "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())),OFFSET(A1,1,0))",
+      "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())),(A1,A2))",
+      "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())),A1:IF(TRUE,A2,A3))",
+      "=PRODUCT(A1:INDEX(A1:A4,1+INT(3*RAND())),TRIMRANGE(A1:A4))",
       "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())+0*{1}))",
       "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())))+INDEX(A1:A4,2)",
       "",
