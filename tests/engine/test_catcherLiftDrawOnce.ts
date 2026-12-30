@@ -61,6 +61,9 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,{#N/A}:A1)"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawn("=IFNA(RANDARRAY(1)*NA(),A1:{#N/A})"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SUM(A1:A3))"), { answer: 4, draws: 1 });
+    const between = drawn("=IFERROR(RANDARRAY(1)+SUM(A1:A3)+RANDARRAY(1),5)");
+    assert.equal(between.draws, 2);
+    assert.deepEqual(between, drawn("=LET(h,RANDARRAY(1),k,RANDARRAY(1),IFERROR(h+SUM(A1:A3)+k,5))"));
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SEQUENCE(1,1,SUM(A1:A3)))"), { answer: 4, draws: 1 });
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0+SUM(A1:A3),5)"), { answer: 5, draws: 1 });
     const afterError = "=IFERROR(RANDARRAY(1)+#N/A/SUM(A1:A3),RANDBETWEEN(1,100))";

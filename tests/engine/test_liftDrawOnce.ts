@@ -31,6 +31,7 @@ describe("a call lifted over a drawing call inside one of its arguments", () => 
       ["=ROUND(RANDARRAY(1)*2+SUM(A1:A3),0)", "=LET(h,RANDARRAY(1),ROUND(h*2+SUM(A1:A3),0))"],
       ['=COUNTIF(A1:A3,">"&RANDARRAY(1)*2)', '=LET(h,RANDARRAY(1),COUNTIF(A1:A3,">"&h*2))'],
       ["=ROUND(RANDARRAY(1)+#N/A/SUM(A1:A3),0)", "=LET(h,RANDARRAY(1),ROUND(h+#N/A/SUM(A1:A3),0))"],
+      ["=ABS(SUM(A1:A3)+RANDARRAY(1))", "=LET(h,RANDARRAY(1),ABS(SUM(A1:A3)+h))"],
       ['=ROUND(RANDARRAY(1)*10+0*("a"":b"="a"),0)', '=LET(h,RANDARRAY(1),ROUND(h*10+0*("a"":b"="a"),0))'],
     ];
     rows.forEach(([formula, bound]) => {
