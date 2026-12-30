@@ -28,7 +28,7 @@ import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import type { EvaluatorContext } from "../evaluatorContext";
-import { REGISTERED_BUILT_INS } from "../registeredBuiltIns";
+import { CHAIN_NAMES } from "../chainNames";
 import { withDefinedNames, type NameScope } from "../definedNameExpansion";
 import { CELL_FORM } from "../textForm";
 import { callParts, letWrittenInPlace } from "../unionCalls";
@@ -146,8 +146,6 @@ const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
 const ADJACENT_CALLED_NAME = /^([A-Z][\w.]*)\(/i;
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
-// A database function evaluates its criteria cells' formulas once per record, out of sight of the cell's formula.
-const CHAIN_NAMES = { isBuiltIn: REGISTERED_BUILT_INS.isBuiltIn, isFunction: (name: string): boolean => functionRegistry.get(name) !== undefined };
 
 const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn);
 

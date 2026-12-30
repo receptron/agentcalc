@@ -23,8 +23,11 @@
  *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does:
  *   holding an error, only the plain reference of a LET written in ASCII passes, since a decided LET's error may come
  *   from a call in it and a name outside ASCII may make LET read another reference than written.
- * A reference a catcher with a plain cell first or a plain-reference LET passes is the call's answer whatever its cells hold: an error in them is read only where the range's
- * cells are (`ROWS(IFNA(B3,A1):A5)` is `ROWS(B3:A5)` beside B3 holding #DIV/0!), as an IF in the call's place reads it.
+ * Where `passesErrors` permits (errorPassingPermit.ts: the range is the whole formula or a whole argument of a plain
+ * reader, and nothing in the formula draws or hides behind a name), a reference a catcher with a plain cell first or a
+ * plain-reference LET passes is the call's answer whatever its cells hold: an error in them is read only where the
+ * range's cells are (`ROWS(IFNA(B3,A1):A5)` is `ROWS(B3:A5)` beside B3 holding #DIV/0!), as an IF in the call's place
+ * reads it. Elsewhere such a reference passes only where its cells hold no error, as on main.
  * Each is a call only with its name written against its bracket: `IFERROR (B2,1)` is a name, no call, as the evaluator
  * reads it. Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
@@ -78,6 +81,9 @@ export interface PassingReader {
   /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
    *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
   holdsWrittenValues: (text: string) => boolean;
+  /** Whether a reference whose cells hold an error may be passed: only where the cell's own formula permits it
+   *  (errorPassingPermit.ts); elsewhere a reader around the call may already read the argument as one value. */
+  passesErrors: boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -108,12 +114,18 @@ function fallbackPassed(name: string, args: string[], reader: PassingReader): st
   return isPlainReference(second) && reader.holdsWrittenValues(second) ? calculatedRangeFallbackPassed(name, first, second, reader) : null;
 }
 
-/** The first, a plain cell, unless the call catches its value; then the second where that is a plain reference; else null. */
+/** `written`, a plain reference, where the reader passes errors (read unread) or its cells hold none; else null. */
+function settled(written: string, reader: PassingReader): string | null {
+  return reader.passesErrors || holdsNoError(reader.evaluateKeepingTables(written)) ? written.trim() : null;
+}
+
+/** The first, a plain cell, unless the call catches its value; then the second where that is a plain reference; else
+ *  null. Either holding an error passes only where `passesErrors`. */
 function cellFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
   const value = reader.evaluateKeepingTables(first);
   if (isCellArray(value)) return null;
-  if (!catches(name, value)) return first.trim();
-  return isPlainReference(second) ? second.trim() : null;
+  if (!catches(name, value)) return reader.passesErrors || holdsNoError(value) ? first.trim() : null;
+  return isPlainReference(second) ? settled(second, reader) : null;
 }
 
 /** For a first argument that may answer anew or answers a value by its grammar, read once (`readFirst`), and a second
@@ -217,7 +229,7 @@ function letPassed(text: string, reader: PassingReader): string | null {
   const plain = plainLetReference(text, reader.takesLetArguments);
   const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
-  const agree = plain !== null && !OUTSIDE_ASCII.test(text) ? answersAgreeErrorsIncluded : answersAgree;
+  const agree = reader.passesErrors && plain !== null && !OUTSIDE_ASCII.test(text) ? answersAgreeErrorsIncluded : answersAgree;
   return agree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
 }
 

@@ -73,6 +73,7 @@ const STUB_READER: PassingReader = {
   liftsOverTable: () => false,
   // C3:C4 and E8:E9 hold only written values; B2:C3 holds a formula.
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
+  passesErrors: true,
 };
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
 
@@ -209,6 +210,21 @@ describe("directlyPassed with a calculated first argument", () => {
     const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
     assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", recording), "#N/A");
     assert.deepEqual(read, ["RAND()/0", "E8"]);
+  });
+});
+
+describe("directlyPassed where the cell's formula does not permit passing an error", () => {
+  const strict = { ...STUB_READER, passesErrors: false };
+
+  it("passes a plain first cell, its fallback or a plain LET only where its cells hold no error, as before", () => {
+    const read: string[] = [];
+    const recording = { ...strict, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    assert.equal(directlyPassed("IFNA(F8,C3)", strict), null);
+    assert.equal(directlyPassed("IFERROR(F8,E8)", recording), null);
+    assert.deepEqual(read, ["F8", "E8"]);
+    assert.equal(directlyPassed("LET(x,F8,x)", strict), null);
+    assert.equal(directlyPassed("IFERROR(F8,C3)", strict), "C3");
+    assert.equal(directlyPassed("LET(x,B2,x)", strict), "B2");
   });
 });
 

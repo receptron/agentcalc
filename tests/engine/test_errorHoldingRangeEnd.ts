@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { engineValues } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -14,10 +15,17 @@ import { pick, seededRandom, type Random } from "./seededRandom.ts";
 // The issue's sheet: A1:A5 = 1..5, B3 = 1/0; the formula is written in A6.
 const ISSUE_ROWS: StoredCellValue[][] = [[1], [2], [3, "=1/0"], [4], [5]];
 
-const shownBelow = (formula: string): unknown => {
-  const answer = valueBelow(ISSUE_ROWS, formula);
+const shownBelow = (formula: string, rows: StoredCellValue[][] = ISSUE_ROWS): unknown => {
+  const answer = valueBelow(rows, formula);
   return isSpreadsheetErrorValue(answer) ? answer.code : answer;
 };
+
+/** What `formula` answers below the issue's sheet, the workbook name D referring to 1. */
+function countWithName(formula: string): unknown {
+  const data = [...ISSUE_ROWS, [formula]].map((row) => row.map((v) => ({ v })));
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names: [{ name: "D", scope: "workbook", refersTo: "=1" }] }]);
+  return sheet?.data[ISSUE_ROWS.length]?.[0];
+}
 
 describe("a LET or catcher beside `:` answering a cell that holds an error", () => {
   it("answers the issue's formulas as the reference written", () => {
@@ -36,8 +44,10 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
   it("answers a plain first cell's caught fallback holding an error as the fallback written", () => {
     [
       ["=ROWS(IFERROR(B3,B3):A5)", "=ROWS(B3:A5)"],
-      ["=ROWS(IFNA(B3,A1):IFNA(NA(),A2))", "=ROWS(B3:A2)"],
-      ["=ISREF(LET(x,B3,x):A5)", "=ISREF(B3:A5)"],
+      ["=ROWS(A1:IFERROR(B3,B3))", "=ROWS(A1:B3)"],
+      ["=COUNT(IFNA(B3,A1):A5)", "=COUNT(B3:A5)"],
+      ["=COUNT(LET(x,B3,x):A5,1)", "=COUNT(B3:A5,1)"],
+      ["=ROWS(LET(x,B3,x):A5)*1", "=ROWS(B3:A5)*1"],
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
   });
 
@@ -109,6 +119,34 @@ describe("a plain LET beside `:` over a cell holding an error, by how its text i
   });
 });
 
+describe("a reference holding an error beside `:` where the cell's formula does not permit passing it", () => {
+  it("reads as before where the range is not a whole argument of a plain reader held by no other call", () => {
+    [
+      ["=ROWS(IFNA(B3,A1):IFNA(NA(),A2))", "#DIV/0!"],
+      ["=ISREF(LET(x,B3,x):A5)", false],
+      ["=IFNA(ROWS(LET(x,B3,x):A5),9)", "#DIV/0!"],
+      ["=PRODUCT(ROWS(LET(x,B3,x):A5))", "#DIV/0!"],
+    ].forEach(([formula = "", before]) => assert.equal(shownBelow(String(formula)), before, String(formula)));
+  });
+
+  it("reads as before where the formula draws or names something a scan cannot see through", () => {
+    assert.equal(shownBelow("=COUNT(LET(x,B3,x):A5,RAND())"), 1);
+    assert.equal(countWithName("=COUNT(LET(x,B3,x):A5,D)"), 1);
+    assert.equal(countWithName("=COUNT(B3:A5,D)"), 4);
+  });
+
+  it("keeps answers a reader around a choice reads as one value, as before (#992's shapes)", () => {
+    // Passed there, a range met readers that had already chosen to read one value: #VALUE!, 0 or a lost spill.
+    const naAtA3: StoredCellValue[][] = [[1], [2], ["=NA()"]];
+    [
+      ["=IFNA(SUM(IF(TRUE,A1:IFERROR(A3,A3),1),RAND()),99)", 99],
+      ["=IFNA(SUM(IF(TRUE,A1:LET(x,A3,x),1),RAND()),99)", 99],
+      ["=IFNA(SUMIF(IF(TRUE,A1:IFNA(A3,A3),1),1),1)", 1],
+    ].forEach(([formula = "", before]) => assert.equal(shownBelow(String(formula), naAtA3), before, String(formula)));
+    assert.equal(shownBelow("=ABS(IF(TRUE,A1:IFERROR(A3,A3),1))", naAtA3), "#N/A");
+  });
+});
+
 const baseSeed = Number(process.env["ERROR_RANGE_END_SEED"] ?? Date.now() % 1_000_000);
 // On engineValues' grid E8 holds #N/A, F8 #DIV/0!, B2 and C3 numbers, A11 is blank.
 const NOT_AVAILABLE = ["E8"];
@@ -117,7 +155,9 @@ const NO_ERRORS = ["B2", "C3", "A11"];
 const CAUGHT_CELLS = ["F8", "E8"];
 const CAUGHT_CALCULATIONS = ["1/0", "NA()", "RAND()/0", "B2/0"];
 const DECOYS = ["B1", "D5", "1"];
-const READERS = ["ROWS(A1:#)", "ROWS(#:A1)", "COLUMNS(#:F1)", "COUNT(B3:#)", "COUNTBLANK(#:A12)", "SUM(A1:#)", "ISREF(#:A1)"];
+// Readers the cell-level permit lets pass an error-holding reference (plainDecision.ts READERS), then two it does not.
+const PERMITTED_READERS = ["ROWS(A1:#)", "ROWS(#:A1)", "COLUMNS(#:F1)", "COUNT(B3:#)", "SUM(A1:#)"];
+const READERS = [...PERMITTED_READERS, "COUNTBLANK(#:A12)", "ISREF(#:A1)"];
 const SAMPLES = 120;
 
 /** A call that passes `target`, as Excel reads it, written in one of the permitted forms. */
@@ -134,7 +174,8 @@ describe(`a generated call passing a cell beside the range operator, the cell ho
     const random = seededRandom(baseSeed);
     const targets = [...NOT_AVAILABLE, ...OTHER_ERRORS, ...NO_ERRORS];
     const pairs = Array.from({ length: SAMPLES }, (): [string, string] => {
-      const [target, reader] = [pick(random, targets), pick(random, READERS)];
+      const target = pick(random, targets);
+      const reader = pick(random, NO_ERRORS.includes(target) ? READERS : PERMITTED_READERS);
       return [reader.replace("#", passing(target, random)), reader.replace("#", target)];
     });
     const values = engineValues([...new Set(pairs.flat())]);

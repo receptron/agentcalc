@@ -40,6 +40,18 @@ is now the call's answer whatever its cells hold:
   cell it would name. Spaced catchers passed a reference on main; they now read as the evaluator reads them.
 Anything outside the permitted forms reads as before.
 
+### Cell-level permit (review rounds 11–12, after #995 and #997)
+
+Passing an error-holding reference changed answers that were correct by accident wherever a reader around the call had
+already chosen to read the argument as one value: a drawing sibling (`SUM(…,RAND())`), a choice's answer read by
+SUMIF, COUNTIF or a lifted call. Rather than patch reader by reader, the error agreement is granted only under one
+permit, decided from the cell's own formula as written (`errorPassingPermit.ts`, fed as `passesErrors`): the range is
+the whole formula or a whole argument of a plain reader held by no other call (`endsBesideOneCell`, the same test the
+written-LET permit uses), and the formula around the call draws, samples, reads the clock and calls back nothing and
+writes no name but a called built-in (database functions excluded), a cell, a number or a logical (the #995 scans).
+Without the permit every path reads as on main. `CHAIN_NAMES` moved to `chainNames.ts` so `choiceRanges.ts` can share
+it without importing `functions/chosenArgument.ts`.
+
 ## Left out (filed)
 
 - #982: the LET agreement check and the catch decision read the cell, so a cell depending on the formula loops
