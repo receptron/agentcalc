@@ -248,8 +248,8 @@ const MOST_BOX_CELLS = 1024;
 /** Whether `box` is small, away from the formula's own cell, and written only as values or blanks no table could spill
  *  into, told without calculating anything: a formula there could read the formula's own cell, which a catcher
  *  reaching it would then read in a loop. */
-const holdsOnlyValues =
-  (context: EvaluatorContext) =>
+export const holdsOnlyValues =
+  (context: Pick<EvaluatorContext, "currentCell" | "writtenValuesOnly">) =>
   (box: CellArea): boolean => {
     const { currentCell, writtenValuesOnly } = context;
     if (currentCell === undefined || writtenValuesOnly === undefined || boxHolds(box, currentCell)) return false;
