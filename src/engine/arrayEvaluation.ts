@@ -22,6 +22,7 @@ import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElemen
 import { noteDirectOperands, takeHandedOperands } from "./decidingOperands";
 import { caughtOperands } from "./caughtArgument";
 import { randomCallsMade } from "./randomCalls";
+import { readsChoiceEndsItself } from "./liftedOnce";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -261,6 +262,7 @@ export function evaluateCallOverArrays(
   answersBlank?: BlankAnswer,
   keep?: KeepOperand,
 ): FormulaValue | null {
+  if (readsChoiceEndsItself(call, operands, context.rootFormula)) return null;
   const handed = eitherHanded(takeHandedOperands(context.currentCell, call, operands), caughtOperands(context.currentCell, call, operands));
   const tables = tablesOrNull(withHanded(operands, handed), context, errors, keep);
   if (tables === null) return null;

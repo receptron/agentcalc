@@ -1,0 +1,195 @@
+// A catcher, or a choosing call reading it as a deciding argument, over a range ending at a drawn choice that passes an
+// INDEX or a slice decides the choice once, as a LET binding the decision does.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { endsRangeBesideCell, isDrawnChoice, readsDrawnChoiceEnds, standsAsWholeFormula, type ChoiceEndReading } from "../../src/engine/drawnChoiceEnds.ts";
+
+// A1:A5 hold 2, 5, 7, 11, 13; the formula sits in C1 of sheet S, beside a sheet T.
+const VALUES = [2, 5, 7, 11, 13];
+const OTHER_SHEET = { name: "T", data: [[{ v: 3 }, { v: 4 }, { v: 6 }]] };
+const DRAWS = ["RAND", "RANDBETWEEN"];
+const ITERATIONS = 5;
+
+/** What `formula` answers in C1 of sheet S, iterating loops where `iterate`. */
+function answerOf(formula: string, iterate = false): CellValue {
+  const data = VALUES.map((v, row) => [{ v }, { v: null }, { v: row === 0 ? formula : null }]);
+  const sheet = iterate ? { name: "S", data, iterativeCalculation: { enabled: true, maxIterations: ITERATIONS } } : { name: "S", data };
+  const [calculated] = new SpreadsheetEngine().calculateWorkbook([sheet, OTHER_SHEET]);
+  return calculated?.data[0]?.[2] ?? null;
+}
+
+/** What `formula` answers and how many times RAND and RANDBETWEEN are called while it is calculated. */
+function drawnAnswer(formula: string, iterate = false): { answer: CellValue; draws: number } {
+  const definitions = DRAWS.map((name) => functionRegistry.get(name));
+  const calls: number[] = [];
+  definitions.forEach((definition) => {
+    assert.ok(definition);
+    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  });
+  try {
+    return { answer: answerOf(formula, iterate), draws: calls.length };
+  } finally {
+    definitions.forEach((definition) => definition && functionRegistry.register(definition));
+  }
+}
+
+/** `formula` with its first `RAND()` bound by a LET as `r`. */
+const boundForm = (formula: string): string => `=LET(r,RAND(),${formula.slice(1).replace("RAND()", "r")})`;
+
+// Each passed call beside the cell it picks.
+const PASSED: readonly (readonly [string, string])[] = [
+  ["INDEX(A1:C2,1,1)", "A1"],
+  ["TAKE(A1:A2,1)", "A1"],
+  ["INDEX(A1:C2,1,3)", "C1"],
+];
+// Choices whose decision draws by RAND, each passing `x`.
+const CHOICES = ["IF(RAND()<2,x)", "IFS(RAND()<2,x)", "IF(RAND()<2,x,A4)", "IF(RAND()<2,IF(TRUE,x))"];
+const READERS = ["IFERROR(%,99)", "IFNA(%,99)", "IF(%,1,2)", "CHOOSE(%,1,2)", "SWITCH(%,2,1,3)", "IFS(%,1)", "IFS(FALSE,1,%,2)", "SWITCH(1,%,1,2)"];
+const RANGES = ["x:A3", "A1:x", "(x):A1"];
+
+/** Each reader around each range with `passed` in place of `x`. */
+const formulasPassing = (choice: string, passed: string): string[] =>
+  READERS.flatMap((reader) => RANGES.map((range) => `=${reader.replace("%", range.replace("x", choice.replace("x", passed)))}`));
+
+describe("a catcher or a choosing call over a range ending at a drawn choice", () => {
+  it("decides the issue's rows once, as their LET form does, keeping their answers", () => {
+    const rows: readonly (readonly [string, CellValue])[] = [
+      ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99)", 99],
+      ["=IFERROR(IF(RAND()<2,TAKE(A1:A2,1)):A3,99)", 99],
+      ["=IFNA(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99)", "#VALUE!"],
+      ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)", "#REF!"],
+      ["=IFERROR(IF(RAND()<2,TAKE(A1:C2,1,1)):A3,99)", "#REF!"],
+      ["=IF(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,1,2)", "#VALUE!"],
+      ["=CHOOSE(IF(RAND()<2,INDEX(A1:C2,1,1)):A1,1,2)", 2],
+      ["=SWITCH(IF(RAND()<2,INDEX(A1:C2,1,1)):A1,2,1,3)", 1],
+      ["=IFS(IF(RAND()<2,INDEX(A1:C2,1,1)):A1,1)", 1],
+    ];
+    rows.forEach(([formula, answer]) => {
+      const drawn = drawnAnswer(formula);
+      assert.deepEqual(drawn.answer, answer, formula);
+      assert.equal(drawn.draws, drawnAnswer(boundForm(formula)).draws, formula);
+    });
+  });
+
+  it("draws as the LET form and answers as the choice passing the cell it picks, iterating or not", () => {
+    [false, true].forEach((iterate) =>
+      PASSED.forEach(([passed, cell]) =>
+        CHOICES.forEach((choice) => {
+          const written = formulasPassing(choice, cell);
+          formulasPassing(choice, passed).forEach((formula, at) => {
+            const drawn = drawnAnswer(formula, iterate);
+            assert.deepEqual(drawn.answer, answerOf(written[at] ?? "", iterate), formula);
+            assert.equal(drawn.draws, drawnAnswer(boundForm(formula), iterate).draws, formula);
+          });
+        }),
+      ),
+    );
+  });
+
+  it("keeps the lift where the rule does not reach", () => {
+    const pinned: readonly (readonly [string, CellValue, number])[] = [
+      ["=SUMPRODUCT(IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99))", 99, 2],
+      ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):T!A3,99)", 99, 2],
+      ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,B1:B2)", 0, 1],
+      ["=IFERROR(IF(RAND()<2,INDEX(A1:A5,RANDBETWEEN(1,1))):A3,99)", 99, 4],
+    ];
+    pinned.forEach(([formula, answer, draws]) => assert.deepEqual(drawnAnswer(formula), { answer, draws }, formula));
+  });
+});
+
+// Each function's argument counts, as a registry and IFS's pairs would give them.
+const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
+  RAND: (count) => count === 0,
+  RANDBETWEEN: (count) => count === 2,
+  IF: (count) => count >= 2 && count <= 3,
+  IFS: (count) => count >= 2 && count % 2 === 0,
+  IFERROR: (count) => count === 2,
+  CHOOSE: (count) => count >= 2,
+  INDEX: (count) => count >= 2 && count <= 4,
+};
+const READING: ChoiceEndReading = {
+  takesArguments: (name, count) => COUNTS[name]?.(count) ?? false,
+  answersAlike: (text) => !/RAND|NOW/i.test(text),
+};
+const CHOICE = "IF(RAND()<2,INDEX(A1:C2,1,1))";
+
+describe("isDrawnChoice", () => {
+  it("accepts a choice drawn by RAND or RANDBETWEEN alone whose other arguments answer alike", () => {
+    [CHOICE, "if(rand()<A1,A2,A3)", "IFS(RAND()<2,A1,TRUE,A2)", "CHOOSE(RANDBETWEEN(1,2),A1,A2)", "IF(RAND()<2,IF(TRUE,A1))"].forEach((text) =>
+      assert.equal(isDrawnChoice(text, READING), true, text),
+    );
+  });
+
+  it("refuses an undrawn, miscounted, spaced or otherwise drawn choice", () => {
+    [
+      "IF(TRUE,A1)",
+      "IF(RAND()<2,A1,A2,A3)",
+      "IFS(RAND()<2,A1,TRUE)",
+      "IF (RAND()<2,A1)",
+      "IF(RAND ()<2,A1)",
+      "IF(NOW()>0,A1)",
+      "IF(RAND()<foo,A1)",
+      "IF(RAND()<{2},A1)",
+      "IF(RAND()<2%,A1)",
+      "IF(RAND()<A1:A2,A1)",
+      "IF(RAND()<2,INDEX(A1:A5,RANDBETWEEN(1,1)))",
+      "IFERROR(A1,RAND())",
+      "INDEX(A1:C2,1,1)",
+      "IF(RAND()<2,A1)+0",
+      "",
+    ].forEach((text) => assert.equal(isDrawnChoice(text, READING), false, text));
+  });
+});
+
+describe("endsRangeBesideCell", () => {
+  it("accepts the choice and one cell joined by ':', brackets aside", () => {
+    [`${CHOICE}:A3`, `A1:${CHOICE}`, `(${CHOICE}):$A$1`, ` ((${CHOICE}):A3) `].forEach((argument) =>
+      assert.equal(endsRangeBesideCell(argument, CHOICE), true, argument),
+    );
+  });
+
+  it("refuses a space beside ':', a sheet, another end, more written there or another choice", () => {
+    [`${CHOICE} :A3`, `${CHOICE}: A3`, `${CHOICE}:T!A3`, `${CHOICE}:A1:A2`, `${CHOICE}:A3+0`, `${CHOICE}:INDEX(A1:A5,3)`, CHOICE, "IF(RAND()<2,A1):A3"].forEach(
+      (argument) => assert.equal(endsRangeBesideCell(argument, CHOICE), false, argument),
+    );
+  });
+});
+
+describe("readsDrawnChoiceEnds", () => {
+  const operand = (call: string, text = CHOICE): { kind: string; start: number; end: number; text: string } => {
+    const start = call.indexOf(text);
+    return { kind: "call", start, end: start + text.length, text };
+  };
+
+  it("reads a catcher or choosing call lifted only over drawn choices ending ranges", () => {
+    [`IFERROR(${CHOICE}:A3,99)`, `IF(A1:${CHOICE},1,2)`, `IFS(FALSE,1,${CHOICE}:A1,2)`].forEach((call) =>
+      assert.equal(readsDrawnChoiceEnds(call, [operand(call)], READING), true, call),
+    );
+  });
+
+  it("lifts another call, a miscounted one, one naming a sheet, a range operand and no operand at all", () => {
+    [`SUM(${CHOICE}:A3)`, `IFERROR(${CHOICE}:A3,99,1)`, `IFERROR(${CHOICE}:A3,T!A1)`, `IFERROR(${CHOICE}:A3+0,99)`, `IFERROR (${CHOICE}:A3,99)`].forEach(
+      (call) => assert.equal(readsDrawnChoiceEnds(call, [operand(call)], READING), false, call),
+    );
+    const call = `IFERROR(${CHOICE}:A3,B1:B2)`;
+    const range = { kind: "range", start: call.indexOf("B1:B2"), end: call.indexOf("B1:B2") + "B1:B2".length, text: "B1:B2" };
+    assert.equal(readsDrawnChoiceEnds(call, [operand(call), range], READING), false);
+    assert.equal(readsDrawnChoiceEnds(call, [], READING), false);
+  });
+});
+
+describe("standsAsWholeFormula", () => {
+  it("accepts the cell's formula as written, a logical's spelling aside", () => {
+    assert.equal(standsAsWholeFormula("IFS(false,1,A1:A2,2)", "=IFS(FALSE,1,A1:A2,2)"), true);
+    assert.equal(standsAsWholeFormula(" IFERROR(A1,1) ", "IFERROR(A1,1)"), true);
+  });
+
+  it("refuses a piece of a larger formula and a call read with no root formula", () => {
+    assert.equal(standsAsWholeFormula("IFERROR(A1,1)", "=SUMPRODUCT(IFERROR(A1,1))"), false);
+    assert.equal(standsAsWholeFormula("IFERROR(A1,1)", undefined), false);
+  });
+});
