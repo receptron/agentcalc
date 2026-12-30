@@ -146,6 +146,9 @@ describe("a catcher lifted over several calls", () => {
     assert.deepEqual(drawn(lifted), drawn(bound));
   });
 
+  it("holds a drawing call standing after a constant operand, as the LET form", () =>
+    assert.deepEqual(drawn("=IFNA({#N/A},RANDARRAY(1)*2)"), drawn("=LET(h,RANDARRAY(1),IFNA({#N/A},h*2))")));
+
   it("holds an undrawn call beside the draw, reading each once", () => {
     const formula = "=IFERROR(RANDARRAY(1)/0,SEQUENCE(1,1,7))";
     assert.deepEqual(callOrder(formula, ["RANDARRAY", "SEQUENCE"]), ["RANDARRAY", "SEQUENCE"]);
