@@ -1,4 +1,4 @@
-# test: a call over a LET name bound to an error, nested in numeric functions, reads once per level (#920)
+# test: the issue's rows of a call over a LET name bound to an error read once per level (part of #920)
 
 ## Problem
 
@@ -11,15 +11,24 @@ times doubling per level, where the binding written in place runs it once per le
 Fixed on main by #917 (merge 3e0684034), which dropped the marking approach and instead reads an operand whose probe
 failed or answered an error, drawing nothing, once (`KeptFailures`, `operandKeeper`). At its first parent the issue's
 rows double per level for `NA()`, `#N/A`, `1/0` and `"a"*1`; at the merge and on main each runs once per level and
-answers as in place. A wider sweep on main (wrappers `INT`, `ABS`, `ROUND`, `LEN`, `N`; choice, catcher, `ERROR.TYPE`
-and bare cores; written, failed, reference and missing-sheet errors; bindings and cores that draw) found no row growing
-per level and no answer or draw count differing from the in-place form.
+answers as in place. A sweep on main over wrappers `INT`, `ABS`, `ROUND`, `LEN`, `N`, choice, catcher, `ERROR.TYPE` and
+bare cores, and written, failed, reference and missing-sheet errors found no row growing per level.
+
+## Still open under #920 (found in review, unchanged here)
+
+- An operand naming a chart, even one never called (`IF(ISERROR(d+IF(FALSE,SPARKLINE(A1),0)),A11,A1)&"!"`), is never
+  kept (`keepsOperand` refuses a chart name), so it still doubles per level held, for a number binding too, where the
+  in-place form reads once per level.
+- A draw after a held error in the same operand (`=LET(d,NA(),IFERROR(d+RAND(),RAND()))`) is taken, as after a written
+  `#N/A`, where `NA()` written in place stops before it: the held value cannot tell a failed call from a written error.
+  This differs without any nesting, so it is the issue's draw-order expectation, not its per-level cost.
 
 ## Change
 
 Test only: `tests/engine/test_liftFailureReadOnce.ts` pins the issue's two cores over written, failed and drawing error
 bindings at two depths: the `INT` handler runs once per level held and in place, both answer `#VALUE!`, and the held
-form draws as often as the in-place form. #917's existing rows bind only non-error values.
+form draws as often as the in-place form (its draw is inside the binding). #917's existing nesting rows bind only
+non-error values.
 
 ## Not in scope
 
