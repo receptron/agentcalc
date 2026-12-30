@@ -13,6 +13,8 @@ const ROWS: StoredCellValue[][] = [[1], [2], [3], [4]];
 const LOW = 0.2;
 const HIGH = 0.7;
 const SCRIPT_LENGTH = 3;
+// Past the doubles: a literal this long reads as infinity.
+const OVERFLOWING_DIGITS = 310;
 const SCRIPTS: readonly (readonly number[])[] = Array.from({ length: 2 ** SCRIPT_LENGTH }, (_, n) =>
   Array.from({ length: SCRIPT_LENGTH }, (__, bit) => ((n >> bit) & 1 ? HIGH : LOW)),
 );
@@ -69,13 +71,17 @@ describe("a drawing catcher beside ':' before a drawn choice written after it", 
       [counted, "IFERROR(1/(RAND()>0.5),A2)", "SWITCH(RAND()>0.5,TRUE,A3)"],
       [counted, "IFERROR(1/(RAND()>0.5),A2)", "CHOOSE(RAND()*3,A3,A4)"],
       [counted, "IFERROR(1/(RAND()>0.5),A2)", "IF(1/(RAND()>0.5),A3,A4)"],
+      [counted, "IFERROR(IF(RAND()>0.5,1,RAND()/0)+0,A2)", "IFS(RAND()>0.5,A3,RANDBETWEEN(2,1)>0,A4,TRUE,A3)"],
+      [counted, "IFERROR(1/(RAND()>0.5),A2)", "IFS(RAND()>0.5,A3,RAND ()>0.5,A4,TRUE,A3)"],
+      [counted, "IFERROR(1/(RAND()>0.5),A2)", "SWITCH(RAND()>0.5,TRUE,A3,T RUE,A4,A3)"],
+      [counted, "IFERROR(1/(RAND()>0.5),A2)", `SWITCH(RAND()>0.5,TRUE,A3,${"9".repeat(OVERFLOWING_DIGITS)},A4,A3)`],
       [summed, "IFERROR(IF(RAND()<0.5,1/0,A1),A1)", "IF(RAND()<0.5,A3,A3)"],
       [summed, "IFNA(IF(RAND()<0.5,NA(),A1),A1)", "IF(RAND()<0.5,A3,A3)"],
     ];
     shapes.forEach(([wrap, catcher, choice]) => {
       const formula = `=${wrap(`${catcher}:${choice}`)}`;
       const bound = `=LET(d,${catcher},${wrap(`d:${choice}`)})`;
-      assert.deepEqual(drawn(formula, [HIGH, LOW]), drawn(bound, [HIGH, LOW]), formula);
+      assert.deepEqual(drawn(formula, [HIGH, LOW, HIGH]), drawn(bound, [HIGH, LOW, HIGH]), formula);
     });
   });
 

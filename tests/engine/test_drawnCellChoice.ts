@@ -4,11 +4,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { choosesDrawnCell } from "../../src/engine/drawnCellChoice.ts";
 
+// Past the doubles: a literal this long reads as infinity.
+const OVERFLOWING_DIGITS = 310;
+
 describe("choosesDrawnCell", () => {
   it("admits IF, IFS, CHOOSE and SWITCH that always answer one of their written cells", () => {
     [
       "IF(RAND()<0.5,A3,A4)",
-      "if( RAND() >= 0.5 , $A$3 , B4 )",
+      "if(RAND()>=0.5 , $A$3 , B4 )",
       "IF(0.5>RAND(),A3,A4)",
       "IF(RANDBETWEEN(1,6)>3,A3,A4)",
       "IFS(RAND()<0.5,A3,TRUE,A4)",
@@ -46,6 +49,16 @@ describe("choosesDrawnCell", () => {
       "LET(r,RAND(),IF(r<0.5,A3,A4))",
       "IFERROR(RAND(),A1)",
       "IF(RAND()<0.5,A3,A4)+1",
+      "IF(RAND() < 0.5,A3,A4)",
+      "IF(RAND ()<0.5,A3,A4)",
+      "IFS(RAND()>0.5,A3,RANDBETWEEN(2,1)>0,A4,TRUE,A3)",
+      "IFS(RAND()>0.5,A3,RAND ()>0.5,A4,TRUE,A3)",
+      "IFS(RAND()>0.5,A3,T RUE,A4)",
+      "SWITCH(RAND()>0.5,TRUE,A3,T RUE,A4,A3)",
+      `SWITCH(RAND()>0.5,TRUE,A3,${"9".repeat(OVERFLOWING_DIGITS)},A4,A3)`,
+      `IF(RAND()<${"9".repeat(OVERFLOWING_DIGITS)},A3,A4)`,
+      "IF(RANDBETWEEN(1,9999999999)>3,A3,A4)",
+      "CHOOSE(RANDBETWEEN (1,2),A3,A4)",
       "",
     ].forEach((call) => assert.equal(choosesDrawnCell(call), false, call));
   });

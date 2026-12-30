@@ -7,34 +7,40 @@
  * - CHOOSE whose index is RANDBETWEEN of two whole numbers from 1 to its count of cells, each choice a cell;
  * - SWITCH of a drawn comparison or RANDBETWEEN of two whole numbers, with a default, each value written as a number
  *   or logical and each result and the default a cell.
- * A drawn comparison is RAND() or RANDBETWEEN of two whole numbers beside a comparison operator and a written number,
- * either way round. Pure: reads text only.
+ * A drawn comparison is RAND() or RANDBETWEEN of two ordered whole numbers beside a comparison operator and a written
+ * number, either way round, with no space inside. Pure: reads text only.
  */
 
 import { wholeCall } from "./heldDecisions";
 import { isOnExcelGrid } from "./excelGrid";
 
 const CELL = /^\$?[A-Z]{1,3}\$?[1-9]\d*$/i;
-const DRAW = String.raw`(?:RAND\(\)|RANDBETWEEN\(\d+,\d+\))`;
-const NUMBER = String.raw`\d+(?:\.\d+)?`;
+// Digits are capped so every written number and bound is a finite double read exactly as written.
+const DRAW = String.raw`(?:RAND\(\)|RANDBETWEEN\(\d{1,9},\d{1,9}\))`;
+const NUMBER = String.raw`\d{1,15}(?:\.\d{1,15})?`;
 const COMPARISON = String.raw`(?:<=|>=|<>|<|>|=)`;
-const DRAWN_COMPARISON = new RegExp(`^(?:${DRAW}${COMPARISON}${NUMBER}|${NUMBER}${COMPARISON}${DRAW})$`, "i");
-const DRAWN_WHOLE = /^RANDBETWEEN\((\d+),(\d+)\)$/i;
-const CASE_VALUE = /^(?:\d+(?:\.\d+)?|TRUE|FALSE)$/i;
+const DRAWN_COMPARISON = new RegExp(`^(?:(${DRAW})${COMPARISON}${NUMBER}|${NUMBER}${COMPARISON}(${DRAW}))$`, "i");
+const DRAWN_WHOLE = /^RANDBETWEEN\((\d{1,9}),(\d{1,9})\)$/i;
+const CASE_VALUE = new RegExp(`^(?:${NUMBER}|TRUE|FALSE)$`, "i");
 const PAIR = 2;
 
-/** `text` with its spaces taken out, as a decider is compared. */
-const tight = (text: string): string => text.replace(/\s+/g, "");
-
-/** Whether `text` is one cell of this sheet on Excel's grid. */
+/** Whether the argument `text` is one cell of this sheet on Excel's grid, spaces around it aside. */
 const isCell = (text: string): boolean => CELL.test(text.trim()) && isOnExcelGrid(text.trim());
-const isDrawnComparison = (text: string): boolean => DRAWN_COMPARISON.test(tight(text));
 
-/** Whether `text` is RANDBETWEEN of two whole numbers, the first at least `low`, the second at most `high`. */
+/** Whether `text` is RANDBETWEEN of two whole numbers, the first at least `low`, the second at most `high`, and the
+ *  first no more than the second, spaces around it aside. */
 function drawsWholeWithin(text: string, low: number, high: number): boolean {
-  const match = DRAWN_WHOLE.exec(tight(text));
+  const match = DRAWN_WHOLE.exec(text.trim());
   const [first, last] = [Number(match?.[1]), Number(match?.[2])];
   return match !== null && first >= low && first <= last && last <= high;
+}
+
+/** Whether `text` is RAND() or an ordered RANDBETWEEN compared with a written number, either way round, written with
+ *  no space inside: a space may split a token the evaluator reads otherwise (`RAND ()`). */
+function isDrawnComparison(text: string): boolean {
+  const match = DRAWN_COMPARISON.exec(text.trim());
+  const draw = match?.[1] ?? match?.[2] ?? "";
+  return match !== null && (/^RAND\(\)$/i.test(draw) || drawsWholeWithin(draw, 0, Number.MAX_SAFE_INTEGER));
 }
 
 /** Whether the IFS arguments `args` pair drawn comparisons with cells, the last condition TRUE. */
@@ -43,7 +49,7 @@ function isDrawnIfs(args: readonly string[]): boolean {
   const lastCondition = args.length - PAIR;
   return args.every((arg, at) => {
     if (at % PAIR === 1) return isCell(arg);
-    return at === lastCondition ? tight(arg).toUpperCase() === "TRUE" : isDrawnComparison(arg);
+    return at === lastCondition ? arg.trim().toUpperCase() === "TRUE" : isDrawnComparison(arg);
   });
 }
 
@@ -52,7 +58,7 @@ function isDrawnSwitch(args: readonly string[]): boolean {
   const [expression = "", ...rest] = args;
   if (rest.length < PAIR + 1 || rest.length % PAIR !== 1) return false;
   const drawn = isDrawnComparison(expression) || drawsWholeWithin(expression, 0, Number.MAX_SAFE_INTEGER);
-  return drawn && rest.every((arg, at) => (at % PAIR === 0 && at < rest.length - 1 ? CASE_VALUE.test(tight(arg)) : isCell(arg)));
+  return drawn && rest.every((arg, at) => (at % PAIR === 0 && at < rest.length - 1 ? CASE_VALUE.test(arg.trim()) : isCell(arg)));
 }
 
 /** Whether `call` is one of the permitted choosing calls, always answering one of its written cells. */
