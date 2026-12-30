@@ -65,6 +65,9 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     // A dotless i upper-cases to I, so LET reads I1 as its name and the written I1:I1 is A3:A3, not the cell I1.
     const sameErrorAtI1: StoredCellValue[][] = [[1, "", "", "", "", "", "", "", "=1/0"], [2], ["=1/0"], [4]];
     assert.deepEqual(valueBelow(sameErrorAtI1, "=ROWS(LET(\u01311,A3,I1:I1):A4)"), valueBelow(sameErrorAtI1, "=LET(\u01311,A3,I1:I1)"));
+    // A name whose upper-casing is no cell (ǰ is J and a combining caron) still passes its reference.
+    assert.equal(valueBelow(sameErrorAtI1, "=ROWS(LET(\u01f0,A3,\u01f0):A4)"), 2);
+    assert.equal(valueBelow(sameErrorAtI1, "=ROWS(LET(\u01311,A3,\u01311):A4)"), 2);
     ["=ROWS(LET(x,IFNA(B3,A1),x):A5)", "=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)"].forEach((formula) => assert.equal(shownBelow(formula), "#DIV/0!", formula));
   });
 

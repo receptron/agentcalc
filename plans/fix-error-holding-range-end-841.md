@@ -24,9 +24,10 @@ is now the call's answer whatever its cells hold:
 - LET with plain references only (`plainLetReference`): kept where the LET answers what its reference does, now by
   `answersAgreeErrorsIncluded`, which reads each cell as IFERROR reads it (a number that is not finite as #NUM!) and
   lets errors of one code agree. Such a LET answers its reference by its writing alone, so an equal error is the
-  reference's own. That needs every bound name to read the same upper-cased, as LET matches names: `ı1` upper-cases
-  to the cell `I1`, so `LET(ı1,A3,I1:I1)` answers A3:A3, not I1:I1; `plainLetReference` now declines such a name
-  (review round 3).
+  reference's own. That needs every range end compared with the bound names upper-cased, as LET matches names: `ı1`
+  upper-cases to `I1`, so `LET(ı1,A3,I1:I1)` answers A3:A3, not I1:I1; `plainLetReference` now declines a range one
+  of whose ends upper-cases to a bound name (review rounds 3 and 4: refusing every such name lost valid ones such as
+  `ǰ`, and `LET(ı1,A3,ı1)` itself).
 - A LET deciding a call (`letReference`) keeps main's `answersAgree`, no error agreeing: there the LET's error may be
   a call's own (an inner spaced `LET (…)`, an IF / IFS / SWITCH given a count it does not take) and equal the cell's
   by chance (review round 2; the third finding on this rule, so the rule was narrowed rather than patched).
