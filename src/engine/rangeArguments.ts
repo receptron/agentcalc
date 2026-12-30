@@ -135,13 +135,21 @@ export function computedRangeError(arg: string, reading: RangeReading, readsFirs
   if (written !== undefined || inner === "") return written;
   if (isSoleReference(inner)) return missingSheetError(inner, reading.sheetNames);
   if (isUnion(arg.trim())) return missingSheetError(arg.trim(), reading.sheetNames);
-  // A choice answering only written values names no reference: asking would decide it once more than the call does.
-  const named = answersWrittenValueDrawingNothing(inner, REGISTERED_BUILT_INS) ? null : reading.referenceOf(inner);
+  // A choice answering only written values names no reference: it is asked for the error it names only once its value
+  // is one, as asking decides it once more than the call does.
+  if (answersWrittenValueDrawingNothing(inner, REGISTERED_BUILT_INS) && reading.decidedAhead(inner))
+    return decidedAheadError(reading.evaluate(inner), () => errorCodeOf(reading.referenceOf(inner) ?? ""));
+  const named = reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
   if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
   if (!reading.decidedAhead(inner)) return drawsToItsError(inner, reading, readsFirst) ? valueRangeError(reading.evaluate(inner)) : undefined;
-  const value = reading.evaluate(inner);
+  return decidedAheadError(reading.evaluate(inner), () => namedError);
+}
+
+/** The error an argument decided ahead is: its value's, when the error it names ahead (`namedErrorOf`) is none or the same. */
+function decidedAheadError(value: FormulaValue, namedErrorOf: () => SpreadsheetErrorCode | undefined): SpreadsheetErrorCode | undefined {
   if (!isSpreadsheetErrorValue(value)) return undefined;
+  const namedError = namedErrorOf();
   return namedError === undefined || namedError === value.code ? value.code : undefined;
 }
 

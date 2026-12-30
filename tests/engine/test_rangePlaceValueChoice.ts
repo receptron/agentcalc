@@ -13,7 +13,7 @@ const STORED_ROWS = [
   [{ v: 2 }, { v: 20 }],
 ];
 
-type StoredRows = { v: number }[][];
+type StoredRows = { v: number | string }[][];
 
 /** What `formula` answers below `rows`, and how many times the functions `counted` are called while it is calculated. */
 function calculatedCounting(formula: string, counted: readonly string[], rows: StoredRows): { answer: CellValue; calls: number } {
@@ -67,10 +67,12 @@ const CALLS = [
   "HLOOKUP(1,%,1,0)",
   "INDEX(%,1)",
 ];
-const ANSWERS = ["1", "-2.5", "#N/A"];
+// A choice answering an error is still asked for the error it names, so only numbers are listed.
+const ANSWERS = ["1", "-2.5", "0"];
 const CONDITIONS = [`${COUNTED_LENGTH}=0`, `${COUNTED_LENGTH}=1`];
 
-/** Every choice of each kind over the conditions and two different answers, a nested one too. */
+/** Every choice of each kind over the conditions and two different answers; a nested choice is left out, as the
+ *  argument handing still probes it. */
 const CHOICES = CONDITIONS.flatMap((condition) =>
   ANSWERS.flatMap((first) =>
     ANSWERS.filter((second) => second !== first).flatMap((second) => [
@@ -78,13 +80,12 @@ const CHOICES = CONDITIONS.flatMap((condition) =>
       `CHOOSE(${COUNTED_LENGTH}+1,${first},${second})`,
       `IFS(${condition},${first},TRUE,${second})`,
       `SWITCH(${COUNTED_LENGTH},0,${first},${second})`,
-      `IF(${condition},IF(${condition},${first},${second}),${first})`,
       `(IF((${condition}),(${first}),${second}))`,
     ]),
   ),
 );
 
-describe("a choice answering only written numbers or errors at a criteria or lookup range place", () => {
+describe("a choice answering only written numbers at a criteria or lookup range place", () => {
   it("is calculated no more often than the same value written with +0, and answers alike", () => {
     CALLS.forEach((call) =>
       CHOICES.forEach((choice) => {
@@ -115,17 +116,24 @@ describe("a choice whose decider hands a draw on by name", () => {
   });
 });
 
-describe("a choice whose decider fails with an engine failure", () => {
-  // On main the probe failed first and the call answered #ERROR!; now the call reads its arguments as the +0 form does.
-  it("answers and draws as the same value written with +0", () => {
-    [
-      ["=XMATCH(NA(),IF(ABS(),1,2))", "=XMATCH(NA(),IF(ABS(),1,2)+0)"],
-      ["=LEFT(NA(),IF(ABS(),IF(TRUE,1,2),22))", "=LEFT(NA(),IF(ABS(),IF(TRUE,1,2),22)+0)"],
-      ["=IFERROR(XMATCH(RAND(),IF(ABS(),1,2)),RAND())", "=IFERROR(XMATCH(RAND(),IF(ABS(),1,2)+0),RAND())"],
-      ["=IFERROR(LEFT(RAND(),IF(ABS(),IF(TRUE,1,2),22)),RAND())", "=IFERROR(LEFT(RAND(),IF(ABS(),IF(TRUE,1,2),22)+0),RAND())"],
-      ["=XMATCH(NA(),IF(AVERAGE.WEIGHTED(1,1,1),1,2))", "=XMATCH(NA(),IF(AVERAGE.WEIGHTED(1,1,1),1,2)+0)"],
-    ].forEach(([bare, plusZero]) =>
-      assert.deepEqual(calculatedCounting(bare ?? "", ["RAND"], DRAWING_ROWS), calculatedCounting(plusZero ?? "", ["RAND"], DRAWING_ROWS), bare),
+// A1 names a missing sheet, A2 holds 2.
+const MISSING_ROWS = [[{ v: "Missing!A1" }], [{ v: 2 }]];
+
+describe("a choice whose value is an error", () => {
+  // Each answer and draw count is main's: the error it names is still checked against its value's, once it has one.
+  it("answers and draws as before, an engine failure and a missing sheet behind the chosen error included", () => {
+    const pinned: readonly (readonly [string, CellValue, number, StoredRows])[] = [
+      ["=XMATCH(NA(),IF(ABS(),1,2))", "#ERROR!", 0, DRAWING_ROWS],
+      ["=XMATCH(NA(),IF(AVERAGE.WEIGHTED(1,1,1),1,2))", "#ERROR!", 0, DRAWING_ROWS],
+      ["=XMATCH(NA(),IF(ABS()+0*OFFSET(IF(TRUE,A1,A2),0,0),1,2))", "#ERROR!", 0, DRAWING_ROWS],
+      ["=ROWS(IFS(TRUE,#DIV/0!,INDIRECT(A1),1))", "#DIV/0!", 0, MISSING_ROWS],
+      ["=COUNTIFS(SWITCH(1,1,#DIV/0!,INDIRECT(A1),2),1,#N/A,1)", "#N/A", 0, MISSING_ROWS],
+      ['=XLOOKUP(1,IFS(TRUE,#DIV/0!,A2:INDIRECT("Missing!A1"),1),#N/A)', "#N/A", 0, MISSING_ROWS],
+      ["=IFERROR(COUNTBLANK(SWITCH(1,1,#DIV/0!,INDIRECT(A1),2)),RAND())", 0, 0, MISSING_ROWS],
+    ];
+    pinned.forEach(([formula, answer, draws, rows]) =>
+      assert.deepEqual(calculatedCounting(formula, ["RAND", "RANDBETWEEN"], rows), { answer, calls: draws }, formula),
     );
+    assert.equal(calculatedCounting("=IFERROR(XMATCH(RAND(),IF(ABS(),1,2)),RAND())", ["RAND"], DRAWING_ROWS).calls, 1);
   });
 });

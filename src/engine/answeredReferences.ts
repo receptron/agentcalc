@@ -39,8 +39,6 @@ import { liftedOnce } from "./liftedOnce";
 import { answersValueByGrammar } from "./valueGrammar";
 import { writesOccurrence } from "./heldOccurrences";
 import { mayWriteLetInPlace } from "./writtenLetEnd";
-import { answersWrittenValueDrawingNothing } from "./writtenValueChoice";
-import { REGISTERED_BUILT_INS } from "./registeredBuiltIns";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts); where `catchesUntold`,
  *  `untoldCaught` as there for a call answering alike again, where the cell catches (untoldCatchScope.ts). */
@@ -238,7 +236,6 @@ function blankAnswerFor(name: string, context: EvaluatorContext): BlankAnswer | 
 function chosenReferenceBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
   const call = callParts(text);
   if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
-  if (answersWrittenValueDrawingNothing(text, REGISTERED_BUILT_INS)) return null;
   const reference = referenceOf(text);
   return reference === null || !isSoleReference(reference) ? null : reference;
 }

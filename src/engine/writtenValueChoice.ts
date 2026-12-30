@@ -57,8 +57,8 @@ export interface BuiltIns {
   readonly acceptsArgCount: AcceptsArgCount;
 }
 
-// A sheet's qualifier, quoted or not: a sheet's name is no name this rule permits, whatever it is spelled like.
-const SHEET_QUALIFIER = /[!']/;
+// A sheet's qualifier, quoted or not, or a range: a sheet's name or a range's end is no name this rule permits.
+const SHEET_OR_RANGE_MARK = /[!':]/;
 
 /** Whether a written name can hand on no draw: a reference, a logical word, or a call to a built-in that binds nothing. */
 const handsOnNoDraw = (written: WrittenName, isBuiltIn: (name: string) => boolean): boolean =>
@@ -66,10 +66,10 @@ const handsOnNoDraw = (written: WrittenName, isBuiltIn: (name: string) => boolea
 
 /** Whether `text` answers only values written in it (`answersWrittenValue`, each choice called with an argument count
  *  its built-in takes) and draws nothing however often it is calculated: it answers alike (`evaluatesAlike`), names no
- *  sheet, and writes no name but references, logical words and calls to built-ins, so no callback is handed on by name.
+ *  sheet or range, and writes no name but references, logical words and calls to built-ins, so no callback is handed on by name.
  *  Only then may a probe for its reference be left out. */
 export function answersWrittenValueDrawingNothing(text: string, builtIns: BuiltIns): boolean {
-  if (!answersWrittenValue(text, builtIns.acceptsArgCount) || SHEET_QUALIFIER.test(blankedWords(text))) return false;
-  if (!evaluatesAlike(text, builtIns.isBuiltIn)) return false;
-  return writtenNames(text).every((written) => handsOnNoDraw(written, builtIns.isBuiltIn));
+  const words = blankedWords(text);
+  if (!answersWrittenValue(text, builtIns.acceptsArgCount) || SHEET_OR_RANGE_MARK.test(words)) return false;
+  return evaluatesAlike(text, builtIns.isBuiltIn) && writtenNames(words).every((written) => handsOnNoDraw(written, builtIns.isBuiltIn));
 }

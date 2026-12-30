@@ -86,7 +86,7 @@ describe("answersWrittenValueDrawingNothing", () => {
     );
   });
 
-  it("fails where a decider draws, hands a function on by name, binds a name or calls what is not built in", () => {
+  it("fails where a decider draws, hands a function on by name, binds a name, writes a range or calls what is not built in", () => {
     [
       "IF(RAND()<0.5,1,2)",
       "IF(REDUCE(A1,{100},RANDBETWEEN)<50,1,2)",
@@ -97,6 +97,9 @@ describe("answersWrittenValueDrawingNothing", () => {
       "IF(x,1,2)",
       "IF(MYFUNC(1),1,2)",
       "IF(c,1,A1)",
+      "IF(A1:x,1,2)",
+      "IF(SUM(A1:A2)>0,1,2)",
+      "IF(#N/A/RANDBETWEEN,1,2)",
     ].forEach((text) => assert.equal(answersWrittenValueDrawingNothing(text, REGISTERED_BUILT_INS), false, text));
   });
 
