@@ -24,7 +24,7 @@ answering a one-cell table) makes the call answer only the first cell of what it
 what lifting over a one-element array gives, the element's answer reduced to its first cell.
 
 Permitted only in a cell formula that, as written and as evaluated, calls only built-in functions answering alike
-(`evaluatesAlike`) and names no drawing, sampling, clock or database function anywhere, called, handed on as a callback, or
+(`evaluatesAlike`), names no workbook function even bare, and names no drawing, sampling, clock or database function anywhere, called, handed on as a callback, or
 seeded (`oneCellLiftPermitted.ts`). The decision is the whole cell formula's, at its depth among the cells under
 evaluation, so a rewrite or a draw-free child cannot escape it. A cell formula naming a database function reads as
 on main too, since the function evaluates its criteria cells' formulas again per record. Inside that replay the rule never applies (`beginReplayedFormula`), so the criterion reads exactly as on main: whether
@@ -56,6 +56,8 @@ refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 
 - A call holding a draw, sample or clock read answers its whole answer over a one-cell array, as on main, where Excel
   and its LET form answer one cell (`ABS(SEQUENCE({2},1,RAND())+0)`, `SEQUENCE(ABS(RANDARRAY(1,1,2,2,TRUE)+0))`): #1003.
+- A lift whose first cell is an error answers as before (`MAX(SEQUENCE(IFERROR(INDEX({#N/A;3},{0}),2)))` 1, as on
+  main): whether a reader takes that error as a one-cell array is not settled.
 - A database criterion replayed per record never lifts, so a criterion cell lifted on its own (`=SUM(SEQUENCE({2}))=1`,
   TRUE) still fails its replay, as on main (`DSUM` 0).
 - An unused failing fallback (`IFERROR({2},SORT(1/0))`) loses the successful deciding array, as on main (#1003).

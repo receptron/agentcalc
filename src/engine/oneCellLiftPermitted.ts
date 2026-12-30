@@ -33,8 +33,14 @@ export function permitsOneCellLift(): boolean {
   return cell.permits;
 }
 
+// Any name written, called or not: a workbook function handed on bare as a callback is called only later.
+const WRITTEN_NAME = /[\p{L}_\\][\p{L}\p{N}_.]*/gu;
+
+const namesWorkbookFunction = (text: string): boolean =>
+  (blankedLiterals(text).match(WRITTEN_NAME) ?? []).some((name) => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name));
+
 const answersAlikeThroughout = (text: string): boolean =>
-  !DRAWING_NAME.test(blankedLiterals(text)) && evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name));
+  !DRAWING_NAME.test(blankedLiterals(text)) && !namesWorkbookFunction(text) && evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name));
 
 const REFUSED: CellFormulas = { written: [null], permits: false };
 

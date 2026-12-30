@@ -35,7 +35,7 @@ export function missingSheetAhead(call: Pick<HandedCall, "name" | "args" | "fail
 /** The call's answer for the handler's `answer`, or the #REF! of a missing sheet among its arguments when it is an error. */
 export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {
   const { name, func, args, context } = call;
-  if (call.firstCellOnly === true) return firstCellKept(call, handlerAnswer);
+  if (call.firstCellOnly === true && !isSpreadsheetErrorValue(firstCellOf(handlerAnswer))) return firstCellKept(call, handlerAnswer);
   const answer = handlerAnswer;
   refuseMissingSheetBehind(name, args, answer, call.failsWhole);
   if (func.spills !== true && !answersChosenArgument(name)) return scalarOf(answer);
@@ -47,9 +47,12 @@ export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): For
 const isOneCellTable = (answer: FormulaValue): boolean =>
   isCellArray(answer) && answer.length === 1 && answer[0]?.length === 1 && !isSpreadsheetErrorValue(normalizedValue(answer));
 
+// A lift whose first cell fails is answered as before: whether a reader takes that error as an array is not settled here.
+const firstCellOf = (answer: FormulaValue): FormulaValue => (isCellArray(answer) ? (answer[0]?.[0] ?? "") : scalarOf(answer));
+
 /** A call lifted over a one-cell array answers its answer's first cell, noted for an operand reading it (oneCellLiftNotes.ts). */
 function firstCellKept(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {
-  const first = isCellArray(handlerAnswer) ? (handlerAnswer[0]?.[0] ?? "") : scalarOf(handlerAnswer);
+  const first = firstCellOf(handlerAnswer);
   refuseMissingSheetBehind(call.name, call.args, first, call.failsWhole);
   noteOneCellLift();
   return first;

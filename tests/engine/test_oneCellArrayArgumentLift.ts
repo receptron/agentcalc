@@ -5,6 +5,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { calculateWith, loadCustomFunctions } from "../../src/engine/customFunctions.ts";
+import { cellFormulaDepth, enterCellFormula, leaveCellFormulas } from "../../src/engine/drawingOffsetBase.ts";
+import { beginReplayedFormula, endReplayedFormula, enterOneCellLiftFormula, permitsOneCellLift } from "../../src/engine/oneCellLiftPermitted.ts";
 import type { CellValue, DefinedNameSpec } from "../../src/engine/types.ts";
 import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
@@ -305,5 +308,55 @@ describe("a database criterion replayed per record (#979)", () => {
       answer: [true, 5, ""],
       draws: 3,
     });
+  });
+});
+
+describe("a one-cell lift beside what reads as it always did (#979)", () => {
+  it("answers a lift whose first cell fails as before", () => {
+    const column = [[1], [2], [3]];
+    [
+      ["=MAX(SEQUENCE(IFERROR(INDEX({#N/A;3},{0}),2)))", 1],
+      ["=MAX(SEQUENCE(IFNA(INDEX({#N/A;3},{0}),2)))", 1],
+      ["=MAX(SEQUENCE(ISERROR(INDEX({#N/A;3},{0}))+1))", 1],
+      ["=MAX(SEQUENCE(IFERROR(SEQUENCE(0),2)))", 2],
+    ].forEach(([formula, answer]) => assert.equal(valueBelow(column, String(formula)), answer, String(formula)));
+  });
+
+  it("reads a cell formula handing on a workbook function bare as it always did", async () => {
+    const functions = [{ name: "LIFTADD", params: ["x", "y"], body: "return Number(x)+Number(y);" }];
+    const set = await loadCustomFunctions([{ functions }]);
+    const spilled = (formula: string): CellValue[] => {
+      const sheet = {
+        name: "S",
+        functions,
+        data: [
+          [{ v: 2 }, { v: formula }],
+          [{ v: 3 }, { v: "" }],
+          [{ v: "" }, { v: "" }],
+        ],
+      };
+      return calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet])).data.map((row) => row[1] ?? null);
+    };
+    try {
+      assert.deepEqual(spilled("=SEQUENCE({2},1,REDUCE(1,A1:A2,LIFTADD))"), [6, 7, ""]);
+      assert.deepEqual(spilled("=SEQUENCE({2},1,REDUCE(1,A1:A2,LAMBDA(x,y,LIFTADD(x,y))))"), [6, 7, ""]);
+    } finally {
+      set.dispose();
+    }
+  });
+
+  it("refuses the lift inside a database criterion replay and restores the calling cell's decision", () => {
+    const depth = cellFormulaDepth();
+    enterCellFormula(true);
+    enterOneCellLiftFormula(["SEQUENCE({2})", "SEQUENCE({2})"]);
+    try {
+      assert.equal(permitsOneCellLift(), true);
+      const replayed = beginReplayedFormula();
+      assert.equal(permitsOneCellLift(), false);
+      endReplayedFormula(replayed);
+      assert.equal(permitsOneCellLift(), true);
+    } finally {
+      leaveCellFormulas(depth);
+    }
   });
 });
