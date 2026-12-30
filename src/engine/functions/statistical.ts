@@ -35,7 +35,7 @@ import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
+import { aggregateChosenOf, chainReadingFor, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isFormulaError } from "../formulaError";
 import { blankedLiterals } from "../percentOperator";
@@ -80,7 +80,7 @@ const readsAsTable = (arg: string): boolean => answersTable(isHeldValueCall(stri
  *  Only an argument written directly in the aggregate (`direct`) reads a catcher chain (`passedChainText`): a chosen
  *  one was decided by reading the choice's arguments as before. */
 function argumentValues(arg: string, context: FunctionContext, readRange: RangeGetter, direct = true): ArgumentValue[] {
-  const chosen = chosenOf(arg, context);
+  const chosen = aggregateChosenOf(arg, context);
   if (chosen?.kind === "argument")
     return followsToHandingChoice(arg, chosen.text)
       ? choiceArgumentValues(chosen.text, context, readRange, false)
@@ -147,7 +147,8 @@ export const collectArgumentValues = (args: string[], context: FunctionContext, 
   args.flatMap((rawArg) => {
     const arg = rawArg?.trim();
     if (!arg) return EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)];
-    return handsDecidingOperands(arg) ? choiceArgumentValues(arg, context, readRange) : argumentValues(arg, context, readRange);
+    const reading = chainReadingFor(arg, context);
+    return handsDecidingOperands(arg) ? choiceArgumentValues(arg, reading, readRange) : argumentValues(arg, reading, readRange);
   });
 
 /** The numbers an aggregate reads from its arguments, or the first error among them in argument

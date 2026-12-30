@@ -27,9 +27,13 @@ import { randomCallsMade } from "../randomCalls";
 import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
+import type { EvaluatorContext } from "../evaluatorContext";
+import { REGISTERED_BUILT_INS } from "../registeredBuiltIns";
+import { withDefinedNames, type NameScope } from "../definedNameExpansion";
+import { CELL_FORM } from "../textForm";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
-import { answersAlikeReadAhead, closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { answersAlikeReadAhead, closingBracket, indexCallReference, ownFormula, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
@@ -37,6 +41,10 @@ import { isDrawnTableExpression } from "../drawnTableExpression";
 import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
 import { keepCaughtArgument } from "../caughtArgument";
 import { argumentStarts, wholeCallIn } from "../argumentStarts";
+import { passedRange } from "../passingRangeChain";
+import { passesByText } from "../passingCall";
+import { resolveChoiceRanges } from "../choiceRanges";
+import { callsBack, rangeOperatorsBesideCalls, writesDrawingName, writesOnlyPlainNames } from "../chosenRangeChainReaders";
 
 type Remembered = Attempted;
 
@@ -101,6 +109,8 @@ const takesArgumentCount = (name: string, count: number): boolean => {
   return definition !== undefined && takesCount(definition, count);
 };
 
+const takesLetArguments = (count: number): boolean => takesArgumentCount("LET", count);
+
 /** `evaluate` with a failure answered as its error value, as LET holds a failed value. */
 const caught =
   (evaluate: (text: string) => FormulaValue) =>
@@ -136,10 +146,18 @@ const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
 const ADJACENT_CALLED_NAME = /^([A-Z][\w.]*)\(/i;
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+// A database function evaluates its criteria cells' formulas once per record, out of sight of the cell's formula.
+const CHAIN_NAMES = { isBuiltIn: REGISTERED_BUILT_INS.isBuiltIn, isFunction: (name: string): boolean => functionRegistry.get(name) !== undefined };
 
 const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn);
 
 const readAheadAlike = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
+
+/** Whether `text` answers alike each time it is evaluated: it calls only built-ins, writes no drawing, sampling or
+ *  clock name anywhere (`REDUCE(1,{100},RANDBETWEEN)`), and writes no name it does not call other than a reference, a
+ *  logical or one a LET binds (`REDUCE(1,{1},TICK)`, a workbook function handed by name). */
+const answersAlikeEachTime = (text: string): boolean =>
+  evaluatesAlike(text, CHAIN_NAMES.isBuiltIn) && !writesDrawingName(text) && writesOnlyPlainNames(text, CHAIN_NAMES);
 
 type Pick = (args: string[], context: FunctionContext) => string | null;
 
@@ -211,6 +229,47 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   if (handsDecidingOperands(arg)) return handingChosenOf(arg.trim(), context, evaluateDeciding);
   const placed = (args: string[]): PlacedArguments => placedArguments(args, evaluateDeciding);
   return chosenReading(arg, { placed, ...READING_SOURCES });
+}
+
+/** `context` for reading the whole argument `arg` a reader was handed: one that may draw, sample or read the clock
+ *  anywhere reads no chosen range chain at any depth, as each choice inside it is decided again under a lift. */
+export const chainReadingFor = (arg: string, context: FunctionContext): FunctionContext =>
+  context.readsChosenRangeChains === true && !answersAlikeEachTime(arg) ? { ...context, readsChosenRangeChains: false } : context;
+
+const CELL_FORMULA_ALIKE = new WeakMap<EvaluatorContext, boolean>();
+
+/** Whether the cell's own formula as written answers alike each time: a draw anywhere in it, even in a sibling argument,
+ *  lifts the calls around it and decides each choice again. Read from the cell, not the evaluator's root text, so a
+ *  reader evaluated in a nested context decides as the outermost one does. */
+function cellFormulaAnswersAlike(evaluator: EvaluatorContext | undefined): boolean {
+  if (evaluator === undefined) return false;
+  const known = CELL_FORMULA_ALIKE.get(evaluator);
+  if (known !== undefined) return known;
+  const alike = cellFormulaReadsChains(ownFormula(evaluator).replace(/^=/, ""), evaluator.definedNames);
+  CELL_FORMULA_ALIKE.set(evaluator, alike);
+  return alike;
+}
+
+/** Whether a cell's formula `body` may have its chains read: it answers alike each time, uses no defined name of
+ *  `names` (one may draw, or hide behind a LET binding the scan reads as plain), writes at most one range operator
+ *  beside a call and calls nothing back: a chain one reading resolves and another cannot follow would be read apart. */
+function cellFormulaReadsChains(body: string, names: NameScope | undefined): boolean {
+  if (body.trim() === "" || !answersAlikeEachTime(body) || rangeOperatorsBesideCalls(body) > 1 || callsBack(body)) return false;
+  return names === undefined || withDefinedNames(body, names, CELL_FORM) === body;
+}
+
+/** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
+ *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a permitted
+ *  reader resolves it (chosenRangeChainReaders.ts), and only for an argument answering alike each time: a probe ahead of
+ *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
+export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
+  const reading = chosenOf(arg, context);
+  if (reading?.kind !== "argument" || context.readsChosenRangeChains !== true || !reading.text.includes(":")) return reading;
+  if (!answersAlikeEachTime(arg) || !cellFormulaAnswersAlike(context.evaluatorContext)) return reading;
+  // A context built from an evaluator's (a handed argument's) is that evaluator's own.
+  const evaluator = context.evaluatorContext ?? context;
+  const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));
+  return passed === null ? reading : { ...reading, text: passed };
 }
 
 const READING_SOURCES = { decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression };
