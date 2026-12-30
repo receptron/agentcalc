@@ -99,7 +99,9 @@ describe("catcherRangePartner", () => {
     assert.equal(keptStart("S(I(1):J(2))", "S(A1:J(2))", 7), 5);
     assert.equal(keptStart("S(I(1):J(2))", "S(A1:K(2))", 7), null);
   });
+});
 
+describe("isCatcherChainFormula", () => {
   it("permits a plain reader of one chain of two catchers or more, plain cells between", () => {
     [
       "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
