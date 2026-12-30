@@ -222,6 +222,7 @@ describe("a plain reader of a chain whose ends are catchers, one drawing", () =>
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A2))", 1, 2],
       ["=SUM(IFNA(RAND()+NA(),A2):IFNA(RAND()/0,A4))", "#DIV/0!", 2],
       ["=SUM(IFERROR(RAND()/0,A1):A3:IFERROR(RAND()/0,A4))", 6, 2],
+      ["=SUM(IFERROR(RAND()/0,A1):A4:IFERROR(RAND()/0,A2))", 6, 2],
       ["=SUM(IFERROR(1E5*RAND()/0,A1):IFERROR(RAND()/0,A4))", 6, 2],
       ["=SUM(IFERROR(1E+5*RAND()/0,A1):IFERROR(RAND()/0,A4))", 6, 2],
     ].forEach(([formula = "", answer, draws]) => {
@@ -263,7 +264,7 @@ describe("the order a permitted chain draws and reads the clock in", () => {
   it("draws the ends in written order", () => {
     // Drawn in written order, 0.4, 0.7 then 0.2 make each quotient divide by zero; drawn in any other order, some do not.
     assert.deepEqual(drawn("=SUM(IFERROR(1/(RAND()-0.4),A1):IFERROR(1/(RAND()-0.7),A4))"), { answer: 6, draws: 2 });
-    assert.deepEqual(drawn("=SUM(IFERROR((RAND()-0.4)^-1,A1):IFERROR((RAND()-0.7)^-1,A2):IFERROR((RAND()-0.2)^-1,A4))"), { answer: 6, draws: 3 });
+    assert.deepEqual(drawn("=SUM(IFERROR((RAND()-0.4)^-1,A1):IFERROR((RAND()-0.7)^-1,A4):IFERROR((RAND()-0.2)^-1,A2))"), { answer: 6, draws: 3 });
     assert.deepEqual(drawn("=SUM(IFERROR((RAND()-0.7)^-1,A1):IFERROR((RAND()-0.4)^-1,A4))"), { answer: "#VALUE!", draws: 2 });
   });
 
@@ -284,6 +285,12 @@ describe("the order a permitted chain draws and reads the clock in", () => {
     assert.deepEqual(today, { answer: { answer: 6, calls: ["TODAY", "RAND"] }, draws: 1 });
     // Drawn in written order, 0.7 makes the left end divide by zero and 0.2 the right; with the first two swapped the left is finite.
     assert.deepEqual(drawn("=SUM(IFERROR(RAND()+1/(RAND()-0.7),A1):IFERROR(1/(RAND()-0.2),A4))"), { answer: 6, draws: 3 });
+  });
+
+  it("reads a cell written after a draw in a first argument", () => {
+    const formula = "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/(RAND()-A4),A2))";
+    assert.deepEqual(drawn(formula, [[1], [""], [""], [0.7]]), { answer: 1, draws: 2 });
+    assert.deepEqual(drawn(formula, [[1], [""], [""], [5]]), { answer: "#VALUE!", draws: 2 });
   });
 
   it("takes a RANDBETWEEN draw in its turn", () => {
