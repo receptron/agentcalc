@@ -102,7 +102,7 @@ describe("a catcher or a choosing call over a range ending at a drawn choice", (
 interface Overrides {
   readonly A1?: string;
   readonly A2?: string;
-  readonly B1?: string;
+  readonly B1?: string | number;
 }
 
 /** What C1 answers, and how many draws it takes, while RAND answers `script`, with `overrides` written in. */
@@ -138,6 +138,13 @@ describe("a drawn choice whose range or arguments reach the formula's own cell o
   it("reads an INDEX whose source, not its pick, holds a formula as the cell it picks written", () => {
     const loop = { A2: "=C1" };
     assert.deepEqual(loopRead("=IFERROR(IF(RAND()<2,INDEX(A1:A2,1)):A1,99)", [], loop), loopRead("=IFERROR(IF(RAND()<2,A1):A1,99)", [], loop));
+  });
+
+  it("reads a fallback naming a cell that holds a written value, drawing once", () => {
+    const written = { B1: 3 };
+    const drawn = loopRead("=IFERROR(IF(RAND()<2,INDEX(A1:A2,1)):A1,B1)", [], written);
+    assert.deepEqual(drawn, { answer: 2, draws: 1 });
+    assert.deepEqual(drawn, loopRead("=IFERROR(IF(RAND()<2,A1):A1,B1)", [], written));
   });
 });
 
@@ -283,6 +290,51 @@ const READING: ChoiceEndReading = {
   holdsOnlyValues: (area) => !FORMULA_CELLS.some(({ row, col }) => row >= area.firstRow && row <= area.lastRow && col >= area.firstCol && col <= area.lastCol),
 };
 const CHOICE = "IF(RAND()<2,INDEX(A1:C2,1,1))";
+// Undrawn, miscounted, spaced or otherwise drawn choices, and ones that may answer other than one cell.
+const NOT_DRAWN_CHOICES = [
+  "IF(TRUE,A1)",
+  "IF(NOW()>0,A1)",
+  "IF(SUM(A1)+RAND()<2,A1)",
+  "IF(RAND()<A1#,A1)",
+  "IF(RAND()<2,IF(TRUE,A1))",
+  "IF(RAND()<2,A1,7)",
+  "IF(RAND()<2,TAKE(A1:A5,2))",
+  "IF(RAND()<2,TAKE(A1:A2,1))",
+  "IF(RAND()<2,A1,DROP(A1:A2,1))",
+  "IFS(RAND()<2,A1,XFE1,A2)",
+  "IF(RAND()<2,TAKE(A1:A5,1+0))",
+  "IF(RAND()<2,XFE1)",
+  "SWITCH(RAND()<2,TRUE,A1,A2:A3)",
+  "IFS(RAND()<2,A1,RAND()<2,A2)",
+  "IFS(RAND()<2,A1,A1:A2,A2)",
+  "IFS(RAND()<2,A1,{TRUE},A2)",
+  "IFS(RAND()<2,A1,SEQUENCE(1),A2)",
+  "IFS(RAND()<2,A1,(B1),A2)",
+  "IFS(RAND()<2,A1,TRUE,A1:A2)",
+  "SWITCH(RAND()<2,A1:A2,A1,A2)",
+  "SWITCH(RAND()<2,TRUE,A1:A2,A1)",
+  "IF(RAND()<2,TAKE((A1:A5),1))",
+  "IFERROR(RAND(),INDEX(A1:A2,1))",
+  "IFNA(RAND(),INDEX(A1:A2,1))",
+  "IF(RAND(1)<2,A1)",
+  "IF(RAND()<'S 1'!A1,A1)",
+  "IF(RANDBETWEEN(1)<2,A1)",
+  "IF(RAND()<2,(INDEX(A1:A2,1)))",
+  "IF(1/(RAND()<0.5),(A1),INDEX(A2:A3,1))",
+  "IF(RAND()<2,A1,A2,A3)",
+  "IFS(RAND()<2,A1,TRUE)",
+  "IF (RAND()<2,A1)",
+  "IF(RAND ()<2,A1)",
+  "IF(RAND()<foo,A1)",
+  "IF(RAND()<{2},A1)",
+  "IF(RAND()<2%,A1)",
+  "IF(RAND()<A1:A2,A1)",
+  "IF(RAND()<2,INDEX(A1:A5,RANDBETWEEN(1,1)))",
+  "IFERROR(A1,RAND())",
+  "INDEX(A1:C2,1,1)",
+  "IF(RAND()<2,A1)+0",
+  "",
+];
 
 describe("isDrawnChoice", () => {
   it("accepts a choice drawn by RAND or RANDBETWEEN alone, answering one cell, whose other arguments are one value each", () => {
@@ -300,49 +352,7 @@ describe("isDrawnChoice", () => {
   });
 
   it("refuses an undrawn, miscounted, spaced or otherwise drawn choice, or one that may answer other than one cell", () => {
-    [
-      "IF(TRUE,A1)",
-      "IF(NOW()>0,A1)",
-      "IF(SUM(A1)+RAND()<2,A1)",
-      "IF(RAND()<A1#,A1)",
-      "IF(RAND()<2,IF(TRUE,A1))",
-      "IF(RAND()<2,A1,7)",
-      "IF(RAND()<2,TAKE(A1:A5,2))",
-      "IF(RAND()<2,TAKE(A1:A2,1))",
-      "IF(RAND()<2,A1,DROP(A1:A2,1))",
-      "IFS(RAND()<2,A1,XFE1,A2)",
-      "IF(RAND()<2,TAKE(A1:A5,1+0))",
-      "IF(RAND()<2,XFE1)",
-      "SWITCH(RAND()<2,TRUE,A1,A2:A3)",
-      "IFS(RAND()<2,A1,RAND()<2,A2)",
-      "IFS(RAND()<2,A1,A1:A2,A2)",
-      "IFS(RAND()<2,A1,{TRUE},A2)",
-      "IFS(RAND()<2,A1,SEQUENCE(1),A2)",
-      "IFS(RAND()<2,A1,(B1),A2)",
-      "IFS(RAND()<2,A1,TRUE,A1:A2)",
-      "SWITCH(RAND()<2,A1:A2,A1,A2)",
-      "SWITCH(RAND()<2,TRUE,A1:A2,A1)",
-      "IF(RAND()<2,TAKE((A1:A5),1))",
-      "IFERROR(RAND(),INDEX(A1:A2,1))",
-      "IFNA(RAND(),INDEX(A1:A2,1))",
-      "IF(RAND(1)<2,A1)",
-      "IF(RANDBETWEEN(1)<2,A1)",
-      "IF(RAND()<2,(INDEX(A1:A2,1)))",
-      "IF(1/(RAND()<0.5),(A1),INDEX(A2:A3,1))",
-      "IF(RAND()<2,A1,A2,A3)",
-      "IFS(RAND()<2,A1,TRUE)",
-      "IF (RAND()<2,A1)",
-      "IF(RAND ()<2,A1)",
-      "IF(RAND()<foo,A1)",
-      "IF(RAND()<{2},A1)",
-      "IF(RAND()<2%,A1)",
-      "IF(RAND()<A1:A2,A1)",
-      "IF(RAND()<2,INDEX(A1:A5,RANDBETWEEN(1,1)))",
-      "IFERROR(A1,RAND())",
-      "INDEX(A1:C2,1,1)",
-      "IF(RAND()<2,A1)+0",
-      "",
-    ].forEach((text) => assert.equal(isDrawnChoice(text, READING), false, text));
+    NOT_DRAWN_CHOICES.forEach((text) => assert.equal(isDrawnChoice(text, READING), false, text));
   });
 });
 
@@ -396,6 +406,14 @@ describe("readsDrawnChoiceEnds", () => {
     const range = { kind: "range", start: call.indexOf("B1:B2"), end: call.indexOf("B1:B2") + "B1:B2".length, text: "B1:B2" };
     assert.equal(readsDrawnChoiceEnds(call, [operand(call), range], READING), false);
     assert.equal(readsDrawnChoiceEnds(call, [], READING), false);
+    assert.equal(readsDrawnChoiceEnds("IFERROR(A1,99)", [], READING), false);
+    const ranged = `IFERROR(${CHOICE}:A3,99)`;
+    assert.equal(readsDrawnChoiceEnds(ranged, [{ ...operand(ranged), kind: "range" }], READING), false);
+  });
+
+  it("reads an operand argument written with spaces around it", () => {
+    const call = `IFERROR( ${CHOICE}:A3 ,99)`;
+    assert.equal(readsDrawnChoiceEnds(call, [operand(call)], READING), true);
   });
 });
 
@@ -417,6 +435,7 @@ describe("readsDrawnChoiceEnds over what the sheet holds", () => {
       ["IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)", "IF(RAND()<2,INDEX(A1:C2,1,3))"],
       ["IFERROR(IF(RAND()<2,A1):C1,99)", "IF(RAND()<2,A1)"],
       ["IFERROR(IF(RAND()<B9,A1):A3,99)", "IF(RAND()<B9,A1)"],
+      ["IFERROR(IF(RAND()<b9,INDEX(A1:A2,1)):A1,99)", "IF(RAND()<b9,INDEX(A1:A2,1))"],
       ["IFERROR(IF(RAND()<A1+$B$9,A1):A3,99)", "IF(RAND()<A1+$B$9,A1)"],
       ["IFERROR(IFS(RAND()<2,A1,B9,A2):A3,99)", "IFS(RAND()<2,A1,B9,A2)"],
       ["IFERROR(IFS(RAND()<2,A1,TRUE,B9):A3,99)", "IFS(RAND()<2,A1,TRUE,B9)"],
@@ -466,7 +485,9 @@ describe("readsChoiceEndsItself", () => {
     assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1),A4):A3,99)", writtenSaveA1A3), false);
     assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,2,1),A4):A3,99)", writtenSaveA1A3), true);
     assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)"), false);
-    assert.deepEqual(asked, ["A1:A3", "A2:A3", "A3:A4"]);
+    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(D1:D2,1)):A1,99)"), false);
+    assert.equal(readsItself("IFERROR(IF(RAND()<1E3,INDEX(A1:C2,2,1)):A3,99)", writtenSaveA1A3), true);
+    assert.deepEqual(asked, ["A1:A3", "A2:A3", "A3:A4", "A2:A3"]);
   });
 
   it("lifts where the sheet cannot be asked", () => {
