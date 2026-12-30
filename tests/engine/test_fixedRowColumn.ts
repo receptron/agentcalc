@@ -10,10 +10,12 @@ import { indexToColumn } from "../../src/engine/parser.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const BOUND = "(5)";
 const COLUMN_VALUES = [[1], [2]];
+const DRAWS = [0.3, 0.8];
 
 describe("isFixedRowColumn", () => {
   it("is the column of a reference with `$` before its row, on Excel's grid, in any case", () => {
@@ -26,6 +28,8 @@ describe("isFixedRowColumn", () => {
       ["A", "$1 "],
       ["A", "$1,"],
       ["A", "$1+1"],
+      ["A", "$1.:A2"],
+      ["A", "$1.:.A2"],
     ];
     cases.forEach(([word, after]) => assert.equal(isFixedRowColumn(word, after), true, `${word}${after}`));
   });
@@ -41,6 +45,8 @@ describe("isFixedRowColumn", () => {
       ["A", "$1x"],
       ["A", "$1_"],
       ["A", "$1."],
+      ["A", "$1.5"],
+      ["A", "$1.."],
       ["A", "$1$"],
       ["A", "$12é"],
       ["A", "$0"],
@@ -109,6 +115,8 @@ describe("a reference with a fixed row beside a name spelled as its column", () 
       ["=LET(z,A$1,a,5,SUM(z))", 1],
       ["=LET(z,A$1,a,5,x,IF(RAND()>0,z,B2),SUM(x))", 1],
       ["=LET(xfd,5,SUM(XFD$1)+xfd)", 5],
+      ["=LET(a,5,SUM(A$1.:A2)+a)", 8],
+      ["=LET(a,5,SUM(A$1.:.A$2)+a)", 8],
     ];
     cases.forEach(([formula, expected]) => assert.equal(valueBelow(COLUMN_VALUES, formula), expected, formula));
   });
@@ -122,8 +130,21 @@ describe("a reference with a fixed row beside a name spelled as its column", () 
     cases.forEach(([formula, expected]) => assert.equal(valueBelow(COLUMN_VALUES, formula), expected, formula));
   });
 
+  it("leaves a drawing argument bound once by a LAMBDA whose parameter is spelled as the column", () => {
+    const cases: [string, CellValue][] = [
+      ["=LAMBDA(a,a+a)(RAND()+A$1)", 2.6],
+      ["=LAMBDA(a,a+a+A$1)(RAND())", 1.6],
+    ];
+    cases.forEach(([formula, expected]) => {
+      const drawn = withScriptedDraws(DRAWS, () => valueBelow(COLUMN_VALUES, formula));
+      assert.deepEqual([drawn.answer, drawn.draws], [expected, 1], formula);
+    });
+  });
+
   it("is read as the reference beside a defined name spelled as its column", () => {
     assert.equal(answerWithName("=SUM(A$1)+a", "5"), 6);
     assert.equal(answerWithName("=a+SUM(A$1:A$2)", "5"), 8);
+    assert.equal(answerWithName("=SUM(A$1.:A2)+a", "5"), 8);
+    assert.equal(answerWithName("=SUM(A$1.:.A$2)+a", "5"), 8);
   });
 });
