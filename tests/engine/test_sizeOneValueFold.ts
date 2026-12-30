@@ -7,6 +7,8 @@ import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const FOLD = "REDUCE(1,{100},RANDBETWEEN)";
+// Draws from the fold's own stream (RAND answers its own script), so a draw taken out of order changes the answer.
+const DRAW = "RANDBETWEEN(1,100)";
 
 /** What `formula` (no `=`) answers below cells holding 1 and 2, with RAND scripted, and the draws it takes. */
 const measured = (formula: string): { answer: unknown; draws: number } => withScriptedDraws([0.1, 0.2, 0.3], () => valueBelow([[1], [2]], `=${formula}`));
@@ -19,7 +21,8 @@ describe("ROWS and COLUMNS of an argument holding a one-value fold (#879)", () =
       [`ROWS(${FOLD})`, `LET(b,${FOLD},ROWS(b))`],
       [`COLUMNS(${FOLD}>{1,2})`, `LET(b,${FOLD},COLUMNS(b>{1,2}))`],
       [`ROWS(${FOLD}/0)`, `LET(b,${FOLD},ROWS(b/0))`],
-      [`RAND()&"|"&ROWS(${FOLD}>50)&"|"&RAND()`, `LET(a,RAND(),b,${FOLD},c,RAND(),a&"|"&ROWS(b>50)&"|"&c)`],
+      [`${DRAW}&"|"&ROWS(${FOLD}>50)&"|"&${DRAW}`, `LET(a,${DRAW},b,${FOLD},c,${DRAW},a&"|"&ROWS(b>50)&"|"&c)`],
+      [`ROWS(${FOLD}>50)&"|"&${DRAW}`, `LET(b,${FOLD},ROWS(b>50)&"|"&${DRAW})`],
       ['ROWS(REDUCE("x",{1;2},(RANDBETWEEN))>50)', 'LET(b,REDUCE("x",{1;2},(RANDBETWEEN)),ROWS(b>50))'],
       ["COLUMNS(REDUCE(1,A1:A2,RANDBETWEEN))", "LET(b,REDUCE(1,A1:A2,RANDBETWEEN),COLUMNS(b))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
