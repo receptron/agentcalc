@@ -28,8 +28,9 @@ beside one cell:
   percent or array constant);
 - every argument the choice may answer (IF's and CHOOSE's arms, IFS's values, SWITCH's results and default) picks one
   cell by its text (`oneCellArm.ts` `picksOneCell`, pure): a cell on the sheet, or an INDEX, TAKE or DROP of one
-  written reference at literal non-zero positions answering one cell of it; its other arguments (later conditions,
-  case values) answer alike.
+  written reference, unbracketed, at literal non-zero positions answering one cell of it;
+- each of its other arguments (later conditions, case values) is one value written as such: a number, a logical, a
+  string, or one cell on the sheet, unbracketed.
 
 Such a call is not probed (`arrayEvaluation.ts` `evaluateCallOverArrays` answers null at once, through `liftedOnce.ts`
 `readsChoiceEndsItself`): it reads its arguments itself, as it does the same choice passing a written reference, which
@@ -38,7 +39,8 @@ the lift never finds. Anything else is probed as on main.
 ## Answers
 
 The rows the rule reaches keep main's answer and spill: an arm that may answer a table, a value or a calculated slice is
-refused, so its spill, its blocked `#SPILL!` and its draws stay as on main.
+refused, and so is a later condition or case value that may be a table, so its spill, its blocked `#SPILL!` and its
+draws stay as on main.
 
 ## Draws
 
