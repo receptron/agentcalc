@@ -4,6 +4,7 @@
  * formula keeps the read-ahead as it was: drawing chains written as whole arguments of one call, outside the arguments
  * that call reads only when needed and the places it lifts over; a draw written before them only outside that call,
  * written at the top of the formula, or in an earlier argument of an aggregate reading its arguments in written order;
+ * a draw written after them, inside a bracket holding them, only in such an aggregate or a catcher's fallback;
  * no drawing choice outside them that may answer anything but a constant, which the evaluator may decide ahead
  * (heldDecisions.ts); and every drawing reference call of the formula an end of one of them. The rule deliberately
  * refuses shapes that would read alike, so a shape nobody listed keeps the reading it had. Pure, but for the cell
@@ -11,6 +12,7 @@
  */
 
 import { codeUnits } from "./codeUnits";
+import { parseFunctionArgs } from "./expressionText";
 import { formulaTokens, type FormulaToken } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -38,6 +40,8 @@ interface DrawnChain {
 const CALL_NAME_BEFORE = /[A-Za-z_][\w.]*\s*$/;
 // Aggregates reading each argument in written order, a range chain through the reader (`chosenOf`).
 const IN_ORDER_READERS: ReadonlySet<string> = new Set(["SUM", "COUNT", "COUNTA", "PRODUCT", "MAX", "MIN", "AVERAGE"]);
+// Catchers reading their fallback only after their first argument.
+const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
 
 /** For each position of literal-blanked text, the index of the `(` opening the innermost call holding it, or -1 when
  *  the innermost bracket holding it is no call's. */
@@ -154,11 +158,36 @@ function readsBeforeEarlierDraws(formula: string, blanked: string, chains: reado
   return (!outside || atTop) && (!inside || IN_ORDER_READERS.has(name.toUpperCase()));
 }
 
-/** Whether the chains `chains` of `formula` are arguments of one call, read before every draw written before them. */
+/** The `(` of each bracket of literal-blanked `blanked` open at `at`, outermost first, and whether a call's name opens it. */
+function enclosingBrackets(blanked: string, at: number): { open: number; isCall: boolean }[] {
+  return codeUnits(blanked.slice(0, at)).reduce<{ open: number; isCall: boolean }[]>((open, char, index) => {
+    if (char === "(") return [...open, { open: index, isCall: CALL_NAME_END.test(blanked.slice(0, index).trimEnd().at(-1) ?? "") }];
+    return char === ")" ? open.slice(0, -1) : open;
+  }, []);
+}
+
+/** Whether every draw written after the chains `chains` of `formula`, inside a bracket holding them, is read after them:
+ *  only in a call reading its arguments in written order, or in the fallback of a catcher whose first argument holds
+ *  them. A lift, a reader taking a later argument first, or a bracketed calculation may read a later draw first. */
+function readsBeforeLaterDraws(formula: string, blanked: string, chains: readonly DrawnChain[]): boolean {
+  const last = chains.at(-1)?.end ?? 0;
+  const outside = withChainsBlank(formula, chains);
+  return enclosingBrackets(blanked, chains[0]?.first ?? 0).every(({ open, isCall }) => {
+    const close = closeOf(blanked, open);
+    if (!draws(outside.slice(last, close))) return true;
+    const name = isCall ? callOpenedAt(formula, blanked, open).name.toUpperCase() : "";
+    if (IN_ORDER_READERS.has(name)) return true;
+    const firstArgumentEnd = open + 1 + (parseFunctionArgs(formula.slice(open + 1, close))[0] ?? "").length;
+    return CATCHERS.has(name) && last <= firstArgumentEnd;
+  });
+}
+
+/** Whether the chains `chains` of `formula` are arguments of one call, read before every draw written before or after them
+ *  in that call or a call holding it. */
 function readsFirstInOneCall(formula: string, blanked: string, chains: readonly DrawnChain[], callOf: (chain: DrawnChain) => number): boolean {
   const last = chains.at(-1);
   if (last === undefined || chains.some((chain) => callOf(chain) !== callOf(last))) return false;
-  return readsBeforeEarlierDraws(formula, blanked, chains, callOf(last));
+  return readsBeforeEarlierDraws(formula, blanked, chains, callOf(last)) && readsBeforeLaterDraws(formula, blanked, chains);
 }
 
 /** Whether the reference call starting at a position of `formula` is left for its reader rather than read ahead. */

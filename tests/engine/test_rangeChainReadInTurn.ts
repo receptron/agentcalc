@@ -181,6 +181,10 @@ describe("a formula a range chain read in turn shares with other readings (#823)
       ["=SUM(A1:INDEX(A1:A4,MATCH(1+RAND(),A1:INDEX((A1:A2,A3:A4),0,1,1+INT(2*RAND())),1)))", "#VALUE!", 5],
       [`=SUM(A1:INDEX(A1:A4,SUMIF(A1:A3,">"&RAND(),${picked})))`, "#REF!", 2],
       [`=SUM(${chosen})+SUM(CHOOSE(1+INT(2*RAND()),A1,A2))`, 3, 2],
+      ['=SUMIF(A1:A4,"<"&SUM(A1:OFFSET(A1,INT(3*RAND()),0)),A1:A4*RAND())', 1, 2],
+      ['=AVERAGEIF(A1:A4,"<"&SUM(A1:OFFSET(A1,INT(3*RAND()),0)),A1:A4*RAND())', 0.25, 2],
+      [`=SUM(LARGE(${chosen},1+INT(A1:A2*RAND())))`, "#VALUE!", 4],
+      ["=SUM(LARGE(A1:OFFSET(A1,INT(3*RAND()),0),1+INT(A1:A2*RAND())))", 5, 3],
     ]);
   });
 
@@ -192,6 +196,7 @@ describe("a formula a range chain read in turn shares with other readings (#823)
       [`=IF(TRUE,SUM(${chosen}),42)`, 6, 1],
       [`=IF(TRUE,${chosen},42)`, 1, 1],
       [`=SUM(${chosen},IF(RAND()<0.5,10,20))`, 16, 2],
+      [`=IFERROR(SUM(${chosen}),RAND())`, 6, 1],
     ]);
   });
 
@@ -300,6 +305,10 @@ describe("readsInTurn", () => {
       "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())),IF(RAND()<0.5,A2,A1))",
       "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())))+SUM(CHOOSE(1+INT(2*RAND()),A1,A2))",
       "=SUM(A1:INDEX(A1:A4,SUM(A1:INDEX(A1:A4,1+INT(2*RAND())))))",
+      '=SUMIF(A1:A4,"<"&SUM(A1:INDEX(A1:A4,1+INT(3*RAND()))),A1:A4*RAND())',
+      "=SUM(LARGE(A1:INDEX(A1:A4,1+INT(3*RAND())),1+INT(A1:A2*RAND())))",
+      "=IFERROR(RAND()+SUM(A1:INDEX(A1:A4,1+INT(3*RAND()))),0)",
+      "=SUM((A1:INDEX(A1:A4,1+INT(3*RAND())))*RAND())",
       "=SUM(ABS(A1:INDEX(A1:A4,1+INT(3*RAND()))))",
       "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())),FILTER(A1:A4,0,OFFSET(A1,INT(3*RAND()),0)))",
       "=SUM(A1:INDEX(A1:A4,1+INT(3*RAND())),1+OFFSET(A1,INT(2*RAND()),0))",
