@@ -106,6 +106,8 @@ describe("a function's argument comparing a one-value fold (#711)", () => {
   it("draws a fold inside a larger argument once, as the LET form", () => {
     const formula = "ABS(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50)";
     assert.equal(drawsOf(formula), 1);
-    assert.equal(drawsOf(formula), drawsOf("LET(h,REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b))),ABS(h>50))"));
+    const bound = "LET(h,REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b))),ABS(h>50))";
+    assert.equal(drawsOf(formula), drawsOf(bound));
+    assert.deepEqual(answered(formula), answered(bound));
   });
 });

@@ -25,6 +25,7 @@ import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { takesArgumentCount } from "./functionArity";
 import { functionRegistry, isPublicBuiltIn } from "./registry";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { answersValueByGrammar } from "./valueGrammar";
 import type { FormulaValue } from "./types";
 
@@ -99,12 +100,14 @@ const standsAlone = (call: string, { start, end }: ArrayOperand): boolean =>
 function refusesHolding(name: string, span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean {
   const inside = operands.filter(({ kind, start, end }) => kind === "call" && start >= span.start && end <= span.end);
   const local = inside.map(({ start, end }) => ({ start: start - span.start, end: end - span.start }));
-  const outside = formulaTokens(withPiecesBlanked(span.text, local));
+  const outside = engineTokens(withPiecesBlanked(span.text, local));
   if (!CATCHERS.has(name) && mayHandCallback(outside.map((token) => (token.kind === "error" ? "0" : token.text)).join(""))) return true;
-  return (
-    local.length > 0 && formulaTokens(withPiecesBlanked(span.text, [...local, ...callsHoldingNone(span.text, local)])).some((token) => isOther(token, ":"))
-  );
+  if (local.length === 0 || !outside.some((token) => isOther(token, ":"))) return false;
+  return engineTokens(withPiecesBlanked(span.text, [...local, ...callsHoldingNone(span.text, local)])).some((token) => isOther(token, ":"));
 }
+
+/** `text`'s tokens, every error literal the engine writes read as one (`#CALC!/MYADD` hides no name). */
+const engineTokens = (text: string): FormulaToken[] => formulaTokens(text, SPREADSHEET_ERRORS);
 
 /** A piece of an argument's text, from `start` up to `end`. */
 interface Piece {
@@ -115,32 +118,44 @@ interface Piece {
 /** Each call written in `text` that overlaps none of `held`, from its name to its closing bracket, read from its tokens
  *  so an error literal (`#N/A/SUM(A1:A3)`) hides no call. */
 function callsHoldingNone(text: string, held: readonly Piece[]): Piece[] {
-  const tokens = formulaTokens(text);
-  const starts = tokens.reduce<number[]>((at, token, index) => [...at, (at[index] ?? 0) + token.text.length], [0]);
+  const tokens = engineTokens(text);
+  const starts = tokenStarts(tokens);
+  const closing = pastClosingParentheses(tokens);
   return tokens.flatMap((token, index) => {
     if (token.kind !== "word" || !isOther(tokens[index + 1], "(")) return [];
-    const close = pastClosingParenthesis(tokens, index + 1);
-    const piece = { start: starts[index] ?? 0, end: starts[close] ?? text.length };
+    const piece = { start: starts[index] ?? 0, end: starts[closing.get(index + 1) ?? tokens.length] ?? text.length };
     return held.some((other) => other.start < piece.end && piece.start < other.end) ? [] : [piece];
   });
 }
 
-const PARENTHESIS_DEPTH: Readonly<Record<string, number>> = { "(": 1, ")": -1 };
+/** Where each token starts in the text, and the text's length after the last. */
+function tokenStarts(tokens: readonly FormulaToken[]): number[] {
+  const starts = [0];
+  tokens.forEach((token, index) => starts.push((starts[index] ?? 0) + token.text.length));
+  return starts;
+}
 
-/** The index just past the `)` closing the `(` token at `open`, nested ones counted; the end when none closes. */
-function pastClosingParenthesis(tokens: readonly FormulaToken[], open: number): number {
-  const depth = { value: 0 };
-  const close = tokens.slice(open).findIndex((token) => {
-    depth.value += token.kind === "other" ? (PARENTHESIS_DEPTH[token.text] ?? 0) : 0;
-    return depth.value === 0;
+/** For each `(` token's index, the index just past the `)` closing it; one left open closes nowhere. */
+function pastClosingParentheses(tokens: readonly FormulaToken[]): Map<number, number> {
+  const open: number[] = [];
+  const closing = new Map<number, number>();
+  tokens.forEach((token, index) => {
+    if (isOther(token, "(")) open.push(index);
+    const opened = isOther(token, ")") ? open.pop() : undefined;
+    if (opened !== undefined) closing.set(opened, index + 1);
   });
-  return close === -1 ? tokens.length : open + close + 1;
+  return closing;
 }
 
 /** `text` with each outermost of `pieces` written as `0`. */
 function withPiecesBlanked(text: string, pieces: readonly Piece[]): string {
   const ordered = [...pieces].sort((left, right) => left.start - right.start || right.end - left.end);
-  const outermost = ordered.filter((piece, at) => !ordered.slice(0, at).some((other) => other.start <= piece.start && piece.end <= other.end));
+  const reach = { end: -1 };
+  const outermost = ordered.filter((piece) => {
+    const isInside = piece.end <= reach.end;
+    reach.end = Math.max(reach.end, piece.end);
+    return !isInside;
+  });
   return outermost.reverse().reduce((written, { start, end }) => written.slice(0, start) + "0" + written.slice(end), text);
 }
 

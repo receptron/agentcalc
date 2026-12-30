@@ -131,7 +131,9 @@ describe("a one-cell call operand of a function taking one value", () => {
 describe("a one-cell call operand whose value another reading may not take", () => {
   it("leaves an operand written again to the call, which draws each as on main, so neither stands for the other", () => {
     assert.deepEqual(drawnIn("=ATAN2(RANDARRAY(1,1),RANDARRAY(1,1))", [1, 2, 3, 4]), { cells: [[Math.atan2(4, 3)]], draws: 4 });
-    assert.deepEqual(countedIn("=ATAN2(RANDARRAY(1,1)+1,RANDARRAY(1,1)+1)").calls, ["RANDARRAY", "RANDARRAY"]);
+    const held = countedIn("=ATAN2(RANDARRAY(1,1)+1,RANDARRAY(1,1)+1)");
+    assert.deepEqual(held.calls, ["RANDARRAY", "RANDARRAY"]);
+    assert.deepEqual(held.answer.cells, countedIn("=LET(a,RANDARRAY(1,1),b,RANDARRAY(1,1),ATAN2(a+1,b+1))").answer.cells);
     [
       ["=ROUND(RANDARRAY(1,1,2,3,TRUE),RANDARRAY(1,1,2,3,TRUE)+1)", 2],
       ["=ROUND(RANDARRAY(1,1,2,3,TRUE)+1,RANDARRAY(1,1,2,3,TRUE))", 3],

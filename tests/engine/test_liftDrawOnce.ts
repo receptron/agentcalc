@@ -112,6 +112,10 @@ describe("heldLiftDraws over calls other than catchers", () => {
     [
       "ABS(RANDARRAY(1)+MYADD)",
       "ABS(RANDARRAY(1)+#N/A/MYADD)",
+      "ABS(RANDARRAY(1)+#CALC!/MYADD)",
+      "ABS(RANDARRAY(1)+#SPILL!/MYADD)",
+      "ABS(RANDARRAY(1)+#ERROR!/MYADD)",
+      "ROUND(RANDARRAY(1)+0,#CALC!/MYADD)",
       "SUM(RANDARRAY(1)+0,LET(x,1,x))",
       "MAP(RANDARRAY(1)+0,LAMBDA(x,x))",
       "REDUCE(0,RANDARRAY(1)+0,MYADD)",

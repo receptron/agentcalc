@@ -34,6 +34,10 @@ permitted; anything else reads as before.
   the operand and a range (`SUM(A1:A3,RANDARRAY(1)*2)` written inside an argument) read as before.
 - A reader that reads the lifted call again (ROWS, TYPE, a range ending at the call, #896) draws once per reading; each
   reading now draws one fewer.
+- A call whose answer spills from a one-cell array operand (`SEQUENCE(RANDARRAY(1)*2+1)`) spills as main does for the
+  same drawn value; main's LET form reads one cell there, as it does for any one-cell array (`SORT(0.8)`), which is
+  out of scope here.
+- The callback check reads every error literal the engine writes (`#CALC!`, `#SPILL!`, `#ERROR!`) as one token.
 
 ## Verification
 
