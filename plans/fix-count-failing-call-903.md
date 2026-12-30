@@ -12,15 +12,18 @@ in its place among an aggregate's arguments, but kept COUNT failing the whole ca
 COUNT reads the failure in place like every other aggregate. Excel's COUNT does not count an error argument and never
 answers one for it, written or calculated. #557's point stands: a lookup array that fails to calculate is no search, so
 XLOOKUP answers its error rather than the if_not_found. COUNT of that error is COUNT of the error written alone (0);
-the fallback would have counted 1.
+the fallback would have counted 1, so the test still catches #557's defect.
 
 ## Fix
 
-`calledCellsOrFailure` (functions/statistical.ts) no longer excludes COUNT.
+`calledCellsOrFailure` (functions/statistical.ts) no longer excludes COUNT. Built on #947, which reads a call naming
+only known sheets in place, so `=COUNT(1,FILTER(Sheet2!A1:A2,1/0))` is 1 too.
 
 ## Verification
 
 - `tests/engine/test_aggregateFailedCallOrder.ts`: COUNT joins the generated matrix against the LET form; the issue's
   row is 1, a later draw is drawn once, and failing calls count as their written errors do.
-- `tests/engine/test_xlookupPickedError.ts` keeps COUNT at XLOOKUP's error there: its calls name a sheet (`S!B1`), which this PR leaves failing whole; COUNT of an XLOOKUP naming none, `=COUNT(XLOOKUP(1,SEQUENCE(-1),B1,9))`, is 0.
+- `tests/engine/test_xlookupPickedError.ts`: COUNT answers what COUNT of the call's error written alone answers (0),
+  where the if_not_found fallback would count 1. A thrown `#REF!` (`XLOOKUP(1,INDEX(S!D1,2),S!B1,9)`) still fails COUNT
+  whole, as it fails every aggregate: a missing sheet read through another cell fails so.
 - The missing-sheet COUNT cases (`=COUNT(NA(),Nope!A1)`, `=COUNT(1,FILTER(A1:A2,Nope!A1))`) stay `#REF!`.

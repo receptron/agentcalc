@@ -39,6 +39,7 @@ import { chosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument
 import { sampleMean } from "./sampleMean";
 import { isFormulaError } from "../formulaError";
 import { blankedLiterals } from "../percentOperator";
+import { mayHoldDecisions } from "../heldDecisionVeto";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
 import { stripOuterParens } from "../outerParens";
@@ -90,10 +91,11 @@ function rangeArgumentValues(arg: string, cells: CellValue[] | SpreadsheetError)
 }
 
 /** The cells of the call `arg`, or the error its calculation fails with, so an earlier argument's error still answers
- *  first (`SUM(NA(),SORT(1/0))` is #N/A, as with LET). Only a call naming no sheet (no `!` outside its texts) failing with
- *  other than #REF! is read so: a missing sheet, however named (`INDIRECT("XX!A1")`, `@XX!A1`), fails the whole call. */
+ *  first (`SUM(NA(),SORT(1/0))` is #N/A, as with LET). A #REF! failure fails the whole call; so does any call with a
+ *  `!` outside its texts in a cell whose formula may name a missing sheet (heldDecisionVeto.ts), so a missing sheet,
+ *  however named (`INDIRECT("XX!A1")`, `@XX!A1`), stops it before a later draw. */
 function calledCellsOrFailure(arg: string, readRange: RangeGetter): CellValue[] | SpreadsheetError {
-  if (blankedLiterals(arg).includes("!")) return readRange(arg);
+  if (!mayHoldDecisions() && blankedLiterals(arg).includes("!")) return readRange(arg);
   try {
     return readRange(arg);
   } catch (failure) {
