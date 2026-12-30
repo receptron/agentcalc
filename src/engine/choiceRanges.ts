@@ -126,7 +126,7 @@ function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext,
 }
 
 /** Whether the plain reference `reference`, naming no sheet, covers a box `holdsOnlyValues` admits. */
-const holdsWrittenValues =
+export const holdsWrittenValues =
   (context: EvaluatorContext) =>
   (reference: string): boolean => {
     const box = reference.includes("!") ? null : rangeOrCellArea(reference);

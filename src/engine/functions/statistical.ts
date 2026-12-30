@@ -50,6 +50,11 @@ import { blankReferenceAnswer } from "../blankReferenceArgument";
 import { isCellReferenceArgument } from "../cellReferenceArgument";
 import { withOneValueHoldsWritten } from "../oneValueHolds";
 import { isHeldValueCall } from "./let-lambda";
+import { readsCatcherChain } from "../passingRangeEnd";
+import { holdsWrittenValues, resolveChoiceRanges } from "../choiceRanges";
+import { ownFormula } from "../referenceCalls";
+import { withRangeChainsBoundedInEvaluatorForm } from "../evaluatorFormReading";
+import { isSoleReference } from "../spillCandidate";
 
 // Excel accepts up to 255 arguments for its aggregate functions.
 const MAX_AGGREGATE_ARGS = 255;
@@ -71,16 +76,33 @@ export interface ArgumentValue {
 const readsAsTable = (arg: string): boolean => answersTable(isHeldValueCall(stripOuterParens(arg)) ? arg : withOneValueHoldsWritten(arg));
 
 /** The values one argument contributes. A choosing call one value decides is read as Excel reads it:
- *  its chosen argument as if written in its place, or its one value (`SUM(CHOOSE(2,B1:B3,TRUE))` counts the TRUE). */
-function argumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
+ *  its chosen argument as if written in its place, or its one value (`SUM(CHOOSE(2,B1:B3,TRUE))` counts the TRUE).
+ *  Only an argument written directly in the aggregate (`direct`) reads a catcher chain (`passedChainText`): a chosen
+ *  one was decided by reading the choice's arguments as before. */
+function argumentValues(arg: string, context: FunctionContext, readRange: RangeGetter, direct = true): ArgumentValue[] {
   const chosen = aggregateChosenOf(arg, context);
   if (chosen?.kind === "argument")
-    return followsToHandingChoice(arg, chosen.text) ? choiceArgumentValues(chosen.text, context, readRange) : argumentValues(chosen.text, context, readRange);
+    return followsToHandingChoice(arg, chosen.text)
+      ? choiceArgumentValues(chosen.text, context, readRange, false)
+      : argumentValues(chosen.text, context, readRange, false);
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
   if (chosen || isCellReferenceArgument(arg)) return rangeArgumentValues(arg, readRange(arg));
   if (readsAsTable(arg)) return rangeArgumentValues(arg, calledCellsOrFailure(arg, readRange));
-  return [{ value: context.evaluateFormula(arg), isScalar: true }];
+  const passed = direct ? passedChainText(arg, context) : null;
+  if (passed !== null && isSoleReference(passed)) return rangeArgumentValues(passed, readRange(passed));
+  return [{ value: context.evaluateFormula(passed ?? arg), isScalar: true }];
+}
+
+/** `arg`, a range chain `readsCatcherChain` permits, with each catcher written as the cell it passes, read now in the
+ *  argument's turn; null where nothing is written in. */
+function passedChainText(arg: string, context: FunctionContext): string | null {
+  const evaluatorContext = context.evaluatorContext;
+  if (evaluatorContext === undefined) return null;
+  const reading = { ownFormula: () => ownFormula(evaluatorContext), holdsWrittenValues: holdsWrittenValues(evaluatorContext) };
+  if (!readsCatcherChain(arg, reading)) return null;
+  const resolved = resolveChoiceRanges(arg, evaluatorContext);
+  return resolved === arg ? null : withRangeChainsBoundedInEvaluatorForm(resolved);
 }
 
 /** The cells read for `arg`, as a range's; a failure read in their place as a value written there. */
@@ -106,10 +128,10 @@ function calledCellsOrFailure(arg: string, readRange: RangeGetter): CellValue[] 
 
 /** `argumentValues` of a choice whose decision may hand its tables on, its deciding and calculating sharing one scope
  *  (readAheadValues.ts). Only such a choice keeps anything there, so other arguments are read without one. */
-function choiceArgumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
+function choiceArgumentValues(arg: string, context: FunctionContext, readRange: RangeGetter, direct = true): ArgumentValue[] {
   enterReadAheadArgument(context.currentCell, arg);
   try {
-    return argumentValues(arg, context, readRange);
+    return argumentValues(arg, context, readRange, direct);
   } finally {
     leaveReadAheadArgument();
   }
