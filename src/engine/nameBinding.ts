@@ -9,7 +9,7 @@
 import { EVALUATOR_FORM, type TextForm } from "./textForm";
 import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
-import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
+import { DEFERRED_CALL, isValidName, matchedForm, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
 import { answersNumber, bindsDrawOnce, calculatesOver, callsDraw, inOperandPlaces, isWholeText, LET_MOST_NAMES, namesDrawOrLet } from "./drawingArgument";
 import { isFixedRowCellAt } from "./fixedRowColumn";
@@ -123,7 +123,7 @@ const loneLambda = (text: string, form: TextForm): string | null => {
 /** A call's text for a LAMBDA's body: bracketed, unless it is a LAMBDA, which brackets would keep from being called. */
 const asCalledText = (body: string, form: TextForm): string => loneLambda(body, form) ?? `(${body})`;
 
-const sameName = (left: string, right: string): boolean => left.toUpperCase() === right.toUpperCase();
+const sameName = (left: string, right: string): boolean => matchedForm(left) === matchedForm(right);
 
 /** The arguments a call's brackets give a LAMBDA: empty brackets are one argument written empty, or none
  *  for a LAMBDA without parameters. */
