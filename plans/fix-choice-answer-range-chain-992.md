@@ -40,7 +40,9 @@ alike each time by the same scans (no draw, sampler or clock anywhere, a sibling
 off Excel's grid, such as `XFE1`, is a name), it uses no defined name (one the workbook expands, a spelling a LET
 binds later included), it writes at most one range operator beside a call (`rangeOperatorsBesideCalls`), and it calls
 no LAMBDA and no helper that calls a function or formula text back (`callsBack`: MAP, REDUCE, SCAN, BYROW, BYCOL,
-MAKEARRAY, GROUPBY, the solvers and the rest; a named LAMBDA is a defined name). Otherwise
+MAKEARRAY, GROUPBY, the solvers and the rest; a named LAMBDA is a defined name). A database function counts as no
+built-in in these scans (`REGISTERED_BUILT_INS`): it evaluates its criteria cells' formulas once per record in the
+calling cell's context, out of sight of that cell's formula. Otherwise
 every chain in it reads as on main. Two chains in one formula can be read apart: one reader resolves its chain while
 another cannot follow its own (a LET bound to a table, `LET(x,SEQUENCE(1),IF(x,R,1))`), so a comparison of the two
 differs from both main and the written form. The formula is read from the cell (`ownFormula`), not the evaluator's root

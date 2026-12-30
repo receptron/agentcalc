@@ -27,7 +27,7 @@ const STARTS_WITH_DIGIT = /^\d/;
 const NEXT_SIGNIFICANT = /\s*(.)/y;
 const UNSCANNED = /[$']/;
 // LAMBDA and the helpers that call a function or a formula text back, each call deciding the choices inside it anew.
-const CALLS_BACK = new Set([
+export const CALLS_BACK: ReadonlySet<string> = new Set([
   "LAMBDA",
   "MAP",
   "REDUCE",

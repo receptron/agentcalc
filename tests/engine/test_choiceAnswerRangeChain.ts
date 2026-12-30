@@ -248,4 +248,43 @@ describe("a chosen range chain in a formula calling LAMBDA or a helper that call
     ]);
     assert.equal(belowWithName("=F(1)", `=LAMBDA(x,SUM(${C}))`, "F"), "#VALUE!");
   });
+
+  // The scan reads the formula as written, so a helper in a branch never taken refuses the chain too.
+  it("reads the chain as on main beside a helper that calls back in an untaken branch", () => {
+    expectAnswers(ROWS, [[`=IF(TRUE,SUM(${C}),SCAN(0,{1},1))`, "#VALUE!"]]);
+    expectWritten(ROWS, [[`=IF(TRUE,SUM(${C}),SUM(1))`, "=IF(TRUE,SUM(IF(TRUE,A1:A3,1)),SUM(1))"]]);
+  });
+});
+
+describe("a chosen range chain in a database function's criteria formula", () => {
+  const run = (grid: StoredCellValue[][]): CellValue => {
+    const data = grid.map((row) => row.map((v) => ({ v })));
+    return shown(new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[0] ?? null);
+  };
+  const criteria = (reader: string, end: string): string => `=IFERROR(${reader}(IF(IF(C2,1,B1:B2),${end},1))+0,20)=20`;
+  const counted = (reader: string, end: string, [c2, c3]: readonly number[]): CellValue =>
+    run([
+      ["=DCOUNT(C1:C3,1,D1:D2)", 1, "v", "test"],
+      ["", 2, c2 ?? 0, criteria(reader, end)],
+      ["", 7, c3 ?? 0, ""],
+    ]);
+  // Each record evaluates the criteria formula again in the calling cell's context, out of sight of its formula.
+  it("reads the chain as on main for every record, in either order", () => {
+    [
+      [1, 0],
+      [0, 1],
+    ].forEach((order) => ["AND", "SUM"].forEach((reader) => assert.equal(counted(reader, "B1:IFERROR(B3,B3)", order), 1, `${reader} ${order.join()}`)));
+  });
+
+  it("keeps main's answer and draws where the criteria draw", () => {
+    const grid: StoredCellValue[][] = [
+      ["=SUM(IFERROR(SUM(IF(DSUM(C1:C2,1,D1:D2),B1:IFERROR(B3,B3),1))+B1:B2,20))", 1, "v", "test"],
+      ["", 2, 1, "=RAND()>0.5"],
+      ["", 7, "", ""],
+    ];
+    assert.deepEqual(
+      withScriptedDraws([0.2, 0.8, 0.4, 0.6], () => run(grid)),
+      { answer: 23, draws: 3 },
+    );
+  });
 });

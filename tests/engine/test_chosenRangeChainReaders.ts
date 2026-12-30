@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  CALLS_BACK,
   callsBack,
   rangeOperatorsBesideCalls,
   readsChosenRangeChains,
@@ -106,6 +107,11 @@ describe("callsBack", () => {
     ["MAP({1},LAMBDA(x,x))", "LAMBDA(x,x)(1)", "REDUCE(0,A1:A3,LAMBDA(a,b,a+b))", "byrow (A1:B2, F)", 'DERIV.TEXT("x^2","x",1)'].forEach((text) =>
       assert.equal(callsBack(text), true, text),
     );
+  });
+
+  it("finds each helper called on its own, the documented ones among them", () => {
+    ["LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "GROUPBY", "PIVOTBY"].forEach((name) => assert.ok(CALLS_BACK.has(name), name));
+    CALLS_BACK.forEach((name) => assert.equal(callsBack(`${name}(1)`), true, name));
   });
 
   it("finds none in a literal, a name not called, or a plain formula", () => {
