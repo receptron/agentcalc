@@ -181,3 +181,20 @@ describe("a reference with a fixed row beside a name spelled as its column", () 
     assert.equal(answerWithName("=SUM(A$1. :A2)+a(4)", "=LAMBDA(t,t+1)"), 8);
   });
 });
+
+describe("a table header spelled as a fixed-row cell", () => {
+  it("leaves a table header spelled as such a cell as written, beside a name spelled as its column", () => {
+    const header = "Cost: A$1";
+    const formula = `SUM(Sales[${header}])+a`;
+    const data = [
+      [header, "Cost: (5)$1", "=total", `=${formula}`, `=LET(a,5,${formula})`],
+      [7, 20],
+    ].map((row) => row.map((v) => ({ v })));
+    const names = [
+      { name: "a", refersTo: "5" },
+      { name: "total", refersTo: `=${formula}` },
+    ];
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, tables: [{ name: "Sales", range: "A1:B2" }], names }]);
+    assert.deepEqual(sheet?.data[0]?.slice(2), [12, 12, 12]);
+  });
+});

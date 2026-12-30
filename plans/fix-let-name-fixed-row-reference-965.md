@@ -39,6 +39,9 @@ name is written from whole tokens) all go through `substituteName`, so all three
   row still written in; the issue's formulas, trim ranges, and the LAMBDA and defined-name forms (a defined name holding a
   LAMBDA included) read through the engine; a LAMBDA
   whose parameter is spelled as the column still binds a drawing argument once.
+- A table header written in a structured reference that is spelled as such a cell (`Sales[Cost: A$1]`) is left as
+  written too: a defined name `a` used to be written into it, so `=SUM(Sales[Cost: A$1])+a` selected another column
+  where one is headed `Cost: (5)$1`. It now selects the header written, in a defined name, a cell formula and a LET alike.
 - `tests/engine/test_letDrawnCatcherBinding.ts`: a catcher falling back to `A$11` beside a LET name `a` was pinned as
   read outside the permitted shape, which held only because the name broke the fallback; it now answers as its
   two-step form.
