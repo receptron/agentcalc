@@ -153,11 +153,9 @@ describe("an IF the rule does not decide ahead", () => {
       ['=IFERROR(SMALL(IF(1E309>RAND(),{1;2},{3;4}),SORT(1+0*RAND())),99)&"|"&RAND()', `99|${String(DRAWS[2])}`],
       ['=IFERROR(MATCH(1,IF(RAND()<1,1,2,3),SORT(1+0*RAND())),99)&"|"&RAND()', "#ERROR!"],
       ['=IFERROR(MATCH(1,IF(RAND()<1),SORT(1+0*RAND())),99)&"|"&RAND()', "#ERROR!"],
-      ['=IFERROR(MATCH(1,IF(RAND()<1,1/0,{3;4}),SORT(1+0*RAND())+RAND()*0),99)&"|"&RAND()', `99|${String(DRAWS[4])}`],
       ['=IFERROR(COUNTIF(IF(RAND()<1,1,3),INDEX({1;2}+0*RAND(),0)),99)&"|"&RAND()', `0|${String(DRAWS[1])}`],
       ['=IFERROR(MATCH(1,IF(RAND()<1,1,3),INDEX({1;2}+0*RAND(),0)),99)&"|"&RAND()', `99|${String(DRAWS[3])}`],
       ['=IFERROR(VLOOKUP(1,IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())/0,FALSE),99)&"|"&RAND()', `99|${String(DRAWS[2])}`],
-      ['=SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())+0)&"|"&RAND()', `3|${String(DRAWS[3])}`],
       ["=SMALL(IF(RAND()<0.5,TRUE,{3;4}),SORT(1+0*RAND()))", "3"],
       ['=IFERROR(MATCH(SORT(1/0),IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())),99)&"|"&RAND()', `99|${String(FIRST_DRAW)}`],
       ['=IFERROR(SMALL(IF(RAND()<0.5,{A2},{3}),SORT(1+0*RAND())),99)&"|"&RAND()', `3|${String(THIRD_DRAW)}`],
@@ -174,6 +172,16 @@ describe("an IF the rule does not decide ahead", () => {
       ['=IFERROR(COUNTBLANK( ( SMALL(IF(RAND()<50%,{1;2},{3;4}),SORT(+2-2*RAND())) ) ),99)&"|"&RAND()', `0|${String(THIRD_DRAW)}`],
     ];
     cases.forEach(([formula, expected]) => assert.equal(String(answer(formula)), expected, formula));
+  });
+
+  it("draws an operand standing short of its argument once, as the LET form binding each draw in the order read (#968)", () => {
+    const lifted = '=IFERROR(MATCH(1,IF(RAND()<1,1/0,{3;4}),SORT(1+0*RAND())+RAND()*0),99)&"|"&RAND()';
+    const bound = '=LET(c,RAND()<1,s,SORT(1+0*RAND()),r,RAND(),IFERROR(MATCH(1,IF(c,1/0,{3;4}),s+r*0),99)&"|"&RAND())';
+    assert.equal(String(answer(lifted)), `99|${String(DRAWS[3])}`);
+    assert.equal(answer(lifted), answer(bound));
+    const small = '=SMALL(IF(RAND()<0.5,{1;2},{3;4}),SORT(1+0*RAND())+0)&"|"&RAND()';
+    assert.equal(String(answer(small)), `3|${String(THIRD_DRAW)}`);
+    assert.equal(answer(small), answer('=LET(s,SORT(1+0*RAND()),c,RAND()<0.5,SMALL(IF(c,{1;2},{3;4}),s+0)&"|"&RAND())'));
   });
 
   it("spills as on main", () => {
