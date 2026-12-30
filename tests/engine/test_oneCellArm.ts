@@ -52,6 +52,12 @@ describe("picksOneCell", () => {
       "SUM(A1)",
       "INDEX(T!A1:A5,1)",
       "IF(TRUE,A1)",
+      "INDEX(A1:B2,3,1)",
+      "TAKE(A1:C2,1,2)",
+      "DROP(A1:C2,1,1)",
+      "TAKE((A1:A5),1)",
+      "DROP((A1:A5),-4)",
+      "INDEX((A1:A5),1)",
     ].forEach((text) => assert.equal(picksOneCell(text), false, text));
   });
 });
