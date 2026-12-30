@@ -2,9 +2,10 @@
  * Which reference calls of a formula the read-ahead passes (referenceCalls.ts) leave for their reader, so that a drawing
  * range chain (rangeChainCallEnds.ts) takes its draws in written order. Only one shape is read this way, and every other
  * formula keeps the read-ahead as it was: drawing chains written as whole arguments of one call, outside the arguments
- * read only when needed and the places that call lifts over; nothing written before the last of them drawing but the
- * chains themselves; and every drawing reference call of the formula an end of such a chain or of one nested in its
- * ends. The call then reads those chains, in written order, before anything else of it is read. The rule deliberately
+ * that call reads only when needed and the places it lifts over; a draw written before them only outside that call,
+ * written at the top of the formula, or in an earlier argument of an aggregate reading its arguments in written order;
+ * no drawing choice outside them that may answer anything but a constant, which the evaluator may decide ahead
+ * (heldDecisions.ts); and every drawing reference call of the formula an end of one of them. The rule deliberately
  * refuses shapes that would read alike, so a shape nobody listed keeps the reading it had. Pure, but for the cell
  * formula a nested reading looks back at (ownFormulaRead.ts).
  */
@@ -13,6 +14,7 @@ import { codeUnits } from "./codeUnits";
 import { formulaTokens, type FormulaToken } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { ANSWERS_AT, isWrittenReference, isWrittenScalar, wholeCall } from "./heldDecisions";
 import { liftedOnce } from "./liftedOnce";
 import { ownFormulaRead } from "./ownFormulaRead";
 import { heldBackPositions } from "./pieceByPieceCalls";
@@ -25,6 +27,7 @@ const CALL_NAME_END = /[\w.$]/;
 const ARGUMENT_OPENERS: ReadonlySet<string> = new Set(["(", ","]);
 const ARGUMENT_CLOSERS: ReadonlySet<string> = new Set([",", ")"]);
 const NEVER = (): boolean => false;
+const DECIDING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH)\s*\(/gi;
 
 /** A drawing chain written as a whole argument: its span in the formula, and each operand's text and start. */
 interface DrawnChain {
@@ -81,7 +84,7 @@ function tokenStarts(tokens: readonly FormulaToken[]): number[] {
 }
 
 /** Each drawing chain of `text` (at `base` in the formula) that `admits` takes, as its span in the formula and its
- *  operands' texts and starts; chains nested in a chain's operands are not among them. */
+ *  operands' texts and starts; chains nested in a chain's operands are not among them, so their reference calls end none. */
 function drawnChains(text: string, base: number, admits: (first: number, end: number) => boolean): DrawnChain[] {
   const tokens = formulaTokens(text, SPREADSHEET_ERRORS);
   const starts = tokenStarts(tokens);
@@ -95,15 +98,25 @@ function drawnChains(text: string, base: number, admits: (first: number, end: nu
   });
 }
 
-/** Adds to `found` the start in the formula of each call ending `chain`, and of those ending a chain nested in its ends
- *  that `admits` takes. */
-function collectChainEnds(chain: DrawnChain, admits: (first: number, end: number) => boolean, found: Set<number>): void {
+/** Adds to `found` the start in the formula of each call ending `chain`. */
+function collectChainEnds(chain: DrawnChain, found: Set<number>): void {
   chain.operands.forEach(({ text, at }) => {
     const call = text.trimStart();
     if (referenceCallName(call.trimEnd()) !== null) found.add(at + text.length - call.length);
-    const open = text.indexOf("(");
-    if (open === -1) return;
-    drawnChains(text.slice(open + 1, text.lastIndexOf(")")), at + open + 1, admits).forEach((nested) => collectChainEnds(nested, admits, found));
+  });
+}
+
+/** Whether a choosing call written in `formula` outside `chains` draws and may answer something other than a constant
+ *  written: the evaluator may then decide it ahead of the chains (heldDecisions.ts). */
+function decidesAhead(formula: string, blanked: string, chains: readonly DrawnChain[]): boolean {
+  const outside = withChainsBlank(formula, chains);
+  return Array.from(withChainsBlank(blanked, chains).matchAll(DECIDING_CALL)).some(({ index }) => {
+    const text = outside.slice(index, closeOf(blanked, index) + 1);
+    if (!draws(text)) return false;
+    const call = wholeCall(text);
+    const answersAt = call === null ? undefined : ANSWERS_AT[call.name];
+    if (call === null || answersAt === undefined) return true;
+    return call.args.slice(1).some((arg, at) => answersAt(at + 1, call.args.length) && (!isWrittenScalar(arg) || isWrittenReference(arg)));
   });
 }
 
@@ -156,8 +169,9 @@ export function readsInTurn(formula: string): (start: number) => boolean {
   const admits = (first: number, end: number): boolean => argumentCall(first, end) !== -1;
   const chains = drawnChains(formula, 0, admits);
   if (!readsFirstInOneCall(formula, blanked, chains, ({ first, end }) => argumentCall(first, end))) return NEVER;
+  if (decidesAhead(formula, blanked, chains)) return NEVER;
   const ends = new Set<number>();
-  chains.forEach((chain) => collectChainEnds(chain, admits, ends));
+  chains.forEach((chain) => collectChainEnds(chain, ends));
   return drawingReferenceCalls(formula, blanked).every((start) => ends.has(start)) ? (start) => ends.has(start) : NEVER;
 }
 

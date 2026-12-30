@@ -26,9 +26,11 @@ text, matrix and cash-flow readers. Two causes:
   permitted, so a shape nobody listed keeps the reading it had. Drawing chains written as whole arguments of one call,
   outside the arguments that call reads only when needed (`heldBackPositions` of the call's own text) and the places
   it lifts over (`liftedOnce`); a draw written before them only outside that call with the call at the top of the
-  formula, or in an earlier argument of an aggregate reading its arguments in written order; every drawing reference
-  call of the formula an end of such a chain or of one nested in its ends. Every entry point below reads in turn only
-  for a cell formula of that shape, so a refused formula reads as on main.
+  formula, or in an earlier argument of an aggregate reading its arguments in written order; no drawing choice
+  outside them that may answer anything but a constant, which the evaluator may decide ahead (heldDecisions.ts); every
+  drawing reference call of the formula an end of one of them, so a chain nested in an end's position refuses the
+  formula. Every entry point below reads in turn only for a cell formula of that shape, so a refused formula reads as
+  on main.
 - `rangeChainReference.ts`: the shared resolver. Each call end is read once, left to right (INDEX in area mode, its
   drawing positions decided in written order when its area draws; OFFSET and INDIRECT through `resolvedCall`); the
   first failure is the whole's; the ends are joined on their sheets (`joinedEnds`, now exported) and bounded as the
@@ -42,8 +44,9 @@ text, matrix and cash-flow readers. Two causes:
 
 - Any formula the shape refuses reads as on main: a plain drawing reference call with no chain read in turn
   (`=SUM(RAND(),A1:A4,OFFSET(A1,INT(2*RAND()),0))`, the issue's last comment), a drawing reference call beside a chain
-  that ends none (`=SUM(R,OFFSET(A1,INT(2*RAND()),0))`), chains in two calls, a chain in a union, under an operator,
-  lifted over, held back by its own call, or after a draw a reader may take out of order (`SUMIF`, `MATCH`).
+  that ends none (`=SUM(R,OFFSET(A1,INT(2*RAND()),0))`), chains in two calls, a chain nested in an end's position, a
+  chain in a union, under an operator, lifted over, held back by its own call, after a draw a reader may take out of
+  order (`SUMIF`, `MATCH`), or beside a drawing choice answering a reference (`IF(RAND()<0.5,A2,A1)`).
 - A chain naming a missing sheet answers `#REF!`, but the kept-table reading ahead (computedRangeReads.ts) still draws
   its position first, as on main.
 - A reader that classifies its argument itself, reached after an earlier drawing argument (`=CONCAT(RAND(),R)`).

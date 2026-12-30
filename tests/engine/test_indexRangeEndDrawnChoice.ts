@@ -133,7 +133,7 @@ describe("an INDEX range end read in its turn beyond the whole-cell reading (#82
       ["=COUNTA(Missing!A1:INDEX(Missing!A1:A4,IF(RAND()<0.5,1,3)))", [HIGH], "#REF!", 1],
       ["=SUM(S!A1:INDEX(A1:A4,IF(RAND()<0.5,1,3)))", [HIGH], 6, 1],
       ["=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,3)):INDEX(S!A1:A4,1))", [HIGH], 6, 1],
-      ["=SUM(A1:INDEX(A1:A4,SUM(A1:INDEX(A1:A4,1+INT(RAND()*2)))),IF(TRUE,0,0),RAND())", [HIGH, LOW], 6.1, 2],
+      ["=SUM(A1:INDEX(A1:A4,SUM(A1:INDEX(A1:A4,1+INT(RAND()*2)))),IF(TRUE,0,0),RAND())", [HIGH, LOW], "#VALUE!", 2],
       [`=COUNTA(${failed},${range})`, [HIGH, LOW, 0.6, 0.2], 4, 1],
       [`=COUNTA(${failed})`, [HIGH], 1, 0],
       [`=IFERROR(SUM(LARGE(${failed},IF(TRUE,{1;2;3},0))),RAND())`, [HIGH, LOW, 0.6, 0.2], 0.9, 1],
