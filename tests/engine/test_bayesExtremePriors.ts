@@ -82,21 +82,19 @@ describe("BAYES.ABTEST over x wherever a double places A there", () => {
 });
 
 describe("BAYES.ABTEST where no double can place an arm", () => {
-  // Exactly 1/2 for the equal arms, but a prior β of 1E-310 puts A's mass past the largest logit, 1E308 arms
-  // overflow their shapes' sum, and 1E200 or 1E20 arms spread across fewer doubles than either coordinate places, as
-  // do 1E18 or 1E16 beside 1E308, whose point is read through a logarithm hundreds of units from 0: #NUM! rather than
-  // a wrong answer.
-  [
-    "1,1,1,1,0.5,1E-310",
-    "0,0,0,0,1E308,1E308",
-    "1000,1000,0,1000,0.5,1E-310",
-    "0,0,0,0,1E200,1E200",
-    "0,0,0,0,1E20,1E20",
-    "0,0,0,0,1E18,1E308",
-    "0,0,0,0,1E16,1E308",
-    "0,0,0,0,1E308,1E16",
-  ].forEach((arms) => {
+  // Exactly 1/2 for the equal arms, but 1E308 arms overflow their shapes' sum, and 1E200 or 1E20 arms spread across
+  // fewer doubles than either coordinate places, as do 1E18 or 1E16 beside 1E308, whose point is read through a
+  // logarithm hundreds of units from 0: #NUM! rather than a wrong answer.
+  ["0,0,0,0,1E308,1E308", "0,0,0,0,1E200,1E200", "0,0,0,0,1E20,1E20", "0,0,0,0,1E18,1E308", "0,0,0,0,1E16,1E308", "0,0,0,0,1E308,1E16"].forEach((arms) => {
     ["prob_b_better", "expected_loss", "lift_interval"].forEach((part) => {
+      it(`${arms} ${part}`, () => assert.equal(answers(`=BAYES.ABTEST(${arms},"${part}")`)[0], "#NUM!"));
+    });
+  });
+
+  // A prior β of 1E-310 puts A's mass past the largest logit: P(B > A) takes that part in closed form, while the
+  // loss and the lift's distribution have none and answer #NUM! rather than a wrong answer.
+  ["1,1,1,1,0.5,1E-310", "1000,1000,0,1000,0.5,1E-310"].forEach((arms) => {
+    ["expected_loss", "lift_interval"].forEach((part) => {
       it(`${arms} ${part}`, () => assert.equal(answers(`=BAYES.ABTEST(${arms},"${part}")`)[0], "#NUM!"));
     });
   });

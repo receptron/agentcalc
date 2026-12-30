@@ -413,8 +413,13 @@ describe("BAYES.ABTEST where an arm is placed, to the agreement a double's place
 
 describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
   it("answers #NUM! rather than failing where a prior shape is too small for its tail to be integrated", () => {
-    assert.deepEqual(answers("=BAYES.ABTEST(1E17,1E17,1E17,1E17,0.5,1E-310)")[0], "#NUM!");
+    assert.deepEqual(answers('=BAYES.ABTEST(1E17,1E17,1E17,1E17,0.5,1E-310,"expected_loss")')[0], "#NUM!");
     const [found] = answers("=BAYES.ABTEST(1,1,1,1,1E-310,0.5)");
+    assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${String(found)}`);
+  });
+
+  it("answers P(B > A) beside such a prior β, its tail past the largest usable logit taken in closed form", () => {
+    const [found] = answers("=BAYES.ABTEST(1E17,1E17,1E17,1E17,0.5,1E-310)");
     assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${String(found)}`);
   });
 });

@@ -67,8 +67,12 @@ LISTED_ARMS = [
     ("9999", "19998", "10267", "22033"),
     # A's α rounds to 10000 beside the prior, B's stays 9E-13: the mirrored walk starts at a tiny α beside huge βs.
     ("10000", "1E308", "0", "1E303", "9E-13", "1"),
-    # A's β of 1E-309 puts its tail past where the quadrature can place it: 1 minus the sum still answers.
+    # A's β of 1E-309 puts its tail out where no double holds the logit: the quadrature takes that part in closed form.
     ("1", "1", "0", "0", "1E-310", "1E-309"),
+    # A's β near the smallest double: its tail's bound over t overflows, or its integrand reaches the subnormal range.
+    ("1", "1", "0", "0", "1E-320", "1E-307"),
+    ("0", "0", "10000", "10001", "1", "1E-307"),
+    ("1", "1", "0", "0", "1E-320", "1E-305"),
 ]
 # (q, p, r) for ln[B(q, p + r)/B(q, p)]: tiny, huge and ordinary shapes on both sides of Stirling's reach in p.
 SHIFT_RATIO_SHAPES = [
@@ -97,6 +101,13 @@ MIRRORED_PRIORS = [(1.0, 1.0), (1.0, 0.5), (2.0, 3.0), (1.0, 50.0), (3.0, 0.25)]
 MIRRORED_B_SUCCESSES = (EXACT_TERMS, 6 * EXACT_TERMS)
 MIRRORED_RATE_DECADES = (-6, -0.05)
 MIRRORED_Z_SCORES = (-9, 1)
+# Mirrored arms with A's β a prior β far below 1, so much of A's mass lies past where a double holds the logit; B's α is
+# a prior that rounds away against A's, or past EXACT_TERMS.
+FAR_TAIL_SEED = 972
+FAR_TAIL_CASES = 16
+FAR_TAIL_PRIOR_ALPHAS = (1e-320, 1e-16, 1.0, 2.0)
+FAR_TAIL_PRIOR_BETAS = (1e-10, 1e-50, 1e-200, 1e-300, 1e-305, 1e-307)
+FAR_TAIL_COUNTS = 50
 
 
 def literal_value(text):
@@ -158,6 +169,14 @@ def mirrored_arms(rng):
     return tuple(text(float(value)) for value in (sa, round(sa / rate_a), sb, max(sb, round(sb / rate_b)), pa, pb))
 
 
+def far_tail_arms(rng):
+    pa, pb = rng.choice(FAR_TAIL_PRIOR_ALPHAS), rng.choice(FAR_TAIL_PRIOR_BETAS)
+    sa = rng.randint(1, FAR_TAIL_COUNTS)
+    sb = 0 if pa < 1 else rng.randint(EXACT_TERMS + 1, 3 * EXACT_TERMS)
+    nb = sb + rng.randint(0, FAR_TAIL_COUNTS)
+    return tuple(text(float(value)) for value in (sa, sa, sb, nb, pa, pb))
+
+
 def takes_large_count_quadrature(arms, answer):
     trials = (literal_value(arms[1]), literal_value(arms[3]))
     return not summable(shapes(arms)[2]) and answer < QUADRATURE_TAIL and max(trials) >= LARGE_COUNT
@@ -196,7 +215,11 @@ def seeded_batch(seed, count, draw):
 
 def main():
     cases = [case(arms) for arms in LISTED_ARMS]
-    seeded = seeded_batch(SEED, SEEDED_CASES, seeded_arms) + seeded_batch(MIRRORED_SEED, MIRRORED_CASES, mirrored_arms)
+    seeded = (
+        seeded_batch(SEED, SEEDED_CASES, seeded_arms)
+        + seeded_batch(MIRRORED_SEED, MIRRORED_CASES, mirrored_arms)
+        + seeded_batch(FAR_TAIL_SEED, FAR_TAIL_CASES, far_tail_arms)
+    )
     OUT.write_text(json.dumps({"cases": [entry for entry in cases if entry] + seeded}, indent=1) + "\n")
     shifts = [{"shapes": list(shapes), "expected": shift_ratio(*shapes)} for shapes in SHIFT_RATIO_SHAPES]
     SHIFT_OUT.write_text(json.dumps({"cases": shifts}, indent=1) + "\n")
