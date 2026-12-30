@@ -30,6 +30,14 @@ export function pickedCell(text: string): CellCoordinates | null {
   return slices ? cellSliced(member.name, counts.map(Number), area) : null;
 }
 
+/** The source a TAKE or DROP written as `text` reads, brackets aside; none for a cell, an INDEX or anything else. */
+export function takenSource(text: string): CellArea[] {
+  const written = stripOuterParens(text.trim()).trim();
+  const parts = wholeCall(written);
+  const source = parts !== null && (parts.name === "TAKE" || parts.name === "DROP") ? areaOnSheet((parts.args[0] ?? "").trim()) : null;
+  return source === null ? [] : [source];
+}
+
 /** Whether `text`, brackets aside, picks one cell (`pickedCell`). */
 export const picksOneCell = (text: string): boolean => pickedCell(text) !== null;
 

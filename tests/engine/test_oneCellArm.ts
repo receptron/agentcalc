@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { pickedCell, picksOneCell } from "../../src/engine/oneCellArm.ts";
+import { pickedCell, picksOneCell, takenSource } from "../../src/engine/oneCellArm.ts";
 
 // A count past what a double holds, which Number reads as Infinity.
 const OVERFLOWING = "9".repeat(310);
@@ -84,6 +84,9 @@ describe("pickedCell", () => {
   it("names the cell each slice keeps, rows and columns counted from zero", () => {
     const picks: readonly (readonly [string, number, number])[] = [
       ["$B$2", 1, 1],
+      ["INDEX(B2,1)", 1, 1],
+      ["TAKE(B2,1)", 1, 1],
+      ["DROP(B2:B3,1)", 2, 1],
       ["INDEX(B2:D4,2,3)", 2, 3],
       ["INDEX(B2:B4,3)", 3, 1],
       ["INDEX(B2:D2,3)", 1, 3],
@@ -101,5 +104,13 @@ describe("pickedCell", () => {
 
   it("names none where the text picks no cell or several", () => {
     ["A1:A2", "TAKE(A1:A5,2)", "7", ""].forEach((text) => assert.equal(pickedCell(text), null, text));
+  });
+});
+
+describe("takenSource", () => {
+  it("names a TAKE's or DROP's source and none for a cell, an INDEX or anything else", () => {
+    assert.deepEqual(takenSource("(TAKE(B2:C3,1,1))"), [{ firstRow: 1, firstCol: 1, lastRow: 2, lastCol: 2 }]);
+    assert.deepEqual(takenSource("DROP(A1:A5,4)"), [{ firstRow: 0, firstCol: 0, lastRow: 4, lastCol: 0 }]);
+    ["A1", "INDEX(A1:A5,1)", "SUM(A1:A2)", "TAKE(T!A1:A2,1)", ""].forEach((text) => assert.deepEqual(takenSource(text), [], text));
   });
 });

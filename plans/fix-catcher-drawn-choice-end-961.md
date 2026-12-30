@@ -28,11 +28,15 @@ beside one cell:
   percent or array constant);
 - every argument the choice may answer (IF's and CHOOSE's arms, IFS's values, SWITCH's results and default) picks one
   cell by its text (`oneCellArm.ts` `picksOneCell`, pure): a cell on the sheet, or an INDEX, TAKE or DROP of one
-  written reference, unbracketed, at whole-number positions written as such answering one cell of it; and that cell
-  holds a value as written (`writtenValuesOnly`) or is the formula's own cell, so no formula there can lead back to the
-  formula through the pick;
+  written reference, unbracketed, at whole-number positions written as such answering one cell of it;
 - each of its other arguments (later conditions, case values) is one value written as such: a number, a logical, a
-  string, or one cell on the sheet, unbracketed.
+  string, or one cell on the sheet, unbracketed;
+- each of the reader's own other arguments is one value written as such too;
+- every area the call reads directly holds only written values, away from the formula's own cell, small enough to be
+  told without calculating (`choiceRanges.ts` `holdsOnlyValues`, the check a catcher chain's box already passes): the
+  box from each picked cell to the range's other end, each TAKE or DROP source, and each cell written in the decider,
+  the conditions and case values, and the reader's other arguments. So no formula the call reaches can read the
+  formula back. An INDEX's source is not read, as the engine reads only the cell it picks.
 
 Such a call is not probed (`arrayEvaluation.ts` `evaluateCallOverArrays` answers null at once, through `liftedOnce.ts`
 `readsChoiceEndsItself`): it reads its arguments itself, as it does the same choice passing a written reference, which
@@ -44,9 +48,8 @@ The rows the rule reaches keep main's answer and spill: an arm that may answer a
 refused, and so is a later condition or case value that may be a table, so its spill, its blocked `#SPILL!` and its
 draws stay as on main.
 
-One answer moves: where the slice's source reaches a cell that reads the formula (A2 holding `=C1` under
-`IFERROR(IF(RAND()<2,TAKE(A1:A2,1)):A1,99)` in C1), main's probe read A2 and answered the cycle's `#REF!`. The call now
-reads the picked cell only and answers 2, as `TAKE(A1:A2,1):A1` written alone and the same choice under `SUM` do.
+Where any of those areas holds a formula or the formula's own cell, the call is probed as on main, so a loop through it
+answers and draws as on main.
 
 ## Draws
 
@@ -60,14 +63,14 @@ draws nothing for it, as the written cell does, where the LET form draws its bin
 - A call read as a piece of a larger formula (`SUMPRODUCT(IFERROR(…))`, a LET around the catcher): its probe is kept.
 - A chosen argument that draws, a decider reading anything but RAND, RANDBETWEEN, cells and literals, a range whose
   other end is no plain cell, and a formula naming a sheet: probed as before.
-- A pick holding a formula (a cell or slice choosing `A1` where A1 is `=C1`): a cycle through it is read more often by
-  the catcher's own reading than by the written cell, so it keeps main's probe.
+- A call reaching a formula or the formula's own cell through any area it reads directly (a pick holding `=C1`, a range
+  ending at the own cell, a decider, condition, case or fallback naming a formula cell, a TAKE or DROP over the own
+  cell): a loop through it is read more often by the catcher's own reading than by the written cell, so it keeps
+  main's probe.
 - A choice that answers no cell (IF without an else taking it, an IFS or SWITCH matching nothing, CHOOSE out of range)
   now draws as the same choice passing written cells does, which still decides it again: that is #606.
 - Shapes the probe was not alone in deciding again draw less than on main but more than their LET form, as the same
   range under `SUM` does or worse: a chosen OFFSET, and a decider reading the formula's own cell (`RAND()<C1`).
-- An own-cell slice chosen with a third argument (`IF(RAND()<2,TAKE(A1:C2,1,1),A4)`) now draws as under `SUM`; its LET
-  form answers otherwise and draws less, a difference #960 left alike for `SUM`.
 
 ## Tests
 

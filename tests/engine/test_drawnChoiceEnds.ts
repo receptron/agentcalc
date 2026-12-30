@@ -53,7 +53,6 @@ const boundForm = (formula: string): string => `=LET(r,RAND(),${formula.slice(1)
 const PASSED: readonly (readonly [string, string])[] = [
   ["INDEX(A1:C2,1,1)", "A1"],
   ["TAKE(A1:A2,1)", "A1"],
-  ["INDEX(A1:C2,1,3)", "C1"],
   ["DROP(A1:A2,1)", "A2"],
 ];
 // Choices whose decision draws by RAND, each passing `x`.
@@ -71,8 +70,6 @@ describe("a catcher or a choosing call over a range ending at a drawn choice", (
       ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99)", 99],
       ["=IFERROR(IF(RAND()<2,TAKE(A1:A2,1)):A3,99)", 99],
       ["=IFNA(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99)", "#VALUE!"],
-      ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)", "#REF!"],
-      ["=IFERROR(IF(RAND()<2,TAKE(A1:C2,1,1)):A3,99)", "#REF!"],
       ["=IF(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,1,2)", "#VALUE!"],
       ["=CHOOSE(IF(RAND()<2,INDEX(A1:C2,1,1)):A1,1,2)", 2],
       ["=SWITCH(IF(RAND()<2,INDEX(A1:C2,1,1)):A1,2,1,3)", 1],
@@ -101,36 +98,46 @@ describe("a catcher or a choosing call over a range ending at a drawn choice", (
   });
 });
 
-describe("a drawn slice whose source reaches a cell that reads the formula", () => {
-  it("answers as the slice written alone and as the same choice under SUM, reading the picked cell only", () => {
-    const sheet = (formula: string): Shown => {
-      const data = VALUES.map((v, row) => [{ v: row === 1 ? "=C1" : v }, { v: null }, { v: row === 0 ? formula : null }]);
-      return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2] ?? null;
-    };
-    const drawn = withScriptedDraws([], () => sheet("=IFERROR(IF(RAND()<2,TAKE(A1:A2,1)):A1,99)"));
-    assert.deepEqual(drawn, { answer: sheet("=IFERROR(TAKE(A1:A2,1):A1,99)"), draws: 1 });
-    assert.equal(drawn.answer, withScriptedDraws([], () => sheet("=SUM(IF(RAND()<2,TAKE(A1:A2,1)):A1)")).answer);
-  });
-});
+// Cells written in place of A1, A2 or B1: a formula there reading C1 closes a loop through the formula.
+interface Overrides {
+  readonly A1?: string;
+  readonly A2?: string;
+  readonly B1?: string;
+}
 
-describe("a drawn slice picking a cell that reads the formula", () => {
-  it("keeps main's reading: the loop's error, drawing as main does", () => {
-    const sheet = (formula: string): Shown => {
-      const data = VALUES.map((v, row) => [{ v: row === 0 ? "=C1" : v }, { v: null }, { v: row === 0 ? formula : null }]);
-      return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2] ?? null;
-    };
-    const script = [0.1, 0.1, 0.1, 0.1, 0.9, 0.1];
-    const pinned: readonly (readonly [string, number])[] = [
-      ["=IFERROR(IF(RAND()<0.5,INDEX(A1:A2,1),A2):A2,99)", 12],
-      ["=IF(IF(RAND()<0.5,TAKE(A1:A2,1),A2):A2,1,2)", 12],
+/** What C1 answers, and how many draws it takes, while RAND answers `script`, with `overrides` written in. */
+function loopRead(formula: string, script: readonly number[], overrides: Overrides): { answer: Shown; draws: number } {
+  const columnA = (row: number, v: number): string | number => (row === 0 ? overrides.A1 : row === 1 ? overrides.A2 : undefined) ?? v;
+  const data = VALUES.map((v, row) => [{ v: columnA(row, v) }, { v: row === 0 ? (overrides.B1 ?? null) : null }, { v: row === 0 ? formula : null }]);
+  return withScriptedDraws(script, () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2] ?? null);
+}
+
+describe("a drawn choice whose range or arguments reach the formula's own cell or a cell holding a formula", () => {
+  it("keeps main's reading, answer and draws alike", () => {
+    const first = [0.1, 0.1, 0.9, 0.1, 0.1, 0.1];
+    const later = [0.1, 0.1, 0.1, 0.1, 0.9, 0.1];
+    const twice = [0.9, 0.9, 0.1, 0.9, 0.1, 0.1];
+    const loop = "=C1";
+    const pinned: readonly (readonly [string, readonly number[], Overrides, Shown, number])[] = [
+      ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)", [], {}, "#REF!", 6],
+      ["=IFERROR(IF(RAND()<2,TAKE(A1:C2,1,1)):A3,99)", [], {}, "#REF!", 6],
+      ["=IFERROR(IF(RAND()<0.5,TAKE(A1:C2,1,1),A2):A1,99)", first, {}, "#REF!", 6],
+      ["=IFERROR(IF(RAND()<0.5,DROP(A1:C2,-1,-2),A2):A1,99)", first, {}, "#REF!", 6],
+      ["=IFERROR(IF(RAND()<0.5,INDEX(A1:A2,1),A2):A2,99)", later, { A1: loop }, "#REF!", 12],
+      ["=IF(IF(RAND()<0.5,TAKE(A1:A2,1),A2):A2,1,2)", later, { A1: loop }, "#REF!", 12],
+      ["=IFERROR(IF(RAND()<2,TAKE(A1:A2,1)):A1,99)", [], { A2: loop }, "#REF!", 6],
+      ["=IFERROR(IF(RAND()<0.5,INDEX(A1:A2,1),A2):A1,B1)", twice, { B1: loop }, 2, 8],
+      ["=IFERROR(IF(RAND()<B1,INDEX(A1:A2,1),A2):A1,99)", later, { B1: loop }, "#REF!", 12],
+      ["=IFERROR(IF(RAND()<0.5,INDEX(A1:A2,1),A2):B1,99)", later, { B1: loop }, "#REF!", 12],
+      ["=IFERROR(SWITCH(RAND()<0.5,B1,INDEX(A1:A2,1),A2):A1,99)", twice, { B1: loop }, "#REF!", 12],
+      ["=IFERROR(IFS(RAND()<0.5,INDEX(A1:A2,1),B1,A2):A1,99)", [0.9, 0.9, 0.9, 0.9, 0.1, 0.1], { B1: loop }, 2, 6],
     ];
-    pinned.forEach(([formula, draws]) =>
-      assert.deepEqual(
-        withScriptedDraws(script, () => sheet(formula)),
-        { answer: "#REF!", draws },
-        formula,
-      ),
-    );
+    pinned.forEach(([formula, script, overrides, answer, draws]) => assert.deepEqual(loopRead(formula, script, overrides), { answer, draws }, formula));
+  });
+
+  it("reads an INDEX whose source, not its pick, holds a formula as the cell it picks written", () => {
+    const loop = { A2: "=C1" };
+    assert.deepEqual(loopRead("=IFERROR(IF(RAND()<2,INDEX(A1:A2,1)):A1,99)", [], loop), loopRead("=IFERROR(IF(RAND()<2,A1):A1,99)", [], loop));
   });
 });
 
@@ -153,7 +160,6 @@ describe("two drawn choices ending ranges in one call", () => {
 });
 
 describe("a drawn choice ending a range, decided one way or the other, or answering more than one cell", () => {
-  // A cycle through its own cell calculates C1 again, drawing anew each time, so the written cell is the oracle here.
   it("keeps the first decision whichever way it goes, drawing, spilling and blocked as the choice passing the cell it picks", () => {
     const scripts = [
       [0.1, 0.9],
@@ -231,11 +237,14 @@ const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
   SEQUENCE: (count) => count >= 1 && count <= 4,
   NOW: (count) => count === 0,
 };
-// B9 stands for a cell holding a formula; every other cell holds a written value.
-const FORMULA_CELL = { row: 8, col: 1 };
+// B9 stands for a cell holding a formula and C1 for the formula's own; every other cell holds a written value.
+const FORMULA_CELLS = [
+  { row: 8, col: 1 },
+  { row: 0, col: 2 },
+];
 const READING: ChoiceEndReading = {
   takesArguments: (name, count) => COUNTS[name]?.(count) ?? false,
-  holdsWrittenValue: (cell) => cell.row !== FORMULA_CELL.row || cell.col !== FORMULA_CELL.col,
+  holdsOnlyValues: (area) => !FORMULA_CELLS.some(({ row, col }) => row >= area.firstRow && row <= area.lastRow && col >= area.firstCol && col <= area.lastCol),
 };
 const CHOICE = "IF(RAND()<2,INDEX(A1:C2,1,1))";
 
@@ -249,6 +258,8 @@ describe("isDrawnChoice", () => {
       "SWITCH(RAND()<2,TRUE,TAKE(A1:A5,-1),DROP(A1:A2,1))",
       'SWITCH(RAND()<2,TRUE,A1,"x",A2,-1.5,A3,A4)',
       "IFS(RAND()<2,A1,B1,A2,FALSE,A3)",
+      "IFS(RAND()<2,A1,TRUE,TAKE(A1:A2,-1))",
+      "SWITCH(RAND()<2,TRUE,A1,FALSE,TAKE(A1:A2,-1),A3)",
     ].forEach((text) => assert.equal(isDrawnChoice(text, READING), true, text));
   });
 
@@ -273,9 +284,6 @@ describe("isDrawnChoice", () => {
       "SWITCH(RAND()<2,A1:A2,A1,A2)",
       "SWITCH(RAND()<2,TRUE,A1:A2,A1)",
       "IF(RAND()<2,TAKE((A1:A5),1))",
-      "IF(RAND()<2,B9)",
-      "IF(RAND()<2,INDEX(B1:B9,9))",
-      "IF(RAND()<2,A1,TAKE(B1:C9,-1,1))",
       "IFERROR(RAND(),INDEX(A1:A2,1))",
       "IFNA(RAND(),TAKE(A1:A2,1))",
       "IF(RAND()<2,A1,A2,A3)",
@@ -339,10 +347,47 @@ describe("readsDrawnChoiceEnds", () => {
     [`SUM(${CHOICE}:A3)`, `IFERROR(${CHOICE}:A3,99,1)`, `IFERROR(${CHOICE}:A3,T!A1)`, `IFERROR(${CHOICE}:A3+0,99)`, `IFERROR (${CHOICE}:A3,99)`].forEach(
       (call) => assert.equal(readsDrawnChoiceEnds(call, [operand(call)], READING), false, call),
     );
+    const tabled = `IFERROR(${CHOICE}:A3,SUM(1))`;
+    assert.equal(readsDrawnChoiceEnds(tabled, [operand(tabled)], READING), false);
     const call = `IFERROR(${CHOICE}:A3,B1:B2)`;
     const range = { kind: "range", start: call.indexOf("B1:B2"), end: call.indexOf("B1:B2") + "B1:B2".length, text: "B1:B2" };
     assert.equal(readsDrawnChoiceEnds(call, [operand(call), range], READING), false);
     assert.equal(readsDrawnChoiceEnds(call, [], READING), false);
+  });
+});
+
+describe("readsDrawnChoiceEnds over what the sheet holds", () => {
+  const reads = (call: string, choice: string): boolean => {
+    const start = call.indexOf(choice);
+    return readsDrawnChoiceEnds(call, [{ kind: "call", start, end: start + choice.length, text: choice }], READING);
+  };
+
+  it("reads an INDEX whose source holds a formula where it picks a written value", () => {
+    assert.equal(reads("IFERROR(IF(RAND()<2,INDEX(B1:B9,1)):B2,99)", "IF(RAND()<2,INDEX(B1:B9,1))"), true);
+  });
+
+  it("lifts a call reaching a formula through a pick, the range, a TAKE or DROP source, the decider, a condition, a case or the fallback", () => {
+    const rows: readonly (readonly [string, string])[] = [
+      ["IFERROR(IF(RAND()<2,B9):A3,99)", "IF(RAND()<2,B9)"],
+      ["IFERROR(IF(RAND()<2,INDEX(B1:B9,9)):A3,99)", "IF(RAND()<2,INDEX(B1:B9,9))"],
+      ["IFERROR(IF(RAND()<2,A1,TAKE(B1:B9,1)):A3,99)", "IF(RAND()<2,A1,TAKE(B1:B9,1))"],
+      ["IFERROR(IF(RAND()<2,A1,DROP(B1:B9,-8)):A3,99)", "IF(RAND()<2,A1,DROP(B1:B9,-8))"],
+      ["IFERROR(IF(RAND()<2,B1):B10,99)", "IF(RAND()<2,B1)"],
+      ["IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)", "IF(RAND()<2,INDEX(A1:C2,1,3))"],
+      ["IFERROR(IF(RAND()<2,A1):C1,99)", "IF(RAND()<2,A1)"],
+      ["IFERROR(IF(RAND()<B9,A1):A3,99)", "IF(RAND()<B9,A1)"],
+      ["IFERROR(IFS(RAND()<2,A1,B9,A2):A3,99)", "IFS(RAND()<2,A1,B9,A2)"],
+      ["IFERROR(IFS(RAND()<2,A1,TRUE,B9):A3,99)", "IFS(RAND()<2,A1,TRUE,B9)"],
+      ["IFERROR(SWITCH(RAND()<2,B9,A1,A2):A3,99)", "SWITCH(RAND()<2,B9,A1,A2)"],
+      ["IFERROR(SWITCH(RAND(),1,A1,2,B9,A2):A3,99)", "SWITCH(RAND(),1,A1,2,B9,A2)"],
+      ["IFERROR(IF(RAND()<2,A1):A3,B9)", "IF(RAND()<2,A1)"],
+      ["IFERROR(IF(RAND()<2,A1):A3,C1)", "IF(RAND()<2,A1)"],
+    ];
+    rows.forEach(([call, choice]) => assert.equal(reads(call, choice), false, call));
+  });
+
+  it("does not read a cell name inside a string as a cell", () => {
+    assert.equal(reads('IFERROR(IF(RAND()<2,A1):A3,"B9")', "IF(RAND()<2,A1)"), true);
   });
 });
 
@@ -359,16 +404,18 @@ describe("readsChoiceEndsItself", () => {
     assert.equal(readsItself("IFS(IF(RAND()<2,TAKE(A1:A2,1)):A1,1,TRUE)"), false);
   });
 
-  it("asks the sheet whether each picked cell holds a written value, the formula's own cell aside", () => {
+  it("asks the sheet whether each area it reads holds only written values, away from the formula's own cell", () => {
     const asked: string[] = [];
-    const writtenSaveA1 = (reference: string): boolean => (asked.push(reference), reference !== "A1:A1");
-    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1),A4):A3,99)", writtenSaveA1), false);
-    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,2,1),A4):A3,99)", writtenSaveA1), true);
-    assert.equal(
-      readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)", () => false),
-      true,
-    );
-    assert.deepEqual(asked, ["A1:A1", "A2:A2", "A4:A4"]);
+    const writtenSaveA1A3 = (reference: string): boolean => (asked.push(reference), reference !== "A1:A3");
+    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1),A4):A3,99)", writtenSaveA1A3), false);
+    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,2,1),A4):A3,99)", writtenSaveA1A3), true);
+    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)"), false);
+    assert.deepEqual(asked, ["A1:A3", "A2:A3", "A3:A4"]);
+  });
+
+  it("lifts where the sheet cannot be asked", () => {
+    const call = "IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99)";
+    assert.equal(readsChoiceEndsItself(call, liftedOnce("IFERROR", call), { rootFormula: `=${call}`, currentCell: OWN }), false);
   });
 });
 
