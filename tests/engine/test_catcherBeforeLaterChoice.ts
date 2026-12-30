@@ -1,0 +1,76 @@
+// A drawing catcher beside ':' is read ahead before the drawn choices written after it that end a range, so it takes
+// the first draw, as LET binding it does (#978).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+
+// The issue's sheet: A1:A4 = 1, 2, 3, 4; the formula is written in A5.
+const ROWS: StoredCellValue[][] = [[1], [2], [3], [4]];
+const LOW = 0.2;
+const HIGH = 0.7;
+const SCRIPT_LENGTH = 3;
+const SCRIPTS: readonly (readonly number[])[] = Array.from({ length: 2 ** SCRIPT_LENGTH }, (_, n) =>
+  Array.from({ length: SCRIPT_LENGTH }, (__, bit) => ((n >> bit) & 1 ? HIGH : LOW)),
+);
+const CATCHERS = ["IFERROR(1/(RAND()>0.5),A1)", "IFERROR(1/(RAND()>0.5),A1:A2)", "IFNA(IF(RAND()>0.5,1,NA()),A2)"];
+const CHOICES = ["IF(RAND()<0.5,A3,A4)", "IFS(RAND()<0.5,A3,TRUE,A4)", "CHOOSE(RANDBETWEEN(1,2),A3,A4)", "SWITCH(RANDBETWEEN(1,2),1,A3,A4)"];
+// Each writes `catcher:choice` (as `d` for its LET form) where the catcher is the first draw written.
+const WRAPS: readonly ((range: string) => string)[] = [
+  (range) => `COUNTIF(${range},1)`,
+  (range) => `SUM(${range})`,
+  (range) => `ROWS(${range})`,
+  (range) => `SUM(${range})+RAND()`,
+  (range) => `SUM(${range})+SUM(A1:IF(RAND()<0.5,A2,A3))`,
+  (range) => `LET(x,1,SUM(${range}))`,
+];
+
+/** The answer's error code, or the answer itself. */
+const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
+
+/** What `formula` answers below the sheet while RAND answers `script`, and how many draws it takes. */
+function drawn(formula: string, script: readonly number[]): { answer: CellValue; draws: number } {
+  const { answer, draws } = withScriptedDraws(script, () => valueBelow(ROWS, formula));
+  return { answer: shown(answer), draws };
+}
+
+describe("a drawing catcher beside ':' before a drawn choice written after it", () => {
+  it("answers the issue's rows in written order", () => {
+    const cases: readonly (readonly [string, readonly number[], CellValue])[] = [
+      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1)", [LOW, HIGH], 1],
+      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1)", [HIGH, LOW], "#VALUE!"],
+      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1:A2):IF(RAND()<0.5,A3,A4),1)", [LOW, HIGH], 1],
+      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1:A2):IF(RAND()<0.5,A3,A4),1)", [HIGH, LOW], "#VALUE!"],
+    ];
+    cases.forEach(([formula, script, answer]) => assert.deepEqual(drawn(formula, script), { answer, draws: 2 }, `${formula} ${script.join(",")}`));
+  });
+
+  it("answers and draws as LET binding the catcher, under every scripted order", () => {
+    CATCHERS.forEach((catcher) =>
+      CHOICES.forEach((choice) =>
+        WRAPS.forEach((wrap) => {
+          const formula = `=${wrap(`${catcher}:${choice}`)}`;
+          const bound = `=LET(d,${catcher},${wrap(`d:${choice}`)})`;
+          SCRIPTS.forEach((script) => assert.deepEqual(drawn(formula, script), drawn(bound, script), `${formula} ${script.join(",")}`));
+        }),
+      ),
+    );
+  });
+
+  it("reads as before where the rule does not reach", () => {
+    const cases: readonly (readonly [string, readonly number[], CellValue, number])[] = [
+      // A draw written before the catcher.
+      ["=RAND()+COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1)", [LOW, HIGH, LOW], 1.7, 3],
+      // A drawn choice after it answering a value, or a LET.
+      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,5),1)", [LOW, HIGH, LOW], "#VALUE!", 2],
+      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,5),1)", [HIGH, LOW, HIGH], 0, 1],
+      ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):LET(r,RAND(),IF(r<0.5,A3,A4)),1)", [LOW, HIGH, LOW], 0, 0],
+      // In an argument read only when needed.
+      ["=XLOOKUP(9,A1:A4,A1:A4,COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1))", [HIGH, LOW, HIGH], 1, 2],
+    ];
+    cases.forEach(([formula, script, answer, draws]) => assert.deepEqual(drawn(formula, script), { answer, draws }, `${formula} ${script.join(",")}`));
+  });
+});
