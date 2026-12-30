@@ -13,7 +13,7 @@ import { joinedEnds } from "./heldReferenceResolution";
 import { namesMissingSheet } from "./rangeArguments";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { readsCellInTurn } from "./rangeChainReadAhead";
-import { answersAlikeAhead, indexCallReference, resolvedCall } from "./referenceCalls";
+import { indexCallReference, resolvedCall } from "./referenceCalls";
 import { REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { parseFunctionArgs } from "./expressionText";
 import type { CellValue } from "./types";
@@ -63,7 +63,10 @@ export function drawnEndReference(call: string, context: EvaluatorContext): stri
 function endReferences(ends: readonly ChainEnd[], context: EvaluatorContext): string[] {
   return ends.reduce<string[]>((done, { text, call }) => {
     if (done.some(isSpreadsheetError)) return done;
-    return [...done, call === null ? text : callEndReference(text, call, context)];
+    if (call === null) return [...done, text];
+    const reference = callEndReference(text, call, context);
+    // An end naming a sheet the workbook lacks fails the chain before a later end draws.
+    return [...done, namesMissingSheet(reference, context.sheetNames) ? REF_ERROR.code : reference];
   }, []);
 }
 
@@ -85,24 +88,12 @@ export function rangeChainReference(arg: string, context: EvaluatorContext): str
   return withRangeChainsBoundedInEvaluatorForm(withSheetsWrittenInEvaluatorForm(joined, context.currentSheet ?? null));
 }
 
-/** `args` of the call `name` with each range chain ending at a reference call that the call reads whenever it is called
- *  written as its reference or error code, read now, left to right: only up to the first other argument that may draw, so every draw keeps its
- *  written turn, and none an argument read only when needed holds (a choice's branch, a LET or LAMBDA); none where an
- *  argument names a missing sheet, or no chain draws (`rangeChainReader`). */
+/** `args` of the call `name` with each range chain ending at a reference call written as its reference or error code,
+ *  read now, left to right, in a cell formula read in turn (`readsCellInTurn`), where no other argument draws; each is
+ *  #REF! where an argument names a missing sheet. Any other call's arguments are read as before. */
 export function withRangeChainsRead(name: string, args: readonly string[], context: EvaluatorContext): string[] {
-  if (rangeChainReader(args, context) === undefined) return [...args];
-  // A sheet the workbook lacks fails the whole call before any other argument is read: a chain naming one is its #REF!.
-  if (args.some((arg) => namesMissingSheet(arg, context.sheetNames)))
-    return args.map((arg) => (rangeChainCallEnds(arg) !== null && namesMissingSheet(arg, context.sheetNames) ? REF_ERROR.code : arg));
-  const readable = args.map((arg, place) => !readsArgumentWhenNeeded(name, place) && rangeChainCallEnds(arg) !== null);
-  const barrier = args.findIndex((arg, place) => readable[place] !== true && !answersAlikeAhead(arg));
-  const readsAt = (place: number): boolean => readable[place] === true && (barrier === -1 || place < barrier);
-  return args.map((arg, place) => (readsAt(place) ? (rangeChainReference(arg, context) ?? arg) : arg));
-}
-
-/** How the readers of a call with arguments `args` read a range chain argument in its turn (`rangeChainReference`):
- *  only a call with a drawn chain among its arguments, in a cell formula read in turn (`readsCellInTurn`), whose other
- *  chains beside it the evaluator no longer reads ahead; undefined for any other call, whose chains are read as before. */
-export function rangeChainReader(args: readonly string[], context: EvaluatorContext): ((arg: string) => string | null) | undefined {
-  return args.some(isDrawnRangeChain) && readsCellInTurn(context) ? (arg) => rangeChainReference(arg, context) : undefined;
+  if (!args.some(isDrawnRangeChain) || !readsCellInTurn(context)) return [...args];
+  // A sheet the workbook lacks fails the whole call before any argument is read, so nothing is drawn.
+  if (args.some((arg) => namesMissingSheet(arg, context.sheetNames))) return args.map((arg) => (rangeChainCallEnds(arg) === null ? arg : REF_ERROR.code));
+  return args.map((arg, place) => (readsArgumentWhenNeeded(name, place) ? arg : (rangeChainReference(arg, context) ?? arg)));
 }

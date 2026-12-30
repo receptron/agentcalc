@@ -98,7 +98,7 @@ import { drawsOrSamples, isDrawnTable } from "./drawnTable";
 import { isDrawingOffsetCall } from "./drawingOffsetBase";
 import { releaseHoldings, shapedValueOf, withHoldingScope, withReferenceHoldings, type Holdings } from "./functions/let-lambda";
 import { heldOccurrences, writtenAs } from "./filterOccurrences";
-import { drawnEndReference, rangeChainReader, withRangeChainsRead } from "./rangeChainReference";
+import { drawnEndReference, withRangeChainsRead } from "./rangeChainReference";
 import { withOccurrencesHeld } from "./occurrencesHeld";
 import {
   computedRangeError,
@@ -650,7 +650,6 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
         evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
         getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
-        readRangeChain: rangeChainReader(parseFunctionArgs(argsText), context),
         keptTableOf: keptTableIn(ranges, args),
         readAheadTableOf: readAheadTableIn(rangePlaceReads, args),
         getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
