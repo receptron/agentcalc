@@ -13,7 +13,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
-import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
+import { bindsCellLikeName, isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
 import { answersAgree, answersAgreeErrorsIncluded } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR, SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
@@ -297,11 +297,6 @@ describe("plainLetReference", () => {
     assert.equal(plainLetReference("LET(x,B2,x:x)", takes), null);
     assert.equal(plainLetReference("LET(x,B2,y,x:x,y)", takes), null);
     assert.equal(plainLetReference("LET(x,B2,y,Sheet2!$x:B9,y)", takes), null);
-    assert.equal(plainLetReference("LET(\u01311,A3,I1:I1)", takes), null);
-    assert.equal(plainLetReference("LET(\u01311,A3,y,I1:I1,y)", takes), null);
-    assert.equal(plainLetReference("LET(\u01311,A3,S1:\u01311)", takes), null);
-    assert.equal(plainLetReference("LET(\u01311,A3,\u01311)", takes), "A3");
-    assert.equal(plainLetReference("LET(\u01311,A3,I1)", takes), "A3");
     assert.equal(plainLetReference("LET(\u01f0,A3,\u01f0)", takes), "A3");
     assert.equal(plainLetReference("LET(\u0390,A1,A3)", takes), "A3");
     assert.equal(plainLetReference("LET(x,B2,X1:X13)", takes), null);
@@ -366,6 +361,23 @@ describe("answersAgree", () => {
     assert.equal(answersAgree(Number.NaN, Number.NaN), false);
     assert.equal(answersAgree(null, 12), false);
     assert.equal(answersAgree(12, null), false);
+  });
+});
+
+describe("bindsCellLikeName", () => {
+  it("tells a LET binding a name that upper-cases to a cell", () => {
+    assert.equal(bindsCellLikeName("LET(\u01311,A3,I1:I1)"), true);
+    assert.equal(bindsCellLikeName("LET(x,I1,\u01311,A3,y,x,y)"), true);
+    assert.equal(bindsCellLikeName("LET(\u017f1,A3,S1)"), true);
+    assert.equal(bindsCellLikeName("(LET(x,B2,\u01311,A3,x))"), true);
+  });
+
+  it("is false for names that stay names upper-cased, and for any other text", () => {
+    assert.equal(bindsCellLikeName("LET(x,B2,x)"), false);
+    assert.equal(bindsCellLikeName("LET(\u01f0,A3,\u01f0)"), false);
+    assert.equal(bindsCellLikeName("LET(x,B2,I1)"), false);
+    assert.equal(bindsCellLikeName("IFERROR(B2,1)"), false);
+    assert.equal(bindsCellLikeName(""), false);
   });
 });
 

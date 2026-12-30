@@ -1,12 +1,12 @@
 /**
  * The reference a LET passes beside a range operator, read from its text alone. Permitted: every bound value is
  * a plain reference or a name bound before it, and the calculation is a bound name or a plain reference naming
- * no bound name, upper-cased as LET matches names (`LET(x,B2,y,x,y)` is B2; `I1:I1` names `ı1`). Any other LET is declined: one binding a value or calling anything,
+ * no bound name (`LET(x,B2,y,x,y)` is B2). Any other LET is declined: one binding a value or calling anything,
  * one nesting a LET, and one outside LET's registered argument count. Pure: the argument count check is injected.
  */
 
 import { callParts } from "./unionCalls";
-import { isValidName } from "./boundNames";
+import { isCellReferenceName, isValidName } from "./boundNames";
 import { isSoleReference } from "./spillCandidate";
 import { isOnExcelGrid } from "./excelGrid";
 
@@ -32,13 +32,11 @@ const RANGE_END = /^\$?([A-Z]+)\$?(\d*)$/i;
 const BOUNDED_COLUMN_START = "1";
 const ARGUMENTS_PER_BINDING = 2;
 
-/** Whether an end of the range `text` reads a bound name: written as the name, upper-cased as LET matches it (`x:x`,
- *  `I1:I1` beside a name `ı1`), or as a column bounded from one (`X1:X13`, which the whole-column bounding writes for
- *  `x:x` before this rule reads it). */
+/** Whether an end of the range `text` reads a bound name: written as the name (`x:x`), or as a column bounded
+ *  from one (`X1:X13`, which the whole-column bounding writes for `x:x` before this rule reads it). */
 function endNamesBound(text: string, scope: Scope): boolean {
   const ends = text.slice(text.lastIndexOf(SHEET_MARK) + 1).split(RANGE_MARK);
   if (ends.length < 2) return false;
-  if (ends.some((end) => scope.has(end.trim().toUpperCase()))) return true;
   const parts = ends.map((end) => RANGE_END.exec(end.trim()));
   const fromFirstRow = parts[0]?.[2] === BOUNDED_COLUMN_START;
   return parts.some((part) => part !== null && (part[2] === "" || fromFirstRow) && scope.has((part[1] ?? "").toUpperCase()));
@@ -73,4 +71,12 @@ export function plainLetReference(text: string, takes: TakesLetArguments): strin
   if (call?.name !== "LET" || call.args.length % ARGUMENTS_PER_BINDING === 0 || !takes(call.args.length)) return null;
   const scope = letScope(call.args.slice(0, -1));
   return scope === null ? null : referenceIn(call.args.at(-1) ?? "", scope);
+}
+
+/** Whether the LET call `text` binds a name that upper-cases to a cell reference (`ı1` to `I1`), which LET then reads
+ *  wherever that reference is written, so the reference this file reads may not be the one LET answers. */
+export function bindsCellLikeName(text: string): boolean {
+  const call = callParts(text);
+  const names = call?.name === "LET" ? call.args.slice(0, -1).filter((_, at) => at % ARGUMENTS_PER_BINDING === 0) : [];
+  return names.some((name) => isCellReferenceName(name.trim().toUpperCase()));
 }
