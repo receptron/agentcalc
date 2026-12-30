@@ -13,7 +13,7 @@ import { CALL_NAMES, isPublicBuiltIn } from "./registry";
 import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
 import { lastUnreadPlace } from "./readsNothingBefore";
 import { callParts } from "./unionCalls";
-import { keepsOperand, readsAlikeAgain } from "./computedRangeReads";
+import { keepsDrawnArgument, keepsOperand } from "./computedRangeReads";
 
 /** An operand a decision calculated: where it is written in the choice, its text, and its value. */
 export interface NotedOperand {
@@ -110,15 +110,16 @@ export function keepDecidingOperands(cell: CellCoordinates | undefined, noted: r
 }
 
 /** Whether `choice`'s own reading reads a one-cell call at a place in it as its decision did. PERMITTED only where
- *  nothing stands read before the call (readsNothingBefore.ts: the decision may skip or reorder what does) and the
- *  reading reads it alike (`readsAlikeAgain`: it draws nothing, or it is a whole argument the reading keeps the drawn
- *  value of). Anything else is calculated again. The choice is scanned once, however many calls it notes. */
+ *  nothing stands read before the call (readsNothingBefore.ts: the decision may skip or reorder what does) and the call
+ *  is a whole drawing argument whose drawn value the reading keeps (`keepsDrawnArgument`). A call that draws nothing
+ *  saves no draw, and a handed value turns away the catcher's hold of a drawing sibling (liftDrawHold.ts), so it is
+ *  calculated again, as is anything else. The choice is scanned once, however many calls it notes. */
 function oneCellReading(choice: string): (place: number, text: string) => boolean {
   const scanned: { call?: ReturnType<typeof callParts>; last?: number } = {};
   return (place, text) => {
     scanned.call ??= callParts(choice);
     scanned.last ??= lastUnreadPlace(choice);
-    return scanned.call !== null && place <= scanned.last && readsAlikeAgain(scanned.call.name, scanned.call.args, text);
+    return scanned.call !== null && place <= scanned.last && keepsDrawnArgument(scanned.call.name, scanned.call.args, text);
   };
 }
 

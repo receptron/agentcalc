@@ -26,6 +26,8 @@ describe("lastUnreadPlace", () => {
       ["IF(x,SORT(RAND()))", "SORT"],
       ["IF(F (1),SORT(RAND()))", "SORT"],
       ["IF(Sheet1!A1,SORT(RAND()))", "SORT"],
+      ["IFS(FALSE(),1,SORT(RAND()),2)", "SORT"],
+      ["IF(TRUE(),SORT(RAND()))", "SORT"],
     ].forEach(([choice = "", marker = ""]) => assert.equal(before(choice, marker), false, choice));
   });
   it("is the end of the first call closed, the choice's own included, or the start of the first name, in one pass over many siblings", () => {

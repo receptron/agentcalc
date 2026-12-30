@@ -134,16 +134,17 @@ describe("keepDecidingOperands", () => {
     }
   }
 
-  it("keeps a one-cell table of a call built of literals, operators and built-in calls, a whole argument read first", () => {
+  it("keeps a one-cell table of a drawing call built of literals, operators and built-in calls, a whole argument read first", () => {
     [
-      ["IFERROR(SORT(ABS(-2)),4)", "SORT(ABS(-2))"],
       ["IF(SORT(RAND()*2),1,2)", "SORT(RAND()*2)"],
       ["IFS(TRUE,1,SEQUENCE(1,1,RAND()),2)", "SEQUENCE(1,1,RAND())"],
     ].forEach(([choice = "", call = ""]) => assert.deepEqual(handedAfterKeeping(choice, call, [[2]]), [[2]], choice));
   });
 
-  it("keeps no such table read after something else, inside a larger argument, or beside a sibling handing a callback", () => {
+  it("keeps no such table that draws nothing, is read after something else, inside a larger argument, or beside a sibling handing a callback", () => {
     [
+      ["IFERROR(SORT(ABS(-2)),4)", "SORT(ABS(-2))"],
+      ["IFERROR(SORT(ABS(-2))+SORT(RANDBETWEEN(1,9)),4)", "SORT(ABS(-2))"],
       ["IFS(RAND()>0.5,1,SORT(RAND()),2)", "SORT(RAND())"],
       ["IF(SORT(RAND())>0.5,1,2)", "SORT(RAND())"],
       ["IFERROR(SORT(RAND()),LET(z,1,z))", "SORT(RAND())"],

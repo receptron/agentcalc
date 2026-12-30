@@ -1,6 +1,6 @@
 /**
  * How far into a choice nothing is read: an operand at a place up to `lastUnreadPlace` has, written before it, only
- * logical literals, operators, other literals and the names of calls enclosing it. The choice taken element by element
+ * logical literals (not `TRUE()`, a call), operators, other literals and the names of calls enclosing it. The choice taken element by element
  * reads its operands, and its own reading its arguments, in written order, so a value its decision took for the first
  * thing either reads is read in that order; a call closed before the operand, a name or a reference would be read again
  * after it. One pass over the choice. Pure.
@@ -17,7 +17,8 @@ export function lastUnreadPlace(choice: string): number {
   const closes = closingBrackets(blanked);
   const end = { at: 0, last: Number.POSITIVE_INFINITY };
   formulaTokens(blanked).forEach(({ kind, text }) => {
-    if (kind === "word" && !LOGICAL.test(text)) end.last = Math.min(end.last, readFrom(blanked, closes, end.at, text.length));
+    const literal = LOGICAL.test(text) && blanked[end.at + text.length] !== "(";
+    if (kind === "word" && !literal) end.last = Math.min(end.last, readFrom(blanked, closes, end.at, text.length));
     end.at += text.length;
   });
   return end.last;
