@@ -16,11 +16,13 @@ permitted; anything else reads as before.
 
 - The call is a public built-in `keptCall` permits (no Database function), not LET or LAMBDA, written whole with an
   argument count the registry says it takes.
-- No argument, with the call operands the lift read written as `0`, may hand a callback (`mayHandCallback`): a callback
-  body is read through the call's own readers.
+- No argument, with the call operands the lift read written as `0` and error literals read as values, may hand a
+  callback (`mayHandCallback`): a callback body is read through the call's own readers. IFERROR and IFNA take no
+  callback and skip this check, so #967's holds beside an argument binding its own names (`SUM(LET(x,1,x))`) stay.
 - An argument holding a call operand writes no range operator outside those operands and outside every call that holds
   none of them (a range inside such a call is that call's argument, beside no held value). An argument holding no call
-  operand may write a range: it is read as written, as before. This widens #967's rule, which refused a range in either
+  operand may write a range: it is read as written, as before. Calls are found from `formulaTokens`, so an error
+  literal before one (`#N/A/SUM(A1:A3)`) hides none. This widens #967's rule, which refused a range in either
   catcher argument.
 - Everything else is #967's rule unchanged: every call operand read one cell, no failure, nothing handed by a decision,
   at least one draw, each held operand between brackets, commas or operators, a held value or a value-grammar call that
@@ -38,7 +40,9 @@ permitted; anything else reads as before.
 - `tests/engine/test_liftDrawOnce.ts`: the issue's rows against their LET forms; a generated grid of calls, drawing
   operands, forms and readers whose draws equal the LET form's (answers too where no shape is asked); `heldLiftDraws`
   holding for non-catcher built-ins and refusing LET, LAMBDA, a Database function, a workbook name, an internal name,
-  a wrong argument count and a callback argument.
+  a wrong argument count and a callback argument (in the draw's own argument too, and behind an error literal).
+- `test_oneValueFoldLift.ts`, `test_liftedOperandReadOnce.ts` and `test_ifDecisionDrawOrder.ts` pinned main's extra
+  draw for a lifted call over an operand short of its argument; those pins now compare against the LET form.
 - `tests/engine/test_catcherLiftDrawOnce.ts`: the range cases moved to the widened rule (other argument, a call holding
   no draw) and new refusals for a range applied to a bracket or a call holding the draw.
 - Differential against main over two generated corpora (calls crossed with operands, forms and readers; a second with

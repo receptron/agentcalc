@@ -6,9 +6,10 @@
  * PERMITTED only where the call is a public built-in `keptCall` permits (no Database function) other than LET and
  * LAMBDA, written whole with an argument count it takes; the lift read every call operand of the call, no value was
  * handed by a decision, and at least one read drew; no argument, outside the call operands the lift read, may hand a
- * callback (`mayHandCallback`); no argument holding such an operand writes a range operator outside them (a scalar call
- * such as `SUM(A1:A3)` is none, so its colon counts; a range beside a held value reads otherwise than beside LET's bound
- * name); and every operand read is a call standing within one argument, between brackets, commas or operators (a value
+ * callback (`mayHandCallback`, error literals read as values), unless the call is a catcher, which takes none; no
+ * argument holding such an operand writes a range operator outside them and outside every call holding none of them
+ * (read from tokens; a range beside a held value reads otherwise than beside LET's bound name, a range inside such a
+ * call is that call's argument); and every operand read is a call standing within one argument, between brackets, commas or operators (a value
  * followed by a bracket is read as a call), that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its
  * grammar (valueGrammar.ts), is one `keepsOperand` permits and hands no function by name (`handsNoFunction`: a workbook
  * function may count its calls); at least one drawing one stands short of its whole argument (kept alone by
@@ -18,14 +19,11 @@
 
 import type { ArrayOperand } from "./arrayExpression";
 import { argumentStarts } from "./argumentStarts";
-import { writtenNames } from "./calledText";
 import { handsNoFunction, keepsOperand, keptCall, keptKey, mayHandCallback } from "./computedRangeReads";
 import { parseFunctionArgs } from "./expressionText";
-import { formulaTokens, isOther } from "./formulaTokens";
+import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { takesArgumentCount } from "./functionArity";
-import { blankedLiterals } from "./percentOperator";
-import { closingBracket } from "./referenceCalls";
 import { functionRegistry, isPublicBuiltIn } from "./registry";
 import { answersValueByGrammar } from "./valueGrammar";
 import type { FormulaValue } from "./types";
@@ -53,6 +51,9 @@ interface ArgumentSpan {
   readonly text: string;
 }
 
+// The catchers, which take no callback, so an argument binding its own names (`SUM(LET(x,1,x))`) is no callback to them.
+const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
+
 // Calls whose arguments bind names or hand callbacks, read otherwise than with a value held in an operand's place.
 const BINDERS: ReadonlySet<string> = new Set(["LET", "LAMBDA"]);
 
@@ -68,7 +69,7 @@ export function heldLiftDraws(name: string, call: string, operands: readonly Arr
   const calls = operands.filter(({ kind }) => kind === "call").length;
   if (!reads.some(({ drew }) => drew) || reads.length !== calls || reads.some(({ handed }) => handed)) return [];
   const spans = callArguments(call);
-  if (spans === null || !holdsLiftReads(name, spans.length) || spans.some((span) => refusesHolding(span, operands))) return [];
+  if (spans === null || !holdsLiftReads(name, spans.length) || spans.some((span) => refusesHolding(name, span, operands))) return [];
   const held = reads.map((read) => ({ read, operand: operands[read.place] }));
   const permitted = held.every(({ read, operand }) => operand !== undefined && isHeldOperand(operand, read, spans) && standsAlone(call, operand));
   const short = held.some(({ read, operand }) => read.drew && operand !== undefined && spans.some((span) => isPartOf(operand, span)));
@@ -92,17 +93,18 @@ const AFTER_HELD: ReadonlySet<string> = new Set([")", ",", "+", "-", "*", "/", "
 const standsAlone = (call: string, { start, end }: ArrayOperand): boolean =>
   BEFORE_HELD.has(call.slice(0, start).trimEnd().at(-1) ?? "") && AFTER_HELD.has(call.slice(end).trimStart().at(0) ?? "");
 
-/** Whether the argument `span` refuses its operands held: outside the call operands standing in it, it may hand a
- *  callback, or, holding one, writes a range operator outside every call that holds none of them (a range inside
- *  such a call is that call's argument, beside no held value). */
-const refusesHolding = (span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean => {
+/** Whether the argument `span` of the call `name` refuses its operands held: outside the call operands standing in it,
+ *  it may hand a callback (a catcher takes none), or, holding one, writes a range operator outside every call that
+ *  holds none of them (a range inside such a call is that call's argument, beside no held value). */
+function refusesHolding(name: string, span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean {
   const inside = operands.filter(({ kind, start, end }) => kind === "call" && start >= span.start && end <= span.end);
   const local = inside.map(({ start, end }) => ({ start: start - span.start, end: end - span.start }));
-  if (mayHandCallback(withPiecesBlanked(span.text, local))) return true;
+  const outside = formulaTokens(withPiecesBlanked(span.text, local));
+  if (!CATCHERS.has(name) && mayHandCallback(outside.map((token) => (token.kind === "error" ? "0" : token.text)).join(""))) return true;
   return (
     local.length > 0 && formulaTokens(withPiecesBlanked(span.text, [...local, ...callsHoldingNone(span.text, local)])).some((token) => isOther(token, ":"))
   );
-};
+}
 
 /** A piece of an argument's text, from `start` up to `end`. */
 interface Piece {
@@ -110,14 +112,29 @@ interface Piece {
   readonly end: number;
 }
 
-/** Each call written in `text` that overlaps none of `held`, from its name to its closing bracket. */
+/** Each call written in `text` that overlaps none of `held`, from its name to its closing bracket, read from its tokens
+ *  so an error literal (`#N/A/SUM(A1:A3)`) hides no call. */
 function callsHoldingNone(text: string, held: readonly Piece[]): Piece[] {
-  const blanked = blankedLiterals(text);
-  return writtenNames(text).flatMap(({ start, callOpen }) => {
-    const close = callOpen === -1 ? -1 : closingBracket(blanked, callOpen);
-    const piece = { start, end: close + 1 };
-    return close === -1 || held.some((other) => other.start < piece.end && piece.start < other.end) ? [] : [piece];
+  const tokens = formulaTokens(text);
+  const starts = tokens.reduce<number[]>((at, token, index) => [...at, (at[index] ?? 0) + token.text.length], [0]);
+  return tokens.flatMap((token, index) => {
+    if (token.kind !== "word" || !isOther(tokens[index + 1], "(")) return [];
+    const close = pastClosingParenthesis(tokens, index + 1);
+    const piece = { start: starts[index] ?? 0, end: starts[close] ?? text.length };
+    return held.some((other) => other.start < piece.end && piece.start < other.end) ? [] : [piece];
   });
+}
+
+const PARENTHESIS_DEPTH: Readonly<Record<string, number>> = { "(": 1, ")": -1 };
+
+/** The index just past the `)` closing the `(` token at `open`, nested ones counted; the end when none closes. */
+function pastClosingParenthesis(tokens: readonly FormulaToken[], open: number): number {
+  const depth = { value: 0 };
+  const close = tokens.slice(open).findIndex((token) => {
+    depth.value += token.kind === "other" ? (PARENTHESIS_DEPTH[token.text] ?? 0) : 0;
+    return depth.value === 0;
+  });
+  return close === -1 ? tokens.length : open + close + 1;
 }
 
 /** `text` with each outermost of `pieces` written as `0`. */

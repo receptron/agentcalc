@@ -99,7 +99,13 @@ describe("a function's argument comparing a one-value fold (#711)", () => {
       [`SUM(IF(${FOLD}>{50;60},1,4))`, 1],
       [`SUM(IF(${FOLD}>50,{1;2},4))`, 1],
       ["IF(REDUCE({1;2},{100},RANDBETWEEN)>50,1,4)", 2],
-      ["ABS(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50)", 2],
     ].forEach(([formula = "", draws]) => assert.equal(drawsOf(String(formula)), draws, String(formula)));
+  });
+
+  // A fold standing short of its argument is held where the lift read it, as the LET form holds it (#968).
+  it("draws a fold inside a larger argument once, as the LET form", () => {
+    const formula = "ABS(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50)";
+    assert.equal(drawsOf(formula), 1);
+    assert.equal(drawsOf(formula), drawsOf("LET(h,REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b))),ABS(h>50))"));
   });
 });

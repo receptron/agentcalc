@@ -62,6 +62,14 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SUM(A1:A3))"), { answer: 4, draws: 1 });
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SEQUENCE(1,1,SUM(A1:A3)))"), { answer: 4, draws: 1 });
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0+SUM(A1:A3),5)"), { answer: 5, draws: 1 });
+    const afterError = "=IFERROR(RANDARRAY(1)+#N/A/SUM(A1:A3),RANDBETWEEN(1,100))";
+    assert.deepEqual(drawn(afterError), drawn("=LET(h,RANDARRAY(1),IFERROR(h+#N/A/SUM(A1:A3),RANDBETWEEN(1,100)))"));
+  });
+
+  it("draws once beside an argument binding its own names, which hands a catcher no callback", () => {
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)+0,SUM(LET(x,1,x)))"), drawn("=LET(h,RANDARRAY(1),IFERROR(h+0,SUM(LET(x,1,x))))"));
+    assert.deepEqual(drawn("=IFNA(RANDARRAY(1)*NA(),SUM(LET(x,1,x)))"), drawn("=LET(h,RANDARRAY(1),IFNA(h*NA(),SUM(LET(x,1,x))))"));
+    assert.equal(drawn("=IFERROR(RANDARRAY(1)+0,SUM(LET(x,1,x)))").draws, 1);
   });
 
   it("reads as before a catcher writing a held call's value as a call", () => {
@@ -215,13 +223,15 @@ describe("heldLiftDraws holding", () => {
     assert.equal(heldFor("IFERROR(1/0,RANDARRAY(1)*2)", "RANDARRAY(1)").length, 1);
   });
 
-  it("holds beside a range written in a string, inside another call operand the lift read, in a call holding no draw, or in the other argument", () => {
+  it("holds beside a range in a string, another operand, a call holding no draw (an error literal before it too) or the other argument, and beside a callback", () => {
     assert.equal(heldFor('IFERROR(RANDARRAY(1)&"a:b",A1)', "RANDARRAY(1)").length, 1);
     [
       "IFERROR(RANDARRAY(1)/0,A1:A2)",
       "IFNA(RANDARRAY(1)*NA(),{#N/A}:A1)",
       "IFERROR(RANDARRAY(1)/0+SUM(A1:A3),5)",
       'IFERROR(RANDARRAY(1)/0+COUNTIF(A1:A3,">0"),5)',
+      "IFERROR(RANDARRAY(1)+#N/A/SUM(A1:A3),5)",
+      "IFERROR(RANDARRAY(1)/0,MAP({1},LAMBDA(x,x)))",
     ].forEach((call) => assert.equal(heldFor(call, "RANDARRAY(1)", call.slice(0, call.indexOf("("))).length, 1, call));
     const sequence = "SEQUENCE(1,1,SUM(A1:A3))";
     const call = `IFERROR(RANDARRAY(1)/0,${sequence})`;

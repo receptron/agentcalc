@@ -30,6 +30,7 @@ describe("a call lifted over a drawing call inside one of its arguments", () => 
       ["=ABS(SEQUENCE(1,1,RANDARRAY(1)+0))", "=LET(h,SEQUENCE(1,1,RANDARRAY(1)+0),ABS(h))"],
       ["=ROUND(RANDARRAY(1)*2+SUM(A1:A3),0)", "=LET(h,RANDARRAY(1),ROUND(h*2+SUM(A1:A3),0))"],
       ['=COUNTIF(A1:A3,">"&RANDARRAY(1)*2)', '=LET(h,RANDARRAY(1),COUNTIF(A1:A3,">"&h*2))'],
+      ["=ROUND(RANDARRAY(1)+#N/A/SUM(A1:A3),0)", "=LET(h,RANDARRAY(1),ROUND(h+#N/A/SUM(A1:A3),0))"],
     ];
     rows.forEach(([formula, bound]) => {
       assert.equal(drawn(formula).draws, 1, formula);
@@ -107,9 +108,14 @@ describe("heldLiftDraws over calls other than catchers", () => {
     refused.forEach(([call, name]) => assert.equal(heldIn(call, name), 0, call));
   });
 
-  it("refuses a call another argument of which may hand it a callback", () => {
-    ["MAP(RANDARRAY(1)+0,LAMBDA(x,x))", "REDUCE(0,RANDARRAY(1)+0,MYADD)", "BYROW(RANDARRAY(1)+0,LAMBDA(r,r))"].forEach((call) =>
-      assert.equal(heldIn(call), 0, call),
-    );
+  it("refuses a call any argument of which, outside the held calls, may hand it a callback", () => {
+    [
+      "ABS(RANDARRAY(1)+MYADD)",
+      "ABS(RANDARRAY(1)+#N/A/MYADD)",
+      "SUM(RANDARRAY(1)+0,LET(x,1,x))",
+      "MAP(RANDARRAY(1)+0,LAMBDA(x,x))",
+      "REDUCE(0,RANDARRAY(1)+0,MYADD)",
+      "BYROW(RANDARRAY(1)+0,LAMBDA(r,r))",
+    ].forEach((call) => assert.equal(heldIn(call), 0, call));
   });
 });
