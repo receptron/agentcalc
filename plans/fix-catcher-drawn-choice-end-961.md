@@ -28,7 +28,9 @@ beside one cell:
   percent or array constant);
 - every argument the choice may answer (IF's and CHOOSE's arms, IFS's values, SWITCH's results and default) picks one
   cell by its text (`oneCellArm.ts` `picksOneCell`, pure): a cell on the sheet, or an INDEX, TAKE or DROP of one
-  written reference, unbracketed, at literal non-zero positions answering one cell of it;
+  written reference, unbracketed, at whole-number positions written as such answering one cell of it; and that cell
+  holds a value as written (`writtenValuesOnly`) or is the formula's own cell, so no formula there can lead back to the
+  formula through the pick;
 - each of its other arguments (later conditions, case values) is one value written as such: a number, a logical, a
   string, or one cell on the sheet, unbracketed.
 
@@ -58,6 +60,8 @@ draws nothing for it, as the written cell does, where the LET form draws its bin
 - A call read as a piece of a larger formula (`SUMPRODUCT(IFERROR(…))`, a LET around the catcher): its probe is kept.
 - A chosen argument that draws, a decider reading anything but RAND, RANDBETWEEN, cells and literals, a range whose
   other end is no plain cell, and a formula naming a sheet: probed as before.
+- A pick holding a formula (a cell or slice choosing `A1` where A1 is `=C1`): a cycle through it is read more often by
+  the catcher's own reading than by the written cell, so it keeps main's probe.
 - A choice that answers no cell (IF without an else taking it, an IFS or SWITCH matching nothing, CHOOSE out of range)
   now draws as the same choice passing written cells does, which still decides it again: that is #606.
 - Shapes the probe was not alone in deciding again draw less than on main but more than their LET form, as the same
