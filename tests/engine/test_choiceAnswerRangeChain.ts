@@ -7,6 +7,7 @@ import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 
 // A1 = 1, A2 = 2, A3 = 7: the issue's sheet. The formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [2], [7]];
@@ -25,6 +26,17 @@ const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer)
 /** Each formula answers as its written form, with the chain written as the range it bounds. */
 const expectWritten = (rows: StoredCellValue[][], pairs: readonly (readonly [string, string])[]): void =>
   pairs.forEach(([formula, written]) => assert.deepEqual(shown(valueBelow(rows, formula)), shown(valueBelow(rows, written)), formula));
+
+/** A workbook function answering 1, 2, … on each call, counted from its own `calls`. */
+function ticking(counter: { calls: number }): FunctionDefinition {
+  return { name: "TICK", minArgs: 1, maxArgs: 2, handler: () => (counter.calls += 1) };
+}
+
+const ticked = (formula: string): { answer: CellValue; calls: number } => {
+  const counter = { calls: 0 };
+  const answer = functionRegistry.withOverlay(new Map([["TICK", ticking(counter)]]), () => shown(valueBelow(ROWS, formula)));
+  return { answer, calls: counter.calls };
+};
 
 const expectAnswers = (rows: StoredCellValue[][], cases: readonly (readonly [string, CellValue])[]): void =>
   cases.forEach(([formula, expected]) => assert.deepEqual(shown(valueBelow(rows, formula)), expected, formula));
@@ -113,6 +125,15 @@ describe("a chosen range chain left as on main", () => {
       ["=AVERAGEA(IF(TRUE,A1:IFERROR(A3,A3),1))", "#VALUE!"],
       ["=MINA(IF(TRUE,A1:LET(x,A3,x),1))", "#VALUE!"],
     ]);
+  });
+
+  // A workbook function handed by name may answer anew, so a lift deciding the choice again reads as on main.
+  it("reads a choice a workbook function handed by name decides as on main", () => {
+    assert.deepEqual(ticked("=SUM(IFERROR(SUM(IF(REDUCE(1,{1},TICK)=1,A1:IFERROR(A3,A3),1))+A1:A2,20))+TICK(1)"), { answer: 26, calls: 3 });
+    assert.deepEqual(
+      ticked("=SUM(IFERROR(OR(IF(REDUCE(1,{1},TICK)=1,A1:IFERROR(A3,A3),1))+A1:A2,20))+TICK(1)"),
+      ticked("=SUM(IFERROR(OR(IF(REDUCE(1,{1},TICK)=1,A1:LET(x,A3,x+0),1))+A1:A2,20))+TICK(1)"),
+    );
   });
 
   it("leaves a catcher passing a cell that holds an error passing nothing, its sibling draw untaken, as on main", () => {

@@ -31,7 +31,9 @@ operands, each a plain reference or an unbracketed call written against its brac
 Then a permitted reader (SUM, AVERAGE, MIN, MAX, COUNT, AND, OR, XOR; chosenRangeChainReaders.ts) reads a chosen
 passing chain as the reference the evaluator resolves it to on its own (`resolveChoiceRanges`), where that is one plain
 reference and the argument answers alike each time it is evaluated: it calls only built-ins and writes no drawing,
-sampling or clock name anywhere outside its literals (`writesDrawingName`), decided once on the whole
+sampling or clock name anywhere outside its literals (`writesDrawingName`), and writes no other name it does
+not call than a cell, a sheet, a number, a logical or one a LET or LAMBDA binds (`writesOnlyPlainNames`: a workbook
+function handed by name may answer anew), decided once on the whole
 argument the reader was handed and kept for every choice inside it (`chainReadingFor`) (`aggregateChosenOf`, chosenArgument.ts).
 The evaluator marks the context of a permitted function it calls (`readsChosenRangeChains`); a function handing its
 context to another (SUBTOTAL, AGGREGATE) keeps its own mark. `chosenOf` itself, and so every probe of an argument

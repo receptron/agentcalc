@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readsChosenRangeChains, writesDrawingName } from "../../src/engine/chosenRangeChainReaders.ts";
+import { readsChosenRangeChains, writesDrawingName, writesOnlyPlainNames } from "../../src/engine/chosenRangeChainReaders.ts";
 
 describe("readsChosenRangeChains", () => {
   it("permits the plain aggregates and AND, OR, XOR, in any case", () => {
@@ -35,6 +35,28 @@ describe("writesDrawingName", () => {
   it("finds none in a text without one, or with one only inside a literal", () => {
     ["IF(TRUE,A1:IFERROR(A3,A3),1)", 'IF(A1="RAND",A1,1)', "IF(RANDOMIZE>0,A1,1)", "IF(SUMRAND(1),A1,1)", "", "LHS2"].forEach((text) =>
       assert.equal(writesDrawingName(text), false, text),
+    );
+  });
+});
+
+describe("writesOnlyPlainNames", () => {
+  const isBuiltIn = (name: string): boolean => ["IF", "IFERROR", "LET", "SUM", "REDUCE", "CHOOSE", "LAMBDA"].includes(name);
+
+  it("permits built-in calls, cells, sheets, numbers, logicals and names a LET or LAMBDA binds", () => {
+    [
+      "IF(TRUE,A1:IFERROR(A3,A3),1)",
+      "IF(A1=1,S!A1:IFERROR(S!A3,S!A3),1)",
+      "CHOOSE(1,A1:LET(x,A3,y,x,y),FALSE)",
+      "IF(SUM(A1:A3)>0.5,A1,1)",
+      'IF(A1="TICK",A1,1)',
+      "IF(REDUCE(0,{1},LAMBDA(a,b,a+b))>0,A1,1)",
+      "",
+    ].forEach((text) => assert.equal(writesOnlyPlainNames(text, isBuiltIn), true, text));
+  });
+
+  it("refuses a name handed by name, a workbook call, a defined name, or a LET name used outside its call", () => {
+    ["IF(REDUCE(1,{1},TICK)=1,A1,1)", "IF(TICK(1)=1,A1,1)", "IF(Rate>0,A1,1)", "IF(LET(x,1,x)+x>0,A1,1)", "IF(ABCD1>0,A1,1)"].forEach((text) =>
+      assert.equal(writesOnlyPlainNames(text, isBuiltIn), false, text),
     );
   });
 });

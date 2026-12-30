@@ -40,7 +40,7 @@ import { argumentStarts, wholeCallIn } from "../argumentStarts";
 import { passedRange } from "../passingRangeChain";
 import { passesByText } from "../passingCall";
 import { resolveChoiceRanges } from "../choiceRanges";
-import { writesDrawingName } from "../chosenRangeChainReaders";
+import { writesDrawingName, writesOnlyPlainNames } from "../chosenRangeChainReaders";
 
 type Remembered = Attempted;
 
@@ -147,9 +147,10 @@ const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn
 
 const readAheadAlike = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
 
-/** Whether `text` answers alike each time it is evaluated: it calls only built-ins and writes no drawing, sampling or
- *  clock name anywhere (`REDUCE(1,{100},RANDBETWEEN)`, `LET(x,LHS(1,1),LHS,1,SUM(x))`). */
-const answersAlikeEachTime = (text: string): boolean => evaluatedAlike(text) && !writesDrawingName(text);
+/** Whether `text` answers alike each time it is evaluated: it calls only built-ins, writes no drawing, sampling or
+ *  clock name anywhere (`REDUCE(1,{100},RANDBETWEEN)`), and writes no name it does not call other than a reference, a
+ *  logical or one a LET binds (`REDUCE(1,{1},TICK)`, a workbook function handed by name). */
+const answersAlikeEachTime = (text: string): boolean => evaluatedAlike(text) && !writesDrawingName(text) && writesOnlyPlainNames(text, isBuiltIn);
 
 type Pick = (args: string[], context: FunctionContext) => string | null;
 
@@ -223,15 +224,15 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   return chosenReading(arg, { placed, ...READING_SOURCES });
 }
 
-/** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
- *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a permitted
- *  reader resolves it (chosenRangeChainReaders.ts), and only for an argument answering alike each time: a probe ahead of
- *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
 /** `context` for reading the whole argument `arg` a reader was handed: one that may draw, sample or read the clock
  *  anywhere reads no chosen range chain at any depth, as each choice inside it is decided again under a lift. */
 export const chainReadingFor = (arg: string, context: FunctionContext): FunctionContext =>
   context.readsChosenRangeChains === true && !answersAlikeEachTime(arg) ? { ...context, readsChosenRangeChains: false } : context;
 
+/** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
+ *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a permitted
+ *  reader resolves it (chosenRangeChainReaders.ts), and only for an argument answering alike each time: a probe ahead of
+ *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
 export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const reading = chosenOf(arg, context);
   if (reading?.kind !== "argument" || context.readsChosenRangeChains !== true || !answersAlikeEachTime(arg)) return reading;
