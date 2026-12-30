@@ -117,6 +117,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { liftDrawHolding } from "./liftDrawReading";
 import { enterUndecidingReader, isUndecidedArgument, leaveUndecidingReader, type ReaderCell } from "./undecidedReaders";
 import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
 import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
@@ -566,18 +567,14 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       if (rewrittenOverArray !== null)
         return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray) };
       const liftFailures: KeptFailures = new Map();
+      const liftHolding = liftDrawHolding(operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures));
       const liftedValue =
         lifted.length > 0
-          ? evaluateCallOverArrays(
-              call,
-              lifted,
-              context,
-              errorElementsFor(normalizedFuncName),
-              blankAnswerFor(normalizedFuncName, context),
-              operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures),
-            )
+          ? evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep)
           : null;
       if (liftedValue !== null) return { answer: liftedValue };
+      const heldAnswer = liftHolding.answer({ name: funcName, argsStr, call }, lifted, context, standingFor(isCellPart(), context));
+      if (heldAnswer !== null) return { answer: heldAnswer };
 
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);

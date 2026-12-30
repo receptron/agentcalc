@@ -160,7 +160,7 @@ describe("the probe of a lifted call", () => {
     [true, false].forEach((draws) => {
       assert.deepEqual(
         probedRead(draws, () => VALUE_ERROR),
-        { drew: draws },
+        { drew: draws, oneCell: { shaped: VALUE_ERROR, place: 0, handed: false } },
       );
       assert.deepEqual(probedRead(draws, fail), { drew: draws, failure });
     }));
