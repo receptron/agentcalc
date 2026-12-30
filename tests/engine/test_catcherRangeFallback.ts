@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { valueBelow } from "./formulaAnswers.ts";
+import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
 
 // The issue's sheet: A1 = 1, A2:A3 blank, A4 = 5, B3 = 1/0. The formula is written in A5.
 const ROWS: StoredCellValue[][] = [
@@ -78,6 +78,17 @@ describe("the edges of a catcher's range fallback beside `:`", () => {
     assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A1):A4)").answer, 6);
   });
 
+  it("spills a fallback both rows and columns wide whole, as the LET form does", () => {
+    const block: StoredCellValue[][] = [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+      [7, 8],
+    ];
+    assert.deepEqual(spilledBeside("=IFERROR(1/0,A1:B2):A4", block), block);
+    assert.deepEqual(spilledBeside("=LET(d,IFERROR(1/0,A1:B2),d:A4)", block), block);
+  });
+
   it("leaves a drawn first argument that may answer a reference to the call's own reading, as on main", () => {
     const pickingB3: StoredCellValue[][] = [
       [1, ""],
@@ -97,7 +108,7 @@ describe("the edges of a catcher's range fallback beside `:`", () => {
     });
   });
 
-  it("leaves a fallback holding a formula, a number past the doubles or another sheet's cells to the call's own reading, as on main", () => {
+  it("leaves a fallback holding a formula, a number past the doubles, another sheet's cells or a cell a table may spill into to the call's own reading, as on main", () => {
     const withFormula: StoredCellValue[][] = [
       [1, ""],
       ["=1+1", ""],
@@ -113,5 +124,12 @@ describe("the edges of a catcher's range fallback beside `:`", () => {
     assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A2):A4)", withFormula).answer, "#VALUE!");
     assert.deepEqual(countedBelow("=SUM(IFERROR(RAND()/0,A1:A2):A4)", pastDoubles), { answer: "#VALUE!", calls: { RAND: 1 } });
     assert.equal(countedBelow("=SUM(IFERROR(1/0,S!A1:A2):A4)").answer, "#VALUE!");
+    const spillReaches: StoredCellValue[][] = [
+      [1, "=SEQUENCE(2)"],
+      ["", ""],
+      ["", ""],
+      [5, ""],
+    ];
+    assert.equal(countedBelow("=SUM(IFERROR(1/0,B2:B3):A4)", spillReaches).answer, "#VALUE!");
   });
 });
