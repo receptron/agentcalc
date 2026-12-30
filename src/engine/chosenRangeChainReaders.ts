@@ -26,6 +26,42 @@ const LOGICAL_NAME = /^(TRUE|FALSE)$/i;
 const STARTS_WITH_DIGIT = /^\d/;
 const NEXT_SIGNIFICANT = /\s*(.)/y;
 const UNSCANNED = /[$']/;
+// LAMBDA and the helpers that call a function or a formula text back, each call deciding the choices inside it anew.
+const CALLS_BACK = new Set([
+  "LAMBDA",
+  "MAP",
+  "REDUCE",
+  "SCAN",
+  "BYROW",
+  "BYCOL",
+  "MAKEARRAY",
+  "RESAMPLE",
+  "GROUPBY",
+  "PIVOTBY",
+  "ROLLING",
+  "BOOTSTRAP.CI",
+  "CURVEFIT",
+  "EXPANDING",
+  "ROLLING2",
+  "PERMUTATION.TEST",
+  "DERIV.TEXT",
+  "INTEG.TEXT",
+  "TAYLOR",
+  "ODE.SOLVE",
+  "ODE.BVP",
+  "INTEGRATE",
+  "INTEGRATE2",
+  "ROOT",
+  "DERIVATIVE",
+  "MINIMIZE",
+  "MAXIMIZE",
+  "MINIMIZE.SCALAR",
+  "MAXIMIZE.SCALAR",
+  "SOLVE.SYSTEM",
+  "NSUM",
+  "NPRODUCT",
+  "INVLAPLACE",
+]);
 const RANGE_OPERATOR = /:/g;
 const CLOSES_BEFORE = /\)\s*$/;
 const CALL_AFTER = new RegExp(`^\\s*[${NAME_CHARACTERS}]+\\s*\\(`, "u");
@@ -74,4 +110,13 @@ export function rangeOperatorsBesideCalls(text: string): number {
   return Array.from(blanked.matchAll(RANGE_OPERATOR)).filter(({ index = 0 }) => {
     return CLOSES_BEFORE.test(blanked.slice(0, index)) || CALL_AFTER.test(blanked.slice(index + 1));
   }).length;
+}
+
+/** Whether `text` calls LAMBDA or a helper that calls a function or formula text back (`CALLS_BACK`), outside its
+ *  literals: what it calls back is evaluated again, a chain in it read one way on one pass and another on the next. */
+export function callsBack(text: string): boolean {
+  const blanked = blankedLiterals(text);
+  return Array.from(blanked.matchAll(NAME_RUN)).some(
+    ({ 0: run, index = 0 }) => CALLS_BACK.has(run.toUpperCase()) && nextCharacter(blanked, index + run.length) === "(",
+  );
 }

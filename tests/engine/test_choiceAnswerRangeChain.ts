@@ -232,3 +232,20 @@ describe("a cell formula writing more than one chain, or a defined name", () => 
     assert.equal(belowWithName(`=SUM(${C})`, "=1"), 10);
   });
 });
+
+describe("a chosen range chain in a formula calling LAMBDA or a helper that calls back", () => {
+  const C = "IF(TRUE,A1:IFERROR(A3,A3),1)";
+  const mapped = (order: string, reader: string): string => `=SUM(MAP(${order},LAMBDA(x,IFERROR(${reader}(IF(IF(x,1,A1:A2),A1:IFERROR(A3,A3),1))+0,20))))`;
+  // Each pass decides the choice anew, one as a value the chain is followed through and one as a table it is not.
+  it("reads the chain as on main on every pass, in either order", () => {
+    expectAnswers(ROWS, [
+      [mapped("{1,0}", "AND"), 21],
+      [mapped("{0,1}", "AND"), 21],
+      [mapped("{1,0}", "SUM"), 22],
+      [mapped("{0,1}", "SUM"), 22],
+      [`=SUM(LAMBDA(x,SUM(${C}))(1))`, "#VALUE!"],
+      [`=REDUCE(0,{1},LAMBDA(a,b,a+SUM(${C})))`, "#VALUE!"],
+    ]);
+    assert.equal(belowWithName("=F(1)", `=LAMBDA(x,SUM(${C}))`, "F"), "#VALUE!");
+  });
+});

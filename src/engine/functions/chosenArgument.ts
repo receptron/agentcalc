@@ -43,7 +43,7 @@ import { argumentStarts, wholeCallIn } from "../argumentStarts";
 import { passedRange } from "../passingRangeChain";
 import { passesByText } from "../passingCall";
 import { resolveChoiceRanges } from "../choiceRanges";
-import { rangeOperatorsBesideCalls, writesDrawingName, writesOnlyPlainNames } from "../chosenRangeChainReaders";
+import { callsBack, rangeOperatorsBesideCalls, writesDrawingName, writesOnlyPlainNames } from "../chosenRangeChainReaders";
 
 type Remembered = Attempted;
 
@@ -248,10 +248,10 @@ function cellFormulaAnswersAlike(evaluator: EvaluatorContext | undefined): boole
 }
 
 /** Whether a cell's formula `body` may have its chains read: it answers alike each time, uses no defined name of
- *  `names` (one may draw, or hide behind a LET binding the scan reads as plain), and writes at most one range operator
- *  beside a call, as two chains one reader resolves and another cannot follow would be read apart. */
+ *  `names` (one may draw, or hide behind a LET binding the scan reads as plain), writes at most one range operator
+ *  beside a call and calls nothing back: a chain one reading resolves and another cannot follow would be read apart. */
 function cellFormulaReadsChains(body: string, names: NameScope | undefined): boolean {
-  if (body.trim() === "" || !answersAlikeEachTime(body) || rangeOperatorsBesideCalls(body) > 1) return false;
+  if (body.trim() === "" || !answersAlikeEachTime(body) || rangeOperatorsBesideCalls(body) > 1 || callsBack(body)) return false;
   return names === undefined || withDefinedNames(body, names, CELL_FORM) === body;
 }
 

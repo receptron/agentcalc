@@ -3,7 +3,13 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { rangeOperatorsBesideCalls, readsChosenRangeChains, writesDrawingName, writesOnlyPlainNames } from "../../src/engine/chosenRangeChainReaders.ts";
+import {
+  callsBack,
+  rangeOperatorsBesideCalls,
+  readsChosenRangeChains,
+  writesDrawingName,
+  writesOnlyPlainNames,
+} from "../../src/engine/chosenRangeChainReaders.ts";
 
 describe("readsChosenRangeChains", () => {
   it("permits the plain aggregates and AND, OR, XOR, in any case", () => {
@@ -92,5 +98,17 @@ describe("rangeOperatorsBesideCalls", () => {
 
   it("counts no plain range, literal or empty text", () => {
     ["SUM(A1:A3)", "SUM(A:A,1:1)", 'CONCAT("A1:IFERROR(A3,A3)")', "", "IF(TRUE,1,0)"].forEach((text) => assert.equal(rangeOperatorsBesideCalls(text), 0, text));
+  });
+});
+
+describe("callsBack", () => {
+  it("finds LAMBDA and each helper that calls back, called", () => {
+    ["MAP({1},LAMBDA(x,x))", "LAMBDA(x,x)(1)", "REDUCE(0,A1:A3,LAMBDA(a,b,a+b))", "byrow (A1:B2, F)", 'DERIV.TEXT("x^2","x",1)'].forEach((text) =>
+      assert.equal(callsBack(text), true, text),
+    );
+  });
+
+  it("finds none in a literal, a name not called, or a plain formula", () => {
+    ['CONCAT("MAP(1)")', "SUM(MAP1)", "SUM(IF(TRUE,A1:IFERROR(A3,A3),1))", "LET(x,A3,x)", ""].forEach((text) => assert.equal(callsBack(text), false, text));
   });
 });
