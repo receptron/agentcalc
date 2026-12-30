@@ -10,6 +10,7 @@ import { spreadsheetError } from "./spreadsheet-errors";
 import { isCellArray, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { holdsTable } from "./functions/let-lambda";
+import { noteOneCellLift } from "./oneCellLiftNotes";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
@@ -40,10 +41,10 @@ export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): For
   return answerKeepingOneCell(answer, context.keepsOneCellTable === true && keepsOneCellAnswer(name, args, holdsTable));
 }
 
-/** A call lifted over a one-cell array answers one cell, kept a one-cell table (an array in Excel) so a call reading it
- *  is lifted over it in turn; an error stays the error, as `answerKeepingOneCell` never keeps one. */
+/** A call lifted over a one-cell array answers its answer's first cell, noted for an operand reading it (oneCellLiftNotes.ts). */
 function firstCellKept(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {
   const first = isCellArray(handlerAnswer) ? (handlerAnswer[0]?.[0] ?? "") : scalarOf(handlerAnswer);
   refuseMissingSheetBehind(call.name, call.args, first, call.failsWhole);
-  return answerKeepingOneCell([[first]], true);
+  noteOneCellLift();
+  return first;
 }

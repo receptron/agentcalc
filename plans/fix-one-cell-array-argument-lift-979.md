@@ -27,14 +27,17 @@ Where the read keeps a one-cell table's shape (`keepsOneCellTable`, a LET body) 
 before. Elsewhere the call still reads its arguments as it always has, so draws, errors and read-ahead are unchanged,
 and `evaluateCallOverArrays` reports that it saw a one-cell array; `calledAnswer` then keeps the handler's first cell.
 
-A call lifted over a one-cell array this way answers its first cell kept as a one-cell table (`calledAnswer`), an
-array as in Excel, so a call reading it is lifted over it in turn (`=SEQUENCE(INDEX(A3:A3,{0}))` is 1). Outside a
-shape-keeping read a call operand is read as it always was, and is an array where the value it answers is such a
-table; only a call `keepsOneCellAnswer` names (SORT, SEQUENCE, a slice of an array, LET) is read with its shape kept,
-since only that read shows its one-cell table. A one-cell error is no array, as `answerKeepingOneCell` never keeps one.
-Two earlier forms failed review: reading every operand with its shape kept took a lookup's lift over a one-cell column
-index and skipped its table's draw; deciding array-ness from the operand's text called arrays what answered values
-(`REGEXEXTRACT("2","2")`, `IFERROR(SEQUENCE(0),2)`, an IF's unused arm).
+A call lifted over a one-cell array answers its first cell as a value, as every other reader (a range end, a
+criteria, a cell) has always received it. That it was an array in Excel is noted for the operand reading it
+(`oneCellLiftNotes.ts`, its depth counted where `evaluateNamed` opens an evaluation): the note is taken only at the operand formula's own depth, so a call inside an aggregate
+(`SUM(INDEX(A3:A3,{0}))`) does not make the aggregate an array. A call answering one cell over a range beside a
+one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. Outside a shape-keeping read a call operand is read as
+it always was, and is an array where it answered a table or its call was noted; only a call `keepsOneCellAnswer`
+names (SORT, SEQUENCE, a slice of an array, LET) is read with its shape kept. A one-cell error is no array.
+Three earlier forms failed review: reading every operand with its shape kept took a lookup's lift over a one-cell
+column index and skipped its table's draw; deciding array-ness from the operand's text called arrays what answered
+values (`REGEXEXTRACT("2","2")`, an IF's unused arm); answering a kept one-cell table let it reach a range end, which
+refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 
 ## Left out
 

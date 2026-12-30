@@ -9,6 +9,7 @@ import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { wholeCall } from "./heldDecisions";
+import { noteOneCellLift, readOperand } from "./oneCellLiftNotes";
 import { holdsTable } from "./functions/let-lambda";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { isAreaOnExcelGrid } from "./excelGrid";
@@ -57,19 +58,21 @@ function rangeTable(range: string): OperandTable {
 
 /** A call operand's value, its blank elements kept, and whether it is an array, one cell included. Read for its shape
  *  where the whole formula's shape is asked for, or where only the shape tells (a call `keepsOneCellAnswer` names, LET
- *  among them); elsewhere read as it always was, a one-cell table it answers (a call lifted over a one-cell array,
- *  handedCall.ts) still an array. A one-cell error is no array, as a function handed an error answers it. A value its
- *  choice's decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
+ *  among them); elsewhere read as it always was, an array where its call was lifted over a one-cell array
+ *  (oneCellLiftNotes.ts). A one-cell error is no array, as a function handed an error answers it. A value its choice's
+ *  decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
 function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue): { value: FormulaValue; isArray: boolean } {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
-  if (evaluateTable && context.keepsOneCellTable === true) {
-    const value = handed ?? evaluateTable(text);
-    return { value: normalizedValue(value), isArray: isCellArray(value) };
+  if (evaluateTable && (context.keepsOneCellTable === true || answersOneCellTable(text))) {
+    const read = handed ?? evaluateTable(text);
+    const value = normalizedValue(read);
+    return { value, isArray: isCellArray(read) && (context.keepsOneCellTable === true || !isSpreadsheetErrorValue(value)) };
   }
-  const evaluate =
-    evaluateTable && answersOneCellTable(text) ? evaluateTable : (context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula);
-  const value = handed ?? evaluate(text);
-  return { value: normalizedValue(value), isArray: isCellArray(value) && !isErrorValue(value) };
+  if (handed !== undefined) return { value: normalizedValue(handed), isArray: false };
+  const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
+  const read = readOperand(() => evaluate(text));
+  const value = normalizedValue(read.value);
+  return { value, isArray: (read.liftedOverOneCell || isCellArray(read.value)) && !isSpreadsheetErrorValue(value) };
 }
 
 /** Whether `text` is a call whose one-cell answer only a read keeping its shape shows to be a table. */
@@ -77,8 +80,6 @@ function answersOneCellTable(text: string): boolean {
   const call = wholeCall(text);
   return call !== null && keepsOneCellAnswer(call.name, call.args, holdsTable);
 }
-
-const isErrorValue = (value: FormulaValue): boolean => isSpreadsheetErrorValue(normalizedValue(value));
 
 /** Whether one element's formula answers a reference to a blank cell (`XLOOKUP((2),D1:D3,E1:E3)` with E2
  *  blank): Excel keeps that element blank (blankElement.ts) rather than reading the cell as 0. */
@@ -297,13 +298,20 @@ export function evaluateCallOverArrays(
   noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
-  if (hasRange || !isSingle || keepsOneCell(tables, context)) return answered(evaluateOverTables(call, operands, tables, context, answersBlank));
+  if (hasRange || !isSingle || keepsOneCell(tables, context))
+    return answeredOverTables(evaluateOverTables(call, operands, tables, context, answersBlank), tables);
   if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return answered(BLANK_ELEMENT);
   if (keep !== undefined) keepEachOneCell(operands, tables, handed, keep);
   return { answer: null, overOneCellArray: holdsArray(tables) };
 }
 
 const answered = (answer: FormulaValue): CallOverArrays => ({ answer, overOneCellArray: false });
+
+/** The answer over `tables`; one cell over an array operand is a one-cell array in Excel, noted for its reader. */
+function answeredOverTables(answer: FormulaValue, tables: OperandTable[]): CallOverArrays {
+  if (!isCellArray(answer) && holdsArray(tables) && !isSpreadsheetErrorValue(answer)) noteOneCellLift();
+  return answered(answer);
+}
 
 /** Each call operand's one-cell value handed to `keep`, with how it was read. */
 function keepEachOneCell(operands: ArrayOperand[], tables: OperandTable[], handed: readonly (FormulaValue | undefined)[] | undefined, keep: KeepOperand): void {

@@ -167,3 +167,30 @@ describe(`a direct form answers as its LET form (seed ${SEED})`, () => {
     });
   });
 });
+
+describe("a call lifted over a one-cell array beside ranges (#979)", () => {
+  it("ends a range at a choice decided over a one-cell array, as main and its LET form", () => {
+    const column = [[1], [2], [3]];
+    assert.deepEqual(valueBelow(column, "=SUM(IF(ABS({1}),A1,A2):A3)"), 6);
+    assert.deepEqual(valueBelow(column, "=SUM(A1:IF(ABS({1}),A3,A2))"), 6);
+    assert.deepEqual(valueBelow(column, "=COUNTIF(CHOOSE(ABS({1}),A1,A2):A3,1)"), 1);
+    const direct = "=SUM(IF(ABS({1}*RAND()),A1,A2):A3)";
+    const bound = "=LET(h,ABS({1}*RAND()),SUM(IF(h,A1,A2):A3))";
+    assert.deepEqual(
+      withScriptedDraws(DRAWS, () => valueBelow(column, direct)),
+      { answer: 6, draws: 1 },
+    );
+    assert.deepEqual(
+      withScriptedDraws(DRAWS, () => valueBelow(column, bound)),
+      { answer: 6, draws: 1 },
+    );
+  });
+
+  it("lifts over a one-cell array beside a one-cell range", () => {
+    ["IFERROR({2}+A1:A1,0)", "ABS({2}+A1:A1)", "ROUND({2},A1:A1)"].forEach((operand) => {
+      assert.deepEqual(columnC(`=SEQUENCE(${operand})`), [1, null, null], operand);
+      assert.deepEqual(columnC(`=LET(h,${operand},SEQUENCE(h))`), [1, null, null], operand);
+    });
+    assert.deepEqual(columnC("=SEQUENCE(ABS(A3:A3))"), [1, 2, 3]);
+  });
+});

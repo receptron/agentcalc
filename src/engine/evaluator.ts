@@ -70,6 +70,7 @@ import { overArrayCall } from "./overArrayCalls";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { calledAnswer, missingSheetAhead, type HandedCall } from "./handedCall";
+import { enterEvaluationDepth, leaveEvaluationDepth } from "./oneCellLiftNotes";
 import { advancedScan, callFoundAt, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
 import {
@@ -363,6 +364,7 @@ interface OpenedEvaluation {
 /** Opens the evaluation of `reading`'s formula, its LET probes' holdings with it; its calls are read in the caller's frame,
  *  as the union reading's probes may read further cells. */
 function evaluationOpened(reading: Exclude<NamedReading, { answer: FormulaValue }>): OpenedEvaluation {
+  enterEvaluationDepth();
   const { answer, holdings } = letProbesHolding(reading.resolved, reading.context, reading.probe);
   return { answer, evaluation: enterHandedEvaluation(), holdings };
 }
@@ -371,6 +373,7 @@ function evaluationOpened(reading: Exclude<NamedReading, { answer: FormulaValue 
 function evaluationClosed(opened: OpenedEvaluation): void {
   if (opened.holdings !== undefined) releaseHoldings(opened.holdings);
   leaveHandedEvaluation(opened.evaluation);
+  leaveEvaluationDepth();
 }
 
 /** `writtenFormula` read as `evaluateNamed` reads it ahead of the formula's calls. */
