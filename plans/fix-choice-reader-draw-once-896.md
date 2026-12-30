@@ -27,8 +27,10 @@ PERMITTED (literalArgumentsCall.ts, pure, the registry injected): a one-cell tab
   stands read before it (readsNothingBefore.ts, pure, one pass: every word before it is a logical literal or the name of
   a call enclosing it; the decision may skip or reorder what does, as in `IFS(RAND()>0.5,1,SORT(RAND()),2)`), and
   it is a whole drawing argument whose drawn value the choice's keeper keeps when the lift falls back to the choice's own
-  reading (`keepsDrawnArgument`). A call that draws nothing saves no draw by being handed, and a handed value turns away
-  the catcher's hold of a drawing sibling (liftDrawHold.ts `heldLiftDraws` refuses any handed read), so it is not kept. A drawing call inside a larger argument
+  reading (`keepsDrawnArgument`), and every other argument of the choice answers alike (`evaluatesAlike`). A call that
+  draws nothing saves no draw by being handed, and a handed value turns away the hold of a drawing sibling
+  (liftDrawHold.ts `heldLiftDraws` refuses any handed read, as in `IF(SORT(RAND()),SORT(RANDBETWEEN(1,9))+0,0)`), so
+  neither is kept; such a sibling keeps main's hold and draw count. A drawing call inside a larger argument
   (`IF(SEQUENCE(…)>0.5,1,2)`) or beside a sibling that may hand a callback (`IFERROR(SORT(RAND()),LET(z,1,z))`) would be
   drawn again by that reading after the lift took the decision's value, so it is calculated again, as on main.
 
