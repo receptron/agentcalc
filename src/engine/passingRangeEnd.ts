@@ -25,7 +25,6 @@ export interface ChainReading {
   holdsWrittenValues: (reference: string) => boolean;
 }
 
-const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
 const CATCHER_ARGUMENTS = 2;
 const FIRST_CALLS: ReadonlySet<string> = new Set(["NA", "SQRT"]);
 const OWN_FORMULA_CALLS: ReadonlySet<string> = new Set(["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "COUNTA", "IFERROR", "IFNA", "NA", "SQRT", "RAND"]);
@@ -45,7 +44,8 @@ function wordsBesideCalls(text: string, permitted: ReadonlySet<string>): string[
 /** Whether `end` is an IFERROR or IFNA whose first reads no cell and draws nothing and whose second holds written values. */
 function isSettledCatcher(end: string, reading: ChainReading): boolean {
   const call = callParts(end);
-  if (call === null || !CATCHERS.has(call.name) || call.args.length !== CATCHER_ARGUMENTS) return false;
+  // The own formula calls no other choosing call, so a call `callParts` reads here is IFERROR or IFNA.
+  if (call === null || call.args.length !== CATCHER_ARGUMENTS) return false;
   const [first = "", second = ""] = call.args;
   const words = wordsBesideCalls(first, FIRST_CALLS);
   return words !== null && words.length === 0 && isPlainReference(second) && reading.holdsWrittenValues(second.trim());
