@@ -21,8 +21,12 @@ Stated as what is permitted (catcherRangePartner.ts `isCatcherChainFormula`, pur
   and that argument is one chain of ranges: every end a plain cell of this sheet or an IFERROR or IFNA call, its
   bracket touching its name, at least two of them.
 - Each catcher has two arguments: the second a plain cell, the first answering a value by its grammar (valueGrammar.ts)
-  and written only of cells, numbers, operators and calls to RAND, RANDBETWEEN, NOW, TODAY and NA. So no first
-  argument may answer a reference, read a reference call, lift over a table or hand a function on.
+  and written only of cells, numbers, operators and calls to RAND, RANDBETWEEN (of two numbers), NOW, TODAY and NA,
+  read as tokens. So no first argument may answer a reference, read a reference call, lift over a table or hand a
+  function on.
+- Before a first argument's last draw stand only earlier RAND() calls, signs, brackets and one finite number with its
+  operator. Anything that may fail there (NA, a cell, a division) ends the expression before the draw is taken, so the
+  next catcher would take that draw and the order would no longer be the written one.
 - No cell the chain writes is boxed with the formula's own cell, which would read itself.
 
 In such a formula, `readsCallAhead` checks a catcher with the catchers after it in the chain held as well, and once a
@@ -32,7 +36,8 @@ error code leads to no follow-up read; the ends after it are read as the evaluat
 
 Codex round 1 found the first form of this rule (any catcher ending a range at another, any choosing call followed by
 one) reaching formulas whose other arguments, unread arguments, repeated readers or nested choices made it answer or
-draw unlike both main and the formula drawing nothing; the rule was narrowed to the shape above.
+draw unlike both main and the formula drawing nothing; the rule was narrowed to the shape above. Round 2 added the
+unfailing lead before a draw, token-based reading of numbers such as `1E5`, and iterative walks of the chain.
 
 ## Left out (filed separately)
 
@@ -52,4 +57,4 @@ The rest of #689's list answers as the same catcher drawing nothing already; wha
   taking each written draw once; and Codex round 1's formulas, and others outside the shape, at main's answers and draws.
 - Old-against-new run over generated formulas of the permitted shape (several readers, two and three ends, catchers
   and cells) and over a wider generated set: every changed answer equals the formula with each draw written as its
-  value, where draws are taken in written order, and no changed formula draws more often than draws are written in it.
+  value in written order, and no changed formula draws more often than draws are written in it.

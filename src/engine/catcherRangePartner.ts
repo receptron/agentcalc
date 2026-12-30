@@ -2,16 +2,19 @@
  * A chain of ranges whose ends are catchers and plain cells, one catcher drawing. Each end alone is read ahead only
  * where nothing else in the formula answers anew, so where one end draws, each kept the others from being read ahead.
  * Permitted here, and nothing else (`isCatcherChainFormula`): the cell's whole formula is one plain reader of one
- * argument, that argument the chain, no cell it writes boxed with the formula's own cell (which would read itself); every end a plain cell of this sheet or an IFERROR or IFNA call (bracket touching
- * the name), at least two of them, of two arguments, its second a plain cell and its first answering a value by its grammar, written only of
- * cells, numbers, operators and calls to RAND, RANDBETWEEN, NOW, TODAY and NA. There a catcher is checked with the
- * catchers after it held as well, and once it is replaced by its cell the next one is read ahead on that text, so each
- * draws in its written order. Pure: whether a text answers a value by its grammar is injected.
+ * argument, that argument the chain, and no cell it writes is boxed with the formula's own cell (which would read
+ * itself). Every end is a plain cell of this sheet or an IFERROR or IFNA call (bracket touching the name), at least two
+ * of them, of two arguments: the second a plain cell, the first answering a value by its grammar, written only of
+ * cells, numbers, operators and calls to RAND, RANDBETWEEN (of two numbers), NOW, TODAY and NA, and with nothing that
+ * may fail before its last draw, so no draw is skipped. There a catcher is checked with the catchers after it held as
+ * well, and once it is replaced by its cell the next one is read ahead on that text, so each draws in its written
+ * order. Iterative, so a long chain cannot overflow the stack. Pure: whether a text answers a value is injected.
  */
 
 import { closingBracket } from "./referenceCalls";
 import { parseFunctionArgs } from "./expressionText";
 import { rangeOrCellArea } from "./formulaRefs";
+import { type FormulaToken, formulaTokens, isOther } from "./formulaTokens";
 import type { CellCoordinates } from "./cellCoordinates";
 
 /** A call by position: where its name starts and where its bracket closes. */
@@ -21,43 +24,63 @@ export interface CallSpan {
 }
 
 // The bracket touches the name: `IFERROR (` is no call, as resolveChoiceRanges reads it.
-const CATCHER = /^(?:IFERROR|IFNA)\(/i;
-const RANGE_STEP = /^\s*:\s*/;
+const CATCHER = /(?:IFERROR|IFNA)\(/iy;
+const RANGE_STEP = /\s*:\s*/y;
 // A cell written on this sheet and nothing glued to it: no call, sheet, name or spill.
-const PLAIN_CELL = /^\$?[A-Z]{1,3}\$?\d+(?![\w.(!#])/i;
+const PLAIN_CELL = /\$?[A-Z]{1,3}\$?\d+(?![\w.(!#])/iy;
 const WHOLE_CELL = /^\s*\$?[A-Z]{1,3}\$?\d+\s*$/i;
 const READER = /^\s*=?\s*(?:SUM|COUNT|COUNTA|ROWS|COLUMNS|AVERAGE|MIN|MAX)\(/i;
-const CELL_RUN = /\$?[A-Z]{1,3}\$?\d+/gi;
-const FIRST_ARGUMENT_CHARACTERS = /^[\w$.+\-*/^&=<>%(),\s]*$/;
-const WORD = /[A-Z_][\w.]*\$?\d*(?:\()?/gi;
-const PERMITTED_CALL = /^(?:RAND|RANDBETWEEN|NOW|TODAY|NA)\($/i;
 const CELL_WORD = /^\$?[A-Z]{1,3}\$?\d+$/i;
-const EXPONENT_WORD = /^E\d*$/i;
+const PERMITTED_CALL = /^(?:RAND|RANDBETWEEN|NOW|TODAY|NA)$/i;
+const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%", "(", ")", ","]);
+const DRAW_CALL = /RAND\(\)|RANDBETWEEN\(\d+,\d+\)/gi;
+const DRAW_NAME = /^RAND(?:BETWEEN)?$/i;
+// Before the last draw only what cannot fail may stand: a failing operand ends the sum before the draw is taken.
+const UNFAILING_LEAD = /^(?:[\s(+-]|RAND\(\))*(?:NUMBER\s*[-+*/^](?:[\s(+-]|RAND\(\))*)?$/i;
+
+/** What sticky `pattern` matches at `at` of `text`, or null. */
+function stickyAt(pattern: RegExp, text: string, at: number): string | null {
+  pattern.lastIndex = at;
+  return pattern.exec(text)?.[0] ?? null;
+}
 
 /** The name and bracket `text` starts with where it is an IFERROR or IFNA call, its bracket touching its name; else null. */
-export const catcherOpening = (text: string): string | null => CATCHER.exec(text)?.[0] ?? null;
+export const catcherOpening = (text: string): string | null => stickyAt(CATCHER, text, 0);
 
 /** The catcher call starting at `at` of `blanked`, or null. */
 function catcherAt(blanked: string, at: number): CallSpan | null {
-  const opening = catcherOpening(blanked.slice(at));
+  const opening = stickyAt(CATCHER, blanked, at);
   const close = opening === null ? -1 : closingBracket(blanked, at + opening.length - 1);
   return close < 0 ? null : { start: at, close };
+}
+
+/** Where the next end of a chain starts after the end closing at `close` of `blanked`, or -1 past anything but `:`. */
+function nextEndStart(blanked: string, close: number): number {
+  const step = stickyAt(RANGE_STEP, blanked, close + 1);
+  return step === null ? -1 : close + 1 + step.length;
 }
 
 /** The next catcher whose call ends the chain of ranges the call closing at `close` of `blanked` (literals blanked)
  *  is in, only plain cells between; null for none. */
 export function rightCatcher(blanked: string, close: number): CallSpan | null {
-  const step = RANGE_STEP.exec(blanked.slice(close + 1));
-  if (step === null) return null;
-  const at = close + 1 + step[0].length;
-  const cell = PLAIN_CELL.exec(blanked.slice(at));
-  return cell === null ? catcherAt(blanked, at) : rightCatcher(blanked, at + cell[0].length - 1);
+  let at = nextEndStart(blanked, close);
+  while (at >= 0) {
+    const cell = stickyAt(PLAIN_CELL, blanked, at);
+    if (cell === null) return catcherAt(blanked, at);
+    at = nextEndStart(blanked, at + cell.length - 1);
+  }
+  return null;
 }
 
 /** The catchers ending the chain of ranges after the call closing at `close` of `blanked`, only plain cells between. */
 export function laterCatchers(blanked: string, close: number): CallSpan[] {
-  const next = rightCatcher(blanked, close);
-  return next === null ? [] : [next, ...laterCatchers(blanked, next.close)];
+  const found: CallSpan[] = [];
+  let next = rightCatcher(blanked, close);
+  while (next !== null) {
+    found.push(next);
+    next = rightCatcher(blanked, next.close);
+  }
+  return found;
 }
 
 /** `text` with the call `call` and each of the later calls `later` (in order, apart) written as `held`. */
@@ -78,10 +101,33 @@ export function keptStart(before: string, after: string, start: number): number 
   return after.endsWith(kept) ? after.length - kept.length : null;
 }
 
-/** Whether `first` is written only of cells, numbers, operators and the permitted calls, and answers a value. */
+/** Whether the token at `index` of `tokens` is a cell, a number, an operator, space or a permitted call's name. */
+function isPermittedToken(tokens: readonly FormulaToken[], index: number): boolean {
+  const token = tokens[index];
+  if (token === undefined || token.kind === "number" || token.text.trim() === "") return true;
+  if (token.kind === "other") return OPERATORS.has(token.text);
+  if (token.kind !== "word") return false;
+  const isCall = isOther(tokens[index + 1], "(");
+  return isCall ? PERMITTED_CALL.test(token.text) : CELL_WORD.test(token.text);
+}
+
+/** Whether every draw of `first` is RAND() or RANDBETWEEN of two numbers, before the last only earlier RAND() calls,
+ *  signs, brackets and one finite number with its operator, none of which can fail. */
+function drawsUnskipped(first: string, tokens: readonly FormulaToken[]): boolean {
+  const names = tokens.filter((token) => token.kind === "word" && DRAW_NAME.test(token.text)).length;
+  const draws = [...first.matchAll(DRAW_CALL)];
+  const lastStart = draws.at(-1)?.index ?? 0;
+  const lead = formulaTokens(first.slice(0, lastStart));
+  const numbers = lead.filter((token) => token.kind === "number");
+  const finite = numbers.every((token) => Number.isFinite(Number(token.text)));
+  const shape = lead.map((token) => (token.kind === "number" ? "NUMBER" : token.text)).join("");
+  return draws.length === names && numbers.length <= 1 && finite && UNFAILING_LEAD.test(shape);
+}
+
+/** Whether `first` is written only of permitted tokens, takes each draw, and answers a value. */
 function isPermittedFirst(first: string, answersValue: (text: string) => boolean): boolean {
-  if (!FIRST_ARGUMENT_CHARACTERS.test(first) || !answersValue(first)) return false;
-  return (first.match(WORD) ?? []).every((word) => PERMITTED_CALL.test(word) || CELL_WORD.test(word) || EXPONENT_WORD.test(word));
+  const tokens = formulaTokens(first);
+  return tokens.every((_, index) => isPermittedToken(tokens, index)) && drawsUnskipped(first, tokens) && answersValue(first);
 }
 
 /** Whether `text` (one catcher call) has two arguments, a permitted first and a plain cell second. */
@@ -91,22 +137,29 @@ function isPermittedCatcher(text: string, answersValue: (text: string) => boolea
   return args.length === 2 && WHOLE_CELL.test(second) && isPermittedFirst(first, answersValue);
 }
 
-/** The ends of the chain `chain`, as texts, from `at` on; null where anything but a permitted end or `:` is written. */
-function chainEnds(chain: string, at: number): string[] | null {
-  const cell = PLAIN_CELL.exec(chain.slice(at));
-  const call = cell === null ? catcherAt(chain, at) : null;
-  const end = cell === null ? (call?.close ?? -1) + 1 : at + cell[0].length;
-  if (end <= at) return null;
-  const rest = chain.slice(end);
-  if (rest.trim() === "") return [chain.slice(at, end)];
-  const step = RANGE_STEP.exec(rest);
-  const later = step === null ? null : chainEnds(chain, end + step[0].length);
-  return later === null ? null : [chain.slice(at, end), ...later];
+/** The ends of the chain `chain`, as texts; null where anything but a plain cell, a catcher or `:` is written. */
+function chainEnds(chain: string): string[] | null {
+  const ends: string[] = [];
+  let at = 0;
+  while (at >= 0 && at < chain.length) {
+    const cell = stickyAt(PLAIN_CELL, chain, at);
+    const end = cell === null ? (catcherAt(chain, at)?.close ?? -1) + 1 : at + cell.length;
+    if (end <= at) return null;
+    ends.push(chain.slice(at, end));
+    at = end === chain.length ? end : nextEndStart(chain, end - 1);
+  }
+  return at < 0 ? null : ends;
+}
+
+/** The cells written in `chain`, read as tokens so a number such as `1E5` is no cell. */
+function writtenCells(chain: string): string[] {
+  const tokens = formulaTokens(chain);
+  return tokens.filter((token, index) => token.kind === "word" && CELL_WORD.test(token.text) && !isOther(tokens[index + 1], "(")).map((token) => token.text);
 }
 
 /** Whether the box spanning every cell written in `chain` holds `own`; an unknown own cell counts as held. */
 export function spansCell(chain: string, own: CellCoordinates | undefined): boolean {
-  const areas = (chain.match(CELL_RUN) ?? []).map((cell) => rangeOrCellArea(cell.replaceAll("$", "")));
+  const areas = writtenCells(chain).map((cell) => rangeOrCellArea(cell.replaceAll("$", "")));
   if (own === undefined || areas.some((area) => area === null)) return true;
   const inRows = areas.some((area) => (area?.firstRow ?? 0) <= own.row) && areas.some((area) => (area?.lastRow ?? 0) >= own.row);
   const inCols = areas.some((area) => (area?.firstCol ?? 0) <= own.col) && areas.some((area) => (area?.lastCol ?? 0) >= own.col);
@@ -120,6 +173,6 @@ export function isCatcherChainFormula(formula: string, answersValue: (text: stri
   const open = reader === null ? -1 : reader[0].length - 1;
   if (reader === null || closingBracket(formula, open) !== formula.trimEnd().length - 1) return false;
   const chain = formula.slice(open + 1, formula.trimEnd().length - 1).trim();
-  const catchers = chainEnds(chain, 0)?.filter((end) => catcherOpening(end) !== null) ?? [];
+  const catchers = chainEnds(chain)?.filter((end) => catcherOpening(end) !== null) ?? [];
   return catchers.length > 1 && catchers.every((end) => isPermittedCatcher(end, answersValue)) && !spansCell(chain, own);
 }
