@@ -1,9 +1,12 @@
-// A range whose ends are catchers, one of them drawing, answers as the same range written with nothing drawn: each
-// catcher passes its fallback cell, each draw taken once and in its written order (#689).
+// A plain reader of one chain of ranges whose ends are catchers, one of them drawing, answers as the same formula with
+// nothing drawn: each catcher passes its fallback cell, each draw taken once and in its written order (#689). Any other
+// formula reads as before.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { heldAround, isCatcherCall, keptStart, laterCatchers, rightCatcher } from "../../src/engine/catcherRangePartner.ts";
+import { catcherOpening, heldAround, isCatcherChainFormula, keptStart, laterCatchers, rightCatcher, spansCell } from "../../src/engine/catcherRangePartner.ts";
+import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
+import { functionRegistry, isPublicBuiltIn } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
@@ -13,29 +16,56 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 const ROWS: StoredCellValue[][] = [[1], [""], [""], [5]];
 // RAND answers these in turn, and the same values written in place of the draws stand for them drawn nothing.
 const SCRIPT = [0.4, 0.7, 0.2];
+const CLOCK = 46000;
+// The formula cell the unit cases read from, past the cells they write: J10.
+const BELOW = { row: 9, col: 9 };
+const DRAW_CALL = /RAND(?:BETWEEN)?\(/g;
 
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
+const answersValue = (text: string): boolean => answersValueByGrammar(text, isPublicBuiltIn);
 
 /** What `formula` answers below `ROWS` while RAND answers `SCRIPT`, and how many draws it took. */
 const drawn = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws(SCRIPT, () => shown(valueBelow(ROWS, formula)));
 
+/** How many draws `formula` writes. */
+const writtenDraws = (formula: string): number => formula.match(DRAW_CALL)?.length ?? 0;
+
 /** `formula` with each `RAND()` written as the value `SCRIPT` gives it in written order, and `RANDBETWEEN(2,1)` as
- *  another call failing with #NUM!. */
+ *  another call failing with #NUM!; checked to draw nothing. */
 function drawingNothing(formula: string): string {
   const turn = { at: 0 };
   const values = formula.replace(/RAND\(\)/g, () => String(SCRIPT[turn.at++] ?? 0));
-  return values.replaceAll("RANDBETWEEN(2,1)", "SQRT(-1)");
+  const written = values.replaceAll("RANDBETWEEN(2,1)", "SQRT(-1)");
+  assert.equal(drawn(written).draws, 0, written);
+  return written;
 }
 
-const always = (): boolean => true;
+/** What `formula` answers below `ROWS` while NOW answers `CLOCK`, and how many times NOW was read. */
+function clockReadsWhile(formula: string): { answer: CellValue; reads: number } {
+  const definition = functionRegistry.get("NOW");
+  assert.ok(definition);
+  const reads = { count: 0 };
+  functionRegistry.register({
+    ...definition,
+    handler: () => {
+      reads.count += 1;
+      return CLOCK;
+    },
+  });
+  try {
+    return { answer: shown(valueBelow(ROWS, formula)), reads: reads.count };
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
 
 describe("catcherRangePartner", () => {
-  it("finds the catcher ending a range after a call, plain cells between", () => {
+  it("finds the catchers ending a chain after a call, plain cells between", () => {
     const text = "IFERROR(RAND(),A1):IFNA(B1,A2)";
     assert.deepEqual(rightCatcher(text, text.indexOf(")", text.indexOf("A1"))), { start: 19, close: text.length - 1 });
     const chain = "IFNA(1,A1) : A3:$B$4: IFERROR(2,A2):IFNA(3,A3)";
     assert.deepEqual(
-      laterCatchers(chain, chain.indexOf(")"), always).map(({ start, close }) => chain.slice(start, close + 1)),
+      laterCatchers(chain, chain.indexOf(")")).map(({ start, close }) => chain.slice(start, close + 1)),
       ["IFERROR(2,A2)", "IFNA(3,A3)"],
     );
   });
@@ -54,20 +84,13 @@ describe("catcherRangePartner", () => {
     ].forEach((text) => assert.equal(rightCatcher(text, 0), null, text));
     assert.equal(rightCatcher("", 0), null);
     assert.equal(rightCatcher("X", 5), null);
-  });
-
-  it("stops the chain at a catcher the caller refuses", () => {
-    const chain = "X:IFNA(1,A1):IFNA(2,A2)";
-    assert.deepEqual(laterCatchers(chain, 0, ({ start }) => start < chain.lastIndexOf("IFNA")).length, 1);
-    assert.deepEqual(
-      laterCatchers(chain, 0, () => false),
-      [],
-    );
+    assert.deepEqual(laterCatchers("X+IFNA(1,A1)", 0), []);
   });
 
   it("tells a catcher call by its name touching its bracket", () => {
-    assert.ok(isCatcherCall("IFERROR(1,A1)") && isCatcherCall("ifna(1,A1)"));
-    ["IFERROR (1,A1)", "IF(1,A1)", "IFERRORS(1)", "", "A1"].forEach((text) => assert.ok(!isCatcherCall(text), text));
+    assert.equal(catcherOpening("IFERROR(1,A1)"), "IFERROR(");
+    assert.equal(catcherOpening("ifna(1,A1)"), "ifna(");
+    ["IFERROR (1,A1)", "IF(1,A1)", "IFERRORS(1)", "", "A1"].forEach((text) => assert.equal(catcherOpening(text), null, text));
   });
 
   it("writes a call and the later ones as the text held, and finds a start a rewrite kept", () => {
@@ -76,48 +99,105 @@ describe("catcherRangePartner", () => {
     assert.equal(keptStart("S(I(1):J(2))", "S(A1:J(2))", 7), 5);
     assert.equal(keptStart("S(I(1):J(2))", "S(A1:K(2))", 7), null);
   });
+
+  it("permits a plain reader of one chain of two catchers or more, plain cells between", () => {
+    [
+      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
+      "COUNTA(IFNA(RAND()+NA(),$A$1) : A3:IFERROR(1/(RAND()-0.4),A4))",
+      "=ROWS(IFERROR(RANDBETWEEN(2,1),A1):IFERROR(NOW()/0,A2):IFNA(TODAY()*NA(),A3))",
+      "=MAX(IFERROR(2E3/0,A1):IFERROR(A1/0,A2))",
+    ].forEach((formula) => assert.ok(isCatcherChainFormula(formula, answersValue, BELOW), formula));
+  });
+
+  it("boxes the cells a chain writes against the formula's own cell", () => {
+    assert.ok(spansCell("A1:IFERROR(1/0,C3)", { row: 1, col: 1 }));
+    assert.ok(spansCell("C1:IFNA(A3/0,A1)", { row: 1, col: 1 }));
+    assert.ok(spansCell("A1:A2", undefined));
+    assert.ok(!spansCell("A1:IFERROR(1/0,C3)", { row: 3, col: 0 }));
+    assert.ok(!spansCell("A1:B2", { row: 0, col: 2 }));
+    assert.ok(!spansCell("", { row: 0, col: 0 }));
+  });
+
+  it("refuses any other formula", () => {
+    [
+      "=SUM(IFERROR(RAND()/0,A1):A3)",
+      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2),1)",
+      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))+RAND()",
+      "=ABS(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
+      "=IFERROR(RAND()/0,A1):IFERROR(1/0,A2)",
+      "=SUM(IF(RAND()<2,A1,A2):IFERROR(1/0,A2))",
+      "=SUM(IFERROR(IF(RAND()<1,1/0,1),A1):IFERROR(1/0,A2))",
+      "=SUM(IFERROR(RAND(),A1):IFERROR(1/0,A2:A3))",
+      "=SUM(IFERROR(RAND(),A1):IFERROR(1/0,B1,C1))",
+      "=SUM(IFERROR(RAND(),Sheet2!A1):IFERROR(1/0,A2))",
+      "=SUM(IFERROR(RANDARRAY(1)/0,A1):IFERROR(1/0,A2))",
+      "=SUM(IFERROR(OFFSET(A1,0,0)/0,A1):IFERROR(1/0,A2))",
+      "=SUM(IFERROR(x/0,A1):IFERROR(1/0,A2))",
+      '=SUM(IFERROR("a"/0,A1):IFERROR(1/0,A2))',
+      "=SUM(IFERROR({1}/0,A1):IFERROR(1/0,A2))",
+      "=SUM(IFERROR(RAND ()/0,A1):IFERROR(1/0,A2))",
+      "=SUM(IFERROR (RAND()/0,A1):IFERROR(1/0,A2))",
+      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2)",
+      "=SUM((IFERROR(RAND()/0,A1):IFERROR(1/0,A2)))",
+      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2) A1:A4)",
+      "=COUNTBLANK(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
+      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,K12))",
+      "=SUM(IFERROR(J10/0,A1):IFERROR(1/0,A2))",
+      "",
+      "SUM()",
+    ].forEach((formula) => assert.ok(!isCatcherChainFormula(formula, answersValue, BELOW), formula));
+  });
 });
 
-describe("a range whose ends are catchers, one drawing", () => {
-  it("answers as the range written drawing nothing, each draw taken once", () => {
+describe("a plain reader of a chain whose ends are catchers, one drawing", () => {
+  it("answers as the formula drawing nothing, each draw taken once", () => {
     [
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))", 1, 1],
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A2))", 1, 2],
       ["=SUM(IFNA(RAND()+NA(),A2):IFNA(RAND()/0,A4))", "#DIV/0!", 2],
       ["=SUM(IFERROR(RAND()/0,A1):A3:IFERROR(RAND()/0,A4))", 6, 2],
-      ["=SUM(IFERROR(NOW()/0,A1):IFERROR(1/0,A4))", 6, 0],
-      ["=SUM(IF(RAND()<2,A1,A2):IFERROR(RANDBETWEEN(2,1),A4))", 6, 2],
     ].forEach(([formula = "", answer, draws]) => {
       const written = String(formula);
       assert.deepEqual(drawn(written), { answer, draws }, written);
-      assert.deepEqual(drawn(drawingNothing(written)).answer, answer, drawingNothing(written));
+      assert.deepEqual(drawn(drawingNothing(written)).answer, answer, written);
     });
   });
 
-  it("draws the left end first, as written", () => {
-    // Drawn in written order, 0.4 then 0.7 make both quotients divide by zero; drawn the other way round, neither does.
+  it("draws the ends in written order", () => {
+    // Drawn in written order, 0.4, 0.7 then 0.2 make each quotient divide by zero; drawn in any other order, some do not.
     assert.deepEqual(drawn("=SUM(IFERROR(1/(RAND()-0.4),A1):IFERROR(1/(RAND()-0.7),A4))"), { answer: 6, draws: 2 });
+    assert.deepEqual(drawn("=SUM(IFERROR(1/(RAND()-0.4),A1):IFERROR(1/(RAND()-0.7),A2):IFERROR(1/(RAND()-0.2),A4))"), { answer: 6, draws: 3 });
   });
 
-  it("answers as the range written drawing nothing over generated catchers", () => {
+  it("reads the clock once, answering as the clock's value written", () => {
+    const formula = "=SUM(IFERROR(NOW()/0,A1):IFERROR(1/0,A4))";
+    assert.deepEqual(clockReadsWhile(formula), { answer: 6, reads: 1 });
+    assert.equal(drawn(formula.replace("NOW()", String(CLOCK))).answer, 6);
+  });
+
+  it("answers as the formula drawing nothing over generated catchers, each written draw taken once", () => {
     const drawingFirsts = ["RAND()/0", "RAND()+NA()", "RANDBETWEEN(2,1)", "RAND()"];
     const lefts = drawingFirsts.flatMap((first) => ["IFERROR", "IFNA"].flatMap((name) => ["A1", "A2"].map((fallback) => `${name}(${first},${fallback})`)));
     const rights = ["RAND()/0", "1/0", "NA()"].flatMap((first) => ["IFERROR", "IFNA"].map((name) => `${name}(${first},A4)`));
     const formulas = lefts.flatMap((left) => rights.flatMap((right) => [`=SUM(${left}:${right})`, `=ROWS(${left}:${right})`]));
-    formulas.forEach((formula) => assert.deepEqual(drawn(formula).answer, drawn(drawingNothingChecked(formula)).answer, formula));
+    formulas.forEach((formula) => {
+      const live = drawn(formula);
+      assert.deepEqual(live.answer, drawn(drawingNothing(formula)).answer, formula);
+      assert.equal(live.draws, writtenDraws(formula), formula);
+    });
   });
 
-  it("leaves a lifted right end holding the left back, and a spaced one, as before", () => {
+  it("reads any other formula as before", () => {
     [
       ["=ROWS(IFERROR(1/0,A1):IFERROR(RANDARRAY(1)/0,A4))", "#VALUE!", 0],
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR (RAND()/0,A4))", "#VALUE!", 1],
+      ["=SUM(IFERROR(RAND()/0,A1):IFERROR(IF(RAND()<1,1/0,1),A4))", "#VALUE!", 1],
+      ["=SUM(IF(RAND()<2,A1,A2):IFERROR(RANDBETWEEN(2,1),A4))", "#VALUE!", 2],
+      ["=COUNT(IFERROR(RAND()/0,A1):IFERROR(1/0,A4),IFERROR(RAND()/0,A1):IFERROR(1/0,A2))", 1, 2],
+      ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4),RAND())", "#VALUE!", 2],
+      ["=ABS(1,IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4))", "#ERROR!", 0],
+      ["=SUM(Bad!A1,IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4))", "#REF!", 0],
+      ["=OFFSET(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4),A1,0)", "#VALUE!", 0],
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawn(String(formula)), { answer, draws }, String(formula)));
   });
 });
-
-/** `drawingNothing(formula)`, checked to draw nothing. */
-function drawingNothingChecked(formula: string): string {
-  const written = drawingNothing(formula);
-  assert.equal(drawn(written).draws, 0, written);
-  return written;
-}

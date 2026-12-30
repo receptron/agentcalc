@@ -15,16 +15,24 @@ cells between catchers (`IFERROR(…,A1):A3:IFERROR(…,A4)`).
 
 ## Change
 
-Stated as what is permitted (catcherRangePartner.ts, pure); anything else is read as before.
+Stated as what is permitted (catcherRangePartner.ts `isCatcherChainFormula`, pure); any other formula is read as before.
 
-- A catcher (IFERROR or IFNA, its bracket touching its name) is checked with the catchers that end the chain of ranges
-  after it also held, only plain cells of this sheet between them, up to the first catcher lifted over an operand
-  that may answer a table (`liftedOnce`): that one is never read ahead (passedReference.ts), so it is evaluated in its
-  turn and keeps holding back the ends before it, as on main.
-- Once any choosing call ending a range is replaced by a cell, the next catcher in its chain is read ahead on that
-  text, as a piece of the cell's formula (no `around`, so no settled value end and no LET written in place). So each
-  end is decided in written order, left first, and each draw is taken once.
-- A call replaced by an error code (its first argument not caught) leads to no follow-up read.
+- The cell's whole formula is one plain reader (SUM, COUNT, COUNTA, ROWS, COLUMNS, AVERAGE, MIN, MAX) of one argument,
+  and that argument is one chain of ranges: every end a plain cell of this sheet or an IFERROR or IFNA call, its
+  bracket touching its name, at least two of them.
+- Each catcher has two arguments: the second a plain cell, the first answering a value by its grammar (valueGrammar.ts)
+  and written only of cells, numbers, operators and calls to RAND, RANDBETWEEN, NOW, TODAY and NA. So no first
+  argument may answer a reference, read a reference call, lift over a table or hand a function on.
+- No cell the chain writes is boxed with the formula's own cell, which would read itself.
+
+In such a formula, `readsCallAhead` checks a catcher with the catchers after it in the chain held as well, and once a
+catcher is replaced by its cell, `withRightCatcherRead` reads the next one ahead on that text, as a piece of the cell's
+formula. So each end is decided in written order, left first, and each draw is taken once. A catcher replaced by an
+error code leads to no follow-up read; the ends after it are read as the evaluator reads them.
+
+Codex round 1 found the first form of this rule (any catcher ending a range at another, any choosing call followed by
+one) reaching formulas whose other arguments, unread arguments, repeated readers or nested choices made it answer or
+draw unlike both main and the formula drawing nothing; the rule was narrowed to the shape above.
 
 ## Left out (filed separately)
 
@@ -38,10 +46,10 @@ The rest of #689's list answers as the same catcher drawing nothing already; wha
 
 ## Verification
 
-- `tests/engine/test_catcherRangeChain.ts`: the pure finder in both directions; the issue's forms and neighbours against
-  the same range written drawing nothing, with draw counts; draws taken left first; a generated set of drawing left
-  ends against alike and drawing right ends, each against its drawing-nothing form; a lifted or spaced right end
-  keeps main's answer and draws. The engine tests fail on main.
-- Old-against-new run over generated chains of catchers, cells, drawn choices and INDEX ends under several readers:
-  every changed answer equals the formula with each draw written as its value, and no formula draws more often than
-  draws are written in it.
+- `tests/engine/test_catcherRangeChain.ts`: the pure rule in both directions; the issue's forms and neighbours against
+  the formula drawing nothing, with draw counts; draws in written order over two and three catchers; one clock read; a
+  generated set of drawing left ends against alike and drawing right ends, each against its drawing-nothing form and
+  taking each written draw once; and Codex round 1's formulas, and others outside the shape, at main's answers and draws.
+- Old-against-new run over generated formulas of the permitted shape (several readers, two and three ends, catchers
+  and cells) and over a wider generated set: every changed answer equals the formula with each draw written as its
+  value, where draws are taken in written order, and no changed formula draws more often than draws are written in it.
