@@ -13,6 +13,7 @@
  */
 
 import { isOnExcelGrid } from "./excelGrid";
+import { runsOutsideFixedRowCells } from "./fixedRowColumn";
 import { formulaTokens } from "./formulaTokens";
 import { isHeldReference } from "./heldReferenceText";
 import { stripOuterParens } from "./outerParens";
@@ -23,7 +24,7 @@ const NAME_BEFORE = String.raw`(?<![\p{L}\p{N}_.\\])`;
 // The calls that take the formula's next random numbers where they are written.
 const DRAWING_CALL = new RegExp(String.raw`${NAME_BEFORE}(?:${DRAWING_NAMES})\s*\(`, "iu");
 // LET or a drawing function's name written other than as a call: a name a LET or LAMBDA binds, or a function handed on.
-const NAME_NOT_CALLED = new RegExp(String.raw`${NAME_BEFORE}(?:LET|${DRAWING_NAMES})(?![\p{L}\p{N}_.])(?!\s*\()`, "iu");
+const NAME_NOT_CALLED = new RegExp(String.raw`${NAME_BEFORE}(?:LET|${DRAWING_NAMES})(?![\p{L}\p{N}_.])(?!\s*\()`, "giu");
 const VALUE_OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%"]);
 const ARITHMETIC_OPERATORS = new Set(["+", "-", "*", "/", "^", "%"]);
 const NON_NUMBER_OPERATORS = new Set(["&", "=", "<", ">", ","]);
@@ -235,5 +236,5 @@ export function bindsDrawOnce(text: string, quotes: QuoteRule): boolean {
   return (isWholeOffset(argument, quotes) && isHeldReference(argument)) || answersValue(argument, quotes);
 }
 
-/** Whether `text` writes LET or a drawing function's name other than as a call: bound to something else there. */
-export const namesDrawOrLet = (text: string, quotes: QuoteRule): boolean => NAME_NOT_CALLED.test(blankedWith(text, quotes));
+/** Whether `text` writes LET or a drawing function's name other than as a call, as no fixed-row cell's column (`LET$1`): bound to something else there. */
+export const namesDrawOrLet = (text: string, quotes: QuoteRule): boolean => runsOutsideFixedRowCells(NAME_NOT_CALLED, blankedWith(text, quotes)).length > 0;
