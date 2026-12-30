@@ -51,13 +51,6 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
   });
 
-  it("spills a whole-formula range as the range written", () => {
-    const rows: StoredCellValue[][] = [[1], [2], ["=1/0"], ["=NA()"]];
-    ["=A1:LET(x,A3,x)", "=IFNA(A3,A1):A1", "=IFERROR(A4,A3):A1"].forEach((formula) =>
-      assert.deepEqual(spilledBlockBeside(formula, rows), spilledBlockBeside("=A1:A3", rows), formula),
-    );
-  });
-
   it("reads a calculated first argument's caught fallback holding an error as before, beside a drawing argument too", () => {
     // Passed, the fallback met an aggregate already reading the argument as one value, beside a draw: #VALUE!.
     ["=ROWS(IFNA(NA(),B3):A5)", "=ROWS(IFERROR(1/0,B3):A5)", "=ROWS(IFERROR(RAND()/0,B3):A5)"].forEach((formula) =>
@@ -95,6 +88,15 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     assert.equal(shownBelow("=SUM(LET(x,B3,x):A5)"), "#DIV/0!");
     assert.equal(shownBelow("=SUM(IFNA(B3,A1):A5)"), "#DIV/0!");
     assert.equal(shownBelow("=SUM(IFERROR(1/0,B3):A5)"), "#DIV/0!");
+  });
+});
+
+describe("a whole-formula range ending at a passing call over a cell holding an error", () => {
+  it("spills a whole-formula range as the range written", () => {
+    const rows: StoredCellValue[][] = [[1], [2], ["=1/0"], ["=NA()"]];
+    ["=A1:LET(x,A3,x)", "=IFNA(A3,A1):A1", "=IFERROR(A4,A3):A1"].forEach((formula) =>
+      assert.deepEqual(spilledBlockBeside(formula, rows), spilledBlockBeside("=A1:A3", rows), formula),
+    );
   });
 });
 
