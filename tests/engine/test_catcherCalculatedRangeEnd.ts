@@ -133,6 +133,12 @@ describe("an aggregate over a range ending at a catcher whose first argument dra
 const readingOf = (ownFormula: string): ChainReading => ({ ownFormula: () => ownFormula, holdsWrittenValues: (reference) => !reference.includes("B3") });
 const tells = (arg: string, ownFormula = `=SUM(${arg},RAND())`): boolean => readsCatcherChain(arg, readingOf(ownFormula));
 
+describe("an aggregate over a range ending at a catcher whose fallback holds a formula", () => {
+  it("reads the argument as before, the fallback's formula left to the range read", () => {
+    assert.deepEqual(drawn("=SUM(A1:IFERROR(1/0,A3),RAND())", rowsHolding("=RAND()")), { answer: "#VALUE!", draws: 2 });
+  });
+});
+
 describe("an aggregate whose argument chooses a range ending at a catcher", () => {
   it("reads the chosen argument as before, as the choice was decided", () => {
     const rows: StoredCellValue[][] = [
