@@ -141,6 +141,10 @@ export type VerdictChecks =
  *  rounding-sized slack, which the moved reference would accept. */
 export const GENERATED_CHECKS: VerdictChecks = "rows, Q·x and objective of the row-rounded optimum";
 
+/** Whether row `at` of constraintRows is a box side, which QUADPROG meets exactly (docs/functions.md), so it never moves. */
+const isBoxSide = (problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], at: number): boolean =>
+  at >= problem.inequalities.coefficients.length && at < rows.length - problem.equalities.coefficients.length;
+
 /** The optimum Q·x and the objective are held to: `optimum`'s active set with each active row's right side moved to
  *  its value at x, when every move is within ownTermsAllowance and the moved program certifies; else `optimum`.
  *  A backward-stable answer meets its rows only to rounding, and where they fix x through an ill-conditioned system
@@ -153,7 +157,8 @@ export function rowRoundedOptimum(
 ): CertifiedOptimum {
   const moves = optimum.active.flatMap((at) => {
     const row = rows[at];
-    return row === undefined ? [] : [{ shift: minus(exactDot(row.normal, exactX), rationalOf(row.rhs)), allowed: ownTermsAllowance(row, exactX) }];
+    const allowed = row === undefined || isBoxSide(problem, rows, at) ? ZERO : ownTermsAllowance(row, exactX);
+    return row === undefined ? [] : [{ shift: minus(exactDot(row.normal, exactX), rationalOf(row.rhs)), allowed }];
   });
   const withinRounding = moves.length === optimum.active.length && moves.every(({ shift, allowed }) => atMostRational(absolute(shift), allowed));
   return (

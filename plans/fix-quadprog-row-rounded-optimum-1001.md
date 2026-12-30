@@ -30,6 +30,9 @@ move by at most their own rounding. The move is not free: it is x's own miss on 
    program (every other row met exactly, inequality multipliers ≥ 0).
 3. Otherwise keep the unmoved optimum. Then judge Q·x and the objective against the reference as before.
 
+A box side never moves (its allowed move is 0): QUADPROG meets a bound exactly (docs/functions.md, "x lies within its
+box"), so an answer past one is not rounding (Codex, round 2, `QUADPROG_SEED=548`).
+
 The bound counts only the row's own terms: the feasibility allowance (`Σ|a_k| × CLOSE_SHARE × max|x|`) would excuse a
 slack row beside a large entry (#138 rounds 30 and 31).
 
@@ -45,7 +48,10 @@ slack row beside a large entry (#138 rounds 30 and 31).
 ## Tests (`tests/engine/test_quadraticProgramExact.ts`)
 
 - The seed's program pinned, QUADPROG's answer accepted under `GENERATED_CHECKS`.
-- A point that leaves an active row slack by more than its own rounding is rejected (the move is not taken).
+- A point that leaves an active row slack by more than its own rounding is rejected (the move is not taken), and one
+  whose slack lies between the own-terms bound and the feasibility allowance is rejected too.
+- A point off the optimum only along Q is rejected under `GENERATED_CHECKS` by Q·x alone.
+- `QUADPROG_SEED=548`'s first program: a point just past an upper bound is rejected; QUADPROG's answer is accepted.
 - The half-step program's stalled point: rejected by the default checks, accepted by `GENERATED_CHECKS`, the optimum
   accepted by both.
 - `shiftedOptimum` refuses a move past a zero-slack row outside the active set, and one that turns a zero multiplier

@@ -477,10 +477,48 @@ const roundedVertex: QuadraticProgramSpec = {
   ],
 };
 
-/** The nearest doubles to the vertex where the five rows meet once the first row's right side moves by `shift`. */
-function vertexWithFirstRowAt(shift: number): number[] {
+/** QUADPROG_SEED=548, first program: x₀ ≤ 1 and 3·x₀ + x₁ = 5 meet at the optimum (1, 2). */
+const pastBound: QuadraticProgramSpec = {
+  q: [
+    [9, -3],
+    [-3, 1],
+  ],
+  c: [-4, 2],
+  inequalities: {
+    coefficients: [
+      [5, 3],
+      [0, 1],
+      [-2, 5],
+      [-3, -3],
+    ],
+    rhs: [13, 4, 8, -6],
+  },
+  equalities: { coefficients: [[3, 1]], rhs: [5] },
+  bounds: [
+    { lower: -1, upper: 1 },
+    { lower: 0, upper: 3 },
+  ],
+};
+
+/** Optimum (1, 0.5); x + 2⁻⁴⁵·y ≤ 1 + 2⁻⁴⁶ is slack by 2⁻⁴⁶ at the stalled (1, 0), within its own rounding. */
+const halfStep: QuadraticProgramSpec = {
+  q: [
+    [1, 0],
+    [0, 1],
+  ],
+  c: [0, -1],
+  inequalities: { coefficients: [[1, 2 ** -45]], rhs: [1 + 2 ** -46] },
+  equalities: none,
+  bounds: [
+    { lower: 1, upper: 2 },
+    { lower: 0, upper: 2 },
+  ],
+};
+
+/** The nearest doubles to the vertex where the five rows meet once row `moved`'s right side moves by `shift`. */
+function vertexWithRowAt(moved: number, shift: number): number[] {
   const normals = [...roundedVertex.inequalities.coefficients, ...roundedVertex.equalities.coefficients];
-  const sides = [...roundedVertex.inequalities.rhs, ...roundedVertex.equalities.rhs].map((rhs, at) => [at === 0 ? rhs + shift : rhs]);
+  const sides = [...roundedVertex.inequalities.rhs, ...roundedVertex.equalities.rhs].map((rhs, at) => [at === moved ? rhs + shift : rhs]);
   const solved = exactSolution(normals, sides);
   assert.ok(solved !== null, "the five rows are independent");
   return solved.map((entry) => nearestDouble(entry[0] ?? fraction(0n)));
@@ -492,26 +530,41 @@ describe("a vertex its rows fix through an ill-conditioned system (#1001)", () =
   });
 
   it("rejects a point that leaves an active row slack by more than its rounding", () => {
-    const slack = vertexWithFirstRowAt(-(2 ** -30));
+    const slack = vertexWithRowAt(0, -(2 ** -30));
     assert.deepEqual(feasibilityFaults(constraintRows(roundedVertex), slack), []);
     assert.ok(answerFaults(roundedVertex, slack, GENERATED_CHECKS).some((fault) => fault.startsWith("objective")));
   });
 
-  it("leaves the plain checks strict, as a rounding-sized slack beside a tiny coefficient can hide a whole step", () => {
-    // Optimum (1, 0.5); x + 2⁻⁴⁵·y ≤ 1 + 2⁻⁴⁶ is slack by 2⁻⁴⁶ at the stalled (1, 0), within its own rounding.
-    const halfStep: QuadraticProgramSpec = {
+  it("moves a row only within its own terms' rounding, not the feasibility allowance's", () => {
+    // The third row's own terms at x are smaller than Σ|a_k| × max|x_j|, and this slack falls between the two.
+    const between = vertexWithRowAt(2, -22 * 2 ** -46);
+    assert.ok(answerFaults(roundedVertex, between, GENERATED_CHECKS).some((fault) => fault.startsWith("objective")));
+  });
+
+  it("still holds Q·x to the moved optimum", () => {
+    const square: QuadraticProgramSpec = {
       q: [
         [1, 0],
         [0, 1],
       ],
-      c: [0, -1],
-      inequalities: { coefficients: [[1, 2 ** -45]], rhs: [1 + 2 ** -46] },
+      c: [-1, 1],
+      inequalities: none,
       equalities: none,
-      bounds: [
-        { lower: 1, upper: 2 },
-        { lower: 0, upper: 2 },
-      ],
+      bounds: box(0, 2, 2),
     };
+    assert.deepEqual(
+      answerFaults(square, [1 + 2 ** -30, 0], GENERATED_CHECKS).map((fault) => fault.slice(0, "(Q·x)0".length)),
+      ["(Q·x)0"],
+    );
+  });
+
+  it("never moves a box side, which QUADPROG meets exactly (QUADPROG_SEED=548, first program)", () => {
+    const d = 7 * 2 ** -48;
+    assert.notDeepEqual(answerFaults(pastBound, [1 + d, 2 - 3 * d], GENERATED_CHECKS), []);
+    checkAgainstExact(pastBound, mappedAnswer(pastBound), "QUADPROG's answer", GENERATED_CHECKS);
+  });
+
+  it("leaves the plain checks strict, as a rounding-sized slack beside a tiny coefficient can hide a whole step", () => {
     assert.notDeepEqual(answerFaults(halfStep, [1, 0]), []);
     assert.deepEqual(answerFaults(halfStep, [1, 0], GENERATED_CHECKS), []);
     assert.deepEqual(answerFaults(halfStep, [1, 0.5]), []);
