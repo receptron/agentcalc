@@ -30,6 +30,8 @@ describe("isFixedRowColumn", () => {
       ["A", "$1+1"],
       ["A", "$1.:A2"],
       ["A", "$1.:.A2"],
+      ["A", "$1. :A2"],
+      ["A", "$1.  :.A2"],
     ];
     cases.forEach(([word, after]) => assert.equal(isFixedRowColumn(word, after), true, `${word}${after}`));
   });
@@ -47,6 +49,8 @@ describe("isFixedRowColumn", () => {
       ["A", "$1."],
       ["A", "$1.5"],
       ["A", "$1.."],
+      ["A", "$1.\t:A2"],
+      ["A", "$1. x"],
       ["A", "$1$"],
       ["A", "$12é"],
       ["A", "$0"],
@@ -117,6 +121,7 @@ describe("a reference with a fixed row beside a name spelled as its column", () 
       ["=LET(xfd,5,SUM(XFD$1)+xfd)", 5],
       ["=LET(a,5,SUM(A$1.:A2)+a)", 8],
       ["=LET(a,5,SUM(A$1.:.A$2)+a)", 8],
+      ["=LET(a,5,SUM(A$1. :A2)+a)", 8],
     ];
     cases.forEach(([formula, expected]) => assert.equal(valueBelow(COLUMN_VALUES, formula), expected, formula));
   });
@@ -146,5 +151,8 @@ describe("a reference with a fixed row beside a name spelled as its column", () 
     assert.equal(answerWithName("=a+SUM(A$1:A$2)", "5"), 8);
     assert.equal(answerWithName("=SUM(A$1.:A2)+a", "5"), 8);
     assert.equal(answerWithName("=SUM(A$1.:.A$2)+a", "5"), 8);
+    assert.equal(answerWithName("=SUM(A$1. :A2)+a", "5"), 8);
+    assert.equal(answerWithName("=SUM(A$1)+a(4)", "=LAMBDA(t,t+1)"), 6);
+    assert.equal(answerWithName("=SUM(A$1. :A2)+a(4)", "=LAMBDA(t,t+1)"), 8);
   });
 });

@@ -12,8 +12,8 @@ name is written from whole tokens) all go through `substituteName`, so all three
 ## Change
 
 - `src/engine/fixedRowColumn.ts` `isFixedRowColumn(word, after)`: the word is one to three ASCII letters, `after`
-  starts with `$` and row digits that no letter, digit, `_`, `$` or `.` continues (a `.` of the trim operator `.:`
-  excepted, `A$1.:A9`), and the cell they spell lies on Excel's grid.
+  starts with `$` and row digits that no letter, digit, `_`, `$` or `.` continues (the `.` of a trim operator excepted,
+  spaces allowed before its colon as the range operator allows them: `A$1.:A9`, `A$1. :A9`), and the cell they spell lies on Excel's grid.
 - `writtenUse` in `nameBinding.ts` leaves such a word as written, as it already leaves a word followed by `!`.
 
 ## Left out
@@ -30,7 +30,8 @@ name is written from whole tokens) all go through `substituteName`, so all three
 - `tests/engine/test_fixedRowColumn.ts`: the rule in both directions (fixed rows in any case and beside range, trim,
   operator and bracket characters; no row, a spaced or doubled `$`, a row continued by a name character, off-grid cells,
   non-column words); generated columns and rows across the grid left as written, and the same name without a fixed
-  row still written in; the issue's formulas, trim ranges, and the LAMBDA and defined-name forms read through the engine; a LAMBDA
+  row still written in; the issue's formulas, trim ranges, and the LAMBDA and defined-name forms (a defined name holding a
+  LAMBDA included) read through the engine; a LAMBDA
   whose parameter is spelled as the column still binds a drawing argument once.
 - `tests/engine/test_letDrawnCatcherBinding.ts`: a catcher falling back to `A$11` beside a LET name `a` was pinned as
   read outside the permitted shape, which held only because the name broke the fallback; it now answers as its
