@@ -56,6 +56,22 @@ describe("a nest of lifted calls over an operand that fails", () => {
     );
   });
 
+  it("runs each level's handler once over a name bound to an error, written or failed, and draws as in place (#920)", () => {
+    const CORES = [(name: string) => `IF(ISNA(${name}),A11,A1)&"!"`, (name: string) => `IF(ISERROR(ABS(${name})),A11,A1)&"!"`];
+    const ERRORS = ["NA()", "#N/A", "1/0", '"a"*1', "IF(RAND()<2,NA())"];
+    CORES.forEach((innerOf) =>
+      ERRORS.forEach((binding) =>
+        DEPTHS.forEach((depth) => {
+          const [held, inPlace] = [innerOf("d"), innerOf(`(${binding})`)];
+          const [heldText, inPlaceText] = [`=LET(d,${binding},${nested(depth, "INT", held)})`, `=${nested(depth, "INT", inPlace)}`];
+          assert.deepEqual(handlerRuns("INT", heldText), { answer: "#VALUE!", runs: depth }, heldText);
+          assert.deepEqual(handlerRuns("INT", inPlaceText), { answer: "#VALUE!", runs: depth }, inPlaceText);
+          assert.equal(handlerRuns("RAND", heldText).runs, handlerRuns("RAND", inPlaceText).runs, heldText);
+        }),
+      ),
+    );
+  });
+
   it("answers as before where a catcher or a table reading takes the failure", () => {
     [
       ['=LET(d,1,IFERROR(INT(INT(IF(ABS(d),A11,A1)&"!")),-1))', -1],
