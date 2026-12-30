@@ -64,6 +64,7 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
       ["=ROWS(IFS(TRUE,A1:IFERROR(A3,A3)))", "=ROWS(IFS(TRUE,A1:A3))"],
       ["=SUM(IFS(TRUE,A1:IFERROR(A3,A3)))", "=SUM(IFS(TRUE,A1:A3))"],
       ["=SUM(IFNA(NA(),A1:IFERROR(A3,A3)))", "=SUM(IFNA(NA(),A1:A3))"],
+      ["=SUM(LET(y,1,IFERROR(A1,A1):IFNA(A3,A3)))", "=SUM(LET(y,1,A1:A3))"],
     ]);
     expectWritten(BLANK_ROWS, [["=COUNT(IF(TRUE,A1:IFERROR(A3,A3),1))", "=COUNT(IF(TRUE,A1:A3,1))"]]);
   });
