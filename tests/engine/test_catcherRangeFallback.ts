@@ -104,8 +104,8 @@ describe("the edges of a catcher's range fallback beside `:`", () => {
       [5, ""],
     ];
     const pastDoubles: StoredCellValue[][] = [
-      [Infinity, ""],
       [2, ""],
+      [Infinity, ""],
       ["", ""],
       [5, ""],
     ];
