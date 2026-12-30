@@ -2,9 +2,9 @@
  * Which reference calls of a formula the read-ahead passes (referenceCalls.ts) leave for their reader, so that a drawing
  * range chain (rangeChainCallEnds.ts) takes its draws in written order. Only one shape is read this way, and every other
  * formula keeps the read-ahead as it was: drawing chains written as whole arguments of one aggregate that reads its
- * arguments once each, in written order, written at the top of the formula; no draw anywhere else in the formula; and
- * each end's positions written only of numbers, text, logicals, operators and a few calls that read nothing but their
- * own arguments. The rule deliberately refuses shapes that would read alike, so a shape nobody listed keeps the reading
+ * arguments once each, in written order, written at the top of the formula; no draw, reference call, union or range
+ * ending at a call anywhere else in the formula; and each end's positions written only of numbers, text, logicals,
+ * operators and a few calls that read nothing but their own arguments. The rule deliberately refuses shapes that would read alike, so a shape nobody listed keeps the reading
  * it had. Pure, but for the cell formula a nested reading looks back at (ownFormulaRead.ts).
  */
 
@@ -14,7 +14,7 @@ import { formulaTokens, type FormulaToken } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { ownFormulaRead } from "./ownFormulaRead";
-import { draws, isDrawnRangeChain, rangeChainCallEnds, referenceCallName } from "./rangeChainCallEnds";
+import { draws, isDrawnRangeChain, referenceCallName } from "./rangeChainCallEnds";
 import { rangeChains, type RangeOperand } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { isSoleReference } from "./spillCandidate";
@@ -45,7 +45,8 @@ const LOGICALS: ReadonlySet<string> = new Set(["TRUE", "FALSE"]);
 // An array position lifts INDEX over its elements, drawing once per element.
 const ARRAY_BRACES: ReadonlySet<string> = new Set(["{", "}"]);
 const REFERENCE_CALL = /(?<![\w.$])(?:INDEX|OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
-const REFERENCE_CALLS = new RegExp(REFERENCE_CALL.source, "gi");
+// A range operand that is a call or a bracket, which only the resolvers this shape bypasses read.
+const RANGE_CALL_OPERAND = /\)\s*:|:\s*(?:[A-Za-z_][\w.]*\s*)?\(/;
 // A call on a call's answer, such as `LAMBDA(x,x)(1)`, is evaluated apart from the formula's reading.
 const CALLED_ANSWER = /\)\s*\(/;
 // The ends whose first argument is the reference they pick from, checked as written (`referenceCallName`).
@@ -142,49 +143,25 @@ function isTopLevelAggregate(blanked: string, open: number): boolean {
   return codeUnits(blanked.slice(0, nameStart)).every((char) => char !== "(" && char !== "{");
 }
 
-/** The spans of the arguments of the call whose `(` is at `open` and `)` at `close` of literal-blanked `blanked`. */
-function argumentSpans(blanked: string, open: number, close: number): { first: number; end: number }[] {
-  const calls = innermostCalls(blanked);
-  const commas = codeUnits(blanked)
-    .map((char, at) => (char === "," && at > open && at < close && calls[at] === open ? at : -1))
-    .filter((at) => at !== -1);
-  const bounds = [open, ...commas, close];
-  return bounds.slice(1).map((end, at) => ({ first: (bounds[at] ?? open) + 1, end }));
-}
-
-/** The index of the `)` closing the bracket whose `(` is at `open` of literal-blanked `blanked`, or its length. */
-function closeOf(blanked: string, open: number): number {
-  const depth = { now: 0 };
-  const close = codeUnits(blanked.slice(open)).findIndex((char) => {
-    if (char === "(" || char === "{") depth.now += 1;
-    else if (char === ")" || char === "}") depth.now -= 1;
-    return depth.now === 0;
+/** Whether literal-blanked `blanked` holds a union: a comma directly inside a bracket that is no call's. */
+function holdsUnion(blanked: string): boolean {
+  const opened: boolean[] = [];
+  const last = { written: "" };
+  return codeUnits(blanked).some((char) => {
+    const inGroup = opened.at(-1) === true;
+    if (char === "(") opened.push(!CALL_NAME_END.test(last.written));
+    else if (char === "{") opened.push(false);
+    else if (char === ")" || char === "}") opened.pop();
+    if (char.trim() !== "") last.written = char;
+    return char === "," && inGroup;
   });
-  return close === -1 ? blanked.length : open + close;
 }
 
-/** `text` with each reference call written as spaces, its name through its `)`. */
-function withReferenceCallsBlank(text: string): string {
-  return Array.from(text.matchAll(REFERENCE_CALLS)).reduceRight((blank, match) => {
-    const close = closeOf(blank, match.index + match[0].length - 1);
-    return blank.slice(0, match.index) + " ".repeat(close + 1 - match.index) + blank.slice(close + 1);
-  }, text);
-}
-
-/** Whether the argument `blanked` spells (literal-blanked), `written` as written, reads its reference calls alike: it
- *  holds none, or none beside a range operator, or it is a range chain the resolver takes (`rangeChainCallEnds`). */
-function readsArgumentAlike(blanked: string, written: string): boolean {
-  if (!REFERENCE_CALL.test(blanked)) return true;
-  return !withReferenceCallsBlank(blanked).includes(":") || rangeChainCallEnds(written.trim()) !== null;
-}
-
-/** Whether no reference call stands outside the aggregate at `open` but in `chains` or an argument read alike
- *  (`readsArgumentAlike`), and no call is made on a call's answer. */
-function readsOthersAlike(formula: string, blanked: string, chains: readonly DrawnChain[], open: number): boolean {
+/** Whether nothing outside `chains` is read by the resolvers this shape bypasses: no reference call, union or range
+ *  ending at a call, and no call made on a call's answer. */
+function readsOthersAlike(blanked: string, chains: readonly DrawnChain[]): boolean {
   const rest = withChainsBlank(blanked, chains);
-  const close = closeOf(rest, open);
-  if (CALLED_ANSWER.test(rest) || REFERENCE_CALL.test(rest.slice(0, open) + rest.slice(close))) return false;
-  return argumentSpans(rest, open, close).every(({ first, end }) => readsArgumentAlike(rest.slice(first, end), formula.slice(first, end)));
+  return ![CALLED_ANSWER, REFERENCE_CALL, RANGE_CALL_OPERAND].some((pattern) => pattern.test(rest)) && !holdsUnion(rest);
 }
 
 /** The start of each call ending one of `chains`. */
@@ -203,7 +180,7 @@ export function readsInTurn(formula: string): (start: number) => boolean {
   const chains = drawnChains(formula, (first, end) => argumentCall(first, end) !== -1);
   const open = chains[0] === undefined ? -1 : argumentCall(chains[0].first, chains[0].end);
   if (open === -1 || chains.some(({ first, end }) => argumentCall(first, end) !== open) || !isTopLevelAggregate(blanked, open)) return NEVER;
-  if (draws(withChainsBlank(formula, chains)) || !chains.every(hasPlainEnds) || !readsOthersAlike(formula, blanked, chains, open)) return NEVER;
+  if (draws(withChainsBlank(formula, chains)) || !chains.every(hasPlainEnds) || !readsOthersAlike(blanked, chains)) return NEVER;
   const ends = chainEnds(chains);
   return (start) => ends.has(start);
 }
