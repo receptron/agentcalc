@@ -104,6 +104,7 @@ describe("heldLiftDraws over calls other than catchers", () => {
   it("refuses a call that binds names, reads criteria, is no built-in, or is handed an argument count it does not take", () => {
     const refused: readonly (readonly [string, string?])[] = [
       ["LET(x,RANDARRAY(1)+0,x)"],
+      ["LET(1,RANDARRAY(1)+0,2)"],
       ["LAMBDA(x,RANDARRAY(1)+x)"],
       ["LAMBDA(RANDARRAY(1)+0)"],
       ["DSUM(A1:A3,1,RANDARRAY(1)+0)"],

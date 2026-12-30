@@ -123,11 +123,34 @@ function callsHoldingNone(text: string, held: readonly Piece[]): Piece[] {
   const tokens = engineTokens(text);
   const starts = tokenStarts(tokens);
   const closing = pastClosingParentheses(tokens);
+  const overlapsHeld = overlapCheck(held);
   return tokens.flatMap((token, index) => {
     if (token.kind !== "word" || !isOther(tokens[index + 1], "(")) return [];
     const piece = { start: starts[index] ?? 0, end: starts[closing.get(index + 1) ?? tokens.length] ?? text.length };
-    return held.some((other) => other.start < piece.end && piece.start < other.end) ? [] : [piece];
+    return overlapsHeld(piece) ? [] : [piece];
   });
+}
+
+/** Whether a piece overlaps any of `held`, asked of pieces in order of their starts: one cursor walks the held union. */
+function overlapCheck(held: readonly Piece[]): (piece: Piece) => boolean {
+  const union = unionOf(held);
+  const cursor = { at: 0 };
+  return (piece) => {
+    while ((union[cursor.at]?.end ?? Infinity) <= piece.start) cursor.at += 1;
+    const next = union[cursor.at];
+    return next !== undefined && next.start < piece.end;
+  };
+}
+
+/** `pieces` merged where they overlap, in order: disjoint, so their ends rise with their starts. */
+function unionOf(pieces: readonly Piece[]): Piece[] {
+  const ordered = [...pieces].sort((left, right) => left.start - right.start);
+  return ordered.reduce<Piece[]>((merged, piece) => {
+    const last = merged.at(-1);
+    if (last !== undefined && piece.start < last.end) merged[merged.length - 1] = { start: last.start, end: Math.max(last.end, piece.end) };
+    else merged.push(piece);
+    return merged;
+  }, []);
 }
 
 /** Where each token starts in the text, and the text's length after the last. */
@@ -158,7 +181,14 @@ function withPiecesBlanked(text: string, pieces: readonly Piece[]): string {
     reach.end = Math.max(reach.end, piece.end);
     return !isInside;
   });
-  return outermost.reverse().reduce((written, { start, end }) => written.slice(0, start) + "0" + written.slice(end), text);
+  const written: string[] = [];
+  const cursor = { at: 0 };
+  outermost.forEach(({ start, end }) => {
+    written.push(text.slice(cursor.at, start), "0");
+    cursor.at = end;
+  });
+  written.push(text.slice(cursor.at));
+  return written.join("");
 }
 
 /** Whether `operand` stands within `span`, short of the whole argument. */
