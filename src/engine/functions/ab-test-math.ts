@@ -1,14 +1,15 @@
 /**
  * Two arms' beta posteriors compared: the probability that B's rate is the higher, the expected loss of
  * choosing B, and the equal-tailed interval of the lift pB / pA − 1. The probability is the exact finite
- * sum when an α is whole and small enough and the arms' βs have a finite sum, else a quadrature; the loss and the lift's distribution are
- * one-dimensional quadratures over A's density, by the `BetaQuadrature` the caller picks for the counts. Pure.
+ * sum when an α is whole and small enough and the arms' βs have a finite sum (a small answer summed over A's α
+ * excepted), else a quadrature; the loss and the lift's distribution are one-dimensional quadratures over A's
+ * density, by the `BetaQuadrature` the caller picks for the counts. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { meanOf, pointAtX, type BetaQuadrature, type BetaShape } from "./beta-quadrature-math";
+import { exactBBeatsA } from "./ab-test-exact-sum-math";
 import { brentRoot } from "./brent-math";
-import { logBeta } from "./special-functions";
 import { allRead, type Read } from "./table-args";
 
 // The exact sum runs over the whole shape's terms; past this many, the quadrature is used instead.
@@ -26,17 +27,6 @@ const toleranceOn = (scale: number): number => Math.max(ROOT_TOLERANCE * scale, 
 // The least magnitude a root is sought down to on its log scale.
 const SMALLEST_LOG_MAGNITUDE = Math.log(Number.MIN_VALUE);
 
-/** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
-function exactBBeatsA(a: BetaShape, b: BetaShape): number {
-  const terms = Array.from({ length: b.alpha }, (_, i) =>
-    Math.exp(logBeta(a.alpha + i, a.beta + b.beta) - Math.log(b.beta + i) - logBeta(1 + i, b.beta) - logBeta(a.alpha, a.beta)),
-  );
-  return Math.min(
-    1,
-    terms.reduce((sum, term) => sum + term, 0),
-  );
-}
-
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
 // Each term's ln B(αA + i, βA + βB) needs the two βs' sum, which can pass the largest double.
 const sumsBetas = (a: BetaShape, b: BetaShape): boolean => Number.isFinite(a.beta + b.beta);
@@ -45,10 +35,25 @@ const sumsBetas = (a: BetaShape, b: BetaShape): boolean => Number.isFinite(a.bet
 export const quadratureBBeatsA = (a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number =>
   Math.min(1, Math.max(0, quadrature.overBetaUpperTail(a, b)));
 
-/** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS and βA + βB is finite, else the quadrature. */
+// 1 − s magnifies s's relative rounding by s/(1 − s), which this answer bounds; a heuristic cut, not a bound on which
+// route is closer.
+const SMALLEST_SUBTRACTED_ANSWER = 1 / 4;
+
+/** P(pB > pA) where only A's α is summable: 1 minus the exact sum over A's while that is at least a quarter, else the
+ *  quadrature, since 1 minus a sum near 1 holds a small tail only to the sum's absolute rounding. Where the quadrature
+ *  cannot place an arm, 1 minus the sum still answers. */
+function mirroredBBeatsA(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
+  const complement = 1 - exactBBeatsA(b, a);
+  if (complement >= SMALLEST_SUBTRACTED_ANSWER) return complement;
+  const tail = quadratureBBeatsA(a, b, quadrature);
+  return Number.isNaN(tail) ? complement : tail;
+}
+
+/** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS and βA + βB is finite (`mirroredBBeatsA`
+ *  for A's), else the quadrature. */
 export function probabilityBBetter(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
   if (sumsBetas(a, b) && summable(b)) return exactBBeatsA(a, b);
-  if (sumsBetas(a, b) && summable(a)) return 1 - exactBBeatsA(b, a);
+  if (sumsBetas(a, b) && summable(a)) return mirroredBBeatsA(a, b, quadrature);
   return quadratureBBeatsA(a, b, quadrature);
 }
 

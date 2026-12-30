@@ -28,7 +28,7 @@ const MAX_ITERATIONS = 2000;
 
 /** Lentz's guard: a denominator that reaches 0 is moved off it. */
 const clamp = (value: number): number => (Math.abs(value) < TINY ? TINY : value);
-const STIRLING_FROM = 10;
+export const STIRLING_FROM = 10;
 // Below this, ln Γ(x + 1) − ln x is the more accurate; from it up the Lanczos sum alone is.
 const HALF = 0.5;
 
