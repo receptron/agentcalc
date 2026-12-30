@@ -347,18 +347,45 @@ export const keptTableIn =
     const value = writtenOnce(args, key) ? values.get(key) : undefined;
     return value === undefined ? undefined : grid(value);
   };
+/** A value a call's range place read ahead anew, and whether reading it drew. */
+export interface RangePlaceRead {
+  readonly value: FormulaValue;
+  readonly drew: boolean;
+}
+
 /** Each value a call's range places read ahead anew, by the text read. */
-export type RangePlaceReads = Map<string, FormulaValue[]>;
+export type RangePlaceReads = Map<string, RangePlaceRead[]>;
+
+/** The one reading noted for `arg`'s text; undefined where it was read more often than once, or not at all. */
+const soleRead = (reads: ReadonlyMap<string, readonly RangePlaceRead[]>, arg: string): RangePlaceRead | undefined => {
+  const [read, ...more] = reads.get(keptKey(arg)) ?? [];
+  return more.length > 0 ? undefined : read;
+};
 
 /** The table read ahead for an argument, blank elements kept: only where that text was read once for the call and no
  *  other argument of the call is written alike, so the value is that argument's own reading. */
 export const readAheadTableIn =
-  (reads: ReadonlyMap<string, readonly FormulaValue[]>, args: readonly string[]) =>
+  (reads: ReadonlyMap<string, readonly RangePlaceRead[]>, args: readonly string[]) =>
   (arg: string): CellArray | undefined => {
-    const key = keptKey(arg);
-    const [value, ...more] = reads.get(key) ?? [];
-    const alone = args.filter((written) => keptKey(written) === key).length === 1;
-    return value === undefined || more.length > 0 || !alone ? undefined : grid(value);
+    const read = soleRead(reads, arg);
+    const alone = args.filter((written) => keptKey(written) === keptKey(arg)).length === 1;
+    return read === undefined || !alone ? undefined : grid(read.value);
+  };
+
+/** Whether `text` writes the name of no built-in that may read formula text from cells (a Database function's criteria
+ *  cells), whose draws are not counted against the formula's cell. */
+const readsNoFormulaCells = (text: string): boolean =>
+  !namesBeyondSheets(blankedLiterals(text)).some((name) => functionRegistry.isBuiltIn(name) && !keptCall(name.toUpperCase()));
+
+/** The table read ahead for an argument whose reading drew nothing, blank elements kept: only where that text was read
+ *  once for the call, no draw was counted and it reads no formula text from cells, where a draw goes uncounted. Its text
+ *  answers alike (it was read ahead), so reading it again, here or where another argument writes it alike, answers this
+ *  value; a reading that drew may stand only for its own place, as `readAheadTableIn`. */
+export const undrawnReadAheadTableIn =
+  (reads: ReadonlyMap<string, readonly RangePlaceRead[]>) =>
+  (arg: string): CellArray | undefined => {
+    const read = soleRead(reads, arg);
+    return read === undefined || read.drew || !readsNoFormulaCells(arg) ? undefined : grid(read.value);
   };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });

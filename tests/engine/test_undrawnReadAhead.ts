@@ -1,0 +1,143 @@
+// A one-value argument the evaluator read ahead at a range place without a draw stands for the call's own reading of it:
+// XLOOKUP's and XMATCH's lookup array beside a lookup value written alike, and the argument ROWS and COLUMNS size. Each
+// such formula answers, and calculates its chart, as the same formula with that argument bound by LET.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { undrawnReadAheadTableIn, type RangePlaceRead } from "../../src/engine/computedRangeReads.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+
+// A1:C4 hold n, v and a criterion over each row (C2 draws once per row read); A2:A4 hold 1, 2, 3 and B2:B4 10, 20, 30.
+const ROWS_HELD = [
+  ["n", "v", "c"],
+  [1, 10, "=RAND()<0.7"],
+  [2, 20, null],
+  [3, 30, null],
+];
+const DRAWS = [0.5, 0.9, 0.1, 0.2, 0.3, 0.9, 0.9, 0.9, 0.9, 0.9, 0.1, 0.8, 0.2, 0.6];
+
+interface Outcome {
+  answer: CellValue;
+  draws: number;
+  calls: number;
+}
+
+/** What `formula` in D1 answers, its draws from `DRAWS`, and how many times `name` is called while it is calculated. */
+function outcomeOf(formula: string, name = "SPARKLINE"): Outcome {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    const data = ROWS_HELD.map((row, at) => [...row, at === 0 ? formula : null].map((v) => ({ v })));
+    const run = () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[3] ?? null;
+    return { ...withScriptedDraws(DRAWS, run), calls: calls.length };
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
+const CHART = "LEN(SPARKLINE({1,2}))+1";
+// One values that draw nothing: a chart in several shapes, and values the evaluator keeps (a blank cell's too).
+const UNDRAWN = [CHART, "LEN(SPARKLINE(B2:B3))*0+1", "N(SPARKLINE({1,2}))", `(${CHART})`, `${CHART}&""`, "A2+0", "B9+0"];
+const DRAWING_DSUM = "DSUM(A1:B4,2,C1:C2)";
+
+/** The lookup call over `value` as both lookup value and lookup array, and the same with each bound by LET. */
+const lookupPairs = (value: string): [string, string][] =>
+  ["", ",0", ",-1", ",1"].flatMap((mode) => [
+    [`=XMATCH(${value},${value}${mode})`, `=LET(e,${value},f,${value},XMATCH(e,f${mode}))`],
+    [`=XLOOKUP(${value},${value},B2,99${mode})`, `=LET(e,${value},f,${value},XLOOKUP(e,f,B2,99${mode}))`],
+  ]);
+
+/** ROWS and COLUMNS over value-answering forms of `value`, and the same with the whole argument bound by LET. */
+const sizePairs = (value: string): [string, string][] =>
+  ["ROWS", "COLUMNS"].flatMap((size) =>
+    [value, `XMATCH(1,${value})`, `${value}*2`, `SUM(${value})`].map((arg): [string, string] => [`=${size}(${arg})`, `=LET(x,${arg},${size}(x))`]),
+  );
+
+/** Asserts each formula answers, draws and calls SPARKLINE as its LET form does. */
+const assertAsLet = (pairs: readonly [string, string][]): void =>
+  pairs.forEach(([formula, bound]) => assert.deepEqual(outcomeOf(formula), outcomeOf(bound), formula));
+
+describe("a one-value argument read ahead without a draw", () => {
+  it("is calculated as often as written (the issue's rows)", () => {
+    assert.deepEqual(outcomeOf(`=XMATCH(${CHART},${CHART})`), { answer: 1, draws: 1, calls: 2 });
+    assert.deepEqual(outcomeOf("=ROWS(XMATCH(1,LEN(SPARKLINE({1,2}))*0+1))"), { answer: 1, draws: 1, calls: 1 });
+    assert.deepEqual(outcomeOf(`=ROWS(LEN(SPARKLINE({1,2})))`), { answer: 1, draws: 1, calls: 1 });
+  });
+
+  it("is searched beside a lookup value written alike as its LET form searches it, in every match mode", () => {
+    UNDRAWN.forEach((value) => assertAsLet(lookupPairs(value)));
+  });
+
+  it("is sized by ROWS and COLUMNS as its LET form is, beside a draw outside the call too", () => {
+    UNDRAWN.forEach((value) => assertAsLet(sizePairs(value)));
+    assertAsLet([[`=ROWS(${CHART})&"|"&RAND()`, `=LET(x,${CHART},ROWS(x))&"|"&RAND()`]]);
+  });
+});
+
+describe("an argument whose reading drew, or may have", () => {
+  it("is read again for a Database call, whose criteria cells may draw uncounted, or a reference-answering call, as on main", () => {
+    assert.deepEqual(outcomeOf("=XMATCH(DSUM(A1:B4,2,A1:A2),DSUM(A1:B4,2,A1:A2))", "DSUM"), { answer: 1, draws: 1, calls: 3 });
+    assert.deepEqual(outcomeOf(`=ROWS(XLOOKUP(1,${CHART},{5}))`), { answer: 1, draws: 1, calls: 2 });
+    assert.deepEqual(outcomeOf(`=XMATCH(${DRAWING_DSUM},${DRAWING_DSUM})`, "DSUM"), { answer: "#N/A", draws: 10, calls: 3 });
+    assert.deepEqual(outcomeOf(`=XMATCH(${DRAWING_DSUM},${DRAWING_DSUM},1)`, "DSUM"), { answer: "#N/A", draws: 10, calls: 3 });
+    assert.deepEqual(outcomeOf(`=ROWS(${DRAWING_DSUM})&"|"&RAND()`, "DSUM"), { answer: "1|0.9", draws: 8, calls: 2 });
+  });
+
+  it("is read again where a fold hands a draw on by name, as on main", () => {
+    const fold = "REDUCE(1,{100},RANDBETWEEN)>50";
+    assert.deepEqual(outcomeOf(`=XMATCH(${fold},${fold})`), { answer: 1, draws: 5, calls: 0 });
+    assert.deepEqual(outcomeOf(`=RAND()&"|"&ROWS(${fold})`), { answer: "0.5|1", draws: 4, calls: 0 });
+  });
+});
+
+describe("ROWS and COLUMNS over an argument that may answer a reference or a table", () => {
+  it("size it as before", () => {
+    const sized = ["IF(TRUE,A2:A4)", "INDEX(A2:A4,1)", "A2:A4", "SEQUENCE(2)", "XLOOKUP(1,A2:A4,B2:C4)", "TRIMRANGE(A1:A9)", "A:A"];
+    const answers = sized.flatMap((arg) => [outcomeOf(`=ROWS(${arg})`).answer, outcomeOf(`=COLUMNS(${arg})`).answer]);
+    assert.deepEqual(answers, [3, 1, 1, 1, 3, 1, 2, 1, 1, 2, 4, 1, 1048576, 1]);
+    assert.deepEqual([outcomeOf("=ROWS(SEQUENCE(2)+0)").answer, outcomeOf("=COLUMNS({1,2}*1)").answer], [2, 2]);
+  });
+});
+
+describe("the declined pick of an aggregate (left as on main)", () => {
+  it("still calculates the lookup array once for each reading", () => {
+    assert.deepEqual(outcomeOf(`=SUM(XLOOKUP(2,${CHART},B2))`), { answer: "#N/A", draws: 1, calls: 3 });
+  });
+});
+
+/** The readings noted for `text`, each with whether it drew. */
+const noted = (text: string, readings: readonly (readonly [FormulaValue, boolean])[]): Map<string, RangePlaceRead[]> =>
+  new Map([[text, readings.map(([value, drew]) => ({ value, drew }))]]);
+
+describe("undrawnReadAheadTableIn", () => {
+  it("answers a value read once without a draw, its text bracketed or not", () => {
+    assert.deepEqual(undrawnReadAheadTableIn(noted("SPARKLINE(B1)", [[5, false]]))("(SPARKLINE(B1))"), [[5]]);
+    assert.deepEqual(undrawnReadAheadTableIn(noted("A1+0", [[[[1, 2]], false]]))("A1+0"), [[1, 2]]);
+  });
+
+  it("answers nothing for a reading that drew, a text read twice or not read", () => {
+    assert.equal(undrawnReadAheadTableIn(noted("SPARKLINE(B1)", [[5, true]]))("SPARKLINE(B1)"), undefined);
+    assert.equal(
+      undrawnReadAheadTableIn(
+        noted("SPARKLINE(B1)", [
+          [5, false],
+          [5, false],
+        ]),
+      )("SPARKLINE(B1)"),
+      undefined,
+    );
+    assert.equal(undrawnReadAheadTableIn(new Map())("SPARKLINE(B1)"), undefined);
+  });
+
+  it("answers nothing for a text naming a function that reads formula text from cells, bound to another name too", () => {
+    ["DSUM(A1:B4,2,C1:C2)", "dget(A1:B4,2,C1:C2)", "LET(S,DSUM,S(A1:B4,2,C1:C2))", "1+DCOUNT(A1:B4,2,C1:C2)"].forEach((text) =>
+      assert.equal(undrawnReadAheadTableIn(noted(text, [[5, false]]))(text), undefined, text),
+    );
+    assert.deepEqual(undrawnReadAheadTableIn(noted('"DSUM"&1', [["DSUM1", false]]))('"DSUM"&1'), [["DSUM1"]]);
+  });
+});

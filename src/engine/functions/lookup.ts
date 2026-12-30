@@ -2,7 +2,16 @@
  * Lookup and Reference Functions
  */
 
-import { numberArgument, numberOrError, functionRegistry, answersTable, requiredArg, type FunctionHandler, type FunctionContext } from "../registry";
+import {
+  numberArgument,
+  numberOrError,
+  functionRegistry,
+  answersTable,
+  isPublicBuiltIn,
+  requiredArg,
+  type FunctionHandler,
+  type FunctionContext,
+} from "../registry";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, tableShape, type RangeBounds } from "../formulaRefs";
 import { approximateMatchIndex, isApproximateMatch, type LookupCell } from "./lookup-math";
@@ -40,6 +49,7 @@ import { tableReadInPlace } from "./drawnArgumentOrder";
 import { readerArgument } from "./chosenArgument";
 import { isLoneFoldExpression } from "../oneValueFolds";
 import { refusedOversizedTable } from "../hugeTableAnswer";
+import { answersValueByGrammar } from "../valueGrammar";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -322,6 +332,16 @@ function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds
   return isSpreadsheetErrorValue(area) ? area : of(area);
 }
 
+const ONE_CELL: RangeBounds = { sheetPrefix: "", startRow: 0, endRow: 0, startCol: 0, endCol: 0 };
+
+/** Whether ROWS or COLUMNS sizes `arg` as the one cell the evaluator read it as, as `LET` binding it would: it answers a
+ *  value by its grammar, never a reference, and its one reading ahead drew nothing and is one cell holding no error, so
+ *  reading it again answers one cell too. */
+function readsAheadAsOneCell(arg: string, context: FunctionContext): boolean {
+  const [row, ...rows] = (answersValueByGrammar(arg, isPublicBuiltIn) ? context.undrawnReadAheadTableOf?.(arg) : undefined) ?? [];
+  return row !== undefined && rows.length === 0 && row.length === 1 && !isSpreadsheetErrorValue(row[0]);
+}
+
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
@@ -332,6 +352,7 @@ const sizeHandler =
       if (isSpreadsheetError(arg)) return spreadsheetError(arg);
       // A union has no one size: Excel answers #REF!.
       if (isUnion(arg)) return REF_ERROR;
+      if (readsAheadAsOneCell(arg, context)) return of(ONE_CELL);
       if (!answersTable(arg)) return referenceOrValueSize(arg, context, of);
       const table = sizedTable(arg, context);
       return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
