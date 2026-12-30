@@ -1,0 +1,90 @@
+// An IFERROR or IFNA beside `:` whose first argument is calculated and whose fallback is several cells holding only
+// written values passes that fallback where it catches the first, calculated once, as a plain-cell first argument and
+// the same catcher bound by LET do (#957).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+
+// The issue's sheet: A1 = 1, A2:A3 blank, A4 = 5, B3 = 1/0. The formula is written in A5.
+const ROWS: StoredCellValue[][] = [
+  [1, ""],
+  ["", ""],
+  ["", "=1/0"],
+  [5, ""],
+];
+const COUNTED = ["RAND", "ABS"];
+
+/** The answer's error code, or the answer itself. */
+const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
+
+/** What `formula` answers below `rows`, and how often RAND and ABS run while it is calculated. */
+function countedBelow(formula: string, rows: StoredCellValue[][] = ROWS): { answer: CellValue; calls: Record<string, number> } {
+  const definitions = COUNTED.map((name) => functionRegistry.get(name));
+  const calls: Record<string, number> = {};
+  definitions.forEach((definition) => {
+    assert.ok(definition);
+    functionRegistry.register({ ...definition, handler: (args, context) => ((calls[definition.name] = (calls[definition.name] ?? 0) + 1), definition.handler(args, context)) });
+  });
+  try {
+    return { answer: shown(valueBelow(rows, formula)), calls };
+  } finally {
+    definitions.forEach((definition) => definition && functionRegistry.register(definition));
+  }
+}
+
+describe("a catcher beside `:` with a calculated first argument and a fallback of several written cells", () => {
+  it("answers the issue's rows as the plain-cell first argument does", () => {
+    [
+      ["=SUM(IFERROR(B3,A1:A2):A3)", 1],
+      ["=SUM(IFERROR(1/0,A1:A2):A3)", 1],
+      ["=SUM(IFNA(NA(),A1:A2):A4)", 6],
+      ["=SUM(IFERROR(RAND()/0,A1:A2):A4)", 6],
+      ["=SUM(IFERROR(SQRT(-1),A2:A3):A4)", 5],
+      ["=SUM(A4:IFERROR(1/0,A1:A2))", 6],
+      ["=ROWS(IFERROR(1/0,A1:A2):A4)", 4],
+    ].forEach(([formula = "", answer]) => assert.equal(countedBelow(String(formula)).answer, answer, String(formula)));
+  });
+
+  it("answers as the same catcher bound by LET, its first argument calculated once", () => {
+    [
+      ["=SUM(IFERROR(RAND()/0,A1:A2):A4)", "=LET(d,IFERROR(RAND()/0,A1:A2),SUM(d:A4))", { RAND: 1 }],
+      ["=SUM(A4:IFNA(ABS(-1)*NA(),A1:A2))", "=LET(d,IFNA(ABS(-1)*NA(),A1:A2),SUM(A4:d))", { ABS: 1 }],
+      ["=COUNTBLANK(IFERROR(ABS(-1)/0,A2:A3):A4)", "=LET(d,IFERROR(ABS(-1)/0,A2:A3),COUNTBLANK(d:A4))", { ABS: 1 }],
+    ].forEach(([written, bound, calls]) => {
+      const passed = countedBelow(String(written));
+      assert.deepEqual(passed.answer, countedBelow(String(bound)).answer, String(written));
+      assert.deepEqual(passed.calls, calls, String(written));
+    });
+  });
+
+  it("answers the range end's error where the call does not catch its first argument", () => {
+    [
+      ["=SUM(IFERROR(ABS(-1),A1:A2):A4)", "#VALUE!"],
+      ["=SUM(IFNA(1/0,A1:A2):A4)", "#DIV/0!"],
+    ].forEach(([formula = "", answer]) => assert.equal(countedBelow(formula).answer, answer, formula));
+  });
+
+  it("draws once however deep such catchers nest", () => {
+    [1, 2, 3, 4].forEach((levels) => {
+      const formula = `=${Array.from({ length: levels }).reduce<string>((inner) => `SUM(IFERROR(${inner}/0,A1:A2):A4)`, "RAND()")}`;
+      assert.deepEqual(countedBelow(formula), { answer: 6, calls: { RAND: 1 } }, formula);
+    });
+  });
+
+  it("leaves a fallback holding a formula, a number past the doubles or another sheet's cells to the call's own reading, as on main", () => {
+    const withFormula: StoredCellValue[][] = [
+      [1, ""],
+      ["=1+1", ""],
+      ["", ""],
+      [5, ""],
+    ];
+    const pastDoubles: StoredCellValue[][] = [[Infinity, ""], [2, ""], ["", ""], [5, ""]];
+    assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A2):A4)", withFormula).answer, "#VALUE!");
+    assert.deepEqual(countedBelow("=SUM(IFERROR(RAND()/0,A1:A2):A4)", pastDoubles), { answer: "#VALUE!", calls: { RAND: 1 } });
+    assert.equal(countedBelow("=SUM(IFERROR(1/0,S!A1:A2):A4)").answer, "#VALUE!");
+  });
+});
