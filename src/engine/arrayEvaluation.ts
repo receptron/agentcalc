@@ -262,7 +262,7 @@ export function evaluateCallOverArrays(
   answersBlank?: BlankAnswer,
   keep?: KeepOperand,
 ): FormulaValue | null {
-  if (readsChoiceEndsItself(call, operands, context.rootFormula)) return null;
+  if (readsChoiceEndsItself(call, operands, context)) return null;
   const handed = eitherHanded(takeHandedOperands(context.currentCell, call, operands), caughtOperands(context.currentCell, call, operands));
   const tables = tablesOrNull(withHanded(operands, handed), context, errors, keep);
   if (tables === null) return null;
