@@ -26,7 +26,8 @@ what lifting over a one-element array gives, the element's answer reduced to its
 Permitted only in a cell formula that, as written and as evaluated, calls only built-in functions answering alike
 (`evaluatesAlike`) and names no drawing, sampling or clock function anywhere, called, handed on as a callback, or
 seeded (`oneCellLiftPermitted.ts`). The decision is the whole cell formula's, at its depth among the cells under
-evaluation, so a rewrite or a draw-free child cannot escape it. A cell formula with a defined name or a table written
+evaluation, so a rewrite or a draw-free child cannot escape it. A database criterion replayed per record decides by
+its own texts in place of the calling cell's (`withOneCellLiftFormula`). A cell formula with a defined name or a table written
 in, or any formula outside a cell, reads exactly as on main, spill and draws included. Telling a table an operand
 spilled on main from a one-cell table a call answers takes the draws a second reading would take, so that case fails
 closed (#1003).

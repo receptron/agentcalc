@@ -244,3 +244,30 @@ describe("a call lifted over a one-cell array beside a draw (#979)", () => {
     assert.deepEqual(spilledColumnBeside("=SEQUENCE(2)+0*A1", column), [1, 2]);
   });
 });
+
+const ALWAYS_DRAWN = 0.2;
+const DRAWS_SCRIPTED = 12;
+
+/** B2's own answer and C1's `dsum` over the records in A1:A3, under B2's computed criterion, with every draw scripted. */
+function criterionAndDatabase(criterion: string, dsum: string): { answer: CellValue[]; draws: number } {
+  const data = [
+    [{ v: "Field" }, { v: "Test" }, { v: dsum }],
+    [{ v: 2 }, { v: criterion }, { v: "" }],
+    [{ v: 3 }, { v: "" }, { v: "" }],
+  ];
+  return withScriptedDraws(Array<number>(DRAWS_SCRIPTED).fill(ALWAYS_DRAWN), () => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+    return [sheet?.data[1]?.[1] ?? null, sheet?.data[0]?.[2] ?? null];
+  });
+}
+
+describe("a database criterion replayed per record (#979)", () => {
+  it("decides by the criterion's own formula, not the calling cell's", () => {
+    const lifted = "=SUM(SEQUENCE({2}))=1";
+    const drawing = "=SUM(ABS(SEQUENCE({2},1,RAND())+0))>1";
+    assert.deepEqual(criterionAndDatabase(lifted, "=DSUM(A1:A3,1,B1:B2)"), { answer: [true, 5], draws: 0 });
+    assert.deepEqual(criterionAndDatabase(lifted, "=DSUM(A1:A3,1,B1:B2)+0*RAND()"), { answer: [true, 5], draws: 1 });
+    assert.deepEqual(criterionAndDatabase(drawing, "=DSUM(A1:A3,1,B1:B2)"), { answer: [true, 5], draws: 3 });
+    assert.deepEqual(criterionAndDatabase(drawing, "=DSUM(A1:A3,1,B1:B2)+0*RAND()"), { answer: [true, 5], draws: 4 });
+  });
+});

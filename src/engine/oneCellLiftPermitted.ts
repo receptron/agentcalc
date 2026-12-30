@@ -33,3 +33,19 @@ export function permitsOneCellLift(): boolean {
 
 const answersAlikeThroughout = (text: string): boolean =>
   !DRAWING_NAME.test(blankedLiterals(text)) && evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name));
+
+const REFUSED: CellFormulas = { written: [null], permits: false };
+
+/** `evaluate`'s answer, another cell's formula written as and standing as `written` evaluated in place of the cell
+ *  formula now open (a database criterion replayed per record), so it decides by its own texts, not its caller's. */
+export function withOneCellLiftFormula<T>(written: readonly string[], evaluate: () => T): T {
+  const depth = cellFormulaDepth() - 1;
+  if (depth < 0) return evaluate();
+  const caller = cellsByDepth[depth] ?? REFUSED;
+  cellsByDepth[depth] = { written };
+  try {
+    return evaluate();
+  } finally {
+    cellsByDepth[depth] = caller;
+  }
+}

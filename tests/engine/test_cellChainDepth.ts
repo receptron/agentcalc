@@ -23,6 +23,7 @@ const CELL_FRAMES: Readonly<Record<string, number>> = {
   "through AGGREGATE beside a bound value": 23,
   "through AGGREGATE beside a draw": 24,
   "through AGGREGATE beside a LET, drawing": 26,
+  "through a call over a value fallback": 35,
 };
 // A chain each reading answers in a process of its own, just short of the longest 1.4.1 answers in it; a frame more per
 // cell is the frame limits' to catch.
@@ -40,6 +41,7 @@ const CHAIN_CELLS: Readonly<Record<string, number>> = {
   "through AGGREGATE beside a bound value": 200,
   "through AGGREGATE beside a draw": 200,
   "through AGGREGATE beside a LET, drawing": 200,
+  "through a call over a value fallback": 120,
 };
 const SHORT_CHAIN = 10;
 const LONG_CHAIN = 30;

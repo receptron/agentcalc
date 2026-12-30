@@ -20,6 +20,7 @@ export const READINGS: Readonly<Record<string, Reading>> = {
   "through AGGREGATE beside a bound value": (row) => `=AGGREGATE(9,4,A${row + 2},ABS(0))`,
   "through AGGREGATE beside a draw": (row) => `=AGGREGATE(9,4,A${row + 2},0*RAND())`,
   "through AGGREGATE beside a LET, drawing": (row) => `=AGGREGATE(9,4,LET(x,0,x),A${row + 2}+0*RAND())`,
+  "through a call over a value fallback": (row) => `=ABS(FILTER(2,FALSE,A${row + 2}))`,
 };
 
 /** A1's value on a sheet whose first `cells` rows each read the next as `reading` does, the row past them holding `last`. */

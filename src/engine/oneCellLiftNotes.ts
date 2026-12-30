@@ -1,6 +1,6 @@
 /** Whether an operand's own call was lifted over a one-cell array, so is an array in Excel though it answers a value; noted only at the operand formula's depth so a call inside an aggregate leaves it a value. */
 
-interface OperandRead {
+export interface OperandRead {
   depth: number;
   liftedOverOneCell: boolean;
 }
@@ -18,18 +18,26 @@ export function leaveEvaluationDepth(): void {
   evaluation.depth -= 1;
 }
 
-/** `read`'s value, and whether the formula it evaluates noted its outermost call lifted over a one-cell array. */
-export function readOperand<T>(read: () => T): { value: T; liftedOverOneCell: boolean } {
+/** An operand read begun by `beginOperandRead`, and the depth to restore. Begun and ended around the read rather than
+ *  wrapping it, so a chain of cells costs no more stack than it did. */
+export interface OperandReadOpen {
+  readonly operand: OperandRead;
+  readonly depth: number;
+}
+
+/** Begins reading an operand formula one depth deeper; end it with `endOperandRead` in a finally. */
+export function beginOperandRead(): OperandReadOpen {
   const depth = evaluation.depth;
   const operand: OperandRead = { depth: depth + 1, liftedOverOneCell: false };
   operandReads.push(operand);
-  try {
-    return { value: read(), liftedOverOneCell: operand.liftedOverOneCell };
-  } finally {
-    operandReads.pop();
-    // An evaluation that failed while opening never closed; the depth only rises by it, so a note is missed, never misplaced.
-    evaluation.depth = depth;
-  }
+  return { operand, depth };
+}
+
+/** Ends the read `open` began; its operand then tells whether its formula's outermost call was noted. */
+export function endOperandRead(open: OperandReadOpen): void {
+  operandReads.pop();
+  // An evaluation that failed while opening never closed; the depth only rises by it, so a note is missed, never misplaced.
+  evaluation.depth = open.depth;
 }
 
 /** Notes that the call being answered at the current depth was lifted over a one-cell array. */

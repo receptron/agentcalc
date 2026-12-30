@@ -8,7 +8,7 @@ import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell } from "./oneCellTables";
-import { noteOneCellLift, readOperand } from "./oneCellLiftNotes";
+import { beginOperandRead, endOperandRead, noteOneCellLift } from "./oneCellLiftNotes";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { answersChosenArgument, decidingOperands } from "./registry";
 import { permitsOneCellLift } from "./oneCellLiftPermitted";
@@ -70,10 +70,17 @@ function callValue(text: string, context: EvaluatorContext, handed?: FormulaValu
   }
   if (handed !== undefined) return { value: normalizedValue(handed), isArray: false, lifted: false };
   const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
-  const read = readOperand(() => evaluate(text));
-  const value = normalizedValue(read.value);
-  const isArray = (read.liftedOverOneCell || isCellArray(read.value)) && !isSpreadsheetErrorValue(value);
-  return { value, isArray, lifted: isArray && read.liftedOverOneCell };
+  const open = beginOperandRead();
+  let read: FormulaValue;
+  try {
+    read = evaluate(text);
+  } finally {
+    endOperandRead(open);
+  }
+  const lifted = open.operand.liftedOverOneCell;
+  const value = normalizedValue(read);
+  const isArray = (lifted || isCellArray(read)) && !isSpreadsheetErrorValue(value);
+  return { value, isArray, lifted: isArray && lifted };
 }
 
 interface CallOperandValue {
