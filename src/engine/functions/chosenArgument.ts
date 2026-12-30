@@ -220,10 +220,11 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
 
 /** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
  *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a reader
- *  reading the argument's cells now resolves it: a probe ahead of the call would read the chain's end cells early. */
+ *  reading the argument's cells now resolves it, and only for an argument answering alike each time: a probe ahead of
+ *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
 export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const reading = chosenOf(arg, context);
-  if (reading?.kind !== "argument") return reading;
+  if (reading?.kind !== "argument" || !evaluatedAlike(arg)) return reading;
   // A context built from an evaluator's (a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
   const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));

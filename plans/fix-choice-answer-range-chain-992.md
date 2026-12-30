@@ -28,16 +28,22 @@ operands, each a plain reference or an unbracketed call written against its brac
 - IFERROR or IFNA of two arguments, the first a plain cell and the second a plain reference, or
 - a LET plainLetReference.ts reads (bound values and calculation plain references or names bound to them).
 
-Then an aggregate reading its argument (`argumentValues` in statistical.ts, AND and OR in logical.ts) reads a chosen
-passing chain as the reference the evaluator resolves it to on its own (`resolveChoiceRanges`), where that is one
-plain reference (`aggregateChosenOf`, chosenArgument.ts). `chosenOf` itself, and so every probe of an argument ahead of
-its call (`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.
+Then an aggregate reading its argument (`argumentValues` in statistical.ts, AND, OR and XOR in logical.ts) reads a
+chosen passing chain as the reference the evaluator resolves it to on its own (`resolveChoiceRanges`), where that is
+one plain reference and the argument answers alike each time it is evaluated (`evaluatesAlike`: no draw, no clock)
+(`aggregateChosenOf`, chosenArgument.ts). `chosenOf` itself, and so every probe of an argument ahead of its call
+(`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.
 
 Why only there: resolving the chain reads its end cells. An aggregate reads the argument's cells anyway, at the same
 point, so the read is the one the written range takes. A probe runs before the call and for arguments the call may
 never read (an XLOOKUP or FILTER fallback, ISOMITTED, an argument after an earlier error, a call of a wrong argument
 count). Resolved there, the chain read its end early, and a formula's own cell read that way failed as circular where
 the written range does not (the review found this rule broken repeatedly, so it was inverted to what is permitted).
+
+An argument that draws or reads the clock reads as on main: a call lifted over the aggregate
+(`SUM(IF(RAND()<0.5,…),1)+A1:A2`) evaluates it once per element, deciding the choice again each time, so a resolved
+chain would add up the answers of two decisions where the written range takes one. Main repeats the decision there for a
+`LET(x,A1:A3,x)` answer too (#1000).
 
 Anything else reads as on main, the registry's `answersTable` included.
 
@@ -62,7 +68,7 @@ Anything else reads as on main, the registry's `answersTable` included.
 
 - `tests/engine/test_passingRangeChain.ts`: the pure rule in both directions.
 - `tests/engine/test_choiceAnswerRangeChain.ts`: the issue's aggregate formulas, each aggregate against the written
-  range, a drawn decider's draw count, the sibling draw of a catcher passing an error, a catcher's fallback, ends
+  range, a drawn or clock decider and a lift over a drawn decision as on main, the sibling draw of a catcher passing an error, a catcher's fallback, ends
   unread ahead of the call reading them, and the left-out forms as on main.
 - A generated comparison of main, the written form and this branch over passing and non-passing ends, choosing calls,
   readers and A3 values (a number, `#N/A`, text, blank, `#DIV/0!`), answers and draw counts compared whole: no formula

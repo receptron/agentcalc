@@ -42,17 +42,12 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
       ["=SUM(IFERROR(1/0,A1:IFERROR(A3,A3)))", "=SUM(IFERROR(1/0,A1:A3))"],
       ["=SUM(IF(FALSE,1,(A1:IFERROR(A3,A3))))", "=SUM(IF(FALSE,1,(A1:A3)))"],
       ["=OR(CHOOSE(1,A1:IFNA(A3,A3),FALSE))", "=OR(CHOOSE(1,A1:A3,FALSE))"],
+      ["=XOR(IF(TRUE,A1:IFERROR(A3,A3),1))", "=XOR(IF(TRUE,A1:A3,1))"],
       ["=COUNT(SWITCH(1,1,A1:LET(x,A3,y,x,y)))", "=COUNT(SWITCH(1,1,A1:A3))"],
       ["=SUM(IF(A1=1,S!A1:IFERROR(S!A3,S!A3),1))", "=SUM(IF(A1=1,S!A1:S!A3,1))"],
       ["=ROWS(IFS(TRUE,A1:IFERROR(A3,A3)))", "=ROWS(IFS(TRUE,A1:A3))"],
     ]);
     expectWritten(BLANK_ROWS, [["=COUNT(IF(TRUE,A1:IFERROR(A3,A3),1))", "=COUNT(IF(TRUE,A1:A3,1))"]]);
-  });
-
-  it("draws a drawn decision once, as the written range does", () => {
-    const counted = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.3], () => valueBelow(ROWS, formula));
-    assert.deepEqual(counted("=SUM(IF(RAND()<2,A1:IFERROR(A3,A3),1))"), counted("=SUM(IF(RAND()<2,A1:A3,1))"));
-    assert.deepEqual(counted("=SUM(IF(RAND()<2,A1:IFERROR(A3,A3),1))"), { answer: 10, draws: 1 });
   });
 
   // Each answer is origin/main's for the same formula; this change leaves them.
@@ -88,6 +83,14 @@ describe("a chosen range chain left as on main", () => {
       ["=ABS(1,IF(TRUE,A1:IFERROR(A4,A4),1))", "#ERROR!"],
     ]);
     expectWritten(ROWS, [["=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A3,A3),1)))", "=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:A3,1)))"]]);
+  });
+
+  // A call lifted over the aggregate evaluates it again, so a resolved chain would add up two decisions of one draw.
+  it("reads a choice a draw or the clock decides as on main", () => {
+    const counted = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.2, 0.8], () => shown(valueBelow(ROWS, formula)));
+    assert.deepEqual(counted("=SUM(IFERROR(SUM(IF(RAND()<0.5,A1:IFERROR(A3,A3),1))+A1:A2,20))"), { answer: 23, draws: 2 });
+    assert.deepEqual(counted("=SUM(IF(RAND()<2,A1:IFERROR(A3,A3),1))"), { answer: "#VALUE!", draws: 1 });
+    expectAnswers(ROWS, [["=SUM(IF(NOW()>0,A1:LET(x,A3,x),1))", "#VALUE!"]]);
   });
 
   it("leaves a catcher passing a cell that holds an error passing nothing, its sibling draw untaken, as on main", () => {
