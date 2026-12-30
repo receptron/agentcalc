@@ -10,9 +10,10 @@ import type { ArrayOperand } from "./arrayExpression";
 import { isCellArray } from "./cellArray";
 import { hasLiteralArgumentsOnly, isLiftedOverNothing, type ScalarCalls } from "./literalArgumentsCall";
 import { CALL_NAMES, isPublicBuiltIn } from "./registry";
-import { keepsOperand } from "./computedRangeReads";
 import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
-import { readsNothingBefore } from "./readsNothingBefore";
+import { lastUnreadPlace } from "./readsNothingBefore";
+import { callParts } from "./unionCalls";
+import { keepsOperand, readsAlikeAgain } from "./computedRangeReads";
 
 /** An operand a decision calculated: where it is written in the choice, its text, and its value. */
 export interface NotedOperand {
@@ -99,12 +100,27 @@ export function noteDirectOperands(
 const keyOf = (choice: string, place: number, text: string): string => readAheadKey("CHOICE", [choice, String(place), text], 0);
 
 /** Keeps the operands a decision of `choice` noted, for its own calculation element by element to take. A one-cell table
- *  of a call written with more than literals is kept only where the choice reads nothing before it (readsNothingBefore.ts):
- *  the decision may skip or reorder what stands before it, which the calculation would then read on the other side of it. */
-export const keepDecidingOperands = (cell: CellCoordinates | undefined, noted: readonly NotedOperand[], choice: string): void =>
-  noted
-    .filter(({ place, text, value }) => !isOneCellOfCalls(value, text) || readsNothingBefore(choice.trim(), place))
-    .forEach(({ place, text, value }) => keepReadAhead(cell, keyOf(choice.trim(), place, text), value, choice));
+ *  of a call written with more than literals falls back to the choice's own reading, so it is kept only where that
+ *  reading takes it as the lift did (`readsOneCellAlike`). */
+export function keepDecidingOperands(cell: CellCoordinates | undefined, noted: readonly NotedOperand[], choice: string): void {
+  const written = choice.trim();
+  const readsAlike = oneCellReading(written);
+  const permitted = noted.filter(({ place, text, value }) => !isOneCellOfCalls(value, text) || readsAlike(place, text));
+  permitted.forEach(({ place, text, value }) => keepReadAhead(cell, keyOf(written, place, text), value, choice));
+}
+
+/** Whether `choice`'s own reading reads a one-cell call at a place in it as its decision did. PERMITTED only where
+ *  nothing stands read before the call (readsNothingBefore.ts: the decision may skip or reorder what does) and the
+ *  reading reads it alike (`readsAlikeAgain`: it draws nothing, or it is a whole argument the reading keeps the drawn
+ *  value of). Anything else is calculated again. The choice is scanned once, however many calls it notes. */
+function oneCellReading(choice: string): (place: number, text: string) => boolean {
+  const scanned: { call?: ReturnType<typeof callParts>; last?: number } = {};
+  return (place, text) => {
+    scanned.call ??= callParts(choice);
+    scanned.last ??= lastUnreadPlace(choice);
+    return scanned.call !== null && place <= scanned.last && readsAlikeAgain(scanned.call.name, scanned.call.args, text);
+  };
+}
 
 const isOneCellOfCalls = (value: FormulaValue, text: string): boolean =>
   isCellArray(value) && value.length === 1 && value[0]?.length === 1 && !hasLiteralArgumentsOnly(text);

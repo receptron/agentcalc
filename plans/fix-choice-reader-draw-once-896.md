@@ -23,10 +23,13 @@ PERMITTED (literalArgumentsCall.ts, pure, the registry injected): a one-cell tab
 - every call inside it answers no table (`CALL_NAMES.answersTable`), and a comma stands only between a call's arguments;
 - and names no chart or workbook-reading function (`keepsOperand`);
 - brackets nest no deeper than Excel's limit (each inner call asks the registry about its whole extent);
-- and it is kept only where the choice reads nothing before it (readsNothingBefore.ts, pure): every word written before
-  the operand is a logical literal or the name of a call enclosing it. The decision may skip or reorder what stands
-  before it (`IFS(RAND()>0.5,1,SORT(RAND()),2)`, `IFS(FALSE,SORT(RAND()),SEQUENCE(…),1)`), which the element-by-element
-  call would read on the other side of the handed value; such a call is read again, as on main.
+- and it is kept (`keepDecidingOperands`) only where the choice's own reading reads it as the decision did: nothing
+  stands read before it (readsNothingBefore.ts, pure, one pass: every word before it is a logical literal or the name of
+  a call enclosing it; the decision may skip or reorder what does, as in `IFS(RAND()>0.5,1,SORT(RAND()),2)`), and
+  `readsAlikeAgain` holds for it in the choice (it draws nothing, or it is a whole argument whose drawn value the
+  choice's keeper keeps when the lift falls back to the choice's own reading). A drawing call inside a larger argument
+  (`IF(SEQUENCE(…)>0.5,1,2)`) or beside a sibling that may hand a callback (`IFERROR(SORT(RAND()),LET(z,1,z))`) would be
+  drawn again by that reading after the lift took the decision's value, so it is calculated again, as on main.
 
 No array can arise anywhere in such a call, so no part of it is lifted over one, and it answers alike whether a one-cell
 table's shape is kept (the decision) or not (the lift). Anything else, a reference, a name, an array, text, an error, a
@@ -38,9 +41,8 @@ as before. `hasLiteralArgumentsOnly` keeps its meaning and stays a permitted for
 - A choice ending a range (`SUM(IF(SORT(RAND()),1,2):A3)`): the range's own reading, unchanged.
 - ROWS, COLUMNS or ISREF over a catcher whose first argument holds the call inside a larger expression
   (`ROWS(IFERROR(SORT(RAND())/0,4))`): the reference probe decides the catcher, then the whole catcher is read again.
-- A choice holding the call inside a larger argument (`SUM(IF(SORT(RAND())>0.5,1,2))`) or written twice
-  (`IFERROR(X,X)`): the lift's own one-cell fallback reads it again, as the bare choice does (#968); the reader adds no
-  draw now.
+- A choice holding the call inside a larger argument (`SUM(IF(SORT(RAND())>0.5,1,2))`), beside a sibling that may hand
+  a callback, or written twice (`IFERROR(X,X)`): read as on main (the choice's own fallback reads it again; #968).
 
 ## Verification
 

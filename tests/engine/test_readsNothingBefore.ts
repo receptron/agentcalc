@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { readsNothingBefore } from "../../src/engine/readsNothingBefore.ts";
+import { lastUnreadPlace } from "../../src/engine/readsNothingBefore.ts";
 
-/** `readsNothingBefore` of `choice` at the place `marker` is written. */
-const before = (choice: string, marker: string): boolean => readsNothingBefore(choice, choice.indexOf(marker));
+/** Whether nothing is read in `choice` before the place `marker` is written. */
+const before = (choice: string, marker: string): boolean => choice.indexOf(marker) <= lastUnreadPlace(choice);
 
-describe("readsNothingBefore", () => {
+describe("lastUnreadPlace", () => {
   it("is true where only literals, operators and calls enclosing the operand stand before it", () => {
     [
       ["IFERROR(SORT(RAND()),4)", "SORT"],
@@ -27,5 +27,13 @@ describe("readsNothingBefore", () => {
       ["IF(F (1),SORT(RAND()))", "SORT"],
       ["IF(Sheet1!A1,SORT(RAND()))", "SORT"],
     ].forEach(([choice = "", marker = ""]) => assert.equal(before(choice, marker), false, choice));
+  });
+  it("is the end of the first call closed, the choice's own included, or the start of the first name, in one pass over many siblings", () => {
+    assert.equal(lastUnreadPlace("IF(A1,2)"), 3);
+    assert.equal(lastUnreadPlace("IF(F(1)+G(2),2)"), 6);
+    assert.equal(lastUnreadPlace("IF(TRUE,1)"), "IF(TRUE,1".length);
+    assert.equal(lastUnreadPlace("IF(SORT(RAND("), Number.POSITIVE_INFINITY);
+    const siblings = `IF(${Array.from({ length: 20000 }, () => "ABS(1)").join("+")},1,2)`;
+    assert.equal(lastUnreadPlace(siblings), "IF(ABS(1".length);
   });
 });

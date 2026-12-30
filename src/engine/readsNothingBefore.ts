@@ -1,27 +1,32 @@
 /**
- * Whether a choice reads nothing before the operand at `place` in it: every word written before the operand is a logical
- * literal or the name of a call enclosing the operand. The choice taken element by element reads its operands, and its
- * own reading its arguments, in written order, so a value its decision took for the first thing either reads is read
- * in that order; a call closed before the operand, a name or a reference would be read again after it. Pure.
+ * How far into a choice nothing is read: an operand at a place up to `lastUnreadPlace` has, written before it, only
+ * logical literals, operators, other literals and the names of calls enclosing it. The choice taken element by element
+ * reads its operands, and its own reading its arguments, in written order, so a value its decision took for the first
+ * thing either reads is read in that order; a call closed before the operand, a name or a reference would be read again
+ * after it. One pass over the choice. Pure.
  */
 import { blankedLiterals } from "./percentOperator";
-import { closingBracket } from "./referenceCalls";
+import { closingBrackets } from "./referenceCalls";
 import { formulaTokens } from "./formulaTokens";
 
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 
-export function readsNothingBefore(choice: string, place: number): boolean {
+/** The last place in `choice` before which nothing is read; past it a closed call, a name or a reference stands. */
+export function lastUnreadPlace(choice: string): number {
   const blanked = blankedLiterals(choice);
-  const words = formulaTokens(blanked.slice(0, place)).reduce<{ at: number; starts: { at: number; text: string }[] }>(
-    (walk, { kind, text }) => ({ at: walk.at + text.length, starts: kind === "word" ? [...walk.starts, { at: walk.at, text }] : walk.starts }),
-    { at: 0, starts: [] },
-  ).starts;
-  return words.every(({ at, text }) => LOGICAL.test(text) || enclosesPlace(blanked, at + text.length, place));
+  const closes = closingBrackets(blanked);
+  const end = { at: 0, last: Number.POSITIVE_INFINITY };
+  formulaTokens(blanked).forEach(({ kind, text }) => {
+    if (kind === "word" && !LOGICAL.test(text)) end.last = Math.min(end.last, readFrom(blanked, closes, end.at, text.length));
+    end.at += text.length;
+  });
+  return end.last;
 }
 
-/** Whether a bracket opens at `open` in `blanked` and closes at or after `place`, or never. */
-function enclosesPlace(blanked: string, open: number, place: number): boolean {
-  if (blanked[open] !== "(") return false;
-  const close = closingBracket(blanked, open);
-  return close < 0 || close >= place;
+/** The last place a word at `at` leaves unread: the end of the call it names, or the word's own start. */
+function readFrom(blanked: string, closes: readonly number[], at: number, length: number): number {
+  const open = at + length;
+  if (blanked[open] !== "(") return at;
+  const close = closes[open] ?? -1;
+  return close < 0 ? Number.POSITIVE_INFINITY : close;
 }

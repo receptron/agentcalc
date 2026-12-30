@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { noteDirectOperands, notingAttempt, type NotedOperand } from "../../src/engine/decidingOperands.ts";
+import { keepDecidingOperands, noteDirectOperands, notingAttempt, takeHandedOperands, type NotedOperand } from "../../src/engine/decidingOperands.ts";
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../../src/engine/readAheadValues.ts";
 import type { ArrayOperand } from "../../src/engine/arrayExpression.ts";
 import "../../src/engine/index.ts";
 import { followsToHandingChoice, handsDecidingOperands } from "../../src/engine/functions/chosenArgument.ts";
@@ -115,5 +116,43 @@ describe("followsToHandingChoice", () => {
       ["IF(TRUE,IF(A1>0,1,2),0)", "IF(A1>0,1,2)"],
       [`IF(TRUE,${drawn}+0,0)`, `${drawn}+0`],
     ].forEach(([choice, chosen]) => assert.equal(followsToHandingChoice(choice, chosen), false, choice));
+  });
+});
+
+describe("keepDecidingOperands", () => {
+  const cell = { row: 0, col: 0 };
+
+  /** What the choice `choice` taken element by element takes for `call`, written at `place`, once its decision kept `value`. */
+  function handedAfterKeeping(choice: string, call: string, value: FormulaValue): FormulaValue | undefined {
+    const place = choice.indexOf(call);
+    enterReadAheadArgument(cell, choice);
+    try {
+      keepDecidingOperands(cell, [{ place, text: call, value }], choice);
+      return takeHandedOperands(cell, choice, [operand(call, place)])?.[0];
+    } finally {
+      leaveReadAheadArgument();
+    }
+  }
+
+  it("keeps a one-cell table of a call built of literals, operators and built-in calls, a whole argument read first", () => {
+    [
+      ["IFERROR(SORT(ABS(-2)),4)", "SORT(ABS(-2))"],
+      ["IF(SORT(RAND()*2),1,2)", "SORT(RAND()*2)"],
+      ["IFS(TRUE,1,SEQUENCE(1,1,RAND()),2)", "SEQUENCE(1,1,RAND())"],
+    ].forEach(([choice = "", call = ""]) => assert.deepEqual(handedAfterKeeping(choice, call, [[2]]), [[2]], choice));
+  });
+
+  it("keeps no such table read after something else, inside a larger argument, or beside a sibling handing a callback", () => {
+    [
+      ["IFS(RAND()>0.5,1,SORT(RAND()),2)", "SORT(RAND())"],
+      ["IF(SORT(RAND())>0.5,1,2)", "SORT(RAND())"],
+      ["IFERROR(SORT(RAND()),LET(z,1,z))", "SORT(RAND())"],
+      ["IF(A1,SORT(RAND()),2)", "SORT(RAND())"],
+    ].forEach(([choice = "", call = ""]) => assert.equal(handedAfterKeeping(choice, call, [[2]]), undefined, choice));
+  });
+
+  it("keeps a table of more than one cell, and a one-cell table of a call written with literals, as before", () => {
+    assert.deepEqual(handedAfterKeeping("IF(SEQUENCE(1,2)>0,1,2)", "SEQUENCE(1,2)", TABLE), TABLE);
+    assert.deepEqual(handedAfterKeeping("IFS(RAND()>0.5,1,RANDARRAY(1,1),2)", "RANDARRAY(1,1)", [[2]]), [[2]]);
   });
 });
