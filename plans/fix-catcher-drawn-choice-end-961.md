@@ -25,7 +25,7 @@ beside one cell:
 - the cell at the range's other end lies on the sheet;
 - the choice is an IF, IFS, CHOOSE or SWITCH, every call in it touching its bracket and given a count it takes, whose
   first argument calls RAND or RANDBETWEEN and nothing else (cells, numbers and logicals beside; no range, sheet, spill,
-  percent or array constant);
+  percent, array constant or table column);
 - every argument the choice may answer (IF's and CHOOSE's arms, IFS's values, SWITCH's results and default) picks one
   cell by its text (`oneCellArm.ts` `picksOneCell`, pure), written with no brackets around it or its source: a cell on
   the sheet, or an INDEX of one written reference at whole-number positions written as such answering one cell of it;

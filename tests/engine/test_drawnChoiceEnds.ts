@@ -82,6 +82,12 @@ describe("a catcher or a choosing call over a range ending at a drawn choice", (
     });
   });
 
+  it("decides a RANDBETWEEN decider once, as the choice passing the cell it picks written", () => {
+    const drawn = drawnAnswer("=IFERROR(IF(RANDBETWEEN(1,1),INDEX(A1:A2,1)):A1,99)");
+    assert.deepEqual(drawn, { answer: 2, draws: 1 });
+    assert.deepEqual(drawn, drawnAnswer("=IFERROR(IF(RANDBETWEEN(1,1),A1):A1,99)"));
+  });
+
   it("draws as the LET form and answers as the choice passing the cell it picks, iterating or not", () => {
     [false, true].forEach((iterate) =>
       PASSED.forEach(([passed, cell]) =>
@@ -251,10 +257,14 @@ describe("a drawn choice ending a range, decided one way or the other, or answer
       );
     });
   });
+});
 
+describe("a call over a drawn choice end the rule does not reach", () => {
   it("keeps the lift where the rule does not reach", () => {
     const pinned: readonly (readonly [string, CellValue, number])[] = [
       ["=SUMPRODUCT(IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99))", 99, 2],
+      ["=IFERROR(IF(RAND()<Sales[Cost],INDEX(A1:A2,1)):A1,99)", 99, 4],
+      ["=IFERROR(IF(RAND()<[Cost],INDEX(A1:A2,1)):A1,99)", 99, 4],
       ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):T!A3,99)", 99, 2],
       ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,B1:B2)", 0, 1],
       ["=IFERROR(IF(RAND()<2,INDEX(A1:A5,RANDBETWEEN(1,1))):A3,99)", 99, 4],
@@ -317,6 +327,8 @@ const NOT_DRAWN_CHOICES = [
   "IFERROR(RAND(),INDEX(A1:A2,1))",
   "IFNA(RAND(),INDEX(A1:A2,1))",
   "IF(RAND(1)<2,A1)",
+  "IF(RAND()<Sales[Cost],A1)",
+  "IF(RAND()<[Cost],A1)",
   "IFS(RAND()<0.5,INDEX(A1:A2,1),INDEX(B1:B3,2),A2)",
   "SWITCH(RAND()<0.5,INDEX(B1:B3,2),A1,A2)",
   "IF(RAND()<'S 1'!A1,A1)",

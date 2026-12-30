@@ -19,8 +19,8 @@ import type { CellCoordinates } from "./cellCoordinates";
 const READERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "IF", "IFS", "CHOOSE", "SWITCH"]);
 const CHOICES: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
 const DRAWS: ReadonlySet<string> = new Set(["RAND", "RANDBETWEEN"]);
-// A decider holding an array constant, a range, a sheet, a percent or a spill may answer a table or read another sheet.
-const UNPLAIN_DECIDER = /[{:!%#]/;
+// A decider holding an array constant, a range, a sheet, a percent, a spill or a table column may answer a table or read elsewhere.
+const UNPLAIN_DECIDER = /[{:!%#[]/;
 // A name parted from its bracket by spaces is no call (`IF (`), which the evaluator answers with an error of its own.
 const SPACED_CALL = /[\p{L}_][\p{L}\p{N}_.]*\s+\(/u;
 const PAIR = 2;
