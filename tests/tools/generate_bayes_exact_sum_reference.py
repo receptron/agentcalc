@@ -69,6 +69,10 @@ LISTED_ARMS = [
     ("10000", "1E308", "0", "1E303", "9E-13", "1"),
     # A's β of 1E-309 puts its tail past where the quadrature can place it: 1 minus the sum still answers.
     ("1", "1", "0", "0", "1E-310", "1E-309"),
+    # B's α tiny beside a huge β: P(pB > x) falls on the scale 1/βB, far below A's bulk, where A's density meets it.
+    ("3", "5", "0", "1E9", "1E-16", "1"),
+    ("3", "5", "0", "1E9", "1E-16", "1.5"),
+    ("3", "5", "0", "1E15", "1E-16", "1"),
 ]
 # (q, p, r) for ln[B(q, p + r)/B(q, p)]: tiny, huge and ordinary shapes on both sides of Stirling's reach in p.
 SHIFT_RATIO_SHAPES = [
@@ -97,6 +101,14 @@ MIRRORED_PRIORS = [(1.0, 1.0), (1.0, 0.5), (2.0, 3.0), (1.0, 50.0), (3.0, 0.25)]
 MIRRORED_B_SUCCESSES = (EXACT_TERMS, 6 * EXACT_TERMS)
 MIRRORED_RATE_DECADES = (-6, -0.05)
 MIRRORED_Z_SCORES = (-9, 1)
+# Mirrored arms whose B has no successes beside a prior α that rounds away against A's: B's α tiny, its β up to past
+# LARGE_COUNT, so P(pB > pA) lies where A's density near 0 meets B's distribution.
+TAIL_PRODUCT_SEED = 973
+TAIL_PRODUCT_CASES = 24
+TAIL_PRODUCT_PRIOR_ALPHAS = (1e-16, 1e-30, 1e-300)
+TAIL_PRODUCT_PRIOR_BETAS = (1.0, 1.5, 0.5, 4.0)
+TAIL_PRODUCT_A_COUNTS = 60
+TAIL_PRODUCT_B_DECADES = (1, 16)
 
 
 def literal_value(text):
@@ -158,6 +170,13 @@ def mirrored_arms(rng):
     return tuple(text(float(value)) for value in (sa, round(sa / rate_a), sb, max(sb, round(sb / rate_b)), pa, pb))
 
 
+def tail_product_arms(rng):
+    pa, pb = rng.choice(TAIL_PRODUCT_PRIOR_ALPHAS), rng.choice(TAIL_PRODUCT_PRIOR_BETAS)
+    sa = rng.randint(1, TAIL_PRODUCT_A_COUNTS)
+    na, nb = sa + rng.randint(0, TAIL_PRODUCT_A_COUNTS), round(10 ** rng.uniform(*TAIL_PRODUCT_B_DECADES))
+    return tuple(text(float(value)) for value in (sa, na, 0, nb, pa, pb))
+
+
 def takes_large_count_quadrature(arms, answer):
     trials = (literal_value(arms[1]), literal_value(arms[3]))
     return not summable(shapes(arms)[2]) and answer < QUADRATURE_TAIL and max(trials) >= LARGE_COUNT
@@ -196,7 +215,11 @@ def seeded_batch(seed, count, draw):
 
 def main():
     cases = [case(arms) for arms in LISTED_ARMS]
-    seeded = seeded_batch(SEED, SEEDED_CASES, seeded_arms) + seeded_batch(MIRRORED_SEED, MIRRORED_CASES, mirrored_arms)
+    seeded = (
+        seeded_batch(SEED, SEEDED_CASES, seeded_arms)
+        + seeded_batch(MIRRORED_SEED, MIRRORED_CASES, mirrored_arms)
+        + seeded_batch(TAIL_PRODUCT_SEED, TAIL_PRODUCT_CASES, tail_product_arms)
+    )
     OUT.write_text(json.dumps({"cases": [entry for entry in cases if entry] + seeded}, indent=1) + "\n")
     shifts = [{"shapes": list(shapes), "expected": shift_ratio(*shapes)} for shapes in SHIFT_RATIO_SHAPES]
     SHIFT_OUT.write_text(json.dumps({"cases": shifts}, indent=1) + "\n")

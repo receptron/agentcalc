@@ -29,6 +29,10 @@ PEAK_REACH = 3
 QUANTILE_BISECTIONS = 200
 SMALLEST_NORMAL = mp.mpf(2) ** -1022
 GAMMA_BREAK_STEP = 4
+# Units of ln pB below B's logarithmic centre, and of its spread about it, that b_log_probability's breaks span, and
+# its breaks per unit: at the grid's density the 60-digit quadrature stops short of the answer's last digits.
+B_LOG_REACH = 50
+B_LOG_BREAKS_PER_UNIT = 64
 DEFAULT_LEVEL = "0.95"
 # Beside shapes past 1E300 the log-betas of the equal-arm loss cancel past 300 digits.
 EQUAL_ARMS_DIGITS = 400
@@ -119,6 +123,19 @@ def beta_one_loss(arm_a, arm_b):
 def gamma_probability(arm_a, arm_b):
     # P(G_B > G_A) = P(G_A / (G_A + G_B) < 1/2), G_A / (G_A + G_B) ~ Beta(a_A, a_B).
     return mp.betainc(arm_a[0], arm_b[0], 0, mp.mpf(1) / 2, regularized=True)
+
+
+def b_log_probability(arm_a, arm_b):
+    # Beside a B far below A, P(pB > x) is too deep a tail for mpmath's betainc where A's density weights it; the
+    # integral of I_y(aA, bA) against B's density over u = ln y needs only A's distribution near 0, which is not.
+    (aa, ba), (ab, bb) = arm_a, arm_b
+    log_beta_b = mp.log(mp.beta(ab, bb))
+    f = lambda u: mp.exp(ab * u + (bb - 1) * mp.log1p(-mp.exp(u)) - log_beta_b) * mp.betainc(aa, ba, 0, mp.exp(u), regularized=True)
+    centre, spread = mp.log(ab / (ab + bb)), mp.sqrt(1 / ab + 1 / (ab + bb))
+    per = B_LOG_BREAKS_PER_UNIT
+    grid = [mp.mpf(k) / per for k in range(int(centre - B_LOG_REACH) * per, 0)]
+    near = [centre + spread * k / per for k in range(-B_LOG_REACH * per, B_LOG_REACH * per + 1)]
+    return mp.quad(f, [-mp.inf] + sorted(set(grid + [u for u in near if u < 0])) + [0])
 
 
 def beta_quantile(a, b, p):
@@ -241,6 +258,14 @@ def main():
         formula_case((3, 3, 240, 1133), (0.028653479729479386, 1e200), "lift_interval", gamma_lift),
         formula_case((74, 88, 2, 2), (0.01278171750978006, 1.0900087300692756e154), "lift_interval", gamma_lift),
         formula_case((17, 18, 473, 673), (6.998068624357226e-280, 3.8033984948694374e106), "expected_loss", gamma_loss),
+        # B far below A on the quadrature route: P(pB > pA)'s integrand lies where A's density near 0 meets B's tail.
+        formula_case((3, 5, 0, 1000000000), (0.001, one), "prob_b_better", b_log_probability),
+        formula_case((3, 5, 0, 1000000000000), (0.01, 1.5), "prob_b_better", b_log_probability),
+        formula_case((3, 5, 0, 1000000000000000), (0.001, one), "prob_b_better", b_log_probability),
+        formula_case((20, 30, 0, 100000000), (0.1, one), "prob_b_better", b_log_probability),
+        formula_case((50, 60, 0, 1000000), (1.5, one), "prob_b_better", b_log_probability),
+        formula_case((10, 12, 0, 145987), (0.5, one), "prob_b_better", b_log_probability),
+        formula_case((4, 7, 0, 23759022), (0.001, 0.001), "prob_b_better", b_log_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
