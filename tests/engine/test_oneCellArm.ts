@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { picksOneCell } from "../../src/engine/oneCellArm.ts";
+import { pickedCell, picksOneCell } from "../../src/engine/oneCellArm.ts";
 
 // A count past what a double holds, which Number reads as Infinity.
 const OVERFLOWING = "9".repeat(310);
@@ -48,6 +48,8 @@ const REFUSED = [
   "TAKE(A1:A1,+1)",
   `TAKE(A1:A1,${OVERFLOWING})`,
   `TAKE(A1:A2,1,${OVERFLOWING})`,
+  "TAKE(A1:A1,9007199254740992)",
+  "TAKE(A1:A2,1,9007199254740992)",
 ];
 
 describe("picksOneCell", () => {
@@ -75,5 +77,29 @@ describe("picksOneCell", () => {
 
   it("refuses a value, a table, a position past the reference, a calculated position, another sheet and a cell past the grid", () => {
     REFUSED.forEach((text) => assert.equal(picksOneCell(text), false, text));
+  });
+});
+
+describe("pickedCell", () => {
+  it("names the cell each slice keeps, rows and columns counted from zero", () => {
+    const picks: readonly (readonly [string, number, number])[] = [
+      ["$B$2", 1, 1],
+      ["INDEX(B2:D4,2,3)", 2, 3],
+      ["INDEX(B2:B4,3)", 3, 1],
+      ["INDEX(B2:D2,3)", 1, 3],
+      ["TAKE(B2:B4,1)", 1, 1],
+      ["TAKE(B2:B4,-1)", 3, 1],
+      ["TAKE(B2:D4,-1,-1)", 3, 3],
+      ["TAKE(B2:D4,1,-1)", 1, 3],
+      ["DROP(B2:B4,2)", 3, 1],
+      ["DROP(B2:B4,-2)", 1, 1],
+      ["DROP(B2:D4,2,-2)", 3, 1],
+      ["DROP(B2:D4,-2,2)", 1, 3],
+    ];
+    picks.forEach(([text, row, col]) => assert.deepEqual(pickedCell(text), { row, col }, text));
+  });
+
+  it("names none where the text picks no cell or several", () => {
+    ["A1:A2", "TAKE(A1:A5,2)", "7", ""].forEach((text) => assert.equal(pickedCell(text), null, text));
   });
 });
