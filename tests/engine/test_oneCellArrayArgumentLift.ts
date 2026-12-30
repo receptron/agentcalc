@@ -195,15 +195,13 @@ describe("a call lifted over a one-cell array beside ranges (#979)", () => {
     assert.deepEqual(columnC("=SEQUENCE(ABS(A3:A3))"), [1, 2, 3]);
   });
 
-  it("keeps the lift where the call answers through a rewrite, a held draw or a blank element", () => {
+  it("keeps the lift where the call answers through a rewrite or a blank element", () => {
     const operands = [
       ["IFERROR({2},INDEX(A3,1))", [1, null, null]],
       ["MATCH({3},A1:A3,0+0)", [1, null, null]],
-      ["ABS(RANDARRAY(1,1,2,2,TRUE)+0)", [1, null, null]],
       ["INDEX(B1:B2,{1})+2", [1, null, null]],
       ["IFERROR(2,INDEX(A3,1))", [1, 2, null]],
       ["SUM(ABS({2}))", [1, 2, null]],
-      ["ABS(RANDBETWEEN(2,2)+0)", [1, 2, null]],
       ["INDEX(B1:B2,1)+2", [1, 2, null]],
     ] as const;
     operands.forEach(([operand, answer]) => {
@@ -218,12 +216,27 @@ describe("a call lifted over a one-cell array beside ranges (#979)", () => {
     );
     assert.deepEqual(columnC("=SEQUENCE(IF(ABS({1}),3,0))"), [1, null, null]);
   });
+});
 
+describe("a call lifted over a one-cell array beside a draw (#979)", () => {
   it("reads a drawing MAKEARRAY under a catcher as it always did", () => {
     const formula = "=SUM(IFERROR(MAKEARRAY(SORT(2+0*RAND()),1,LAMBDA(i,j,IF(i=1,RAND(),0))),9))";
     assert.deepEqual(
       withScriptedDraws(MAKEARRAY_DRAWS, () => valueBelow([], formula)),
       { answer: 0.3, draws: 5 },
     );
+  });
+
+  it("reads a call holding a draw as it always did", () => {
+    const script = [0.2, 0.7, 0.4];
+    assert.deepEqual(
+      withScriptedDraws(script, () => valueBelow([], "=ABS(SEQUENCE({2},1,RAND())+0)")),
+      { answer: 0.2, draws: 1 },
+    );
+    assert.deepEqual(
+      withScriptedDraws(script, () => valueBelow([], "=IFERROR(SEQUENCE({2},1,RAND())+0,0)")),
+      { answer: 0.2, draws: 1 },
+    );
+    assert.deepEqual(columnC("=SEQUENCE(ABS(RANDARRAY(1,1,2,2,TRUE)+0))"), [1, 2, null]);
   });
 });

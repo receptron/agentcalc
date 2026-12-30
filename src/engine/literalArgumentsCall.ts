@@ -6,8 +6,8 @@
  *   `+ - * / ^ & = < > %`, brackets, and calls, each bracket touching its name, to functions the caller permits; every call
  *   inside it answers no table, and a comma stands only between a call's arguments (`SORT(RAND()*2)`). No array can arise
  *   anywhere in it, so no part of it is lifted over one. Brackets nest no deeper than Excel's limit.
- * A reference, array, name, union, intersection or space can be lifted over where the shape is kept and read whole where
- * it is not (`SEQUENCE({2})`). Text is refused too, on purpose: it costs only a second calculation, never an answer.
+ * A reference, array, name, union, intersection or space may make the call lifted over it (`SEQUENCE({2})` answers one
+ * cell). Text is refused too, on purpose: it costs only a second calculation, never an answer.
  * Pure: which functions are permitted, and which calls may answer a table, is injected.
  */
 import { parseFunctionArgs } from "./expressionText";

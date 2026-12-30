@@ -11,6 +11,7 @@ import { answerKeepingOneCell } from "./oneCellTables";
 import { noteOneCellLift, readOperand } from "./oneCellLiftNotes";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { answersChosenArgument, decidingOperands } from "./registry";
+import { permitsOneCellLift } from "./oneCellLiftPermitted";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
@@ -330,8 +331,9 @@ const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolea
 /** Whether `call` is lifted over an array, one cell included: for a choosing function only a deciding operand counts,
  *  since a scalar decision answers its chosen argument whole and the unused arms are never read (registry.ts). */
 function liftsOverArray(call: string, operands: ArrayOperand[], tables: OperandTable[]): boolean {
+  if (!holdsArray(tables) || !permitsOneCellLift(call)) return false;
   const name = call.slice(0, call.indexOf("(")).trim();
-  if (!answersChosenArgument(name)) return holdsArray(tables);
+  if (!answersChosenArgument(name)) return true;
   const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));
   return holdsArray(tables.filter((_table, place) => deciding.has(operands[place]?.start ?? -1)));
 }

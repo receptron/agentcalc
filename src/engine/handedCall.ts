@@ -11,6 +11,7 @@ import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { holdsTable } from "./functions/let-lambda";
 import { noteOneCellLift, notedIf } from "./oneCellLiftNotes";
+import { permitsOneCellLift } from "./oneCellLiftPermitted";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
@@ -39,7 +40,10 @@ export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): For
   refuseMissingSheetBehind(name, args, answer, call.failsWhole);
   if (func.spills !== true && !answersChosenArgument(name)) return scalarOf(answer);
   const keeps = keepsOneCellAnswer(name, args, holdsTable);
-  return notedIf(keeps && isOneCellTable(answer), answerKeepingOneCell(answer, context.keepsOneCellTable === true && keeps));
+  return notedIf(
+    keeps && isOneCellTable(answer) && permitsOneCellLift(`${name}(${args.join(",")})`),
+    answerKeepingOneCell(answer, context.keepsOneCellTable === true && keeps),
+  );
 }
 
 /** Whether `answer` is a one-cell table of a value, an array in Excel; a one-cell error is no array. */
