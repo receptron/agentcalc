@@ -54,7 +54,7 @@ describe("a choosing, catcher or LET range end beside an intersection", () => {
       ["=SUM((A1:B2 IF(1<2,A2):A5))", "=SUM((A1:B2 A2:A5))", 2],
       ["=A1:B2 IF(AND(TRUE),A2):A5", "=A1:B2 A2:A5", 2],
       ["=SUM(C1:D2 IF(TRUE,A2):A5)", "=SUM(C1:D2 A2:A5)", "#NULL!"],
-      ["=ROWS(A1:B2 LET(x,A1,y,A2,y):A5)+1", "=ROWS(A1:B2 A2:A5)+1", 2],
+      ["=ROWS(A1:B2 LET(x,A1,y,A2,y):A5)", "=ROWS(A1:B2 A2:A5)", 1],
     ]);
   });
 
@@ -82,6 +82,30 @@ describe("a range end beside an intersection, in a formula the rule does not per
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
   });
 
+  it("reads as before beside a whole column or row, which the evaluator sees bounded to the data", () => {
+    const asBefore: readonly (readonly [string, CellValue])[] = [
+      ["=ROWS(A:A IF(TRUE,A2):A9)", "#REF!"],
+      ["=ROWS(IF(TRUE,A2):A9 $A:$A)", "#REF!"],
+      ["=COLUMNS(2:2 IF(TRUE,A2):Z2)", 26],
+      ["=ROWS(1:3 IF(TRUE,A2):A9)", 8],
+    ];
+    asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
+  });
+
+  it("reads as before beside arithmetic, `@`, a call it does not name, an error the load wrote or a grouped range end", () => {
+    const asBefore: readonly (readonly [string, CellValue])[] = [
+      ["=ROWS(IF(TRUE,A2):A5)+SUM(@A1 A1:A2)", "#ERROR!"],
+      ["=ROWS(IF(TRUE,A2):A5)+SUM(A1 A1:LOG10 (B1))", "#ERROR!"],
+      ["=ROWS(A1:B2 IF(TRUE,A2):A5)+SUM((A1,INDEX(A1:A3,2)))", 7],
+      ["=ROWS(A1:B2 IF(TRUE,A2):A5)+SUM(TAKE(A1:A3,2))", 7],
+      ["=ROWS(A1:B2 IF(TRUE,A2):A5)+SINGLE(A1)", 5],
+      ["=ROWS(A1:B2 A3:B5 IF(TRUE,A2):A5)", 4],
+      ["=SUM(A1:B2 IF(TRUE,A2):A5,IFERROR(ROWS(A1 B2),0))", "#ERROR!"],
+      ["=ROWS(A1:B2 (IF(TRUE,A2):A5 A1:B3):A4)", 4],
+    ];
+    asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
+  });
+
   it("reads as before inside a piece read on its own", () => {
     assert.equal(answer("=IF(TRUE,ROWS(A1:B2 IF(TRUE,A2):A5))"), 4);
   });
@@ -99,7 +123,7 @@ const CALLS: readonly ((cell: string) => string)[] = [
   (cell) => `IFS(A1=1,${cell})`,
 ];
 const OTHER_ENDS = ["A1", "A5", "B5", "B1"];
-const OPERANDS = ["A1:B2", "A2:A3", "B1:B5", "C1:D2", "2:2", "(A1:B3)", "A3", "A1:B5 A2:B3"];
+const OPERANDS = ["A1:B2", "A2:A3", "B1:B5", "C1:D2", "(A1:B3)", "A3", "A1:B5 A2:B3"];
 const SHAPES: readonly ((operand: string, range: string) => string)[] = [
   (operand, range) => `${operand} ${range}`,
   (operand, range) => `${range} ${operand}`,

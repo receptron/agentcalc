@@ -17,22 +17,31 @@ so `A1:B2 IF(TRUE,A2):A5` is `A1:B2 ∩ A2:A5`.
 ## Rule (what is permitted)
 
 After `resolveChoiceRanges` has replaced at least one call, the intersections of written references in its result are
-written (`endIntersections.ts` `withEndIntersectionsWritten`, the load pass's writer reused), only where the cell's own
-formula (`rootFormula`, decided once on it) permits it (`mayWriteEndIntersections`):
+written (`endIntersections.ts` `withEndIntersectionsWritten`, the load pass's writer reused), only while the cell's own
+formula is evaluated, and only where that formula, as written in the sheet (decided once on it, before whole columns
+and rows are bounded to the data and before unions or `SINGLE` are rewritten), permits it (`mayWriteEndIntersections`):
 
-- every call is a choosing call (`IF`, `IFS`, `CHOOSE`, `SWITCH`, `IFERROR`, `IFNA`, `LET`), `AND`, `OR`, `NOT` or a plain
-  reader (`SUM`, `ROWS`, `COLUMNS`, `COUNT`, `COUNTA`, `AVERAGE`, `MIN`, `MAX`, `PRODUCT`), so nothing draws, reads the
-  clock or calls back;
+- it is written only of letters, digits, `$`, brackets, commas, `:`, spaces and comparisons, so no arithmetic or
+  joining coerces a cell's text to a date against the clock's year, and no text, sheet, array, `@`, `#` or trim range;
+- every call is a choosing call (`IF`, `IFS`, `CHOOSE` indexed by a written number, `SWITCH`, `IFERROR`, `IFNA`, `LET`),
+  `AND`, `OR`, `NOT` or a plain reader (`SUM`, `ROWS`, `COLUMNS`, `COUNT`, `COUNTA`, `AVERAGE`, `MIN`, `MAX`, `PRODUCT`),
+  so nothing draws, reads the clock or calls back; a name before a spaced bracket is a call only where it is a
+  function's (the evaluator reads `SUM (A1)` as a call), so `A1:B2 (A3:CHOOSE(1,A2,A1))` is permitted;
 - every other name is a cell, a logical or a name one of its `LET`s binds that is no function's;
-- it holds no text, sheet or array, and nothing outside ASCII.
+- it holds no whole row or column (the evaluator sees those bounded to the data, which an intersection must not), and
+  no bracket that only groups beside `:` (the writer does not reduce a grouped range end before the intersection
+  around it, for written references too);
+- the text the evaluator was handed holds no error the load pass wrote (an earlier intersection that missed), so the
+  only spaces left between references are ones a call's replacement made.
 
-A name before a spaced bracket is a call only where it is a function's name (the evaluator reads `SUM (A1)` as a call),
-so `A1:B2 (A3:CHOOSE(1,A2,A1))` is permitted.
+This rule was narrowed in review round 1 from an enumeration of refused characters to the permitted alphabet above,
+after the third finding on it (whole lines, calls rewritten away before the check, clock-dependent coercion).
 
 ## Left out (reads as on main)
 
-- A formula that draws or reads the clock, calls `LAMBDA`, a helper (`MAP` and the like) or any other function
-  (`SUMPRODUCT`, `OFFSET`, `INDEX`), names a defined name, or holds text, a sheet or an array.
+- Anything outside the rule above, among it `+`/`-`/`&` anywhere in the formula, `@`, defined names, `LAMBDA`,
+  helpers, `INDEX`, `TAKE`, `OFFSET`, `SINGLE`, `SUMPRODUCT`, draws and the clock, whole columns and rows, a grouped
+  range end, and a formula whose other intersection misses (`A1:B2 A3:B5 IF(TRUE,A2):A5` stays 4 rather than `#NULL!`).
 - A range end in a piece read on its own (inside a choosing or `LET` call), which carries no cell formula.
 - A range end the evaluator does not pass on main (a bracketed catcher with a calculated first argument, a name), and
   an intersection whose operand is a call that is no range end (`A1:B2 IF(TRUE,A2:A5)`, `A1:B2 OFFSET(...)`).
