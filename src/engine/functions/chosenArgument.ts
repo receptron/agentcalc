@@ -146,6 +146,9 @@ const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn
 
 const readAheadAlike = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
 
+/** Whether `text` answers alike each time it is evaluated, a draw handed to a helper by name (`REDUCE(1,{100},RANDBETWEEN)`) included. */
+const answersAlikeEachTime = (text: string): boolean => evaluatedAlike(text) && readAheadAlike(text);
+
 type Pick = (args: string[], context: FunctionContext) => string | null;
 
 interface PickingCall {
@@ -224,7 +227,7 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
  *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
 export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const reading = chosenOf(arg, context);
-  if (reading?.kind !== "argument" || !evaluatedAlike(arg)) return reading;
+  if (reading?.kind !== "argument" || context.keepsChosenRangeChains === true || !answersAlikeEachTime(arg)) return reading;
   // A context built from an evaluator's (a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
   const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));

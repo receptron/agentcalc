@@ -30,8 +30,9 @@ operands, each a plain reference or an unbracketed call written against its brac
 
 Then an aggregate reading its argument (`argumentValues` in statistical.ts, AND, OR and XOR in logical.ts) reads a
 chosen passing chain as the reference the evaluator resolves it to on its own (`resolveChoiceRanges`), where that is
-one plain reference and the argument answers alike each time it is evaluated (`evaluatesAlike`: no draw, no clock)
-(`aggregateChosenOf`, chosenArgument.ts). `chosenOf` itself, and so every probe of an argument ahead of its call
+one plain reference and the argument answers alike each time it is evaluated (`evaluatesAlike` and
+`answersAlikeReadAhead`: no draw, no clock, no drawing function handed to a helper by name) (`aggregateChosenOf`,
+chosenArgument.ts). `chosenOf` itself, and so every probe of an argument ahead of its call
 (`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.
 
 Why only there: resolving the chain reads its end cells. An aggregate reads the argument's cells anyway, at the same
@@ -45,12 +46,17 @@ An argument that draws or reads the clock reads as on main: a call lifted over t
 chain would add up the answers of two decisions where the written range takes one. Main repeats the decision there for a
 `LET(x,A1:A3,x)` answer too (#1000).
 
+The A functions (AVERAGEA, MINA, MAXA, VARA, VARPA, STDEVA, STDEVPA) read a chain as on main
+(`keepsChosenRangeChains`): they count a formula answering "" from the argument's text, which cannot see the range the
+chain resolves to, so a resolved chain would read that cell as blank.
+
 Anything else reads as on main, the registry's `answersTable` included.
 
 ## Left out
 
 - SUMIF, COUNTIF, COUNTA and the other readers handed a reference ahead of the call: the hand-over is a probe, and a
-  probe may not read the chain's end (above).
+  probe may not read the chain's end (above). Their own argument reads as on main; a resolved aggregate nested inside
+  it (`COUNTIF(IF(SUM(IF(TRUE,C,1)),C,1),1)`) can still change what that argument decides.
 - A calculated or drawing catcher end (`A1:IFERROR(1/0,A3)`, `A1:IFERROR(RAND()/0,A3)`): as on main (#991).
 - IF, CHOOSE, INDEX and other choice or reference-call ends inside a choice's answer (`IF(TRUE,A1:IF(TRUE,A3),1)`):
   as on main, filed separately.
@@ -68,12 +74,10 @@ Anything else reads as on main, the registry's `answersTable` included.
 
 - `tests/engine/test_passingRangeChain.ts`: the pure rule in both directions.
 - `tests/engine/test_choiceAnswerRangeChain.ts`: the issue's aggregate formulas, each aggregate against the written
-  range, a drawn or clock decider and a lift over a drawn decision as on main, the sibling draw of a catcher passing an error, a catcher's fallback, ends
+  range, a drawn, clock or callback-drawn decider and a lift over a drawn decision as on main, the A functions as on
+  main, the sibling draw of a catcher passing an error, a catcher's fallback, ends
   unread ahead of the call reading them, and the left-out forms as on main.
 - A generated comparison of main, the written form and this branch over passing and non-passing ends, choosing calls,
   readers and A3 values (a number, `#N/A`, text, blank, `#DIV/0!`), answers and draw counts compared whole: no formula
-  that answered as its written form on main answers otherwise here. Its scope is those formulas: a chain beside other
-  drawn choices in one call can now answer where the written form does not (with the #978 read-ahead,
-  `SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A2,A3),IF(RAND()<0.5,A1:IFERROR(A3,A3),1))` answers its scripted
-  ranges' sum where the written form answers `#VALUE!`), and a drawing end cell is read before the formula's earlier
-  draws, as main's own top-level catcher reads it (#996).
+  that answered as its written form on main answers otherwise here. Its scope is those formulas; a drawing end cell is
+  read before the formula's earlier draws, as main's own top-level catcher reads it (#996).

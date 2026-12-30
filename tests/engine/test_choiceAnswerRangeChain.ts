@@ -15,6 +15,7 @@ const BLANK_ROWS: StoredCellValue[][] = [[1], [""], [7]];
 // A3 holds an error: a catcher passing A3 passes nothing (#841), one falling back to A2 passes A2.
 const ERROR_ROWS: StoredCellValue[][] = [[1], [2], ["=1/0"]];
 const NA_ROWS: StoredCellValue[][] = [[1], [2], ["=NA()"]];
+const EMPTY_TEXT_ROWS: StoredCellValue[][] = [[1], ['=""'], [7]];
 
 /** The answer's error code, or the answer itself. */
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
@@ -90,7 +91,16 @@ describe("a chosen range chain left as on main", () => {
     const counted = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.2, 0.8], () => shown(valueBelow(ROWS, formula)));
     assert.deepEqual(counted("=SUM(IFERROR(SUM(IF(RAND()<0.5,A1:IFERROR(A3,A3),1))+A1:A2,20))"), { answer: 23, draws: 2 });
     assert.deepEqual(counted("=SUM(IF(RAND()<2,A1:IFERROR(A3,A3),1))"), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(counted("=SUM(IFERROR(SUM(IF(REDUCE(1,{100},RANDBETWEEN)<50,A1:IFERROR(A3,A3),1))+A1:A2,20))"), { answer: 22, draws: 2 });
     expectAnswers(ROWS, [["=SUM(IF(NOW()>0,A1:LET(x,A3,x),1))", "#VALUE!"]]);
+  });
+
+  // The A functions count a formula answering "" from the argument's text, which cannot see the range the chain resolves to.
+  it("reads a chain under an A function as on main", () => {
+    expectAnswers(EMPTY_TEXT_ROWS, [
+      ["=AVERAGEA(IF(TRUE,A1:IFERROR(A3,A3),1))", "#VALUE!"],
+      ["=MINA(IF(TRUE,A1:LET(x,A3,x),1))", "#VALUE!"],
+    ]);
   });
 
   it("leaves a catcher passing a cell that holds an error passing nothing, its sibling draw untaken, as on main", () => {

@@ -119,7 +119,8 @@ function storedCountingText(arg: string, context: FunctionContext): (number | Sp
 function argumentCountingText(arg: string, context: FunctionContext, arrayText: ArrayTextReading): (number | SpreadsheetError)[] {
   const stored = storedCountingText(arg, context);
   if (stored) return stored;
-  const collected = collectArgumentValues([arg], context, blankAwareRangeReader(context));
+  const counting = { ...context, keepsChosenRangeChains: true };
+  const collected = collectArgumentValues([arg], counting, blankAwareRangeReader(counting));
   const read = aFamilyNumbers(arrayText, context);
   const counted = collected.flatMap((value) => read({ value: value.value, source: sourceOf(value) }));
   return [...counted, ...emptyTextZeros(arg, collected, context)];
