@@ -34,8 +34,7 @@ criteria, a cell) has always received it. That it was an array in Excel is noted
 one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. So is a call answered through a rewrite of itself, which is evaluated a level deeper (`relayedToSameCall`), a held draw, or a blank element. Outside a shape-keeping read a call operand is read as
 it always was, and is an array where it answered a table or its call was noted; only a call `keepsOneCellAnswer`
 names (SORT, SEQUENCE, a slice of an array, LET) is noted where it answers a one-cell table (`calledAnswer`); no
-operand is read with its shape kept outside a shape-keeping read. A noted operand is read element by element, as its
-table was on main, so the call does not read it again. A choosing function counts only its deciding operands: decided
+operand is read with its shape kept outside a shape-keeping read. A choosing function counts only its deciding operands: decided
 on one value it answers its chosen argument whole, its unused arms unread. A one-cell error is no array.
 Earlier forms failed review: reading every operand with its shape kept took a lookup's lift over a one-cell column
 index and skipped its table's draw, and moved a drawing MAKEARRAY under a catcher onto another path; deciding array-ness from the operand's text called arrays what answered
@@ -43,6 +42,12 @@ values (`REGEXEXTRACT("2","2")`, an IF's unused arm); answering a kept one-cell 
 refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 
 ## Left out
+
+- Open after round 8: a noted operand's `lifted` flag is set but the dispatch does not read it, so a call reading a
+  noted operand reads it again (`ABS(SEQUENCE({2},1,RAND())+0)` draws twice where main draws once). Reading the flag
+  fixes that but moves a drawing MAKEARRAY under a catcher; the two need telling apart first.
+- Open after round 8: an unused failing fallback (`IFERROR({2},SORT(1/0))`) loses the successful deciding array, as on
+  main.
 
 - A catcher over a lifted call's error (`IFERROR(VLOOKUP(1,{1;2},SORT(…)/0,FALSE),9)`) answers a value where Excel
   answers a one-cell array, so `SEQUENCE` over it spills in the direct and the LET form alike, as on main.
