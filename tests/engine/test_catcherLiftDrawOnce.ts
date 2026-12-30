@@ -49,10 +49,12 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
       assert.deepEqual(lifted.answer, bound.answer, formula);
     }));
 
-  it("reads as before a catcher whose argument holding the draw writes a range", () => {
+  it("reads as before a catcher either of whose arguments writes a range", () => {
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1):A3,5)"), { answer: 5, draws: 2 });
     assert.deepEqual(drawn("=IFNA({#N/A}:RANDARRAY(1),RANDBETWEEN(1,9))"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawn("=IFNA(RANDARRAY(1):A1,0)"), { answer: "#VALUE!", draws: 2 });
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,{#N/A}:A1)"), { answer: "#VALUE!", draws: 2 });
+    assert.deepEqual(drawn("=IFNA(RANDARRAY(1)*NA(),A1:{#N/A})"), { answer: "#VALUE!", draws: 2 });
   });
 
   it("leaves ROWS reading again a catcher whose fallback is no reference", () => {
@@ -175,9 +177,8 @@ describe("heldLiftDraws holding", () => {
     assert.equal(heldFor("IFERROR(1/0,RANDARRAY(1)*2)", "RANDARRAY(1)").length, 1);
   });
 
-  it("holds beside a range written only in a string, in the other argument, or inside another held call", () => {
+  it("holds beside a range written only in a string or inside another held call", () => {
     assert.equal(heldFor('IFERROR(RANDARRAY(1)&"a:b",A1)', "RANDARRAY(1)").length, 1);
-    assert.equal(heldFor("IFERROR(RANDARRAY(1)/0,A1:A2)", "RANDARRAY(1)").length, 1);
     const call = "IFERROR(RANDARRAY(1)/ABS(SUM(A1:A2)),5)";
     const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, "ABS(SUM(A1:A2))")];
     assert.equal(heldLiftDraws("IFERROR", call, operands, [readOf("RANDARRAY(1)"), readOf("ABS(SUM(A1:A2))", 1, false)]).length, 2);
@@ -229,6 +230,8 @@ describe("heldLiftDraws refusing", () => {
       ["IFERROR(RANDARRAY(1):A3,5)", "RANDARRAY(1)"],
       ["IFNA({#N/A}:RANDARRAY(1),5)", "RANDARRAY(1)", "IFNA"],
       ["IFERROR(( RANDARRAY(1) ):S!A1,5)", "RANDARRAY(1)"],
+      ["IFERROR(RANDARRAY(1)/0,A1:A2)", "RANDARRAY(1)"],
+      ["IFNA(RANDARRAY(1)*NA(),{#N/A}:A1)", "RANDARRAY(1)", "IFNA"],
       ["", "RANDARRAY(1)"],
     ];
     refused.forEach(([call, text, name]) => assert.deepEqual(heldFor(call, text, name), [], call));

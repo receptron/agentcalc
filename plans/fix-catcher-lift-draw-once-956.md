@@ -20,8 +20,9 @@ Stated as what is permitted (liftDrawHold.ts `heldLiftDraws`, pure); anything el
 - The call is IFERROR or IFNA with its two arguments.
 - The lift read every call operand of the call one cell, with no failure, and no operand's value was handed by a
   decision; at least one read drew.
-- Every operand read is a call standing within one of the two arguments, that argument writing no range operator `:`
-  outside its calls (tokens, so a colon in a string or inside a call does not count), that is either a value LET already holds
+- Neither argument writes a range operator `:` outside its calls (tokens, so a colon in a string or inside a call does
+  not count).
+- Every operand read is a call standing within one of the two arguments that is either a value LET already holds
   (`LET.VALUE(n)`) or answers a value by its grammar (valueGrammar.ts, so no reference call, LET or LAMBDA) and is one
   `keepsOperand` permits (no chart, no Database or workbook function) and hands no function by name (`handsNoFunction`:
   `REDUCE(1,{1},MYADD)` calls a workbook function the keeper's text check cannot see); at least one drawing one stands short of its whole argument
@@ -41,8 +42,8 @@ it (a one-cell array kept as one where shape is asked for), the operand's place,
 
 ## Left out
 
-- A range written in the argument holding the draw (`RANDARRAY(1):A3`, `{#N/A}:RANDARRAY(1)`) reads as before: LET reads a
-  range of a held value element by element, which the rewritten call does not.
+- A catcher either of whose arguments writes a range (`RANDARRAY(1):A3`, `{#N/A}:RANDARRAY(1)`, a fallback `{#N/A}:A1`)
+  reads as before: a range beside a held value reads otherwise than beside a name LET binds.
 - A catcher read again by its reader (ISREF, COUNT, SUM over the catcher, #896) still draws once per reading; each
   reading now draws one fewer.
 - A whole drawing argument with no other drawing operand is left to the keeper, as before.
