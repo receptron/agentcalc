@@ -28,6 +28,12 @@ const expectWritten = (pairs: readonly (readonly [string, string])[]): void =>
     pairs.forEach(([formula, written]) => assert.deepEqual(drawn(formula, rowsHolding(a3)), drawn(written, rowsHolding(a3)), `${formula} over ${a3}`)),
   );
 
+/** `formula` answers and draws as its `LET` form below `rows` while RAND answers `script`. */
+function expectLetForm(script: number[], rows: StoredCellValue[][], formula: string, letForm: string): void {
+  const read = (text: string) => withScriptedDraws(script, () => shown(valueBelow(rows, text)));
+  assert.deepEqual(read(formula), read(letForm), formula);
+}
+
 const AGGREGATES = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "COUNTA"];
 // Calculated first arguments each catcher catches, answering alike.
 const CAUGHT_FIRSTS: readonly (readonly [string, string])[] = [
@@ -61,25 +67,6 @@ describe("an aggregate over a range ending at a catcher with a calculated first 
     expectWritten(pairs);
   });
 
-  it("leaves a drawing first argument as before, so no choice written after it takes its draw", () => {
-    const sameAs = (script: number[], rows: StoredCellValue[][], formula: string, letForm: string): void => {
-      const read = (text: string) => withScriptedDraws(script, () => shown(valueBelow(rows, text)));
-      assert.deepEqual(read(formula), read(letForm), formula);
-    };
-    sameAs(
-      [0.7, 0.2, 0.7],
-      rowsHolding("=NA()"),
-      "=COUNT(IFERROR(1/(RAND()>0.5),A3):IF(RAND()<0.5,A1,A2))",
-      "=LET(d,IFERROR(1/(RAND()>0.5),A3),COUNT(d:IF(RAND()<0.5,A1,A2)))",
-    );
-    sameAs(
-      [0.2, 0.7, 0.4],
-      rowsHolding(7),
-      "=SUM(RAND()*10,A1:IFERROR(1/(RAND()>0.5),A3),A1:IF(RAND()<0.5,A2,A4))",
-      "=LET(v,RAND()*10,d,IFERROR(1/(RAND()>0.5),A3),SUM(v,A1:d,A1:IF(RAND()<0.5,A2,A4)))",
-    );
-  });
-
   it("answers the range end's error where the call does not catch the first argument", () => {
     expectWritten([
       ["=SUM(A1:IFERROR(5,A3),RAND())", "=SUM(#VALUE!,RAND())"],
@@ -105,6 +92,23 @@ describe("an aggregate over a range ending at a catcher with a calculated first 
   it("reads a first argument written with a sign as the range written", () => {
     const signed: StoredCellValue[][] = [[1], [""], [""]];
     assert.equal(shown(valueBelow(signed, "=SUM(A1:IFERROR(+A2,A3))")), shown(valueBelow(signed, "=SUM(A1:A2)")));
+  });
+});
+
+describe("an aggregate over a range ending at a catcher whose first argument draws", () => {
+  it("leaves a drawing first argument as before, so no choice written after it takes its draw", () => {
+    expectLetForm(
+      [0.7, 0.2, 0.7],
+      rowsHolding("=NA()"),
+      "=COUNT(IFERROR(1/(RAND()>0.5),A3):IF(RAND()<0.5,A1,A2))",
+      "=LET(d,IFERROR(1/(RAND()>0.5),A3),COUNT(d:IF(RAND()<0.5,A1,A2)))",
+    );
+    expectLetForm(
+      [0.2, 0.7, 0.4],
+      rowsHolding(7),
+      "=SUM(RAND()*10,A1:IFERROR(1/(RAND()>0.5),A3),A1:IF(RAND()<0.5,A2,A4))",
+      "=LET(v,RAND()*10,d,IFERROR(1/(RAND()>0.5),A3),SUM(v,A1:d,A1:IF(RAND()<0.5,A2,A4)))",
+    );
   });
 });
 
