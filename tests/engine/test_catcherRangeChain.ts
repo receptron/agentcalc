@@ -366,7 +366,9 @@ describe("a chain whose box may hold more than written values", () => {
     assert.deepEqual(drawn("=SUM(IFERROR(RAND()/0,B1):IFERROR(RAND()/0,B1024))", rows), { answer: 8, draws: 2 });
     assert.deepEqual(drawn("=SUM(IFERROR(RAND()/0,B1):IFERROR(RAND()/0,B1025))", rows), { answer: "#VALUE!", draws: 1 });
   });
+});
 
+describe("a chain whose box a table may spill into", () => {
   it("checks a box without calculating a drawing table that could spill into it", () => {
     // The chain in A1 is checked before A3's table is calculated: a probe would hand A3 the first draw.
     const sheet = [
@@ -382,6 +384,45 @@ describe("a chain whose box may hold more than written values", () => {
       return [shown(cellAt(cells, 0, 0)), shown(cellAt(cells, 2, 0))];
     });
     assert.deepEqual(seen, { answer: ["#VALUE!", 1.7], draws: 2 });
+  });
+});
+
+describe("a chain's box across columns, past the size checked, or in reach of a spill", () => {
+  it("checks every column of a box wider than one", () => {
+    const formula = "=COLUMNS(IFERROR(RAND()/0,A2):IFERROR(RAND()/0,B3))";
+    const sheets: readonly (readonly [StoredCellValue[][], CellValue, number])[] = [
+      [
+        [
+          ["", ""],
+          [3, ""],
+          [5, ""],
+          ["", ""],
+        ],
+        2,
+        2,
+      ],
+      [
+        [
+          ["", "=SEQUENCE(3)"],
+          [3, ""],
+          [5, ""],
+          ["", ""],
+        ],
+        "#VALUE!",
+        1,
+      ],
+      [
+        [
+          ["", ""],
+          [3, "=A2"],
+          [5, ""],
+          ["", ""],
+        ],
+        "#VALUE!",
+        1,
+      ],
+    ];
+    sheets.forEach(([rows, answer, draws]) => assert.deepEqual(drawn(formula, rows), { answer, draws }, JSON.stringify(rows)));
   });
 
   it("reads as before where a table could spill into the chain's box, without calculating it to find out", () => {
