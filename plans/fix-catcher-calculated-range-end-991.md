@@ -13,7 +13,7 @@ evaluates it as one value: the piece resolves to `A1:A3`, read as one value, `#V
 - `passingRangeEnd.ts` `readsCatcherChain`: an aggregate argument that is one range chain whose ends are written cells
   or IFERROR / IFNA of two arguments, where each first is numbers and operators with perhaps `NA` and `SQRT` (it reads
   no cell and draws nothing), each second a plain reference whose cells hold written values (no formula is read), and
-  the cell's own formula holds the argument and calls only `SUM`, `MAX`, `MIN`, `AVERAGE`, `COUNT`, `COUNTA`, the
+  the cell's own formula holds the argument and calls only `SUM`, `MAX`, `MIN`, `AVERAGE`, `COUNT`, the
   catchers, `NA`, `SQRT` and `RAND`, its other words all cells (no choice or reference call is scheduled around it).
   Resolving such a catcher in or out of its turn calculates nothing that could answer differently.
 - Only an argument written directly in the aggregate: a branch a choice inside it picked is read as before, the choice
@@ -37,5 +37,6 @@ evaluates it as one value: the piece resolves to `A1:A3`, read as one value, `#V
   first, and a cell read can calculate a volatile formula out of the order the written range reads it.
 - A fallback holding a formula or an error (an error still passes the error): a piece read as one value
   (`(A1:IFERROR(1/0,A3))`, a spill) would lose the error main answers there.
+- `COUNTA` and the other A functions, which count a range's filled cells from its text (`countFilledCells`).
 - A `LET` end, a bracketed chain or a chain inside a calculation, and any formula calling a choice, a reference call
   or another function beside the catcher.

@@ -27,7 +27,7 @@ export interface ChainReading {
 
 const CATCHER_ARGUMENTS = 2;
 const FIRST_CALLS: ReadonlySet<string> = new Set(["NA", "SQRT"]);
-const OWN_FORMULA_CALLS: ReadonlySet<string> = new Set(["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "COUNTA", "IFERROR", "IFNA", "NA", "SQRT", "RAND"]);
+const OWN_FORMULA_CALLS: ReadonlySet<string> = new Set(["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "IFERROR", "IFNA", "NA", "SQRT", "RAND"]);
 const CALL_NAMED = /([\p{L}_][\p{L}\p{N}_.]*)\s*\(/gu;
 const WORD = /[\p{L}_][\p{L}\p{N}_.$]*/gu;
 const CELL_WORD = /^[A-Z]{1,3}\$?\d+$/i;

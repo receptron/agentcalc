@@ -50,7 +50,7 @@ function tracedBelow(formula: string, rows: StoredCellValue[][], names: readonly
   }
 }
 
-const AGGREGATES = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "COUNTA"];
+const AGGREGATES = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT"];
 // Calculated first arguments each catcher catches, reading no cell.
 const CAUGHT_FIRSTS: readonly (readonly [string, string])[] = [
   ["IFERROR", "1/0"],
@@ -211,6 +211,7 @@ describe("readsCatcherChain", () => {
       `=SUM(${arg},myName)`,
       `=SUM(${arg},S!A1)`,
       `=SUMPRODUCT(${arg})`,
+      `=COUNTA(${arg},RAND())`,
     ].forEach((ownFormula) => assert.equal(tells(arg, ownFormula), false, ownFormula));
   });
 });
