@@ -124,8 +124,11 @@ function drawsUnskipped(first: string, tokens: readonly FormulaToken[]): boolean
   return draws.length === names && numbers.length <= 1 && finite && UNFAILING_LEAD.test(shape);
 }
 
-/** Whether `first` is written only of permitted tokens, takes each draw, and answers a value. */
-function isPermittedFirst(first: string, answersValue: (text: string) => boolean): boolean {
+/** Whether `written` is written only of permitted tokens, with no space inside (two operands side by side are no
+ *  value), takes each draw, and answers a value. */
+function isPermittedFirst(written: string, answersValue: (text: string) => boolean): boolean {
+  const first = written.trim();
+  if (/\s/.test(first)) return false;
   const tokens = formulaTokens(first);
   return tokens.every((_, index) => isPermittedToken(tokens, index)) && drawsUnskipped(first, tokens) && answersValue(first);
 }
@@ -141,14 +144,15 @@ function isPermittedCatcher(text: string, answersValue: (text: string) => boolea
 function chainEnds(chain: string): string[] | null {
   const ends: string[] = [];
   let at = 0;
-  while (at >= 0 && at < chain.length) {
+  while (at >= 0) {
     const cell = stickyAt(PLAIN_CELL, chain, at);
     const end = cell === null ? (catcherAt(chain, at)?.close ?? -1) + 1 : at + cell.length;
     if (end <= at) return null;
     ends.push(chain.slice(at, end));
-    at = end === chain.length ? end : nextEndStart(chain, end - 1);
+    if (end === chain.length) return ends;
+    at = nextEndStart(chain, end - 1);
   }
-  return at < 0 ? null : ends;
+  return null;
 }
 
 /** The cells written in `chain`, read as tokens so a number such as `1E5` is no cell. */

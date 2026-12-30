@@ -42,24 +42,70 @@ function drawingNothing(formula: string): string {
   return written;
 }
 
-/** What `formula` answers below `ROWS` while NOW answers `CLOCK`, and how many times NOW was read. */
-function clockReadsWhile(formula: string): { answer: CellValue; reads: number } {
-  const definition = functionRegistry.get("NOW");
-  assert.ok(definition);
-  const reads = { count: 0 };
-  functionRegistry.register({
-    ...definition,
-    handler: () => {
-      reads.count += 1;
-      return CLOCK;
-    },
-  });
+/** What `formula` answers below `ROWS` while NOW answers `CLOCK`, and the calls to RAND and NOW in the order made. */
+function tracedCalls(formula: string): { answer: CellValue; calls: string[] } {
+  const now = functionRegistry.get("NOW");
+  const rand = functionRegistry.get("RAND");
+  assert.ok(now && rand);
+  const calls: string[] = [];
+  const traced =
+    (name: string, answer: typeof rand.handler): typeof rand.handler =>
+    (...args) => {
+      calls.push(name);
+      return answer(...args);
+    };
+  functionRegistry.register({ ...now, handler: traced("NOW", () => CLOCK) });
+  functionRegistry.register({ ...rand, handler: traced("RAND", rand.handler) });
   try {
-    return { answer: shown(valueBelow(ROWS, formula)), reads: reads.count };
+    return { answer: shown(valueBelow(ROWS, formula)), calls };
   } finally {
-    functionRegistry.register(definition);
+    functionRegistry.register(now);
+    functionRegistry.register(rand);
   }
 }
+
+// Formulas outside the permitted shape, each for one reason.
+const REFUSED = [
+  "=SUM(IFERROR(RAND()/0,A1):A3)",
+  "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2),1)",
+  "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))+RAND()",
+  "=ABS(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
+  "=IFERROR(RAND()/0,A1):IFERROR(1/0,A2)",
+  "=SUM(IF(RAND()<2,A1,A2):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(IF(RAND()<1,1/0,1),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND(),A1):IFERROR(1/0,A2:A3))",
+  "=SUM(IFERROR(RAND(),A1):IFERROR(1/0,B1,C1))",
+  "=SUM(IFERROR(RAND(),Sheet2!A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RANDARRAY(1)/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(OFFSET(A1,0,0)/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(x/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(E*RAND()/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(NA()*RAND(),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(1/0*RAND(),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(A1*RAND(),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(NOW()+RAND(),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RANDBETWEEN(A1,2),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RANDBETWEEN(1,2)+RAND(),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(1E999*RAND(),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND() A1/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND() RAND()/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND() / 0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2):)",
+  "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2) :)",
+  "=SUM(:IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
+  '=SUM(IFERROR("a"/0,A1):IFERROR(1/0,A2))',
+  "=SUM(IFERROR({1}/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND ()/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR (RAND()/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2)",
+  "=SUM((IFERROR(RAND()/0,A1):IFERROR(1/0,A2)))",
+  "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2) A1:A4)",
+  "=COUNTBLANK(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,K12))",
+  "=SUM(IFERROR(J10/0,A1):IFERROR(1/0,A2))",
+  "",
+  "SUM()",
+];
 
 describe("catcherRangePartner", () => {
   it("finds the catchers ending a chain after a call, plain cells between", () => {
@@ -118,6 +164,7 @@ describe("isCatcherChainFormula", () => {
       "=MAX(IFERROR(2E3/0,A1):IFERROR(A1/0,A2))",
       "=SUM(IFERROR(1E5*RAND()/0,A1):IFERROR(-(2*RAND())/0,A2))",
       "=SUM(IFERROR(RAND()+RAND()/0,A1):IFERROR(RANDBETWEEN(2,1),A2))",
+      "=SUM(IFERROR( RAND()/0 ,A1) : IFERROR(1/0,A2) )",
     ].forEach((formula) => assert.ok(isCatcherChainFormula(formula, answersValue, BELOW), formula));
   });
 
@@ -133,41 +180,7 @@ describe("isCatcherChainFormula", () => {
   });
 
   it("refuses any other formula", () => {
-    [
-      "=SUM(IFERROR(RAND()/0,A1):A3)",
-      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2),1)",
-      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))+RAND()",
-      "=ABS(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
-      "=IFERROR(RAND()/0,A1):IFERROR(1/0,A2)",
-      "=SUM(IF(RAND()<2,A1,A2):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(IF(RAND()<1,1/0,1),A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(RAND(),A1):IFERROR(1/0,A2:A3))",
-      "=SUM(IFERROR(RAND(),A1):IFERROR(1/0,B1,C1))",
-      "=SUM(IFERROR(RAND(),Sheet2!A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(RANDARRAY(1)/0,A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(OFFSET(A1,0,0)/0,A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(x/0,A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(E*RAND()/0,A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(NA()*RAND(),A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(1/0*RAND(),A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(A1*RAND(),A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(NOW()+RAND(),A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(RANDBETWEEN(A1,2),A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(RANDBETWEEN(1,2)+RAND(),A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(1E999*RAND(),A1):IFERROR(1/0,A2))",
-      '=SUM(IFERROR("a"/0,A1):IFERROR(1/0,A2))',
-      "=SUM(IFERROR({1}/0,A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(RAND ()/0,A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR (RAND()/0,A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2)",
-      "=SUM((IFERROR(RAND()/0,A1):IFERROR(1/0,A2)))",
-      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A2) A1:A4)",
-      "=COUNTBLANK(IFERROR(RAND()/0,A1):IFERROR(1/0,A2))",
-      "=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,K12))",
-      "=SUM(IFERROR(J10/0,A1):IFERROR(1/0,A2))",
-      "",
-      "SUM()",
-    ].forEach((formula) => assert.ok(!isCatcherChainFormula(formula, answersValue, BELOW), formula));
+    REFUSED.forEach((formula) => assert.ok(!isCatcherChainFormula(formula, answersValue, BELOW), formula));
   });
 });
 
@@ -196,14 +209,14 @@ describe("a plain reader of a chain whose ends are catchers, one drawing", () =>
 
   it("reads the clock once, answering as the clock's value written", () => {
     const formula = "=SUM(IFERROR(NOW()/0,A1):IFERROR(1/0,A4))";
-    assert.deepEqual(clockReadsWhile(formula), { answer: 6, reads: 1 });
+    assert.deepEqual(tracedCalls(formula), { answer: 6, calls: ["NOW"] });
     assert.equal(drawn(formula.replace("NOW()", String(CLOCK))).answer, 6);
   });
 
   it("reads a clock written after a draw, once, after the draw", () => {
     const formula = "=SUM(IFERROR(RAND()/0,A1):IFERROR(NOW(),A4))";
-    const seen = withScriptedDraws(SCRIPT, () => clockReadsWhile(formula));
-    assert.deepEqual(seen, { answer: { answer: "#VALUE!", reads: 1 }, draws: 1 });
+    const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
+    assert.deepEqual(seen, { answer: { answer: "#VALUE!", calls: ["RAND", "NOW"] }, draws: 1 });
   });
 
   it("answers as the formula drawing nothing under each permitted reader", () => {
@@ -249,6 +262,9 @@ describe("any other formula", () => {
       ["=SUM(IFERROR(NA()*RAND(),A1):IFERROR(1/(RAND()-0.4),A4))", "#VALUE!", 0],
       ["=SUM(IFERROR(E*RAND()/0,A1):IFERROR(RAND()/0,A4))", "#VALUE!", 1],
       ["=SUM(IFERROR(1/0*RAND(),A1):IFERROR(RAND()/0,A4))", "#VALUE!", 1],
+      ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND() A1/0,A4))", "#VALUE!", 1],
+      ["=SUM(IFERROR(RAND() RAND()/0,A1):IFERROR(RAND()/0,A4))", "#VALUE!", 2],
+      ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4):)", "#VALUE!", 1],
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawn(String(formula)), { answer, draws }, String(formula)));
   });
 });

@@ -22,7 +22,7 @@ Stated as what is permitted (catcherRangePartner.ts `isCatcherChainFormula`, pur
   bracket touching its name, at least two of them.
 - Each catcher has two arguments: the second a plain cell, the first answering a value by its grammar (valueGrammar.ts)
   and written only of cells, numbers, operators and calls to RAND, RANDBETWEEN (of two numbers), NOW, TODAY and NA,
-  read as tokens. So no first argument may answer a reference, read a reference call, lift over a table or hand a
+  read as tokens, with no space inside it (two operands side by side are no value). So no first argument may answer a reference, read a reference call, lift over a table or hand a
   function on.
 - Before a first argument's last draw stand only earlier RAND() calls, signs, brackets and one finite number with its
   operator. Anything that may fail there (NA, a cell, a division) ends the expression before the draw is taken, so the
@@ -31,13 +31,14 @@ Stated as what is permitted (catcherRangePartner.ts `isCatcherChainFormula`, pur
 
 In such a formula, `readsCallAhead` checks a catcher with the catchers after it in the chain held as well, and once a
 catcher is replaced by its cell, `withRightCatcherRead` reads the next one ahead on that text, as a piece of the cell's
-formula. So each end is decided in written order, left first, and each draw is taken once. A catcher replaced by an
+formula, one catcher after another in a loop. So each end is decided in written order, left first, and each draw is taken once. A catcher replaced by an
 error code leads to no follow-up read; the ends after it are read as the evaluator reads them.
 
 Codex round 1 found the first form of this rule (any catcher ending a range at another, any choosing call followed by
 one) reaching formulas whose other arguments, unread arguments, repeated readers or nested choices made it answer or
 draw unlike both main and the formula drawing nothing; the rule was narrowed to the shape above. Round 2 added the
 unfailing lead before a draw, token-based reading of numbers such as `1E5`, and iterative walks of the chain.
+Round 3 refused spaces inside a first argument and an empty end, and made the follow-up reads a loop.
 
 ## Left out (filed separately)
 

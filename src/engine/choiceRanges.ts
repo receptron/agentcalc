@@ -58,6 +58,15 @@ interface CallAt {
   inChain: boolean;
 }
 
+/** One choosing call replaced by its cell: the text before and after, where the call closed, and whether the next
+ *  catcher of a permitted chain is read ahead next. */
+interface Rewrite {
+  before: string;
+  joined: string;
+  close: number;
+  readsOn: boolean;
+}
+
 /** `evaluate` as the choosing functions read a deciding argument, a failure as its error value. */
 const caughtEvaluate =
   (context: EvaluatorContext): Evaluate =>
@@ -166,14 +175,14 @@ export const isCellFormula = (formula: string, context: EvaluatorContext): boole
  *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
  *  `cellFormula` is the cell's own formula as written, or null for a piece of it; the text around the call is read
  *  from it, so a later call already replaced hides no draw. */
-function resolvedAt(text: string, at: CallAt, isBracketed: () => boolean, context: EvaluatorContext, cellFormula: string | null): string {
+function rewrittenAt(text: string, at: CallAt, isBracketed: () => boolean, context: EvaluatorContext, cellFormula: string | null): Rewrite | null {
   const { start, opening } = at;
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + opening.length - 1);
-  if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
-  if (insidePieceByPieceCall(blanked, start)) return text;
+  if (close === -1 || !besideRangeOperator(text, start, close + 1)) return null;
+  if (insidePieceByPieceCall(blanked, start)) return null;
   const call = text.slice(start, close + 1);
-  if (passesDirectly(call) && isBracketed()) return text;
+  if (passesDirectly(call) && isBracketed()) return null;
   // Calls are replaced last first, so the text before this one is the cell formula's own and the text after it is not.
   const around =
     cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
@@ -182,18 +191,37 @@ function resolvedAt(text: string, at: CallAt, isBracketed: () => boolean, contex
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
   const ahead = { ...readAhead(text, blanked, at, close), lets };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
-  if (cell === null) return text;
+  if (cell === null) return null;
   const joined = joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
-  return at.inChain && isSoleReference(cell) ? withRightCatcherRead(text, joined, close, isBracketed, context) : joined;
+  return { before: text, joined, close, readsOn: at.inChain && isSoleReference(cell) };
 }
 
-/** `joined`, `text` with the catcher closing at `close` replaced by its cell in a permitted chain, with the next catcher
- *  in that chain read ahead on it, a piece of the cell's formula; `joined` where there is none or the rewrite moved it. */
-function withRightCatcherRead(text: string, joined: string, close: number, isBracketed: () => boolean, context: EvaluatorContext): string {
-  const later = rightCatcher(blankedLiterals(text), close);
-  const start = later === null ? null : keptStart(text, joined, later.start);
-  const opening = start === null ? null : catcherOpening(joined.slice(start));
-  return start === null || opening === null ? joined : resolvedAt(joined, { start, opening, inChain: true }, isBracketed, context, null);
+/** `text` with the choosing call at `at` replaced by its cell, and in a permitted chain each next catcher read ahead in
+ *  turn; `text` where the call is kept. */
+function resolvedAt(text: string, at: CallAt, isBracketed: () => boolean, context: EvaluatorContext, cellFormula: string | null): string {
+  const first = rewrittenAt(text, at, isBracketed, context, cellFormula);
+  return first === null ? text : followedChain(first, isBracketed, context);
+}
+
+/** `first`'s rewritten text with each next catcher of its permitted chain read ahead in turn, until one is kept. */
+function followedChain(first: Rewrite, isBracketed: () => boolean, context: EvaluatorContext): string {
+  let step = first;
+  while (step.readsOn) {
+    const next = nextCatcherAt(step);
+    const following = next === null ? null : rewrittenAt(step.joined, next, isBracketed, context, null);
+    if (following === null) return step.joined;
+    step = following;
+  }
+  return step.joined;
+}
+
+/** Where the catcher after the one `step` replaced by its cell starts in its rewritten text, read as a piece of the
+ *  cell's formula; null where there is none or the rewrite moved it. */
+function nextCatcherAt(step: Rewrite): CallAt | null {
+  const later = rightCatcher(blankedLiterals(step.before), step.close);
+  const start = later === null ? null : keptStart(step.before, step.joined, later.start);
+  const opening = start === null ? null : catcherOpening(step.joined.slice(start));
+  return start === null || opening === null ? null : { start, opening, inChain: true };
 }
 
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
