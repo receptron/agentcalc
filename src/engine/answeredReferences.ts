@@ -32,8 +32,6 @@ import { answersAlikeReadAhead } from "./referenceCalls";
 import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
 import { answersAnew } from "./answersAlike";
-import { isPassingRangeChain } from "./passingRangeChain";
-import { passesByText } from "./passingCall";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { isCellArray } from "./cellArray";
 import { isElementwise } from "./elementwiseFunctions";
@@ -242,15 +240,10 @@ function blankAnswerFor(name: string, context: EvaluatorContext): BlankAnswer | 
  *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
 function chosenReferenceBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
   const call = callParts(text);
-  const mayAnswer = context.holdsChosenRangeChains === true ? mayNameReference : mayAnswerReference;
-  if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayAnswer)) return null;
+  if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
   const reference = referenceOf(text);
   return reference === null || !isSoleReference(reference) ? null : reference;
 }
-
-/** Whether a choosing call's argument may answer a reference: one written, a reference call, or a range chain passing
- *  references (passingRangeChain.ts). */
-const mayAnswerReference = (arg: string): boolean => mayNameReference(arg) || isPassingRangeChain(arg, passesByText(takesLetArguments));
 
 /** `referenceOf` finding the reference of a text that answers alike when calculated again only once; any other text,
  *  one handing a draw or a workbook function to a helper by name included, is found each time as before. */
@@ -323,8 +316,7 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
 /** A function's argument, a choosing call that answers a reference handed over as that reference, as
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function handedArgument(name: string, place: number, arg: string, context: EvaluatorContext): string {
-  const probing = readsArgumentWhenNeeded(name, place) ? { ...context, holdsChosenRangeChains: true } : context;
-  return referenceAnsweredBy(arg, probing, true) ?? slicedArgument(name, place, arg, context) ?? arg;
+  return referenceAnsweredBy(arg, context, true) ?? slicedArgument(name, place, arg, context) ?? arg;
 }
 
 /** A slice at `place` handed over as its reference, unless the function reads that place only when it needs it. */

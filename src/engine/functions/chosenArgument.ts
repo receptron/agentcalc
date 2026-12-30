@@ -213,16 +213,18 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   if (picked !== null) return { kind: "argument", text: picked };
   // A deciding call answering a one-cell array (`SEQUENCE(1)`) is an array, as a written `{1}` is.
   const evaluateDeciding = context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? evaluate;
-  if (handsDecidingOperands(arg)) return withPassedRange(handingChosenOf(arg.trim(), context, evaluateDeciding), context);
+  if (handsDecidingOperands(arg)) return handingChosenOf(arg.trim(), context, evaluateDeciding);
   const placed = (args: string[]): PlacedArguments => placedArguments(args, evaluateDeciding);
-  return withPassedRange(chosenReading(arg, { placed, ...READING_SOURCES }), context);
+  return chosenReading(arg, { placed, ...READING_SOURCES });
 }
 
-/** `reading` with a chosen range chain passing references written as the range it bounds (passingRangeChain.ts), as
- *  the evaluator reads that answer on its own, so the reader reads that range as written there. */
-function withPassedRange(reading: ChosenReading | null, context: FunctionContext): ChosenReading | null {
-  if (reading?.kind !== "argument" || context.holdsChosenRangeChains === true) return reading;
-  // A context built from an evaluator's (a LET probe's, a handed argument's) is that evaluator's own.
+/** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
+ *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a reader
+ *  reading the argument's cells now resolves it: a probe ahead of the call would read the chain's end cells early. */
+export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
+  const reading = chosenOf(arg, context);
+  if (reading?.kind !== "argument") return reading;
+  // A context built from an evaluator's (a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
   const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));
   return passed === null ? reading : { ...reading, text: passed };

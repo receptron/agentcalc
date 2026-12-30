@@ -14,7 +14,9 @@ argument's shape before that, from the text of the chosen answer or of the choic
 - a handed argument (`chosenReferenceBy`, answeredReferences.ts) looks for the reference a choice answers only where an
   argument is a written reference (`mayNameReference`), so SUMIF and COUNTIF read the choice as a value;
 - the registry's `answersTable` reads a range with a call end as no table (`isRangeWithNonReferenceText`), so a lifted
-  call (`ABS`) reads the choice as one value. This one is left as on main (below).
+  call (`ABS`) reads the choice as one value.
+
+This change fixes the first only; the other two are left as on main (below).
 
 This blocks #841 (PR #981): passing an error-holding reference there turns answers correct by accident into wrong ones.
 
@@ -26,22 +28,23 @@ operands, each a plain reference or an unbracketed call written against its brac
 - IFERROR or IFNA of two arguments, the first a plain cell and the second a plain reference, or
 - a LET plainLetReference.ts reads (bound values and calculation plain references or names bound to them).
 
-Then:
+Then an aggregate reading its argument (`argumentValues` in statistical.ts, AND and OR in logical.ts) reads a chosen
+passing chain as the reference the evaluator resolves it to on its own (`resolveChoiceRanges`), where that is one
+plain reference (`aggregateChosenOf`, chosenArgument.ts). `chosenOf` itself, and so every probe of an argument ahead of
+its call (`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.
 
-1. `chosenOf` (chosenArgument.ts) writes a chosen passing chain as the reference the evaluator resolves it to on its own
-   (`resolveChoiceRanges`), where that is one plain reference; else the answer as on main. Every reader following
-   `chosenOf` (aggregates, `writtenInPlace`, `referenceNamedBy`, `argumentReading`) reads that reference.
-2. `chosenReferenceBy` also looks for the reference of a choice with a passing chain among its arguments; what it finds
-   is decided as before (`alikeReferenceOf`, which never decides a drawn call ahead).
-3. Neither applies where an argument is probed before its function reads it, in a place the function reads only when
-   needed (`readsArgumentWhenNeeded`: an XLOOKUP or FILTER fallback, ISOMITTED): resolving the chain reads its end
-   cells, so a fallback never read would read them, its own cell included. The probe carries
-   `holdsChosenRangeChains`, and the chain reads as on main there.
+Why only there: resolving the chain reads its end cells. An aggregate reads the argument's cells anyway, at the same
+point, so the read is the one the written range takes. A probe runs before the call and for arguments the call may
+never read (an XLOOKUP or FILTER fallback, ISOMITTED, an argument after an earlier error, a call of a wrong argument
+count). Resolved there, the chain read its end early, and a formula's own cell read that way failed as circular where
+the written range does not (the review found this rule broken repeatedly, so it was inverted to what is permitted).
 
 Anything else reads as on main, the registry's `answersTable` included.
 
 ## Left out
 
+- SUMIF, COUNTIF, COUNTA and the other readers handed a reference ahead of the call: the hand-over is a probe, and a
+  probe may not read the chain's end (above).
 - A calculated or drawing catcher end (`A1:IFERROR(1/0,A3)`, `A1:IFERROR(RAND()/0,A3)`): as on main (#991).
 - IF, CHOOSE, INDEX and other choice or reference-call ends inside a choice's answer (`IF(TRUE,A1:IF(TRUE,A3),1)`):
   as on main, filed separately.
@@ -52,15 +55,15 @@ Anything else reads as on main, the registry's `answersTable` included.
   `IFERROR(IF(TRUE,A1:IFERROR(A3,A3),1)+RAND(),RAND())` drew its sibling before the fallback. It reads as on main.
 - A catcher range in the deciding argument (`SUM(IFERROR(A1:IFERROR(A3,A3),1))`): #983.
 - A catcher that passes a cell holding an error (`IFERROR(A3,A3)` with A3 an error) passes nothing, as on main (#841,
-  PR #981). One whose first cell holds an error passes its fallback (`A1:IFERROR(A3,A2)` reads A1:A2).
+  PR #981). One whose first cell holds an error it catches passes its fallback (`A1:IFERROR(A3,A2)` reads A1:A2; IFNA
+  catches only `#N/A`).
 
 ## Verification
 
 - `tests/engine/test_passingRangeChain.ts`: the pure rule in both directions.
-- `tests/engine/test_choiceAnswerRangeChain.ts`: the issue's formulas, each reader against the written range, the
-  blank cell kept (also where the written range under a choice writing a drawing call loses it, #613), a drawn
-  decider's draw count, the sibling draw of a catcher passing an error, ends unread in a place read only when needed, and the
-  left-out forms as on main.
+- `tests/engine/test_choiceAnswerRangeChain.ts`: the issue's aggregate formulas, each aggregate against the written
+  range, a drawn decider's draw count, the sibling draw of a catcher passing an error, a catcher's fallback, ends
+  unread ahead of the call reading them, and the left-out forms as on main.
 - A generated comparison of main, the written form and this branch over passing and non-passing ends, choosing calls,
   readers and A3 values (a number, `#N/A`, text, blank, `#DIV/0!`), answers and draw counts compared whole: no formula
   that answered as its written form on main answers otherwise here. Its scope is those formulas: a chain beside other

@@ -1,5 +1,5 @@
 // A range ending at a reference-passing IFERROR, IFNA or LET in a choosing call's answer answers as the range written
-// there, for aggregates, SUMIF and COUNTIF (#992); a call lifted over it, and any other such answer, reads as on main.
+// there, for the aggregates reading it (#992); SUMIF, COUNTIF, a call lifted over it, and any other reader, as on main.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -31,7 +31,7 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
     expectAnswers(ROWS, [
       ["=SUM(IF(TRUE,A1:IFERROR(A3,A3),1))", 10],
       ["=SUM(IF(TRUE,A1:LET(x,A3,x),1))", 10],
-      ["=SUMIF(IF(TRUE,A1:IFERROR(A3,A3),1),1)", 1],
+      ["=AND(IF(TRUE,A1:IFERROR(A3,A3),1))", true],
     ]);
   });
 
@@ -41,20 +41,12 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
       ["=AVERAGE(CHOOSE(1,A1:IFNA(A3,A3),1))", "=AVERAGE(CHOOSE(1,A1:A3,1))"],
       ["=SUM(IFERROR(1/0,A1:IFERROR(A3,A3)))", "=SUM(IFERROR(1/0,A1:A3))"],
       ["=SUM(IF(FALSE,1,(A1:IFERROR(A3,A3))))", "=SUM(IF(FALSE,1,(A1:A3)))"],
-      ["=COUNTIF(IF(TRUE,A1:IFNA(A3,A3),1),1)", "=COUNTIF(IF(TRUE,A1:A3,1),1)"],
+      ["=OR(CHOOSE(1,A1:IFNA(A3,A3),FALSE))", "=OR(CHOOSE(1,A1:A3,FALSE))"],
       ["=COUNT(SWITCH(1,1,A1:LET(x,A3,y,x,y)))", "=COUNT(SWITCH(1,1,A1:A3))"],
       ["=SUM(IF(A1=1,S!A1:IFERROR(S!A3,S!A3),1))", "=SUM(IF(A1=1,S!A1:S!A3,1))"],
       ["=ROWS(IFS(TRUE,A1:IFERROR(A3,A3)))", "=ROWS(IFS(TRUE,A1:A3))"],
     ]);
-    expectWritten(BLANK_ROWS, [
-      ['=COUNTIF(IF(TRUE,A1:IFERROR(A3,A3),1),"<>")', '=COUNTIF(IF(TRUE,A1:A3,1),"<>")'],
-      ["=COUNTA(IF(TRUE,A1:IFNA(A3,A3),1))", "=COUNTA(IF(TRUE,A1:A3,1))"],
-    ]);
-  });
-
-  // #613: the written range under a choice that writes a drawing call loses its blank at COUNTIF; the chain keeps it, as A1:A3 alone does.
-  it("keeps the blank where the choice writes a drawing call left untaken", () => {
-    expectWritten(BLANK_ROWS, [['=COUNTIF(IF(TRUE,A1:IFERROR(A3,A3),RAND()),"")', '=COUNTIF(A1:A3,"")']]);
+    expectWritten(BLANK_ROWS, [["=COUNT(IF(TRUE,A1:IFERROR(A3,A3),1))", "=COUNT(IF(TRUE,A1:A3,1))"]]);
   });
 
   it("draws a drawn decision once, as the written range does", () => {
@@ -72,13 +64,16 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
       ["=SUM(IF(TRUE,A1:IFERROR (A3,A3),1))", "#VALUE!"],
       ["=ABS(IF(TRUE,A1:IFERROR(A3,A3),1))", "#VALUE!"],
       ["=IF(A1=1,IFNA(A3,A3):A1,1)*2", "#VALUE!"],
+      ["=SUMIF(IF(TRUE,A1:IFERROR(A3,A3),1),1)", 0],
+      ["=COUNTIF(IF(TRUE,A1:IFNA(A3,A3),1),1)", 0],
     ]);
+    expectAnswers(BLANK_ROWS, [["=COUNTA(IF(TRUE,A1:IFNA(A3,A3),1))", 1]]);
   });
 });
 
 describe("a chosen range chain left as on main", () => {
-  // The formula stands in A4: an end at A4 is its own cell, read only if the fallback is needed.
-  it("reads no end ahead in a place its function reads only when needed", () => {
+  // The formula stands in A4: an end at A4 is its own cell, read only by a call that reads the argument.
+  it("reads no end ahead of the call reading the argument", () => {
     expectAnswers(ROWS, [
       ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A4,A4),1))", 1],
       ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:IFNA(A4,A4),1))", 1],
@@ -88,6 +83,9 @@ describe("a chosen range chain left as on main", () => {
       ["=XLOOKUP(1,A1:A3,A1:A3,IF(A4>0,A1:IFERROR(A3,A3),1))", 1],
       ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A4,A4),INDEX(A1:A3,1)))", 1],
       ["=XLOOKUP(1,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A4,A4),B1:B2))", 1],
+      ["=IFERROR(COUNTIF(NA(),IF(TRUE,A1:IFERROR(A4,A4),1)),99)", 99],
+      ["=IFERROR(ROUND(NA(),IF(TRUE,A1:IFERROR(A4,A4),1)),99)", 99],
+      ["=ABS(1,IF(TRUE,A1:IFERROR(A4,A4),1))", "#ERROR!"],
     ]);
     expectWritten(ROWS, [["=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:IFERROR(A3,A3),1)))", "=SUM(XLOOKUP(9,A1:A3,A1:A3,IF(TRUE,A1:A3,1)))"]]);
   });

@@ -35,7 +35,7 @@ import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
+import { aggregateChosenOf, followsToHandingChoice, handsDecidingOperands, readerArgument, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isFormulaError } from "../formulaError";
 import { blankedLiterals } from "../percentOperator";
@@ -73,7 +73,7 @@ const readsAsTable = (arg: string): boolean => answersTable(isHeldValueCall(stri
 /** The values one argument contributes. A choosing call one value decides is read as Excel reads it:
  *  its chosen argument as if written in its place, or its one value (`SUM(CHOOSE(2,B1:B3,TRUE))` counts the TRUE). */
 function argumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
-  const chosen = chosenOf(arg, context);
+  const chosen = aggregateChosenOf(arg, context);
   if (chosen?.kind === "argument")
     return followsToHandingChoice(arg, chosen.text) ? choiceArgumentValues(chosen.text, context, readRange) : argumentValues(chosen.text, context, readRange);
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
