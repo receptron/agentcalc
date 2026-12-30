@@ -76,15 +76,17 @@ export function interiorBreaks(a: BetaShape, b: BetaShape, scale: number): numbe
 
 export const sortedUnique = (values: number[]): number[] => [...new Set(values)].toSorted((x, y) => x - y);
 
-const breaksAbout = (shape: BetaShape): number[] => SPREADS.map((k) => meanOf(shape) + k * spreadOf(shape));
+// B's distribution falls as Γ(αB, βB·x) only where x is far below 1; breaks past this would split pieces about a mean near 1.
+const NEAR_ZERO_REACH = 1 / 2;
 
-/** Breaks below A's own about where A's density near 0, x^(αA − 1), meets B's distribution P(pB > x), which there
- *  falls as Γ(αB, βB·x): B weighted by A's distribution near 0, Beta(αA + αB, βB). A B far below A's bulk puts
- *  P(pB > pA)'s integrand there, in the one wide piece below A's lowest break; among A's breaks they would only split
- *  the tolerance. */
+/** Breaks about where A's density near 0, x^(αA − 1), meets B's distribution P(pB > x), which there falls as
+ *  Γ(αB, βB·x): B weighted by A's distribution near 0, Beta(αA + αB, βB). A B far below A's bulk puts P(pB > pA)'s
+ *  integrand there, between breaks of either arm far apart. Kept below A's mean and NEAR_ZERO_REACH: above A's mean
+ *  the form does not hold, and among A's own breaks they would only split the tolerance. */
 export const tailProductBreaks = (a: BetaShape, b: BetaShape): number[] => {
-  const lowestOfA = Math.min(...breaksAbout(a).filter((x) => x > 0));
-  return breaksAbout({ alpha: a.alpha + b.alpha, beta: b.beta }).filter((x) => x > 0 && x < lowestOfA);
+  const weighted = { alpha: a.alpha + b.alpha, beta: b.beta };
+  const below = Math.min(meanOf(a), NEAR_ZERO_REACH);
+  return SPREADS.map((k) => meanOf(weighted) + k * spreadOf(weighted)).filter((x) => x > 0 && x < below);
 };
 
 // ln(α/β), the logit of the mean, taken from the shapes: 1 − mean rounds to 0 when β is far below α.

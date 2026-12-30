@@ -91,6 +91,15 @@
       "largeCountQuadrature": true
     },
     {
+      "formula": "=BAYES.ABTEST(9,1E6,0,4E9,1E-16,1)",
+      "expected": [4.229826946365015e-50]
+    },
+    {
+      "formula": "=BAYES.ABTEST(9,1E6,0,1E10,1E-16,1)",
+      "expected": [1.110171556153074e-53],
+      "largeCountQuadrature": true
+    },
+    {
       "formula": "=BAYES.ABTEST(2.53940072375269E+25,9.30870443237807E+25,192,692,1,0.5)",
       "expected": [0.6224255922562931]
     },
@@ -350,103 +359,105 @@
       "expected": [0.48478682569528037]
     },
     {
-      "formula": "=BAYES.ABTEST(30,59,0,125,1E-30,1)",
-      "expected": [8.853048728536663e-50]
+      "formula": "=BAYES.ABTEST(60,924,0,85508,1E-16,1)",
+      "expected": [1.3319882533699616e-137]
     },
     {
-      "formula": "=BAYES.ABTEST(41,90,0,110,1E-30,1)",
-      "expected": [3.1756447873346e-49]
+      "formula": "=BAYES.ABTEST(30,1716,0,123,1E-30,1)",
+      "expected": [4.456021703262652e-32]
     },
     {
-      "formula": "=BAYES.ABTEST(51,91,0,12,1E-300,1.5)",
-      "expected": [7.696762036493715e-306]
+      "formula": "=BAYES.ABTEST(15,24928,0,106,1E-300,4)",
+      "expected": [2.2408572856176925e-300]
     },
     {
-      "formula": "=BAYES.ABTEST(15,55,0,152120147,1E-16,4)",
-      "expected": [4.798775288778234e-115]
-    },
-    {
-      "formula": "=BAYES.ABTEST(24,56,0,2254149488,1E-16,0.5)",
-      "expected": [2.878116707002195e-203]
-    },
-    {
-      "formula": "=BAYES.ABTEST(21,41,0,13402848,1E-16,4)",
-      "expected": [1.0440522152867069e-135]
-    },
-    {
-      "formula": "=BAYES.ABTEST(35,35,0,6291790,1E-30,1.5)",
-      "expected": [2.1984645554330662e-229]
-    },
-    {
-      "formula": "=BAYES.ABTEST(52,98,0,26,1E-30,4)",
-      "expected": [1.3353017726908552e-39]
-    },
-    {
-      "formula": "=BAYES.ABTEST(23,56,0,734657475981,1E-30,1)",
-      "expected": [4.280578436500074e-267],
+      "formula": "=BAYES.ABTEST(33,7941,0,7026740384,1E-30,0.5)",
+      "expected": [1.6019640423776157e-228],
       "largeCountQuadrature": true
     },
     {
-      "formula": "=BAYES.ABTEST(8,54,0,20353,1E-16,0.5)",
-      "expected": [1.6158836159095333e-38]
+      "formula": "=BAYES.ABTEST(49,11056,0,9605,1E-30,1.5)",
+      "expected": [2.01400550566027e-45]
     },
     {
-      "formula": "=BAYES.ABTEST(35,83,0,604,1E-16,0.5)",
-      "expected": [9.625259436797804e-54]
+      "formula": "=BAYES.ABTEST(49,23780,0,87113818,1E-30,1.5)",
+      "expected": [4.499750919662729e-207]
     },
     {
-      "formula": "=BAYES.ABTEST(13,37,0,48,1E-300,1)",
-      "expected": [5.347062160655445e-307]
+      "formula": "=BAYES.ABTEST(44,72,0,12,1E-30,0.5)",
+      "expected": [4.523686971120224e-36]
     },
     {
-      "formula": "=BAYES.ABTEST(20,70,0,269332785935840,1E-30,4)",
-      "expected": [1.2959254407893347e-284],
+      "formula": "=BAYES.ABTEST(37,39,0,1772506,1E-16,4)",
+      "expected": [2.0058860192516915e-200]
+    },
+    {
+      "formula": "=BAYES.ABTEST(35,225319,0,41462325,1E-16,0.5)",
+      "expected": [1.2726585826077637e-97]
+    },
+    {
+      "formula": "=BAYES.ABTEST(46,53,0,22,1E-300,1)",
+      "expected": [8.51882554e-315]
+    },
+    {
+      "formula": "=BAYES.ABTEST(15,125,0,479566,1E-30,1)",
+      "expected": [4.8253835822875866e-86]
+    },
+    {
+      "formula": "=BAYES.ABTEST(29,1570,0,10934,1E-16,1.5)",
+      "expected": [2.310325137861091e-44]
+    },
+    {
+      "formula": "=BAYES.ABTEST(60,5934045,0,209316127509,1E-30,4)",
+      "expected": [2.365344591947793e-305],
       "largeCountQuadrature": true
     },
     {
-      "formula": "=BAYES.ABTEST(11,61,0,120892330987,1E-16,4)",
-      "expected": [3.3474467829507054e-120],
+      "formula": "=BAYES.ABTEST(28,2872,0,15405470427,1E-30,1)",
+      "expected": [1.1742531399095093e-220],
       "largeCountQuadrature": true
     },
     {
-      "formula": "=BAYES.ABTEST(58,92,0,4044,1E-30,4)",
-      "expected": [3.1028469977442035e-137]
+      "formula": "=BAYES.ABTEST(18,1290,0,1543,1E-30,4)",
+      "expected": [6.480734802043814e-38]
     },
     {
-      "formula": "=BAYES.ABTEST(9,9,0,283227043,1E-16,4)",
-      "expected": [7.56363552592822e-86]
+      "formula": "=BAYES.ABTEST(5,77711,0,661076028,1E-30,1)",
+      "expected": [4.4865948099575936e-51]
     },
     {
-      "formula": "=BAYES.ABTEST(26,30,0,21789696,1E-30,0.5)",
-      "expected": [2.5593721246769236e-192]
+      "formula": "=BAYES.ABTEST(23,536,0,1.12587089610993E+15,1E-16,0.5)",
+      "expected": [1.017142811925381e-301],
+      "largeCountQuadrature": true
     },
     {
-      "formula": "=BAYES.ABTEST(28,30,0,96,1E-16,1.5)",
-      "expected": [5.017930110938462e-43]
+      "formula": "=BAYES.ABTEST(57,268,0,95,1E-30,0.5)",
+      "expected": [2.9690781469217576e-40]
     },
     {
-      "formula": "=BAYES.ABTEST(15,70,0,2993,1E-16,1)",
-      "expected": [3.3786815840224667e-43]
+      "formula": "=BAYES.ABTEST(56,70,0,322,1E-16,1.5)",
+      "expected": [1.782697385360715e-72]
     },
     {
-      "formula": "=BAYES.ABTEST(14,34,0,324063259,1E-30,1)",
-      "expected": [6.153105012086837e-131]
+      "formula": "=BAYES.ABTEST(14,206,0,10999788091638,1E-30,1)",
+      "expected": [2.9679079478727543e-182],
+      "largeCountQuadrature": true
     },
     {
-      "formula": "=BAYES.ABTEST(26,57,0,26,1E-16,0.5)",
-      "expected": [4.3330735176964954e-23]
+      "formula": "=BAYES.ABTEST(32,34,0,23646326,1E-30,4)",
+      "expected": [3.92603179709857e-227]
     },
     {
-      "formula": "=BAYES.ABTEST(45,58,0,487544,1E-30,0.5)",
-      "expected": [4.3667828391336275e-220]
+      "formula": "=BAYES.ABTEST(37,1622972,0,2943,1E-300,0.5)",
+      "expected": [2.203970680644871e-300]
     },
     {
-      "formula": "=BAYES.ABTEST(42,74,0,8595,1E-16,4)",
-      "expected": [1.4521508509923148e-110]
+      "formula": "=BAYES.ABTEST(21,155919,0,5472063,1E-30,1.5)",
+      "expected": [9.601771897907455e-65]
     },
     {
-      "formula": "=BAYES.ABTEST(6,6,0,573397967,1E-30,0.5)",
-      "expected": [7.616516105541232e-82]
+      "formula": "=BAYES.ABTEST(44,109,0,13,1E-30,0.5)",
+      "expected": [2.917092897805997e-34]
     }
   ]
 }

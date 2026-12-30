@@ -138,6 +138,19 @@ def b_log_probability(arm_a, arm_b):
     return mp.quad(f, [-mp.inf] + sorted(set(grid + [u for u in near if u < 0])) + [0])
 
 
+def whole_beta_a_probability(arm_a, arm_b):
+    # A's second shape whole: reflected (p -> 1 - p), P(pB > pA) = P(pA' > pB') for A' = (bB, aB) and B' = (bA, aA),
+    # whose first shape is whole, so Miller's finite sum over it is exact.
+    (aa, ba), (ab, bb) = arm_a, arm_b
+    q, p, r = bb, ab, aa
+    term = mp.exp(mp.loggamma(p + r) + mp.loggamma(q + p) - mp.loggamma(p) - mp.loggamma(q + p + r))
+    total = mp.mpf(0)
+    for i in range(int(ba)):
+        total += term
+        term = term * (q + i) * (r + i) / ((q + p + r + i) * (1 + i))
+    return total
+
+
 def beta_quantile(a, b, p):
     low, high = mp.mpf(0), mp.mpf(1)
     for _ in range(QUANTILE_BISECTIONS):
@@ -266,6 +279,10 @@ def main():
         formula_case((50, 60, 0, 1000000), (1.5, one), "prob_b_better", b_log_probability),
         formula_case((10, 12, 0, 145987), (0.5, one), "prob_b_better", b_log_probability),
         formula_case((4, 7, 0, 23759022), (0.001, 0.001), "prob_b_better", b_log_probability),
+        formula_case((9, 1000000, 0, 4000000000), (1e-8, one), "prob_b_better", whole_beta_a_probability),
+        # Both means near 1: the breaks for B far below A must not be placed there.
+        formula_case((4000000000, 4000000000, 4000000000, 4000001000), (0.5, 3), "prob_b_better", whole_beta_a_probability),
+        formula_case((100000000, 100000000, 100000000, 100000150), (0.5, 3), "prob_b_better", whole_beta_a_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [

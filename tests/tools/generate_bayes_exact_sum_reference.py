@@ -73,6 +73,9 @@ LISTED_ARMS = [
     ("3", "5", "0", "1E9", "1E-16", "1"),
     ("3", "5", "0", "1E9", "1E-16", "1.5"),
     ("3", "5", "0", "1E15", "1E-16", "1"),
+    # A's mean small enough that its breaks below the mean straddle that region far apart, at both count regimes.
+    ("9", "1E6", "0", "4E9", "1E-16", "1"),
+    ("9", "1E6", "0", "1E10", "1E-16", "1"),
 ]
 # (q, p, r) for ln[B(q, p + r)/B(q, p)]: tiny, huge and ordinary shapes on both sides of Stirling's reach in p.
 SHIFT_RATIO_SHAPES = [
@@ -108,6 +111,7 @@ TAIL_PRODUCT_CASES = 24
 TAIL_PRODUCT_PRIOR_ALPHAS = (1e-16, 1e-30, 1e-300)
 TAIL_PRODUCT_PRIOR_BETAS = (1.0, 1.5, 0.5, 4.0)
 TAIL_PRODUCT_A_COUNTS = 60
+TAIL_PRODUCT_A_FAILURE_DECADES = (0, 7)
 TAIL_PRODUCT_B_DECADES = (1, 16)
 
 
@@ -173,7 +177,8 @@ def mirrored_arms(rng):
 def tail_product_arms(rng):
     pa, pb = rng.choice(TAIL_PRODUCT_PRIOR_ALPHAS), rng.choice(TAIL_PRODUCT_PRIOR_BETAS)
     sa = rng.randint(1, TAIL_PRODUCT_A_COUNTS)
-    na, nb = sa + rng.randint(0, TAIL_PRODUCT_A_COUNTS), round(10 ** rng.uniform(*TAIL_PRODUCT_B_DECADES))
+    na = sa + round(10 ** rng.uniform(*TAIL_PRODUCT_A_FAILURE_DECADES))
+    nb = round(10 ** rng.uniform(*TAIL_PRODUCT_B_DECADES))
     return tuple(text(float(value)) for value in (sa, na, 0, nb, pa, pb))
 
 

@@ -15,8 +15,10 @@ breaks (about (αA − 1)/βB), and on the ordinary quadrature route as well as 
 ## Change
 
 - `src/engine/functions/beta-quadrature-math.ts`: `tailProductBreaks(a, b)` places breaks at the spreads of
-  Beta(αA + αB, βB), B weighted by A's distribution near 0, keeping only those below A's own lowest break, the one
-  wide piece where the integrand is lost. The ordinary `overBetaUpperTail` adds them; `overBeta` (loss, lift) does
+  Beta(αA + αB, βB), B weighted by A's distribution near 0, keeping only those below A's mean and below ½: the form
+  holds only for x far below 1 and below A's bulk, and breaks among A's own bulk or about a mean near 1 only split
+  the tolerance and cost digits (equal huge arms, arms whose means are both near 1). A first gate, below A's lowest
+  break, missed the region where that break nearly cancels to 0 and the next lies far above. The ordinary `overBetaUpperTail` adds them; `overBeta` (loss, lift) does
   not, as those integrands do not fall with B's distribution there and extra pieces only split their tolerance.
 - `src/engine/functions/beta-quadrature-large-count-math.ts`: the large-count `overBetaUpperTail` adds them beside
   the product peak's breaks.
