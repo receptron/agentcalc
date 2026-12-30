@@ -16,7 +16,7 @@ const SCRIPT_LENGTH = 3;
 const SCRIPTS: readonly (readonly number[])[] = Array.from({ length: 2 ** SCRIPT_LENGTH }, (_, n) =>
   Array.from({ length: SCRIPT_LENGTH }, (__, bit) => ((n >> bit) & 1 ? HIGH : LOW)),
 );
-const CATCHERS = ["IFERROR(1/(RAND()>0.5),A1)", "IFERROR(1/(RAND()>0.5),A1:A2)", "IFNA(IF(RAND()>0.5,1,NA()),A2)"];
+const CATCHERS = ["IFERROR(1/(RAND()>0.5),A1)", "IFERROR(1/(RAND()>0.5),A1:A2)", "IFNA(IF(RAND()>0.5,1,NA())+0,A2)"];
 const CHOICES = ["IF(RAND()<0.5,A3,A4)", "IFS(RAND()<0.5,A3,TRUE,A4)", "CHOOSE(RANDBETWEEN(1,2),A3,A4)", "SWITCH(RANDBETWEEN(1,2),1,A3,A4)"];
 // Each writes `catcher:choice` (as `d` for its LET form) where the catcher is the first draw written.
 const WRAPS: readonly ((range: string) => string)[] = [
@@ -58,6 +58,25 @@ describe("a drawing catcher beside ':' before a drawn choice written after it", 
         }),
       ),
     );
+  });
+
+  it("answers and draws as the LET form, as before, where a later choice may answer no cell or the first a reference", () => {
+    const counted = (range: string): string => `COUNTIF(${range},1)`;
+    const summed = (range: string): string => `SUM(${range})`;
+    const shapes: readonly (readonly [(range: string) => string, string, string])[] = [
+      [counted, "IFERROR(1/(RAND()>0.5),A2)", "IF(RAND()>0.5,A3)"],
+      [counted, "IFERROR(1/(RAND()>0.5),A2)", "IFS(RAND()>0.5,A3)"],
+      [counted, "IFERROR(1/(RAND()>0.5),A2)", "SWITCH(RAND()>0.5,TRUE,A3)"],
+      [counted, "IFERROR(1/(RAND()>0.5),A2)", "CHOOSE(RAND()*3,A3,A4)"],
+      [counted, "IFERROR(1/(RAND()>0.5),A2)", "IF(1/(RAND()>0.5),A3,A4)"],
+      [summed, "IFERROR(IF(RAND()<0.5,1/0,A1),A1)", "IF(RAND()<0.5,A3,A3)"],
+      [summed, "IFNA(IF(RAND()<0.5,NA(),A1),A1)", "IF(RAND()<0.5,A3,A3)"],
+    ];
+    shapes.forEach(([wrap, catcher, choice]) => {
+      const formula = `=${wrap(`${catcher}:${choice}`)}`;
+      const bound = `=LET(d,${catcher},${wrap(`d:${choice}`)})`;
+      assert.deepEqual(drawn(formula, [HIGH, LOW]), drawn(bound, [HIGH, LOW]), formula);
+    });
   });
 
   it("reads as before where the rule does not reach", () => {

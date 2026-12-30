@@ -12,9 +12,11 @@ catcher's read-ahead check sees no other draw and reads the catcher ahead after 
 Before the last-first pass, each catcher (IFERROR or IFNA, bracket touching the name), in written order, is read ahead
 first where all of these hold, and nowhere else:
 
-- its call draws, and nothing written before it draws;
-- every choosing call written after it that ends a range (IF, IFS, CHOOSE, SWITCH, LET) and draws is a plain decision
-  (plainDecision.ts) answering only with cells written in it, and there is at least one such call;
+- its call has two arguments and draws, its first answers a value by its grammar (valueGrammar.ts; one that may answer
+  a reference would lose it, read ahead as a value), and nothing written before it draws;
+- every choosing call written after it that ends a range (IF, IFS, CHOOSE, SWITCH, LET) and draws always answers one
+  of the cells written in it (drawnCellChoice.ts: IF of a drawn comparison and two cells; IFS ending in TRUE; CHOOSE of
+  RANDBETWEEN within its count; SWITCH with a default and written case values), and there is at least one such call;
 - the checks the catcher's read-ahead already passes: it stands in no argument read only when needed, no reference
   call is held back, and no OFFSET base is computed once it is held;
 - the formula is not a catcher chain (catcherRangePartner.ts), which keeps its own written-order reading;
@@ -25,8 +27,9 @@ evaluated. Anything else reads as on main.
 
 ## Left out
 
-- A drawing range choice after the catcher that is not a plain cell-choosing decision (a LET, an arm holding a value
-  or a call): the catcher's error code written beside one left unresolved reads differently, so these keep main's order.
+- A drawing range choice after the catcher that may answer no cell, fail, or answer a value, call or LET: the
+  catcher's error code written beside one left unresolved reads differently, so these keep main's order.
+- A catcher whose first argument may answer a reference (`IFERROR(IF(RAND()<0.5,1/0,A1),A1)`).
 - A catcher inside an argument read only when needed (XLOOKUP's fallback): the drawn IF beside it is still decided at
   the formula's level (#719).
 - A fallback holding an error answers its error code, not the reference (#841).
@@ -35,5 +38,5 @@ evaluated. Anything else reads as on main.
 
 - `tests/engine/test_catcherBeforeLaterChoice.ts`: the issue's rows under every scripted order answer and draw as the
   LET form; shapes outside the rule read as main.
-- Unit cases for `laterRangeChoices`.
+- Unit cases for `laterRangeChoices` and `choosesDrawnCell`.
 - Old-vs-new over generated catchers and choices beside `:` under scripted draws, compared with the LET form.

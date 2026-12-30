@@ -27,7 +27,7 @@ import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 import { isCellArray } from "./cellArray";
 import { isWrittenValue } from "./writtenValue";
-import { ANSWERS_AT, takesOwnCount, wholeCall } from "./heldDecisions";
+import { takesOwnCount, wholeCall } from "./heldDecisions";
 import { mentionsMissingSheet } from "./sheetMentions";
 import { callsTakeTheirCounts, endsBesideOneCell, isPlainDecision } from "./plainDecision";
 import { functionRegistry, isPublicBuiltIn } from "./registry";
@@ -44,6 +44,7 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { computesAnOffsetBase, heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
 import { laterRangeChoices } from "./laterRangeChoices";
+import { choosesDrawnCell } from "./drawnCellChoice";
 import { mayWriteLetBeside } from "./writtenLetEnd";
 import {
   boxHolds,
@@ -65,7 +66,6 @@ const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(
 const PLACE_HELD = "A1";
 // The bracket touches the name: `IFERROR (` is no call, so it is never read ahead (heldDecisions.ts).
 const CATCHER_CALL = /(?<![\w.$])(?:IFERROR|IFNA)\(/gi;
-const WRITTEN_CELL = /^\s*\$?[A-Z]{1,3}\$?\d+\s*$/i;
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
 
 /** A choosing call by position: where its name starts, its name and bracket as written, and whether it ends a range
@@ -191,25 +191,24 @@ function readsCallAhead(text: string, blanked: string, start: number, close: num
 }
 
 /** Whether the catcher from `start` to `close`, drawing, may be read ahead before the choosing calls written after it
- *  that end a range, which the pass decides first: nothing before it draws, every such call that draws is one
- *  `choosesCellByDraw` admits, at least one of them, it stands in no argument read only when needed, no reference call
- *  is held back and no OFFSET base is computed. Every draw after it is then taken after it. */
+ *  that end a range, which the pass decides first: its first argument answers a value by its grammar, nothing before
+ *  it draws, every such call that draws always answers one of its written cells (drawnCellChoice.ts), at least one of
+ *  them, it stands in no argument read only when needed, no reference call is held back and no OFFSET base is
+ *  computed. Every draw after it is then taken after it. */
 function readsBeforeLaterChoices(text: string, blanked: string, start: number, close: number): boolean {
-  if (answersAlikeAhead(text.slice(start, close + 1)) || !answersAlikeAhead(text.slice(0, start))) return false;
+  if (!drawsAValue(text.slice(start, close + 1)) || !answersAlikeAhead(text.slice(0, start))) return false;
   if (heldBackPositions(blanked)[start] === true || holdsHeldReferenceCall(blanked, start, close)) return false;
   if (computesAnOffsetBase(blankedLiterals(heldAround(text, { start, close }, [], PLACE_HELD)))) return false;
   const later = laterRangeChoices(blanked, close)?.map((span) => text.slice(span.start, span.close + 1));
   const drawing = later?.filter((call) => !answersAlikeAhead(call)) ?? [];
-  return drawing.length > 0 && drawing.every(choosesCellByDraw);
+  return drawing.length > 0 && drawing.every(choosesDrawnCell);
 }
 
-/** Whether `call` is a plain decision (plainDecision.ts) that answers only with one of the cells written in it, which
- *  the pass then writes in its place, so a catcher's error code read ahead beside it meets a cell as on main. */
-function choosesCellByDraw(call: string): boolean {
-  const parts = wholeCall(call);
-  if (parts === null || !isPlainDecision(parts, call)) return false;
-  const answersAt = ANSWERS_AT[parts.name];
-  return parts.args.every((arg, place) => place === 0 || answersAt?.(place, parts.args.length) !== true || WRITTEN_CELL.test(arg));
+/** Whether the catcher `call` of two arguments draws and its first answers a value, never a reference, by its grammar:
+ *  read ahead as a value, a reference it chose would be lost. */
+function drawsAValue(call: string): boolean {
+  const args = wholeCall(call)?.args ?? [];
+  return args.length === 2 && !answersAlikeAhead(call) && answersValueByGrammar(args[0] ?? "", isPublicBuiltIn);
 }
 
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
