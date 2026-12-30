@@ -11,16 +11,18 @@ import { blankedLiterals } from "./percentOperator";
 import { isBareName, writtenNames } from "./calledText";
 import { argumentHolding } from "./arrayExpression";
 import { stripOuterParens } from "./outerParens";
+import { picksOneCell } from "./oneCellArm";
 
 const READERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "IF", "IFS", "CHOOSE", "SWITCH"]);
 const CHOICES: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
 const DRAWS: ReadonlySet<string> = new Set(["RAND", "RANDBETWEEN"]);
-// A decider holding an array constant, a range, a sheet or a percent may answer a table or read another sheet.
-const UNPLAIN_DECIDER = /[{:!%]/;
+// A decider holding an array constant, a range, a sheet, a percent or a spill may answer a table or read another sheet.
+const UNPLAIN_DECIDER = /[{:!%#]/;
 // A name parted from its bracket by spaces is no call (`IF (`), which the evaluator answers with an error of its own.
 const SPACED_CALL = /[\p{L}_][\p{L}\p{N}_.]*\s+\(/u;
-const CHOICE_BEFORE_CELL = /^(.+):\$?[A-Z]{1,3}\$?\d+$/i;
-const CHOICE_AFTER_CELL = /^\$?[A-Z]{1,3}\$?\d+:(.+)$/i;
+const PAIR = 2;
+const CHOICE_BEFORE_CELL = /^(?<end>.+):(?<cell>\$?[A-Z]{1,3}\$?\d+)$/i;
+const CHOICE_AFTER_CELL = /^(?<cell>\$?[A-Z]{1,3}\$?\d+):(?<end>.+)$/i;
 
 /** An operand a call is lifted over, as arrayExpression.ts finds it. */
 export interface LiftedOperand {
@@ -56,13 +58,23 @@ export function standsAsWholeFormula(call: string, rootFormula: string | undefin
 }
 
 /** Whether `text` is an IF, IFS, CHOOSE or SWITCH, every call in it touching its bracket and given a count it takes,
- *  whose first argument draws by RAND or RANDBETWEEN alone and whose other arguments answer alike. */
+ *  whose first argument draws by RAND or RANDBETWEEN alone, whose arguments it may answer each pick one cell
+ *  (`picksOneCell`) and whose other arguments (later conditions, case values) answer alike. */
 export function isDrawnChoice(text: string, reading: ChoiceEndReading): boolean {
   const parts = wholeCall(text);
   if (parts === null || !CHOICES.has(parts.name) || SPACED_CALL.test(blankedLiterals(text))) return false;
   if (!callsTakeTheirCounts(text, reading.takesArguments)) return false;
-  const [decider = "", ...arms] = parts.args;
-  return drawsPlainly(decider) && arms.every(reading.answersAlike);
+  const [decider = "", ...rest] = parts.args;
+  const answered = (place: number): boolean => answersArgument(parts.name, place, rest.length);
+  return drawsPlainly(decider) && rest.every((arg, place) => (answered(place) ? picksOneCell(arg) : reading.answersAlike(arg)));
+}
+
+/** Whether the argument at `place` after the first of a choice `name` with `count` such arguments is one it may answer:
+ *  every one for IF and CHOOSE, IFS's values (its later conditions are not), SWITCH's results and default. */
+function answersArgument(name: string, place: number, count: number): boolean {
+  if (name === "IFS") return place % PAIR === 0;
+  if (name === "SWITCH") return place % PAIR === 1 || place === count - 1;
+  return true;
 }
 
 /** Whether `decider` calls RAND or RANDBETWEEN and nothing else, naming only cells, numbers and logicals beside. */
@@ -77,6 +89,6 @@ function drawsPlainly(decider: string): boolean {
  *  bracketed or not, nothing else written there and no space beside `:` (`IF(RAND()<2,INDEX(A1:C2,1,1)):A3`). */
 export function endsRangeBesideCell(argument: string, choice: string): boolean {
   const range = stripOuterParens(argument.trim()).trim();
-  const end = CHOICE_BEFORE_CELL.exec(range)?.[1] ?? CHOICE_AFTER_CELL.exec(range)?.[1];
-  return end !== undefined && end === end.trim() && stripOuterParens(end) === choice;
+  const { end, cell } = (CHOICE_BEFORE_CELL.exec(range) ?? CHOICE_AFTER_CELL.exec(range))?.groups ?? {};
+  return end !== undefined && cell !== undefined && picksOneCell(cell) && end === end.trim() && stripOuterParens(end) === choice;
 }
