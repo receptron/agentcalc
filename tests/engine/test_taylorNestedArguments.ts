@@ -49,6 +49,12 @@ describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
     assert.deepEqual(answerOf(`2^40*(SINH(20+x^2+${LOST}*x^3)-SINH(20+x^2+${LOST}*x^3))`, 4), [0, 0, 0, 0, 0]);
   });
 
+  it("checks a cosine by its own coefficients the loss reaches, not the sine's", () => {
+    assert.deepEqual(answerOf(`2^60*(COS(x+${LOST}*x^2)-1+0.5*x^2)`, 2), [0, 0, 0]);
+    assert.deepEqual(answerOf(`2^60*(COSH(x+${LOST}*x^2)-1-0.5*x^2)`, 2), [0, 0, 0]);
+    assert.deepEqual(answerOf(`2^60*(COS(x+${LOST}*x^2)-1+0.5*x^2)`, 3), NUM);
+  });
+
   it("keeps the refusal an earlier generation makes", () => assert.deepEqual(answerOf("2^40*(TANH(2^-370*x)+EXP(2^-555*2^-555/3.2*x^3))", 3), NUM));
 
   it("leaves a lost start, LOG and EXP's own subnormal start as they were", () => {

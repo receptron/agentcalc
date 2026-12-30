@@ -60,6 +60,8 @@ describe("lossReach: the coefficients a lost argument coefficient reaches", () =
     const rounded = expRecurrence([exact(1), ROUNDED_ZERO, exact(1)]);
     assert.deepEqual(lossReach(rounded, readsOf([exact(0), exact(1), LOST], [2]))[0], [false, false, true]);
     assert.deepEqual(lossReach(rounded, readsOf([exact(0), LOST, exact(0)], [1]))[0], [false, true, true]);
+    // A reached coefficient absorbs nothing, even one whose bound is exactly 0.
+    assert.deepEqual(lossReach(expRecurrence([exact(1), exact(0), exact(0)]), readsOf([exact(0), LOST, exact(1)], [1]))[0], [false, true, true]);
     const zeros = expRecurrence([exact(0), exact(0), exact(0)]);
     assert.deepEqual(lossReach(zeros, readsOf([exact(0), UNBOUNDED, exact(0)], [1]))[0], [false, true, true]);
     assert.deepEqual(lossReach(zeros, readsOf([exact(0), LOST, exact(0)], [1]))[0], [false, false, false]);
