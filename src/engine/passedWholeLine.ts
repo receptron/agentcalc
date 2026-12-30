@@ -1,29 +1,70 @@
 /**
  * Whether a whole-column or whole-row reference (`B:B`, `1:1`) is the reference a call written directly beside a range
- * operator passes to it, as Excel passes the whole line (`LET(x,B:B,x):B3` is `B:B:B3`). Permitted, read from the text
- * alone: the reference is an argument of the call around it, a LET whose plain reference (plainLetReference.ts) is that
- * reference, or an IFERROR or IFNA of two arguments whose first is a plain cell and whose second is that reference; and
- * the call, unbracketed, stands right against a `:` on either side. Anything else is no passed line. Pure: LET's
- * argument count check is injected.
+ * operator passes to it, as Excel passes the whole line (`LET(x,B:B,x):B3` is `B:B:B3`). Read from the formula as the
+ * engine reads it, spaces beside `:` and brackets that change nothing already dropped, as Excel reads them alike.
+ * Permitted: the reference is an argument of the call around it, a LET binding no name its grid form writes as a column (`xfd` beside `1:1`) whose plain
+ * reference (plainLetReference.ts) is that reference, or an IFERROR or IFNA of two arguments whose first is a plain cell
+ * and whose second is that reference; the call's name stands right against its bracket, as Excel calls a function only
+ * then; and the call stands right against a `:` on either side. Anything else is no passed line. Pure: LET's argument
+ * count check is injected.
  */
 
 import { isPlainCell, plainLetReference, type TakesLetArguments } from "./plainLetReference";
-import { closingBracket } from "./referenceCalls";
+import { closingBrackets } from "./referenceCalls";
 import { callParts } from "./unionCalls";
+import { codeUnits } from "./codeUnits";
+import { EXCEL_COLUMNS } from "./excelGrid";
+import { indexToColumn } from "./parser";
 
 const RANGE_OPERATOR = ":";
 const PASSING_CALL_BEFORE = /(?<![\w.$!])(LET|IFERROR|IFNA)$/i;
+// The longest passing name, and the character before it the name must not run on from.
+const NAME_WINDOW = "IFERROR".length + 1;
+const NAMES_PASSING_CALL = /(?:LET|IFERROR|IFNA)\(/i;
+const COLUMN_SPELLING = /^[A-Z]{1,3}$/;
+const SHEET_MARK = "!";
+const FIRST_COLUMN = "A";
 const FALLBACK_ARGUMENTS = 2;
+const ARGUMENTS_PER_BINDING = 2;
 
-/** Where the bracket opened before `at` in `code` that nothing before `at` closes stands, or -1 at the top. */
-function enclosingOpen(code: string, at: number): number {
-  const depth = { value: 0 };
-  const open = [...code.slice(0, at)].reverse().findIndex((char) => {
-    if (char === ")") depth.value += 1;
-    if (char === "(") depth.value -= 1;
-    return depth.value < 0;
+/** For text holding no literal, where each `(` closes and which `(` encloses each position (-1 at the top). */
+export interface Brackets {
+  closes: readonly number[];
+  enclosing: readonly number[];
+}
+
+/** `code`'s brackets, read in one pass; null where no passing call is named in it, so nothing there can pass. */
+export function passingBrackets(code: string): Brackets | null {
+  if (!NAMES_PASSING_CALL.test(code)) return null;
+  return { closes: closingBrackets(code), enclosing: enclosingOpens(code) };
+}
+
+/** Which `(` encloses each position of `code`, -1 at the top. */
+function enclosingOpens(code: string): number[] {
+  const open: number[] = [];
+  return codeUnits(code).map((char, at) => {
+    const around = open.at(-1) ?? -1;
+    if (char === "(") open.push(at);
+    if (char === ")") open.pop();
+    return around;
   });
-  return open === -1 ? -1 : at - 1 - open;
+}
+
+/** The columns the whole reference `reference` names once written out to the grid (`B:C` as `B1:C1048576`, a row as
+ *  `A1:XFD1`), upper-cased. */
+function gridColumns(reference: string): string[] {
+  const ends = reference
+    .slice(reference.lastIndexOf(SHEET_MARK) + 1)
+    .replaceAll("$", "")
+    .toUpperCase()
+    .split(":");
+  return ends.every((end) => COLUMN_SPELLING.test(end)) ? ends : [FIRST_COLUMN, indexToColumn(EXCEL_COLUMNS - 1)];
+}
+
+/** Whether the LET call's `args` bind a name the grid form of `reference` writes as a column, which would read as it. */
+function bindsGridColumn(args: readonly string[], reference: string): boolean {
+  const columns = gridColumns(reference);
+  return args.slice(0, -1).some((arg, at) => at % ARGUMENTS_PER_BINDING === 0 && columns.includes(arg.trim().toUpperCase()));
 }
 
 /** Whether the call `call` passes the reference `reference` it holds as an argument. */
@@ -31,17 +72,17 @@ function passes(call: string, reference: string, takesLetArguments: TakesLetArgu
   const parts = callParts(call);
   if (parts === null) return false;
   const written = reference.toUpperCase();
-  if (parts.name === "LET") return plainLetReference(call, takesLetArguments)?.trim().toUpperCase() === written;
+  if (parts.name === "LET") return !bindsGridColumn(parts.args, reference) && plainLetReference(call, takesLetArguments)?.trim().toUpperCase() === written;
   const [first = "", second = ""] = parts.args;
   return parts.args.length === FALLBACK_ARGUMENTS && isPlainCell(first) && second.trim().toUpperCase() === written;
 }
 
-/** Whether the whole reference at `start` to `end` of `code`, text holding no literal, is passed by the call around it
- *  to a range operator written right against that call. */
-export function passedBesideRange(code: string, start: number, end: number, takesLetArguments: TakesLetArguments): boolean {
-  const open = enclosingOpen(code, start);
-  const name = open === -1 ? null : PASSING_CALL_BEFORE.exec(code.slice(0, open));
-  const close = open === -1 ? -1 : closingBracket(code, open);
+/** Whether the whole reference at `start` to `end` of `code`, text holding no literal whose `brackets` are read, is
+ *  passed by the call around it to a range operator written right against that call. */
+export function passedBesideRange(code: string, start: number, end: number, brackets: Brackets, takesLetArguments: TakesLetArguments): boolean {
+  const open = brackets.enclosing[start] ?? -1;
+  const name = open === -1 ? null : PASSING_CALL_BEFORE.exec(code.slice(Math.max(0, open - NAME_WINDOW), open));
+  const close = open === -1 ? -1 : (brackets.closes[open] ?? -1);
   if (name === null || close === -1) return false;
   const callStart = open - (name[1] ?? "").length;
   const besideRange = code[callStart - 1] === RANGE_OPERATOR || code[close + 1] === RANGE_OPERATOR;

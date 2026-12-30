@@ -13,7 +13,8 @@ import { columnToIndex, indexToColumn } from "./parser";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
 import { readsGridSize } from "./gridSizedReading";
-import { passedBesideRange } from "./passedWholeLine";
+import { passedBesideRange, passingBrackets } from "./passedWholeLine";
+import { isTooLargeToLayOut } from "./functions/completeRows";
 import type { TakesLetArguments } from "./plainLetReference";
 
 /** How far a sheet's data reaches: the number of rows, and the longest row's length. */
@@ -69,7 +70,17 @@ export interface PassedLines {
   permits: (bounded: string) => boolean;
 }
 
-const NO_PASSED_LINES: PassedLines = { takesLetArguments: () => false, permits: () => false };
+export const NO_PASSED_LINES: PassedLines = { takesLetArguments: () => false, permits: () => false };
+
+/** Whether `start` to `end` of the text read is a whole reference a call passes to a range operator. */
+type PassedAt = (start: number, end: number) => boolean;
+
+/** Whether a whole line spanning `count` columns (`byColumns`) or rows lays out within the engine's cap: one past it
+ *  is refused for its size wherever it is read cell by cell, so it is never written out to the grid here. */
+const lineLaysOut = (count: number, byColumns: boolean): boolean =>
+  !(byColumns ? isTooLargeToLayOut(EXCEL_ROWS, count) : isTooLargeToLayOut(count, EXCEL_COLUMNS));
+
+const spanOf = ([first, last]: [string, string], place: (end: string) => number): number => Math.abs(place(last) - place(first)) + 1;
 
 /** The size every whole reference of one formula is bounded to: its tallest sheet's rows for a
  *  whole column, its widest sheet's columns for a whole row. Excel's whole references all span the
@@ -79,7 +90,7 @@ interface CommonSize {
   columns: number;
 }
 
-const referenceOf = (match: RegExpMatchArray, text: string, takesLetArguments: TakesLetArguments): WholeReference => {
+const referenceOf = (match: RegExpMatchArray, text: string, passedAt: PassedAt | null): WholeReference => {
   const [whole, quotedSheet, plainSheet, firstColumn, lastColumn, firstRow, lastRow] = match;
   const start = match.index ?? 0;
   const columns = firstColumn && lastColumn ? inOrder([firstColumn, lastColumn], columnToIndex) : undefined;
@@ -91,7 +102,10 @@ const referenceOf = (match: RegExpMatchArray, text: string, takesLetArguments: T
     columns,
     rows,
     readsGrid: readsGridSize(text.slice(0, start), text.slice(start + whole.length), axis),
-    passed: passedBesideRange(text, start, start + whole.length, takesLetArguments),
+    passed:
+      passedAt !== null &&
+      lineLaysOut(spanOf(columns ?? rows ?? ["1", "1"], columns ? columnToIndex : Number), columns !== undefined) &&
+      passedAt(start, start + whole.length),
   };
 };
 
@@ -143,16 +157,26 @@ const GRID_LINE = new RegExp(
 export function gridLinesBounded(text: string, bound: (whole: string) => string): string {
   return text.replace(GRID_LINE, (...match: (string | undefined)[]) => {
     const [written = "", prefix = "", , , firstColumn, lastColumn, firstRow, lastRow] = match;
-    const whole = firstColumn !== undefined && lastColumn !== undefined ? `${firstColumn}:${lastColumn}` : `${firstRow}:${lastRow}`;
-    const bounded = bound(`${prefix}${whole}`);
-    return bounded === `${prefix}${whole}` ? written : bounded;
+    const byColumns = firstColumn !== undefined && lastColumn !== undefined;
+    const ends: [string, string] = byColumns ? [firstColumn, lastColumn] : [firstRow ?? "", lastRow ?? ""];
+    if (!lineLaysOut(spanOf(ends, byColumns ? columnToIndex : Number), byColumns)) return written;
+    const bounded = bound(`${prefix}${ends.join(":")}`);
+    return bounded === `${prefix}${ends.join(":")}` ? written : bounded;
   });
 }
 
 const outsideLiterals = (index: number): boolean => index % 2 === 0;
 
-const wholeReferencesIn = (code: string, takesLetArguments: TakesLetArguments): WholeReference[] =>
-  [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code, takesLetArguments));
+/** How `code` tells a passed whole reference, its brackets read once; null where `lines` passes none or no call there may. */
+function passedIn(code: string, lines: PassedLines): PassedAt | null {
+  const brackets = lines === NO_PASSED_LINES ? null : passingBrackets(code);
+  return brackets === null ? null : (start, end) => passedBesideRange(code, start, end, brackets, lines.takesLetArguments);
+}
+
+const wholeReferencesIn = (code: string, lines: PassedLines): WholeReference[] => {
+  const passedAt = passedIn(code, lines);
+  return [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code, passedAt));
+};
 
 /** `references` with each passed one read from the grid's size, when any is, every other is read from it too, and
  *  `permits` admits `bounded`: a line bounded to the data beside one spanning the grid would pair with it no longer. */
@@ -180,7 +204,7 @@ export function boundWholeReferences(formula: string, extentOf: ExtentOf, lines:
   // Splitting on the literal pattern keeps each literal at an odd index, with "" inside one. A
   // quote that never closes runs to the end, so text after it is never read as a reference.
   const parts = formula.split(/("(?:[^"]|"")*(?:"|$))/);
-  const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part, lines.takesLetArguments) : []));
+  const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part, lines) : []));
   // Read in the order written, as reading an extent may settle a table spilled into the reference.
   const extents = references.map((reference) => extentFor(reference, extentOf));
   const bounded = boundedParts(parts, references, extents);

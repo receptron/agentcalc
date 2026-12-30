@@ -6,7 +6,7 @@ import { callsBack, writesDrawingName, writesOnlyPlainNames } from "./chosenRang
 import { REGISTERED_BUILT_INS } from "./registeredBuiltIns";
 import { functionRegistry } from "./registry";
 import { takesLetArguments } from "./answeredReferences";
-import type { PassedLines } from "./wholeReferences";
+import { NO_PASSED_LINES, type PassedLines } from "./wholeReferences";
 
 // A database function evaluates its criteria cells' formulas once per record, out of sight of the cell's formula.
 const CHAIN_NAMES = { isBuiltIn: REGISTERED_BUILT_INS.isBuiltIn, isFunction: (name: string): boolean => functionRegistry.get(name) !== undefined };
@@ -17,10 +17,14 @@ const CHAIN_NAMES = { isBuiltIn: REGISTERED_BUILT_INS.isBuiltIn, isFunction: (na
 export const answersAlikeEachTime = (text: string): boolean =>
   evaluatesAlike(text, CHAIN_NAMES.isBuiltIn) && !writesDrawingName(text) && writesOnlyPlainNames(text, CHAIN_NAMES);
 
+// INDIRECT writes a whole reference from text, bounded only once it is read, beside one written out here.
+const NAMES_INDIRECT = /(?<![\w.])INDIRECT\s*\(/i;
+
 /** How a cell's formula reads a whole reference a call passes to a range operator (passedWholeLine.ts): out to the
  *  whole grid only where the formula as written names no defined name or table (`writtenSource` is null where it does)
- *  and, bounded, answers alike each time and calls nothing back, so one passed line is read once, one way. */
-export const passedLinesFor = (writtenSource: string | null): PassedLines => ({
-  takesLetArguments,
-  permits: (bounded) => writtenSource !== null && answersAlikeEachTime(bounded) && !callsBack(bounded),
-});
+ *  and, bounded, answers alike each time, calls nothing back and calls no INDIRECT, so one passed line is read once,
+ *  one way, and every other line is one the bounding sees. */
+export const passedLinesFor = (writtenSource: string | null): PassedLines =>
+  writtenSource === null
+    ? NO_PASSED_LINES
+    : { takesLetArguments, permits: (bounded) => answersAlikeEachTime(bounded) && !callsBack(bounded) && !NAMES_INDIRECT.test(bounded) };

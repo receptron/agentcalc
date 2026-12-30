@@ -5,7 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { passedBesideRange } from "../../src/engine/passedWholeLine.ts";
+import { passedBesideRange, passingBrackets } from "../../src/engine/passedWholeLine.ts";
+import { gridLinesBounded } from "../../src/engine/wholeReferences.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
@@ -43,7 +44,8 @@ const expectPairs = (pairs: readonly (readonly [string, string])[], where: strin
 const takesLet = (count: number): boolean => count >= 3 && count % 2 === 1;
 const passedIn = (code: string, reference: string): boolean => {
   const start = code.indexOf(reference);
-  return passedBesideRange(code, start, start + reference.length, takesLet);
+  const brackets = passingBrackets(code);
+  return brackets !== null && passedBesideRange(code, start, start + reference.length, brackets, takesLet);
 };
 
 describe("passedBesideRange", () => {
@@ -55,6 +57,7 @@ describe("passedBesideRange", () => {
       ["ROWS(IFERROR(A2,B:B):B3)", "B:B"],
       ["ROWS(B3:IFNA(Data!A1,2:3))", "2:3"],
       ["LET(x,B:B,x):LET(y,C:C,y)", "C:C"],
+      ["ROWS(LET(𠮷,B:B,𠮷):B3)", "B:B"],
     ].forEach(([code = "", reference = ""]) => assert.equal(passedIn(code, reference), true, code));
   });
 
@@ -62,6 +65,9 @@ describe("passedBesideRange", () => {
     [
       ["ROWS(LET(x,B:B,x))", "B:B"],
       ["ROWS((LET(x,B:B,x)):B3)", "B:B"],
+      ["ROWS(LET (x,B:B,x):B3)", "B:B"],
+      ["COLUMNS(LET(xfd,B1,1:1):B3)", "1:1"],
+      ["ROWS(LET(b,B:B,b):B3)", "B:B"],
       ["ROWS(LET(x,B:B,x)+0:B3)", "B:B"],
       ["ROWS(LET(x,B:B,SUM(x)):B3)", "B:B"],
       ["ROWS(LET(x,SUM(B:B),x):B3)", "B:B"],
@@ -95,6 +101,13 @@ describe(`a whole line passed beside a range operator (seed ${baseSeed})`, () =>
     expectPairs(pairs, `seed ${baseSeed}`);
   });
 
+  it("answers as Excel where the engine drops a space or brackets beside the range operator, and through IFNA", () => {
+    assert.deepEqual(
+      answers(["=ROWS((LET(x,B:B,x)):B3)", "=ROWS(LET(x,B:B,x) :B3)", "=ROWS(IFNA(A2,C:C):B3)", "=COLUMNS(B3:IFNA(A2,1:1))", "=ROWS(LET(𠮷,B:B,𠮷):B3)"]),
+      [1048576, 1048576, 1048576, 16384, 1048576],
+    );
+  });
+
   it("answers the issue's cases", () => {
     assert.deepEqual(
       answers(["=ROWS(LET(x,B:B,x):B3)", "=COLUMNS(LET(x,1:1,x):B3)", "=ROWS(IFERROR(A2,B:B):B3)", "=ROWS(IFERROR(A1,B:B):B3)"]),
@@ -122,7 +135,39 @@ describe("a whole line passed where the formula is not permitted", () => {
     assert.deepEqual(answers(formulas), [rows + 2, 6, 6, 6]);
   });
 
+  it("is read as on main where INDIRECT writes a line, a LET binds a column the line writes, or the line is past the layout cap", () => {
+    const [rows, columns] = [SHEET.length + 4, Math.max(...SHEET.map((row) => row.length))];
+    const formulas = ['=SUMPRODUCT(LET(x,B:B,x):B3,INDIRECT("B:B"))', "=COLUMNS(LET(xfd,B1,1:1):B3)", "=ROWS(LET(b,B:B,b):B3)", "=ROWS(LET(x,B:EZ,x):B3)"];
+    assert.deepEqual(answers(formulas), [35, columns, rows, rows]);
+  });
+
+  it("keeps an explicit range past the layout cap refused for its size", () => {
+    assert.deepEqual(answers(["=ROWS(LET(x,B1:EZ1048576,x):B3)", "=ROWS(IFNA(A2,B1:EZ1048576):B3)"]), ["#NUM!", "#NUM!"]);
+  });
+
   it("is read as on main for a catcher whose first argument is calculated", () => {
     assert.deepEqual(answers(["=ROWS(IFERROR(NA(),B:B):B3)", "=ROWS(IFNA(1/0,B:B):B3)"]), [SHEET.length + 2, "#DIV/0!"]);
+  });
+});
+
+describe("gridLinesBounded", () => {
+  const bound = (whole: string): string => `<${whole}>`;
+
+  it("bounds each column or row written out to the grid as the whole line it spans", () => {
+    assert.equal(gridLinesBounded("LET(x,B1:C1048576,y,x,y)", bound), "LET(x,<B:C>,y,x,y)");
+    assert.equal(gridLinesBounded("Data!A2:XFD3+'My S'!A1:XFD1", bound), "<Data!2:3>+<'My S'!1:1>");
+  });
+
+  it("leaves a range short of the grid, one glued to another operand, and one past the layout cap as written", () => {
+    assert.equal(gridLinesBounded("B1:B1048575+A1:XFE1", bound), "B1:B1048575+A1:XFE1");
+    assert.equal(gridLinesBounded("B1:B1048576:C3", bound), "B1:B1048576:C3");
+    assert.equal(gridLinesBounded("B1:EZ1048576+A1:XFD9000", bound), "B1:EZ1048576+A1:XFD9000");
+  });
+
+  it("leaves a line the bounding leaves as written, as a missing sheet's is", () => {
+    assert.equal(
+      gridLinesBounded("Gone!B1:B1048576", (whole) => whole),
+      "Gone!B1:B1048576",
+    );
   });
 });
