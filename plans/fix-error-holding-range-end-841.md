@@ -47,7 +47,8 @@ already chosen to read the argument as one value: a drawing sibling (`SUM(…,RA
 SUMIF, COUNTIF or a lifted call. Rather than patch reader by reader, the error agreement is granted only under one
 permit, decided from the cell's own formula as written (`errorPassingPermit.ts`, fed as `passesErrors`): the range is
 the whole formula or a whole argument of a plain reader held by no other call (`endsBesideOneCell`, the same test the
-written-LET permit uses), and the formula around the call draws, samples, reads the clock and calls back nothing and
+written-LET permit uses), the formula holds no other range end beside a call (round 13: two ends each
+hiding only itself could be decided apart), and the formula around the call draws, samples, reads the clock and calls back nothing and
 writes no name but a called built-in (database functions excluded), a cell, a number or a logical (the #995 scans).
 Without the permit every path reads as on main. `CHAIN_NAMES` moved to `chainNames.ts` so `choiceRanges.ts` can share
 it without importing `functions/chosenArgument.ts`.

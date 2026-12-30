@@ -12,7 +12,7 @@ describe("passesErrorsAround", () => {
     );
   });
 
-  it("refuses no range in place, a draw, a clock read, a callback, a database function, an unknown name or a `$`", () => {
+  it("refuses no range in place, another range end beside a call, a draw, a clock read, a callback, a database function, an unknown name or a `$`", () => {
     assert.equal(passesErrorsAround(null), false);
     [
       "COUNT(A1:A5,RAND())",
@@ -23,6 +23,8 @@ describe("passesErrorsAround", () => {
       "COUNT(A1:A5,DSUM(B1:B2,1,C1:C2))",
       "COUNT(A1:A5,D)",
       "COUNT(A1:A5,$B$1)",
+      "COUNT(A1:A5,A1:LET(x,A3,x))",
+      "ROWS(A1:A2)+ROWS(A1:IFERROR(A4,A4))",
     ].forEach((around) => assert.equal(passesErrorsAround(around), false, around));
   });
 });

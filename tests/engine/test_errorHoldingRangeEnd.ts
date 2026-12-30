@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { valueBelow } from "./formulaAnswers.ts";
+import { spilledBlockBeside, valueBelow } from "./formulaAnswers.ts";
 import { engineValues } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -49,6 +49,13 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
       ["=COUNT(LET(x,B3,x):A5,1)", "=COUNT(B3:A5,1)"],
       ["=ROWS(LET(x,B3,x):A5)*1", "=ROWS(B3:A5)*1"],
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
+  });
+
+  it("spills a whole-formula range as the range written", () => {
+    const rows: StoredCellValue[][] = [[1], [2], ["=1/0"], ["=NA()"]];
+    ["=A1:LET(x,A3,x)", "=IFNA(A3,A1):A1", "=IFERROR(A4,A3):A1"].forEach((formula) =>
+      assert.deepEqual(spilledBlockBeside(formula, rows), spilledBlockBeside("=A1:A3", rows), formula),
+    );
   });
 
   it("reads a calculated first argument's caught fallback holding an error as before, beside a drawing argument too", () => {
@@ -133,6 +140,13 @@ describe("a reference holding an error beside `:` where the cell's formula does 
     assert.equal(shownBelow("=COUNT(LET(x,B3,x):A5,RAND())"), 1);
     assert.equal(countWithName("=COUNT(LET(x,B3,x):A5,D)"), 1);
     assert.equal(countWithName("=COUNT(B3:A5,D)"), 4);
+  });
+
+  it("reads as before where the formula holds another range end beside a call, each end decided alike", () => {
+    const errorAtA3: StoredCellValue[][] = [[1], [2], ["=1/0"], ["=NA()"]];
+    assert.equal(shownBelow("=COUNT(A1:IFNA(A3,$A$1),A1:LET(x,A3,x))", errorAtA3), 0);
+    assert.equal(shownBelow("=COUNT(A1:IFNA(A3,RAND()),A1:LET(x,A3,x))", errorAtA3), 0);
+    assert.equal(shownBelow("=ROWS(A1:IFNA(A3,RAND()))+ROWS(A1:IFERROR(A4,A4))", errorAtA3), "#DIV/0!");
   });
 
   it("keeps answers a reader around a choice reads as one value, as before (#992's shapes)", () => {

@@ -82,6 +82,12 @@ describe("a catcher with a drawn first argument as a range end", () => {
         assert.equal(shown(valueBelow([[stored], [2]], formula)), "#NUM!", `${formula} over ${stored}`),
       ),
     );
+    // SUM reads the written range's past-doubles cell as #NUM! too; ROWS tells the refusal apart from a pass.
+    [Infinity, Number.NaN].forEach((stored) =>
+      ["=ROWS(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)", "=ROWS(IFERROR(RANDBETWEEN(1,1)/0,A1:A1):A2)"].forEach((formula) =>
+        assert.equal(shown(valueBelow([[stored], [2]], formula)), "#NUM!", `${formula} over ${stored}`),
+      ),
+    );
   });
 
   it("draws in an argument read only when needed only where that argument is read", () => {
