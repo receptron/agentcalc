@@ -33,7 +33,7 @@ Each only declines an optimisation, so answers were the ones the extra draws giv
 ## Verification
 
 - `tests/engine/test_fixedRowDrawVetoes.ts`: the predicate in both directions; the issue's formulas and the union
-  probe's forms read once through the engine; a binding naming an earlier name still declines; generated columns
+  probe's forms read once through the engine; a drawing binding naming an earlier name beside such a cell still declines; the decisions and leading draw `decisionSpans` holds beside `LHS$1` are the ones it holds beside `LHS1`, more than beside the sampler named; generated columns
   (`LET`, `LHS`, either case, `$` before or not) and rows across the grid in each shape answer and draw as the
   relative-row form. Each fix site restored to main's code alone turns the suite red.
 - Differential run of main's three modules beside the new ones over generated texts (`namesDrawOrLet` under both quote

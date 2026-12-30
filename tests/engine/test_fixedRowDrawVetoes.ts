@@ -4,6 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isFixedRowColumnAt, runsOutsideFixedRowCells } from "../../src/engine/fixedRowColumn.ts";
+import { decisionReader } from "../../src/engine/decisionReader.ts";
+import { decisionSpans } from "../../src/engine/heldDecisions.ts";
 import { EXCEL_ROWS } from "../../src/engine/excelGrid.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -18,6 +20,9 @@ const GRID = [
 
 /** Whether the run written from `from`, with `before` ahead of it, is a fixed-row cell's column. */
 const columnAfter = ([before, from]: readonly [string, string]): boolean => isFixedRowColumnAt(`${before}${from}`, before.length);
+
+/** The text of each span `decisionSpans` holds in `formula`, in order. */
+const spanTexts = (formula: string): string[] => decisionSpans(formula, decisionReader(["S"])).map(({ start, end }) => formula.slice(start, end));
 
 /** What `formula` answers below `rows` while RAND answers DRAWS in turn, and how many draws it took. */
 const drawnBelow = (rows: readonly (readonly number[])[], formula: string): { answer: CellValue; draws: number } =>
@@ -87,8 +92,17 @@ describe("a fixed-row cell spelled as LET, a sampler or an earlier LET name", ()
     });
   });
 
-  it("still declines where a binding reads an earlier name", () => {
-    assert.deepEqual(drawnBelow(GRID, "=SUM(LET(a,B1,r,a+A$1,v,RAND(),IF(TRUE,v,(A1,B1))))"), { answer: 0.8, draws: 2 });
+  it("still declines where a drawing binding reads an earlier name beside such a cell", () => {
+    assert.equal(drawnBelow(GRID, "=SUM(LET(a,B1,v,RANDBETWEEN(1,A$1+a),IF(TRUE,v,(A1,B1))))").draws, 2);
+    assert.equal(drawnBelow(GRID, "=SUM(LET(a,B1,v,RANDBETWEEN(1,A$1+2),IF(TRUE,v,(A1,B1))))").draws, 1);
+  });
+
+  it("holds the decisions and leading draw the relative-row form holds, where the sampler named holds fewer", () => {
+    ["SUM(RAND(),IF(RAND()<0.5,A1,A2),#)", "SUM(ISBLANK(IF(RAND()<2,A11,NOW())),#)"].forEach((shape) => {
+      const [fixed, relative, named] = ["LHS$1", "LHS1", "LHS"].map((cell) => spanTexts(shape.replace("#", cell)));
+      assert.deepEqual(fixed, relative, shape);
+      assert.ok((named?.length ?? 0) < (relative?.length ?? 0), shape);
+    });
   });
 });
 
