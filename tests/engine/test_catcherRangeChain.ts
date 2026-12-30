@@ -297,6 +297,15 @@ describe("the order a permitted chain draws and reads the clock in", () => {
     assert.deepEqual(drawn(formula, [[1], [""], [""], [5]]), { answer: "#VALUE!", draws: 2 });
   });
 
+  it("reads a clock after a draw in one first argument, in written order", () => {
+    ["NOW", "TODAY"].forEach((clock) => {
+      const formula = `=SUM(IFERROR(RAND()+1/(${clock}()-46000),A1):IFERROR(1/(RAND()-0.7),A4))`;
+      const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
+      assert.deepEqual(seen, { answer: { answer: 6, calls: ["RAND", clock, "RAND"] }, draws: 2 }, clock);
+      assert.equal(drawn(`=SUM(IFERROR(0.4+1/(${CLOCK}-46000),A1):IFERROR(1/(0.7-0.7),A4))`).answer, 6);
+    });
+  });
+
   it("reads as before where a call that fails stands before a clock read", () => {
     const formula = "=SUM(IFERROR(RAND()+NA()*NOW(),A1):IFERROR(1/(NOW()-46000),A4))";
     const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
