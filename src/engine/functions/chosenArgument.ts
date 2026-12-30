@@ -230,6 +230,13 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
 export const chainReadingFor = (arg: string, context: FunctionContext): FunctionContext =>
   context.readsChosenRangeChains === true && !answersAlikeEachTime(arg) ? { ...context, readsChosenRangeChains: false } : context;
 
+/** Whether the cell's whole formula as handed to the evaluator answers alike each time: a draw anywhere in it, even in a
+ *  sibling argument, lifts the calls around it and decides each choice again, so only a formula with none reads a chain. */
+const cellFormulaAnswersAlike = (context: FunctionContext): boolean => {
+  const cellFormula = context.evaluatorContext?.rootFormula;
+  return cellFormula !== undefined && answersAlikeEachTime(cellFormula);
+};
+
 /** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
  *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a permitted
  *  reader resolves it (chosenRangeChainReaders.ts), and only for an argument answering alike each time: a probe ahead of
@@ -237,6 +244,7 @@ export const chainReadingFor = (arg: string, context: FunctionContext): Function
 export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const reading = chosenOf(arg, context);
   if (reading?.kind !== "argument" || context.readsChosenRangeChains !== true || !answersAlikeEachTime(arg)) return reading;
+  if (!cellFormulaAnswersAlike(context)) return reading;
   // A context built from an evaluator's (a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
   const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));

@@ -8,6 +8,7 @@ import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts"
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 // A1 = 1, A2 = 2, A3 = 7: the issue's sheet. The formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [2], [7]];
@@ -19,6 +20,13 @@ const NA_ROWS: StoredCellValue[][] = [[1], [2], ["=NA()"]];
 const EMPTY_TEXT_ROWS: StoredCellValue[][] = [[1], ['=""'], [7]];
 const NESTED_TOTAL_ROWS: StoredCellValue[][] = [[1], ["=SUBTOTAL(9,A1)"], [7]];
 const NA_MIDDLE_ROWS: StoredCellValue[][] = [[1], ["=NA()"], [7]];
+
+/** What `formula` answers in A4 below ROWS, with the workbook name D referring to `refersTo`. */
+const belowWithName = (formula: string, refersTo: string): CellValue => {
+  const data = [...ROWS.map((row) => row.map((v) => ({ v }))), [{ v: formula }]];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names: [{ name: "D", scope: "workbook", refersTo }] }]);
+  return shown(sheet?.data[3]?.[0] ?? null);
+};
 
 /** The answer's error code, or the answer itself. */
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
@@ -165,5 +173,26 @@ describe("a chosen range chain left as on main for other arguments and readers",
       ["=SUM(IF(TRUE,A1:IFERROR(A3,A2),1))", "=SUM(IF(TRUE,A1:A2,1))"],
       ["=SUM(IF(TRUE,A1:IFNA(A3,A2),1))", "=SUM(IF(TRUE,A1:A2,1))"],
     ]);
+  });
+});
+
+describe("a chosen range chain in a formula that draws anywhere", () => {
+  // A draw in a sibling argument lifts the call and decides it again, so the chain is read as on main, draws and all.
+  it("reads the chain as on main, with main's draws", () => {
+    const counted = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.2, 0.8], () => shown(valueBelow(ROWS, formula)));
+    assert.deepEqual(counted("=SUM(IF(RAND()<0.5,1,A1):A1,LET(y,1,IFERROR(A1,A1):IFNA(A3,A3)))"), { answer: "#VALUE!", draws: 2 });
+    assert.deepEqual(counted("=SUM(LET(y,1,IFERROR(A1,A1):IFNA(A3,A3)),IF(RAND()<0.5,1,A1):A1)"), { answer: "#VALUE!", draws: 2 });
+    assert.deepEqual(counted("=COUNT(IF(RAND()<0.5,1,A1):A1,LET(y,1,IFERROR(A1,A1):IFNA(A3,A3)))"), { answer: 1, draws: 2 });
+    assert.deepEqual(counted("=SUM(RAND(),IF(TRUE,A1:IFERROR(A3,A3),1))"), { answer: "#VALUE!", draws: 1 });
+  });
+
+  // A defined name written in leaves no formula as written to scan, so nothing in it is read as a chain.
+  it("reads the chain as on main in a formula with a defined name written in", () => {
+    const named = "=SUM(D,IF(TRUE,A1:IFERROR(A3,A3),1))";
+    assert.deepEqual(
+      withScriptedDraws([0.2, 0.8], () => belowWithName(named, "=RAND()")),
+      { answer: "#VALUE!", draws: 1 },
+    );
+    assert.equal(belowWithName(named, "=1"), "#VALUE!");
   });
 });

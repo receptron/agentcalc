@@ -35,6 +35,9 @@ sampling or clock name anywhere outside its literals (`writesDrawingName`), and 
 not call than a logical, or a cell, a sheet, a number or a LET- or LAMBDA-bound name that no function answers to
 (`writesOnlyPlainNames`: a function handed by name may answer anew, however it is spelled or bound), decided once on the whole
 argument the reader was handed and kept for every choice inside it (`chainReadingFor`) (`aggregateChosenOf`, chosenArgument.ts).
+The cell's whole formula as handed to the evaluator (`rootFormula`) must answer alike each time by the same scans
+(`cellFormulaAnswersAlike`): a formula with a draw, a sampler or the clock anywhere, a sibling argument included, or
+with a defined name written in (no formula as written to scan), reads every chain as on main.
 The evaluator marks the context of a permitted function it calls (`readsChosenRangeChains`); a function handing its
 context to another (SUBTOTAL, AGGREGATE) keeps its own mark. `chosenOf` itself, and so every probe of an argument
 ahead of its call (`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.
@@ -45,10 +48,12 @@ never read (an XLOOKUP or FILTER fallback, ISOMITTED, an argument after an earli
 count). Resolved there, the chain read its end early, and a formula's own cell read that way failed as circular where
 the written range does not (the review found this rule broken repeatedly, so it was inverted to what is permitted).
 
-An argument that draws or reads the clock reads as on main: a call lifted over the aggregate
+A formula that draws or reads the clock anywhere reads as on main: a call lifted over the aggregate
 (`SUM(IF(RAND()<0.5,…),1)+A1:A2`) evaluates it once per element, deciding the choice again each time, so a resolved
 chain would add up the answers of two decisions where the written range takes one. Main repeats the decision there for a
-`LET(x,A1:A3,x)` answer too (#1000).
+`LET(x,A1:A3,x)` answer too (#1000). Deciding this per argument left a sibling's draw to lift the call and decide
+the chain's choice again (`SUM(IF(RAND()<0.5,1,A1):A1,LET(y,1,IFERROR(A1,A1):IFNA(A3,A3)))`), so it is decided once
+on the cell's formula, as #1002 decides a drawing pick ahead.
 
 Every other reader reads as on main. Each reader left out does more than read its arguments' cells in order: SUBTOTAL
 and AGGREGATE filter nested totals and hidden rows from references they recognise by text, the A functions count a
