@@ -31,7 +31,7 @@ A call lifted over a one-cell array answers its first cell as a value, as every 
 criteria, a cell) has always received it. That it was an array in Excel is noted for the operand reading it
 (`oneCellLiftNotes.ts`, its depth counted where `evaluateNamed` opens an evaluation): the note is taken only at the operand formula's own depth, so a call inside an aggregate
 (`SUM(INDEX(A3:A3,{0}))`) does not make the aggregate an array. A call answering one cell over a range beside a
-one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. Outside a shape-keeping read a call operand is read as
+one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. So is a call answered through a rewrite of itself, which is evaluated a level deeper (`relayedToSameCall`), a held draw, or a blank element. Outside a shape-keeping read a call operand is read as
 it always was, and is an array where it answered a table or its call was noted; only a call `keepsOneCellAnswer`
 names (SORT, SEQUENCE, a slice of an array, LET) is read with its shape kept. A one-cell error is no array.
 Three earlier forms failed review: reading every operand with its shape kept took a lookup's lift over a one-cell

@@ -193,4 +193,21 @@ describe("a call lifted over a one-cell array beside ranges (#979)", () => {
     });
     assert.deepEqual(columnC("=SEQUENCE(ABS(A3:A3))"), [1, 2, 3]);
   });
+
+  it("keeps the lift where the call answers through a rewrite, a held draw or a blank element", () => {
+    const operands = [
+      ["IFERROR({2},INDEX(A3,1))", [1, null, null]],
+      ["MATCH({3},A1:A3,0+0)", [1, null, null]],
+      ["ABS(RANDARRAY(1,1,2,2,TRUE)+0)", [1, null, null]],
+      ["INDEX(B1:B2,{1})+2", [1, null, null]],
+      ["IFERROR(2,INDEX(A3,1))", [1, 2, null]],
+      ["SUM(ABS({2}))", [1, 2, null]],
+      ["ABS(RANDBETWEEN(2,2)+0)", [1, 2, null]],
+      ["INDEX(B1:B2,1)+2", [1, 2, null]],
+    ] as const;
+    operands.forEach(([operand, answer]) => {
+      assert.deepEqual(columnC(`=SEQUENCE(${operand})`), answer, operand);
+      assert.deepEqual(columnC(`=LET(h,${operand},SEQUENCE(h))`), answer, operand);
+    });
+  });
 });

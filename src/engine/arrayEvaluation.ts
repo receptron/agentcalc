@@ -300,7 +300,7 @@ export function evaluateCallOverArrays(
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
   if (hasRange || !isSingle || keepsOneCell(tables, context))
     return answeredOverTables(evaluateOverTables(call, operands, tables, context, answersBlank), tables);
-  if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return answered(BLANK_ELEMENT);
+  if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return answeredOverTables(BLANK_ELEMENT, tables);
   if (keep !== undefined) keepEachOneCell(operands, tables, handed, keep);
   return { answer: null, overOneCellArray: holdsArray(tables) };
 }

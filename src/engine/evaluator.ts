@@ -70,7 +70,7 @@ import { overArrayCall } from "./overArrayCalls";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { calledAnswer, missingSheetAhead, type HandedCall } from "./handedCall";
-import { enterEvaluationDepth, leaveEvaluationDepth } from "./oneCellLiftNotes";
+import { enterEvaluationDepth, leaveEvaluationDepth, notedIf, relayedToSameCall } from "./oneCellLiftNotes";
 import { advancedScan, callFoundAt, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
 import {
@@ -559,16 +559,16 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       const decided = lifted.length > 0 ? withIfDecisionsAhead(call, lifted, context) : call;
       if (decided !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, decided, rekeyedCall(funcName, argsStr, decided));
-        return { answer: standingFor(isCellPart(), context)(decided) };
+        return { answer: standingFor(isCellPart(), context)(relayedToSameCall(decided)) };
       }
       const withReferences = referencedOperands(call, lifted, context);
       if (withReferences !== call) {
         carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));
-        return { answer: standingFor(isCellPart(), context)(withReferences) };
+        return { answer: standingFor(isCellPart(), context)(relayedToSameCall(withReferences)) };
       }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
       if (rewrittenOverArray !== null)
-        return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray) };
+        return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(relayedToSameCall(rewrittenOverArray)) };
       const liftFailures: KeptFailures = new Map();
       const liftHolding = lifted.length > 0 ? liftDrawHolding(operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures)) : null;
       const lift =
@@ -577,7 +577,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
           : evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep);
       if (lift !== null && lift.answer !== null) return { answer: lift.answer };
       const heldAnswer = liftHolding?.answer({ name: funcName, argsStr, call }, lifted, context, () => standingFor(isCellPart(), context)) ?? null;
-      if (heldAnswer !== null) return { answer: heldAnswer };
+      if (heldAnswer !== null) return { answer: notedIf(lift?.overOneCellArray === true, heldAnswer) };
 
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);

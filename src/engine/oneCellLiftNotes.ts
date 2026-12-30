@@ -37,3 +37,16 @@ export function noteOneCellLift(): void {
   const operand = operandReads[operandReads.length - 1];
   if (operand !== undefined && operand.depth === evaluation.depth) operand.liftedOverOneCell = true;
 }
+
+/** `formula`, a rewrite of the call being answered, whose own lift is then noted for the operand reading this call. */
+export function relayedToSameCall(formula: string): string {
+  const operand = operandReads[operandReads.length - 1];
+  if (operand !== undefined && operand.depth === evaluation.depth) operand.depth += 1;
+  return formula;
+}
+
+/** `answer`, its call's lift over a one-cell array noted where `lifted`. */
+export function notedIf<T>(lifted: boolean, answer: T): T {
+  if (lifted) noteOneCellLift();
+  return answer;
+}
