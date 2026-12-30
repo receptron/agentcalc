@@ -283,7 +283,7 @@ export function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, 
 
 /** Whether u·v, rounded, lies below the normal numbers and differs from the exact product. Tininess is judged after
  *  rounding: a product rounded up to the smallest normal is off by at most the rounding unit, as a normal one is. */
-function inexactBelowNormal(u: number, v: number): boolean {
+export function inexactBelowNormal(u: number, v: number): boolean {
   const product = u * v;
   if (Math.abs(product) >= SMALLEST_NORMAL || u === 0 || v === 0) return false;
   return scaledSum([...productPieces(scaledOf(u), scaledOf(v)), [-product, 0]]).mantissa !== 0;

@@ -14,7 +14,9 @@ x² coefficient is (a₁·c₁ + 2a₂·c₀)/2, and c₁ = a₁·s₀ is exactl
   the sine of a pair reads the cosine and the cosine the sine. Every step is a sum of terms w·a_j·g_{k−j}, j ≥ 1.
 - `lossReach` marks, per coefficient of each series, whether a term reads a loss with #618's `termReadsLoss`: a lost
   argument coefficient (not `trusted`), or a partner coefficient that is reached, unbounded or lies wholly below the
-  normal doubles (`partnerLost`: the plain recurrence lost it, Codex round 2), beside a factor that is not an exact 0.
+  normal doubles (`partnerLost`: the plain recurrence lost it, Codex round 2), beside a factor that is not an exact 0;
+  or a step whose doubles lost bits below the normal numbers in a product or the quotient by k (`plainStepLoses`, as
+  `inexactBelowNormal` judges it, Codex round 3), worked from the plain series each rule carries.
 - An exact 0 is one whose bound is exactly 0 (`isExactZero`), not a plain 0: a plain 0 lost to underflow (`EXP(-800+…)`'s
   start) does not absorb a loss. A lost coefficient with no bound a step can use is absorbed by nothing.
 - Two nested readings (Codex round 1 and its follow-ups). Both check every coefficient from the first loss on against

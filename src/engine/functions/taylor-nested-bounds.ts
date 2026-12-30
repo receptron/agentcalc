@@ -11,12 +11,13 @@
 
 import { boundKeepsPlain, isBounded, isExactZero, isSupportedFactor, liesBelowNormal, showsLoss, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import { keptFrom, termReadsLoss, unbounded, type BoundedSeries, type RangeKept, type Read, type SeriesView } from "./taylor-rational-bounds";
-import { boundedExpSeries, boundedSineCosine, type Series } from "./taylor-series-math";
+import { boundedExpSeries, boundedSineCosine, expSeries, inexactBelowNormal, inexactQuotientBelowNormal, sineCosine, type Series } from "./taylor-series-math";
 
-/** A function's bounded recurrence: each series' step k sums terms w·a_j·g_{k−j} (j ≥ 1) over the series g its partner
- *  names, and the call answers the series `answer` names. */
+/** A function's bounded recurrence: each series' step k sums terms j·a_j·g_{k−j} (j ≥ 1) over the series g its partner
+ *  names and divides by k, `plain` holding the series as the doubles work them; the call answers the series `answer` names. */
 export interface NestedRecurrence {
   series: readonly (readonly Bounded[])[];
+  plain: readonly Series[];
   partners: readonly number[];
   answer: number;
 }
@@ -24,17 +25,20 @@ export interface NestedRecurrence {
 /** A function's bounded recurrence from its argument's plain series and bounded coefficients; null where it bounds nothing. */
 type NestedRule = (a: Series, argument: readonly Bounded[]) => NestedRecurrence | null;
 
-const alone = (series: readonly Bounded[] | null): NestedRecurrence | null => (series === null ? null : { series: [series], partners: [0], answer: 0 });
+const alone = (series: readonly Bounded[] | null, plain: Series): NestedRecurrence | null =>
+  series === null ? null : { series: [series], plain: [plain], partners: [0], answer: 0 };
 
-const paired = (pair: { sine: Bounded[]; cosine: Bounded[] } | null, answer: number): NestedRecurrence | null =>
-  pair === null ? null : { series: [pair.sine, pair.cosine], partners: [1, 0], answer };
+const pairOf = (a: Series, hyperbolic: boolean, argument: readonly Bounded[], answer: number): NestedRecurrence | null => {
+  const [pair, plain] = [boundedSineCosine(a, hyperbolic, argument), sineCosine(a, hyperbolic)];
+  return pair === null ? null : { series: [pair.sine, pair.cosine], plain: [plain.sine, plain.cosine], partners: [1, 0], answer };
+};
 
 const NESTED_RULES: Readonly<Record<string, NestedRule>> = {
-  EXP: (a, argument) => alone(boundedExpSeries(a, argument)),
-  SIN: (a, argument) => paired(boundedSineCosine(a, false, argument), 0),
-  COS: (a, argument) => paired(boundedSineCosine(a, false, argument), 1),
-  SINH: (a, argument) => paired(boundedSineCosine(a, true, argument), 0),
-  COSH: (a, argument) => paired(boundedSineCosine(a, true, argument), 1),
+  EXP: (a, argument) => alone(boundedExpSeries(a, argument), expSeries(a)),
+  SIN: (a, argument) => pairOf(a, false, argument, 0),
+  COS: (a, argument) => pairOf(a, false, argument, 1),
+  SINH: (a, argument) => pairOf(a, true, argument, 0),
+  COSH: (a, argument) => pairOf(a, true, argument, 1),
 };
 
 /** Whether `name`'s rule has a route for a bounded argument. */
@@ -66,10 +70,21 @@ export const readOf = (lost: boolean, bound: Bounded | undefined): Read => {
 // The plain recurrence loses a coefficient the doubles cannot hold, so a step reading it reads a loss as a reached one is.
 const partnerLost = (reached: boolean, bound: Bounded | undefined): boolean => reached || bound === undefined || !isBounded(bound) || liesBelowNormal(bound);
 
+const termIndices = (k: number): number[] => Array.from({ length: k }, (_, i) => i + 1);
+
+/** Whether the doubles' step k over `partner` lost bits below the normal numbers: in j·a_j, in its product with
+ *  g_{k−j}, or in the quotient by k. */
+function plainStepLoses(a: Series, partner: Series, k: number): boolean {
+  const at = (series: Series, i: number): number => series[i] ?? 0;
+  const products = termIndices(k).some((j) => inexactBelowNormal(j, at(a, j)) || inexactBelowNormal(j * at(a, j), at(partner, k - j)));
+  const stepSum = termIndices(k).reduce((total, j) => total + j * at(a, j) * at(partner, k - j), 0);
+  return products || inexactQuotientBelowNormal(stepSum, k);
+}
+
 /** Per coefficient of each series, whether its step reads a loss (termReadsLoss): a term a_j·g_{k−j} whose argument
  *  coefficient `argument` reads as lost, or whose partner coefficient is reached or lost by the doubles themselves
- *  (partnerLost), beside a factor that is not an exact 0. */
-export function lossReach({ series, partners }: NestedRecurrence, argument: (j: number) => Read): boolean[][] {
+ *  (partnerLost), beside a factor that is not an exact 0; or whether the doubles' step over `a` lost bits itself. */
+export function lossReach({ series, plain, partners }: NestedRecurrence, argument: (j: number) => Read, a: Series): boolean[][] {
   const reached: boolean[][] = series.map(() => []);
   const length = series[0]?.length ?? 0;
   Array.from({ length }, (_, k) => k).forEach((k) =>
@@ -77,7 +92,7 @@ export function lossReach({ series, partners }: NestedRecurrence, argument: (j: 
       const partner = partners[s] ?? s;
       const readsLoss = (j: number): boolean =>
         termReadsLoss(argument(j), readOf(partnerLost(reached[partner]?.[k - j] === true, series[partner]?.[k - j]), series[partner]?.[k - j]));
-      reached[s]?.push(Array.from({ length: k }, (_, i) => i + 1).some(readsLoss));
+      reached[s]?.push(termIndices(k).some(readsLoss) || plainStepLoses(a, plain[partner] ?? [], k));
     }),
   );
   return reached;
@@ -134,6 +149,6 @@ export function nestedCallKept(name: string, plain: Series, argument: SeriesView
   const merged = plain.map((_, k) => (checked[k] === true ? bounded[k] : ownBounds[k]) ?? UNBOUNDED);
   const kept = keptFrom(plain, checked, () => merged, own.trusted);
   if (!reachedOnly) return kept;
-  const reached = lossReach(recurrence, (j) => readOf(argument.trusted[j] !== true, argumentBounds[j]))[recurrence.answer] ?? [];
+  const reached = lossReach(recurrence, (j) => readOf(argument.trusted[j] !== true, argumentBounds[j]), argument.plain)[recurrence.answer] ?? [];
   return carriedOnlyWhere(kept, carriedAt(plain, checked, reached, bounded), own);
 }

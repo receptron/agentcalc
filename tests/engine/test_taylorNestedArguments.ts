@@ -87,6 +87,12 @@ describe("TAYLOR of a call whose argument lost a coefficient, against #852's par
     assert.deepEqual(answerOf(`2^40*(SINH(${argument})-2^-726*x^7)`, 7), NUM);
   });
 
+  it("still refuses where a cancellation exposes a product of normal factors the doubles rounded below the normal numbers", () => {
+    assert.deepEqual(answerOf(`2^200*(EXP((1+9*2^-44)*2^-517*x^2+${UNLIFTED}*x^3+2^-1022*x^4)-2^-1022*x^4)`, 4), NUM);
+    assert.deepEqual(answerOf(`2^200*(SIN(21*2^-362*x^2+${UNLIFTED}*x^5+2^-1022*x^6)-2^-1022*x^6)`, 6), NUM);
+    assert.deepEqual(answerOf(`2^200*(SINH(21*2^-362*x^2+${UNLIFTED}*x^5+2^-1022*x^6)-2^-1022*x^6)`, 6), NUM);
+  });
+
   it("still refuses where an outer call's own check catches its partner underflow only on main's carried bound (#852)", () => {
     assert.deepEqual(answerOf(`SIN(1E-170*x^2+1E100*x^3+(COS(${UNLIFTED}*x^5+x^3)-1))`, 7), NUM);
     assert.deepEqual(answerOf(`SIN(1E-170*x^2+1E100*x^3+(COS(${UNLIFTED}*x^7+x^3+1E-242*x^4)-1))`, 7), NUM);
