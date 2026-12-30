@@ -12,7 +12,7 @@ import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
 import { answersNumber, bindsDrawOnce, calculatesOver, callsDraw, inOperandPlaces, isWholeText, LET_MOST_NAMES, namesDrawOrLet } from "./drawingArgument";
-import { isFixedRowColumn } from "./fixedRowColumn";
+import { isFixedRowCellAt } from "./fixedRowColumn";
 import { boundTextInPlace, standsBesideRangeOperator } from "./boundReferenceText";
 import { characterBefore, characterBeforeSpaces, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
@@ -277,7 +277,7 @@ const holdsCallableName = (text: string): boolean => {
 /** A use of `identifier` with `binding` written in: the bound text, the name a bound function's name is called
  *  by (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`), or the identifier as it was. */
 function writtenUse(identifier: string, isCall: boolean, after: string, binding: Binding, besideRange: boolean): string {
-  if (!sameName(identifier, binding.name) || after.startsWith("!") || isFixedRowColumn(identifier, after)) return identifier;
+  if (!sameName(identifier, binding.name) || after.startsWith("!")) return identifier;
   if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params.map(writtenParameter), binding.lambda.body].join(", ")})`;
   if (!isCall) return boundTextInPlace(binding.text, besideRange);
   if (binding.keepsCalls === true) return identifier;
@@ -307,7 +307,7 @@ export function substituteName(text: string, binding: Binding, form: TextForm = 
   const columns = binding.keepsLineRanges === true ? lineRangeOffsets(text, form.tokens) : NO_OFFSETS;
   while (state.index < text.length) {
     const before = characterBefore(text, state.index);
-    const isName = !IDENTIFIER_BEFORE.test(before) && !columns.has(state.index);
+    const isName = !IDENTIFIER_BEFORE.test(before) && !columns.has(state.index) && !isFixedRowCellAt(text, state.index);
     const identifier = isName ? IDENTIFIER.exec(text.slice(state.index))?.[0] : undefined;
     const verbatimEnd = endOfVerbatim(text, state.index, form);
     if (verbatimEnd !== null || identifier === undefined) {

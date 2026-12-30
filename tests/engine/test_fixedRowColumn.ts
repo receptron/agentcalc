@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isFixedRowColumn } from "../../src/engine/fixedRowColumn.ts";
+import { isFixedRowCellAt } from "../../src/engine/fixedRowColumn.ts";
 import { substituteName } from "../../src/engine/nameBinding.ts";
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "../../src/engine/excelGrid.ts";
 import { indexToColumn } from "../../src/engine/parser.ts";
@@ -17,52 +17,77 @@ const BOUND = "(5)";
 const COLUMN_VALUES = [[1], [2]];
 const DRAWS = [0.3, 0.8];
 
-describe("isFixedRowColumn", () => {
-  it("is the column of a reference with `$` before its row, on Excel's grid, in any case", () => {
+/** Whether the word written from `from`, with `before` ahead of it, is a fixed-row cell. */
+const cellAfter = ([before, from]: readonly [string, string]): boolean => isFixedRowCellAt(`${before}${from}`, before.length);
+
+describe("isFixedRowCellAt", () => {
+  it("is a whole word spelled as a cell on Excel's grid with `$` before its row, in any case", () => {
     const cases: [string, string][] = [
-      ["A", "$1"],
-      ["a", "$1"],
-      ["xfd", "$1048576"],
-      ["AB", "$12:B2"],
-      ["A", "$1)"],
-      ["A", "$1 "],
-      ["A", "$1,"],
-      ["A", "$1+1"],
-      ["A", "$1.:A2"],
-      ["A", "$1.:.A2"],
-      ["A", "$1. :A2"],
-      ["A", "$1.  :.A2"],
+      ["", "A$1"],
+      ["", "a$1"],
+      ["", "xfd$1048576"],
+      ["", "AB$12:B2"],
+      ["SUM(", "A$1)"],
+      ["", "A$1 "],
+      ["1+", "A$1,"],
+      ["B1:", "A$1+1"],
+      ["S!B1:", "A$1"],
+      ["", "A$1.:A2"],
+      ["", "A$1.:.A2"],
+      ["", "A$1. :A2"],
+      ["", "A$1.  :.A2"],
     ];
-    cases.forEach(([word, after]) => assert.equal(isFixedRowColumn(word, after), true, `${word}${after}`));
+    cases.forEach((parts) => assert.equal(cellAfter(parts), true, parts.join("")));
   });
 
-  it("is not a word with no fixed row after it, past the grid, or spelled other than column letters", () => {
+  it("is not a word that continues past the row or before the column, lies past the grid, or is spelled otherwise", () => {
     const cases: [string, string][] = [
-      ["A", ""],
-      ["A", "1"],
-      ["A", "$"],
-      ["A", "$x"],
-      ["A", " $1"],
-      ["A", "$$1"],
-      ["A", "$1x"],
-      ["A", "$1_"],
-      ["A", "$1."],
-      ["A", "$1.5"],
-      ["A", "$1.."],
-      ["A", "$1.\t:A2"],
-      ["A", "$1. x"],
-      ["A", "$1$"],
-      ["A", "$12é"],
-      ["A", "$0"],
-      ["A", "$1048577"],
-      ["XFE", "$1"],
-      ["rate", "$1"],
-      ["a1", "$2"],
-      ["é", "$1"],
-      ["_a", "$1"],
+      ["", "A"],
+      ["", "A1"],
+      ["", "A$"],
+      ["", "A$x"],
+      ["", "A $1"],
+      ["", "A$$1"],
+      ["", "A$1x"],
+      ["", "A$1_"],
+      ["", "A$1."],
+      ["", "A$1.5"],
+      ["", "A$1.."],
+      ["", "A$1.\t:A2"],
+      ["", "A$1. x"],
+      ["", "A$1$"],
+      ["", "A$12é"],
+      ["", "A$1\\x"],
+      ["\\", "A$1"],
+      ["$", "A$1"],
+      ["x", "A$1"],
+      ["1", "A$1"],
+      [".", "A$1"],
+      ["", "A$0"],
+      ["", "A$1048577"],
+      ["", "XFE$1"],
+      ["", "rate$1"],
+      ["", "a1$2"],
+      ["", "é$1"],
+      ["", "_a$1"],
       ["", "$1"],
+      ["", ""],
     ];
-    cases.forEach(([word, after]) => assert.equal(isFixedRowColumn(word, after), false, `${word}${after}`));
+    cases.forEach((parts) => assert.equal(cellAfter(parts), false, parts.join("")));
+  });
+});
+
+describe("a bound name beside a word that only resembles a fixed-row cell", () => {
+  it("is still written in, as before", () => {
+    const cases: [string, string][] = [
+      ["A$0", "(5)$0"],
+      ["A$1x", "(5)$1x"],
+      ["A$1.5", "(5)$1.5"],
+      ["A$1\\x", "(5)$1\\x"],
+      ["\\A$1", "\\(5)$1"],
+      ["A $1", "(5) $1"],
+    ];
+    cases.forEach(([text, written]) => assert.equal(substituteName(text, { name: "a", text: BOUND }), written, text));
   });
 });
 

@@ -1,17 +1,24 @@
 /**
- * Whether a word is the column of a cell reference whose row is fixed (`A` of `A$1`, `xfd` of `xfd$9`): a reference,
- * not a name followed by `$1`, so no LET, LAMBDA parameter or defined name of that spelling stands for it. Pure.
+ * Whether a word starting in a formula is a cell reference whose row is fixed (`A$1`, `xfd$9`): a reference, not a name
+ * followed by `$1`, so no LET, LAMBDA parameter or defined name spelled as its column stands for it. Read as the
+ * formula's tokens read a word (`$`, `\` and `.` continue one), so only a whole word spelled as such a cell counts. Pure.
  */
 
 import { isOnExcelGrid } from "./excelGrid";
-import { WORD_CHARACTERS } from "./nameCharacters";
+import { matchAt, WORD } from "./formulaTokens";
+import { characterBefore, NAME_CHARACTERS } from "./nameCharacters";
 
-const COLUMN_LETTERS = /^[A-Za-z]{1,3}$/;
-// A dot after the row continues a word, except the trim operator's, spaces allowed before its colon (`A$1. :A9`).
-const FIXED_ROW = new RegExp(String.raw`^\$(\d+)(?!\.(?! *:)|[${WORD_CHARACTERS}$])`, "u");
+const FIXED_ROW_CELL = /^([A-Za-z]{1,3})\$(\d+)(\.?)$/;
+const CONTINUES_WORD = new RegExp(String.raw`^[${NAME_CHARACTERS}$\\]$`, "u");
+// A word's last dot is the trim operator's when only spaces stand between it and the colon (`A$1. :A9`).
+const TRIM_COLON = /^ *:/;
 
-/** Whether `word`, followed by `after`, is the column of a reference on Excel's grid with a `$` before its row. */
-export function isFixedRowColumn(word: string, after: string): boolean {
-  const row = FIXED_ROW.exec(after)?.[1];
-  return row !== undefined && COLUMN_LETTERS.test(word) && isOnExcelGrid(`${word}${row}`);
+/** Whether the whole word starting at `at` in `text` is a cell on Excel's grid with `$` before its row, a trim
+ *  operator's dot after it allowed. */
+export function isFixedRowCellAt(text: string, at: number): boolean {
+  if (CONTINUES_WORD.test(characterBefore(text, at))) return false;
+  const word = matchAt(WORD, text, at) ?? "";
+  const [, column = "", row = "", dot = ""] = FIXED_ROW_CELL.exec(word) ?? [];
+  if (column === "" || (dot !== "" && !TRIM_COLON.test(text.slice(at + word.length)))) return false;
+  return isOnExcelGrid(`${column}${row}`);
 }

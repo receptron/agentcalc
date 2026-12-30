@@ -11,10 +11,13 @@ name is written from whole tokens) all go through `substituteName`, so all three
 
 ## Change
 
-- `src/engine/fixedRowColumn.ts` `isFixedRowColumn(word, after)`: the word is one to three ASCII letters, `after`
-  starts with `$` and row digits that no letter, digit, `_`, `$` or `.` continues (the `.` of a trim operator excepted,
-  spaces allowed before its colon as the range operator allows them: `A$1.:A9`, `A$1. :A9`), and the cell they spell lies on Excel's grid.
-- `writtenUse` in `nameBinding.ts` leaves such a word as written, as it already leaves a word followed by `!`.
+- `src/engine/fixedRowColumn.ts` `isFixedRowCellAt(text, at)`: the whole word starting at `at`, read as the formula's
+  tokens read a word (`formulaTokens.ts` `WORD`, which `$`, `\` and `.` continue), with no name character, `$` or `\`
+  before it, is one to three ASCII letters, `$` and row digits, optionally ending in a trim operator's dot (spaces, then
+  `:`, after it: `A$1.:A9`, `A$1. :A9`), and the cell lies on Excel's grid. Stated as what is permitted: an earlier
+  version listed the characters that may not follow the row, and successive review rounds each found one more (a trim dot,
+  a spaced trim colon, a backslash).
+- `substituteName` in `nameBinding.ts` reads no name at such a word, as it reads none at a line range's column.
 
 ## Left out
 
@@ -23,13 +26,16 @@ name is written from whole tokens) all go through `substituteName`, so all three
 - Column ranges (`A:A`, `A:$A`) were already read as ranges in a LET and are unchanged.
 - The draw-once vetoes that look for LET or a drawing or sampler function's name (`drawingArgument.ts`,
   `heldDecisions.ts`) also read `LET$1` or `LHS$1` as that name. They only decline a draw-once reading, so such a
-  formula draws as before; they are a separate rule, filed as #970.
+  formula draws as before; they are a separate rule, filed as #970. So is the union probe's check that a LET binding
+  names no earlier binding (`letDrawsHeld.ts` `namesAny`), which fails closed on any run spelled as a name, sheets and
+  text included.
 
 ## Verification
 
 - `tests/engine/test_fixedRowColumn.ts`: the rule in both directions (fixed rows in any case and beside range, trim,
   operator and bracket characters; no row, a spaced or doubled `$`, a row continued by a name character, off-grid cells,
-  non-column words); generated columns and rows across the grid left as written, and the same name without a fixed
+  non-column words, a backslash on either side); words that only resemble such a cell still written in as before;
+  generated columns and rows across the grid left as written, and the same name without a fixed
   row still written in; the issue's formulas, trim ranges, and the LAMBDA and defined-name forms (a defined name holding a
   LAMBDA included) read through the engine; a LAMBDA
   whose parameter is spelled as the column still binds a drawing argument once.
