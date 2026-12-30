@@ -477,6 +477,7 @@ describe("readsChoiceEndsItself", () => {
 
   it("lifts IFS given an odd count, a count the registry's bounds alone allow", () => {
     assert.equal(readsItself("IFS(IF(RAND()<2,INDEX(A1:A2,1)):A1,1,TRUE)"), false);
+    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:A2,1)):A1,99,1)"), false);
   });
 
   it("asks the sheet whether each area it reads holds only written values, away from the formula's own cell", () => {

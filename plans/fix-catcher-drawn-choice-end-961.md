@@ -73,8 +73,8 @@ draws nothing for it, as the written cell does, where the LET form draws its bin
   main's probe as well.
 - A choice that answers no cell (IF without an else taking it, an IFS or SWITCH matching nothing, CHOOSE out of range)
   now draws as the same choice passing written cells does, which still decides it again: that is #606.
-- Shapes the probe was not alone in deciding again draw less than on main but more than their LET form, as the same
-  range under `SUM` does or worse: a chosen OFFSET, and a decider reading the formula's own cell (`RAND()<C1`).
+- A chosen OFFSET (no INDEX pick) and a decider reading the formula's own cell (`RAND()<C1`, an area holding it) are
+  refused, so they keep main's answers and draws.
 
 ## Tests
 
