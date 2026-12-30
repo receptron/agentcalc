@@ -24,6 +24,7 @@ describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
   it("refuses a later factor's lift, from the same index or a later one", () => {
     assert.deepEqual(answerOf(`1E300*EXP(${LOST}*x)`, 1), NUM);
     assert.deepEqual(answerOf(`1E300*SINH(${LOST}*x)`, 1), NUM);
+    // x^3 reads x's loss beside SIN's x^2 coefficient, which the loss does not reach (lossReach).
     assert.deepEqual(answerOf("1E300*COS(1E-200*1E-200*x+x^2)", 3), NUM);
     assert.deepEqual(answerOf("1E300*COSH(1E-200*1E-200*x+x^2)", 3), NUM);
   });
@@ -42,8 +43,11 @@ describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
   it("refuses a later cancellation that would lift a kept coefficient's width", () =>
     assert.deepEqual(answerOf(`2^100*(EXP(x+${LOST}*x^2)-(1+x+0.5*x^2))`, 2), NUM));
 
-  // Every coefficient from the first lost one is carried, though SIN's x^2 coefficient reads 2^-1023 only beside an exact 0.
-  it("refuses a cancellation against a carried coefficient the loss does not reach", () => assert.deepEqual(answerOf("SIN(2^-1023*x+x^2)*6-6*x^2", 2), NUM));
+  it("keeps a cancellation of a coefficient the loss reaches only beside an exact 0", () => {
+    assert.deepEqual(answerOf("SIN(2^-1023*x+x^2)*6-6*x^2", 2), [0, 2 ** -1023 * 6, 0]);
+    assert.deepEqual(answerOf("1E200*(SINH(2^-520*2^-530*x+0.5*x^2)-SINH(0.5*x^2))", 4), [0, 1e200 * 2 ** -1050, 0, 0, 0]);
+    assert.deepEqual(answerOf(`2^40*(SINH(20+x^2+${LOST}*x^3)-SINH(20+x^2+${LOST}*x^3))`, 4), [0, 0, 0, 0, 0]);
+  });
 
   it("keeps the refusal an earlier generation makes", () => assert.deepEqual(answerOf("2^40*(TANH(2^-370*x)+EXP(2^-555*2^-555/3.2*x^3))", 3), NUM));
 
