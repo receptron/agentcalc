@@ -21,7 +21,7 @@ CHOOSE or SWITCH, given an argument count it takes, naming no sheet, written as 
 beside one cell:
 
 - the operand's argument, brackets aside, is the choice and one cell joined by `:` in either order, the choice
-  bracketed or not, no space beside `:`;
+  bracketed or not, no space beside `:` in the evaluator's call text (it closes spaces written around `:` first);
 - the cell at the range's other end lies on the sheet;
 - the choice is an IF, IFS, CHOOSE or SWITCH, every call in it touching its bracket and given a count it takes, whose
   first argument calls RAND or RANDBETWEEN and nothing else (cells, numbers and logicals beside; no range, sheet, spill,
