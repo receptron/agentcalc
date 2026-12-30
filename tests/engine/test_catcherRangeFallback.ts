@@ -27,7 +27,10 @@ function countedBelow(formula: string, rows: StoredCellValue[][] = ROWS): { answ
   const calls: Record<string, number> = {};
   definitions.forEach((definition) => {
     assert.ok(definition);
-    functionRegistry.register({ ...definition, handler: (args, context) => ((calls[definition.name] = (calls[definition.name] ?? 0) + 1), definition.handler(args, context)) });
+    functionRegistry.register({
+      ...definition,
+      handler: (args, context) => ((calls[definition.name] = (calls[definition.name] ?? 0) + 1), definition.handler(args, context)),
+    });
   });
   try {
     return { answer: shown(valueBelow(rows, formula)), calls };
@@ -50,14 +53,15 @@ describe("a catcher beside `:` with a calculated first argument and a fallback o
   });
 
   it("answers as the same catcher bound by LET, its first argument calculated once", () => {
-    [
+    const cases: readonly (readonly [string, string, Record<string, number>])[] = [
       ["=SUM(IFERROR(RAND()/0,A1:A2):A4)", "=LET(d,IFERROR(RAND()/0,A1:A2),SUM(d:A4))", { RAND: 1 }],
       ["=SUM(A4:IFNA(ABS(-1)*NA(),A1:A2))", "=LET(d,IFNA(ABS(-1)*NA(),A1:A2),SUM(A4:d))", { ABS: 1 }],
       ["=COUNTBLANK(IFERROR(ABS(-1)/0,A2:A3):A4)", "=LET(d,IFERROR(ABS(-1)/0,A2:A3),COUNTBLANK(d:A4))", { ABS: 1 }],
-    ].forEach(([written, bound, calls]) => {
-      const passed = countedBelow(String(written));
-      assert.deepEqual(passed.answer, countedBelow(String(bound)).answer, String(written));
-      assert.deepEqual(passed.calls, calls, String(written));
+    ];
+    cases.forEach(([written, bound, calls]) => {
+      const passed = countedBelow(written);
+      assert.deepEqual(passed.answer, countedBelow(bound).answer, written);
+      assert.deepEqual(passed.calls, calls, written);
     });
   });
 
@@ -82,7 +86,12 @@ describe("a catcher beside `:` with a calculated first argument and a fallback o
       ["", ""],
       [5, ""],
     ];
-    const pastDoubles: StoredCellValue[][] = [[Infinity, ""], [2, ""], ["", ""], [5, ""]];
+    const pastDoubles: StoredCellValue[][] = [
+      [Infinity, ""],
+      [2, ""],
+      ["", ""],
+      [5, ""],
+    ];
     assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A2):A4)", withFormula).answer, "#VALUE!");
     assert.deepEqual(countedBelow("=SUM(IFERROR(RAND()/0,A1:A2):A4)", pastDoubles), { answer: "#VALUE!", calls: { RAND: 1 } });
     assert.equal(countedBelow("=SUM(IFERROR(1/0,S!A1:A2):A4)").answer, "#VALUE!");

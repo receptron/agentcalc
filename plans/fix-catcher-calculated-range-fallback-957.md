@@ -14,6 +14,7 @@ read the levels inside it again.
 
 A third fallback shape for the calculated first argument, beside the one plain cell: a plain reference of several cells
 that
+
 - names no sheet and covers a box on the formula's own sheet, away from the formula's own cell, small enough to check,
   holding only values written as such or blanks no table could spill into, told without calculating anything
   (`choiceRanges.ts` `holdsOnlyValues`, the check #689's catcher chain box passes), and
