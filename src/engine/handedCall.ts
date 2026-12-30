@@ -7,7 +7,7 @@ import { answersChosenArgument, type FunctionContext, type FunctionDefinition } 
 import { isFormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { spreadsheetError } from "./spreadsheet-errors";
-import { scalarOf } from "./cellArray";
+import { isCellArray, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { holdsTable } from "./functions/let-lambda";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -20,6 +20,8 @@ export interface HandedCall {
   handed: FunctionContext;
   failsWhole: (arg: string) => boolean;
   context: EvaluatorContext;
+  /** Lifted over a one-cell array (arrayEvaluation.ts `CallOverArrays`): the call answers its answer's first cell. */
+  firstCellOnly?: boolean;
 }
 
 /** What the call throws for the handler's `failure`: a missing sheet among its arguments' #REF! ahead of its formula error. */
@@ -29,8 +31,9 @@ export function missingSheetAhead(call: Pick<HandedCall, "name" | "args" | "fail
 }
 
 /** The call's answer for the handler's `answer`, or the #REF! of a missing sheet among its arguments when it is an error. */
-export function calledAnswer(call: HandedCall, answer: FormulaValue): FormulaValue {
+export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {
   const { name, func, args, context } = call;
+  const answer = call.firstCellOnly === true && isCellArray(handlerAnswer) ? (handlerAnswer[0]?.[0] ?? "") : handlerAnswer;
   refuseMissingSheetBehind(name, args, answer, call.failsWhole);
   if (func.spills !== true && !answersChosenArgument(name)) return scalarOf(answer);
   return answerKeepingOneCell(answer, context.keepsOneCellTable === true && keepsOneCellAnswer(name, args, holdsTable));

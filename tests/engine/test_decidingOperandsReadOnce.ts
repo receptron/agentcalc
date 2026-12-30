@@ -281,12 +281,12 @@ describe("a one-cell table a decision hands on answers as the call calculated af
     );
   });
 
-  // Lifted over its argument where a one-cell table's shape is kept, such a call answers one cell; read whole, more.
-  it("a one-cell table of a call with an array or reference argument is calculated afresh, as on main", () => {
-    assert.deepEqual(drawnBelow("=SUM(IFERROR(SEQUENCE({2}),0))", []).answer, [[3]]);
-    assert.deepEqual(drawnBelow("=SUM(IF(SEQUENCE({2})>0,1,2))", []).answer, [[2]]);
+  // Lifted over a one-cell array argument, such a call answers one cell wherever it is read (#979); over a reference, more.
+  it("a one-cell table of a call with an array or reference argument is calculated afresh", () => {
+    assert.deepEqual(drawnBelow("=SUM(IFERROR(SEQUENCE({2}),0))", []).answer, [[1]]);
+    assert.deepEqual(drawnBelow("=SUM(IF(SEQUENCE({2})>0,1,2))", []).answer, [[1]]);
     assert.deepEqual(drawnBelow("=SUM(IF(SEQUENCE(A2)>0,1,2))", []).answer, [[2]]);
-    assert.deepEqual(drawnBelow("=SUM(IFERROR(INDEX(A1:A2,{0}),0))", []).answer, [[3]]);
+    assert.deepEqual(drawnBelow("=SUM(IFERROR(INDEX(A1:A2,{0}),0))", []).answer, [[1]]);
   });
 });
 

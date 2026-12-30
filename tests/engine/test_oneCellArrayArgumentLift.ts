@@ -1,0 +1,86 @@
+// A call taking one value in an argument is lifted over a one-cell array there wherever it is read, as the same array
+// bound by LET is (#979): `=SEQUENCE({2})` answers 1, as Excel lifts it, not the two cells `=SEQUENCE(2)` spills.
+// The generated check: a direct form answers as its LET form. Rerun with ONE_CELL_LIFT_SEED=<seed>.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+
+const FORMULA_ROW = 0;
+const FORMULA_COLUMN = 2;
+const READ_ROWS = 3;
+
+/** Column C from row 1 down with `formula` in C1, A1 = 1, A3 = 3, and C2 holding `below` (blank when null). */
+function columnC(formula: string, below: number | null = null): CellValue[] {
+  const data = [
+    [{ v: 1 }, null, { v: formula }],
+    [null, null, below === null ? null : { v: below }],
+    [{ v: 3 }, null, null],
+  ];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return Array.from({ length: READ_ROWS }, (_, row) => sheet?.data[FORMULA_ROW + row]?.[FORMULA_COLUMN] ?? null);
+}
+
+const BELOW = 99;
+
+describe("a one-cell array argument", () => {
+  it("answers the issue's table alike written directly and bound by LET", () => {
+    const rows: readonly (readonly [string, string])[] = [
+      ["=SEQUENCE(SORT(0.8)*2+1)", "=LET(h,SORT(0.8),SEQUENCE(h*2+1))"],
+      ["=INDEX(A1:A3,SORT(0.8)<0.5)", "=LET(h,SORT(0.8),INDEX(A1:A3,h<0.5))"],
+    ];
+    rows.forEach(([direct, bound]) => {
+      assert.deepEqual(columnC(direct), [1, null, null], direct);
+      assert.deepEqual(columnC(direct, BELOW), [1, BELOW, null], direct);
+      assert.deepEqual(columnC(direct), columnC(bound), bound);
+    });
+  });
+
+  it("lifts a call in the cell's own formula, under an aggregate and under a choice", () => {
+    ["=SEQUENCE({2})", "=SEQUENCE({2},2)", "=SEQUENCE(LET(h,{2},h))", "=IF(TRUE,SEQUENCE({2}))", "=SUM(SEQUENCE({2}))"].forEach((formula) =>
+      assert.deepEqual(columnC(formula), [1, null, null], formula),
+    );
+    assert.deepEqual(columnC("=SUM(IFERROR(SEQUENCE({2}),0))"), [1, null, null]);
+    assert.deepEqual(columnC("=AVERAGE(SEQUENCE(5,1,2+{5}))"), [7, null, null]);
+    assert.deepEqual(columnC("=ROWS(SEQUENCE({3}))"), [1, null, null]);
+  });
+
+  it("is lifted over a catcher answering its one-cell array argument, as its LET form", () => {
+    assert.deepEqual(columnC("=SEQUENCE(IFERROR({2},0))"), [1, null, null]);
+    assert.deepEqual(columnC("=SEQUENCE(IFNA(SORT(2),0))"), [1, null, null]);
+    assert.deepEqual(columnC("=SEQUENCE(IFERROR(2,{3}))"), columnC("=LET(h,IFERROR(2,{3}),SEQUENCE(h))"));
+  });
+
+  it("reads a value, a reference and a call answering one value as before", () => {
+    assert.deepEqual(columnC("=SEQUENCE(2)"), [1, 2, null]);
+    assert.deepEqual(columnC("=SEQUENCE(A3)"), [1, 2, 3]);
+    assert.deepEqual(columnC("=SEQUENCE(INDEX(A1:A3,3))"), [1, 2, 3]);
+    assert.deepEqual(columnC("=SEQUENCE(MAX(A1:A3))"), [1, 2, 3]);
+    assert.deepEqual(columnC("=INDEX(A1:A3,0)"), [1, 0, 3]);
+    assert.deepEqual(columnC("=SEQUENCE(2)", BELOW), ["#SPILL!", BELOW, null]);
+  });
+
+  it("keeps the type of the one-cell answer an array", () => {
+    assert.deepEqual(columnC("=TYPE(SEQUENCE({2}))"), [64, null, null]);
+    assert.deepEqual(columnC("=TYPE(SEQUENCE(SORT(2)))"), [64, null, null]);
+  });
+});
+
+const SEED = Number(process.env["ONE_CELL_LIFT_SEED"] ?? Date.now());
+const CASES = 60;
+const ARRAYS = ["{2}", "SORT(2)", "{0.8}*2+1", "SORT(0.8)*2+1", "{TRUE}", "SORT(3)-1", "{3}", "TOCOL(2)", "IFERROR({2},0)", "IFNA(SORT(0.8),0)*2+1"];
+const CALLS = ["SEQUENCE(_)", "SEQUENCE(_,2)", "SEQUENCE(2,_)", "INDEX(A1:A3,_)", "INDEX(A1:A3,_-1)", "MAKEARRAY(_,1,LAMBDA(r,c,r))", "RANDARRAY(_)*0+5"];
+const READERS = ["=_", "=SUM(_)", "=IF(TRUE,_)", "=ROWS(_)", "=IFERROR(_,0)", "=_+0"];
+
+describe(`a direct form answers as its LET form (seed ${SEED})`, () => {
+  it("over generated arrays, calls and readers", () => {
+    const random = seededRandom(SEED);
+    Array.from({ length: CASES }, () => [pick(random, ARRAYS), pick(random, CALLS), pick(random, READERS)] as const).forEach(([array, call, reader]) => {
+      const direct = reader.replace("_", call.replace("_", array));
+      const bound = `=LET(h,${array},${reader.slice(1).replace("_", call.replace("_", "h"))})`;
+      assert.deepEqual(columnC(direct), columnC(bound), `${direct} vs ${bound} (seed ${SEED})`);
+    });
+  });
+});

@@ -1,5 +1,5 @@
 {
-  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP,win-365-ja_JP}/golden. Every recorded case where an array given in a place that takes one value answers element by element, or a CHOOSECOLS/CHOOSEROWS index array picks each number, the engine answering otherwise before; and the recorded cases that stay #VALUE! (a D-function field given a reference, a two-dimensional CHOOSECOLS index).",
+  "source": "formulon (libraz/formulon, Apache-2.0) commit e49de9e5fcd9308af6d1f4849fc33f14a6c1db4e: tests/oracle/targets/{mac-365-en_US,mac-365-ja_JP,win-365-ja_JP}/golden. Every recorded case where an array given in a place that takes one value answers element by element, or a CHOOSECOLS/CHOOSEROWS index array picks each number, the engine answering otherwise before; and the recorded cases that stay #VALUE! (a D-function field given a reference, a two-dimensional CHOOSECOLS index). A one-cell array position lifts INDEX too: its recorded answer is one value, no spill.",
   "cases": [
     {
       "id": "growth_arg4_array_lifted",
@@ -841,6 +841,50 @@
         "A7": 70
       },
       "expect": [[0.4, 0.41]]
+    },
+    {
+      "id": "index_lifted_zero_row_on_block",
+      "file": "lookup.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(D3:G5,{0},2)",
+      "cell": "Z1",
+      "setup": {
+        "D3": 11,
+        "E3": 12,
+        "F3": 13,
+        "G3": 14,
+        "D4": 21,
+        "E4": 22,
+        "F4": 23,
+        "G4": 24,
+        "D5": 31,
+        "E5": 32,
+        "F5": 33,
+        "G5": 34
+      },
+      "expect": [[12], [""], [""]]
+    },
+    {
+      "id": "index_lifted_zero_column_on_block",
+      "file": "lookup.golden.json",
+      "target": "mac-365-en_US",
+      "formula": "=INDEX(D3:G5,2,{0})",
+      "cell": "Z1",
+      "setup": {
+        "D3": 11,
+        "E3": 12,
+        "F3": 13,
+        "G3": 14,
+        "D4": 21,
+        "E4": 22,
+        "F4": 23,
+        "G4": 24,
+        "D5": 31,
+        "E5": 32,
+        "F5": 33,
+        "G5": 34
+      },
+      "expect": [[21, "", "", ""]]
     }
   ]
 }

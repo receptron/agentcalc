@@ -568,11 +568,11 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray) };
       const liftFailures: KeptFailures = new Map();
       const liftHolding = lifted.length > 0 ? liftDrawHolding(operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures)) : null;
-      const liftedValue =
+      const lift =
         liftHolding === null
           ? null
           : evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep);
-      if (liftedValue !== null) return { answer: liftedValue };
+      if (lift !== null && lift.answer !== null) return { answer: lift.answer };
       const heldAnswer = liftHolding?.answer({ name: funcName, argsStr, call }, lifted, context, () => standingFor(isCellPart(), context)) ?? null;
       if (heldAnswer !== null) return { answer: heldAnswer };
 
@@ -682,7 +682,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         attachFormat: context.attachFormat,
         refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
       };
-      return { call: { name: normalizedFuncName, func, args, failsWhole, handed, context } };
+      return { call: { name: normalizedFuncName, func, args, failsWhole, handed, context, firstCellOnly: lift?.overOneCellArray === true } };
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
