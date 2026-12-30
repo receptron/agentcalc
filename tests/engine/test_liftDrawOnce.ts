@@ -31,6 +31,7 @@ describe("a call lifted over a drawing call inside one of its arguments", () => 
       ["=ROUND(RANDARRAY(1)*2+SUM(A1:A3),0)", "=LET(h,RANDARRAY(1),ROUND(h*2+SUM(A1:A3),0))"],
       ['=COUNTIF(A1:A3,">"&RANDARRAY(1)*2)', '=LET(h,RANDARRAY(1),COUNTIF(A1:A3,">"&h*2))'],
       ["=ROUND(RANDARRAY(1)+#N/A/SUM(A1:A3),0)", "=LET(h,RANDARRAY(1),ROUND(h+#N/A/SUM(A1:A3),0))"],
+      ['=ROUND(RANDARRAY(1)*10+0*("a"":b"="a"),0)', '=LET(h,RANDARRAY(1),ROUND(h*10+0*("a"":b"="a"),0))'],
     ];
     rows.forEach(([formula, bound]) => {
       assert.equal(drawn(formula).draws, 1, formula);
@@ -54,6 +55,11 @@ describe("a call lifted over a drawing call inside one of its arguments", () => 
     ));
 
   it("reads as before where a range stands beside the held call", () => assert.deepEqual(drawn("=ABS((RANDARRAY(1)+0):A3)"), { answer: "#VALUE!", draws: 2 }));
+
+  it("reads as before where a quote inside a literal stands before a callback or a range beside the held call", () => {
+    assert.equal(drawn('=ABS(RANDARRAY(1)+LEN("a""b")+#N/A/MYADD)').draws, 2);
+    assert.equal(drawn('=IFERROR(ABS(LEN("a""b")+(RANDARRAY(1)+0):A3),RANDBETWEEN(1,100))').draws, 3);
+  });
 });
 
 const OUTERS = [

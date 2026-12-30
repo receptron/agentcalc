@@ -11,6 +11,7 @@ import { functionRegistry, type FunctionDefinition } from "../../src/engine/regi
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { internalLiterals } from "../../src/engine/stringLiterals.ts";
 
 // A1 = 1, A2 blank, A3 = 3: the formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [""], [3]];
@@ -225,6 +226,7 @@ describe("heldLiftDraws holding", () => {
 
   it("holds beside a range in a string, another operand, a call holding no draw (an error literal before it too) or the other argument, and beside a callback", () => {
     assert.equal(heldFor('IFERROR(RANDARRAY(1)&"a:b",A1)', "RANDARRAY(1)").length, 1);
+    assert.equal(heldFor(internalLiterals('IFERROR(RANDARRAY(1)&"a"":b",A1)'), "RANDARRAY(1)").length, 1);
     [
       "IFERROR(RANDARRAY(1)/0,A1:A2)",
       "IFNA(RANDARRAY(1)*NA(),{#N/A}:A1)",

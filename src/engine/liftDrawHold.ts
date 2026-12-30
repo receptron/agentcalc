@@ -25,6 +25,7 @@ import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { takesArgumentCount } from "./functionArity";
 import { functionRegistry, isPublicBuiltIn } from "./registry";
+import { blankedLiterals } from "./percentOperator";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { answersValueByGrammar } from "./valueGrammar";
 import type { FormulaValue } from "./types";
@@ -106,8 +107,9 @@ function refusesHolding(name: string, span: ArgumentSpan, operands: readonly Arr
   return engineTokens(withPiecesBlanked(span.text, [...local, ...callsHoldingNone(span.text, local)])).some((token) => isOther(token, ":"));
 }
 
-/** `text`'s tokens, every error literal the engine writes read as one (`#CALC!/MYADD` hides no name). */
-const engineTokens = (text: string): FormulaToken[] => formulaTokens(text, SPREADSHEET_ERRORS);
+/** `text`'s tokens as the evaluator writes it, its literals blanked in place (`"a"":b"` hides no range) and every error
+ *  literal the engine writes read as one (`#CALC!/MYADD` hides no name). */
+const engineTokens = (text: string): FormulaToken[] => formulaTokens(blankedLiterals(text), SPREADSHEET_ERRORS);
 
 /** A piece of an argument's text, from `start` up to `end`. */
 interface Piece {
