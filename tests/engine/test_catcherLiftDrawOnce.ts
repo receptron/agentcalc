@@ -49,14 +49,19 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
       assert.deepEqual(lifted.answer, bound.answer, formula);
     }));
 
-  it("reads as before a catcher either of whose arguments writes a range outside the call operands the lift read", () => {
+  it("reads as before a catcher whose argument holding the draw writes a range beside it", () => {
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1):A3,5)"), { answer: 5, draws: 2 });
     assert.deepEqual(drawn("=IFNA({#N/A}:RANDARRAY(1),RANDBETWEEN(1,9))"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawn("=IFNA(RANDARRAY(1):A1,0)"), { answer: "#VALUE!", draws: 2 });
-    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,{#N/A}:A1)"), { answer: "#VALUE!", draws: 2 });
-    assert.deepEqual(drawn("=IFNA(RANDARRAY(1)*NA(),A1:{#N/A})"), { answer: "#VALUE!", draws: 2 });
-    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SUM(A1:A3))"), { answer: 4, draws: 2 });
+    assert.deepEqual(drawn("=IFERROR((RANDARRAY(1)/0):A3,5)"), { answer: 5, draws: 2 });
+  });
+
+  it("draws once beside a range in the other argument or inside a call holding no draw, answering as before", () => {
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,{#N/A}:A1)"), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(drawn("=IFNA(RANDARRAY(1)*NA(),A1:{#N/A})"), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SUM(A1:A3))"), { answer: 4, draws: 1 });
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SEQUENCE(1,1,SUM(A1:A3)))"), { answer: 4, draws: 1 });
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0+SUM(A1:A3),5)"), { answer: 5, draws: 1 });
   });
 
   it("reads as before a catcher writing a held call's value as a call", () => {
@@ -210,8 +215,14 @@ describe("heldLiftDraws holding", () => {
     assert.equal(heldFor("IFERROR(1/0,RANDARRAY(1)*2)", "RANDARRAY(1)").length, 1);
   });
 
-  it("holds beside a range written only in a string or inside another call operand the lift read", () => {
+  it("holds beside a range written in a string, inside another call operand the lift read, in a call holding no draw, or in the other argument", () => {
     assert.equal(heldFor('IFERROR(RANDARRAY(1)&"a:b",A1)', "RANDARRAY(1)").length, 1);
+    [
+      "IFERROR(RANDARRAY(1)/0,A1:A2)",
+      "IFNA(RANDARRAY(1)*NA(),{#N/A}:A1)",
+      "IFERROR(RANDARRAY(1)/0+SUM(A1:A3),5)",
+      'IFERROR(RANDARRAY(1)/0+COUNTIF(A1:A3,">0"),5)',
+    ].forEach((call) => assert.equal(heldFor(call, "RANDARRAY(1)", call.slice(0, call.indexOf("("))).length, 1, call));
     const sequence = "SEQUENCE(1,1,SUM(A1:A3))";
     const call = `IFERROR(RANDARRAY(1)/0,${sequence})`;
     const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, sequence)];
@@ -246,13 +257,15 @@ describe("heldLiftDraws holding", () => {
 });
 
 describe("heldLiftDraws refusing what it cannot write in place", () => {
-  it("refuses a range in either argument and a held value read as a call or intersected", () => {
+  it("refuses a range beside the held value and a held value read as a call or intersected", () => {
     const refused: readonly (readonly [string, string?])[] = [
       ["IFERROR(RANDARRAY(1):A3,5)"],
       ["IFNA({#N/A}:RANDARRAY(1),5)", "IFNA"],
       ["IFERROR(( RANDARRAY(1) ):S!A1,5)"],
-      ["IFERROR(RANDARRAY(1)/0,A1:A2)"],
-      ["IFNA(RANDARRAY(1)*NA(),{#N/A}:A1)", "IFNA"],
+      ["IFERROR((RANDARRAY(1)/0):A1,5)"],
+      ["IFERROR(RANDARRAY(1)/0+INDEX(A1:A3,1):A3,5)"],
+      ["IFERROR(RANDARRAY(1)/0+(A1:A3),5)"],
+      ["IFERROR(SUM(A1:A3,RANDARRAY(1)/0),5)"],
       ["IFERROR(RANDARRAY(1) (A1,A3),5)"],
       ["IFERROR(1/0,RANDARRAY(1) (5))"],
       ["IFERROR(A1 RANDARRAY(1)/0,5)"],
@@ -280,8 +293,6 @@ describe("heldLiftDraws refusing", () => {
       ["IFERROR(DSUM(A1:A3,1,RANDARRAY(1))/0,A1)", "DSUM(A1:A3,1,RANDARRAY(1))"],
       ["IFERROR(RANDARRAY(1)/0)", "RANDARRAY(1)"],
       ["IFERROR(RANDARRAY(1)/0,A1,A2)", "RANDARRAY(1)"],
-      ["IF(RANDARRAY(1)>0.5,1,2)", "RANDARRAY(1)", "IF"],
-      ["SUM(RANDARRAY(1)/0,A1)", "RANDARRAY(1)", "SUM"],
       ["IFERROR(RANDARRAY(1)/0,A1", "RANDARRAY(1)"],
       ["", "RANDARRAY(1)"],
     ];

@@ -1,31 +1,34 @@
 /**
- * A catcher (IFERROR, IFNA) whose lift read its call operands one cell each, took a draw, and fell back to the catcher's
- * own reading: every call operand's value the lift read is written in that operand's place, held as LET holds a bound
- * value, so the catcher reads those calls as the same calls bound by LET do (`LET(h,RANDARRAY(1),IFERROR(h/0,A1))`): a
- * drawing one drawn once, and none read again by the rewritten call's own lift.
- * PERMITTED only where the catcher has its two arguments, the lift read every call operand of the call, no value was
- * handed by a decision, at least one read drew, neither argument writes a range operator outside the call operands the
- * lift read (a scalar call such as `SUM(A1:A3)` is none, so its colon counts; a range beside a held value reads otherwise
- * than beside LET's bound name), and every operand read is a call standing within one of the two arguments, between
- * brackets, commas or operators (a value followed by a bracket is read as a call), that is a value LET already holds
- * (`LET.VALUE(n)`), or answers a value by its grammar (valueGrammar.ts), is one `keepsOperand` permits and hands no
- * function by name (`handsNoFunction`: a workbook function may count its calls); at least one drawing one stands short
- * of its whole argument (kept alone by computedRangeReads.ts).
- * Anything else is read as before. Pure: the registry is read for which names are built in.
+ * A call whose lift read its call operands one cell each, took a draw, and fell back to the call's own reading: every
+ * call operand's value the lift read is written in that operand's place, held as LET holds a bound value, so the call
+ * reads those operands as the same calls bound by LET do (`LET(h,RANDARRAY(1),SEQUENCE(1,1,h+0))`): a drawing one drawn
+ * once, and none read again by the rewritten call's own lift.
+ * PERMITTED only where the call is a public built-in `keptCall` permits (no Database function) other than LET and
+ * LAMBDA, written whole with an argument count it takes; the lift read every call operand of the call, no value was
+ * handed by a decision, and at least one read drew; no argument, outside the call operands the lift read, may hand a
+ * callback (`mayHandCallback`); no argument holding such an operand writes a range operator outside them (a scalar call
+ * such as `SUM(A1:A3)` is none, so its colon counts; a range beside a held value reads otherwise than beside LET's bound
+ * name); and every operand read is a call standing within one argument, between brackets, commas or operators (a value
+ * followed by a bracket is read as a call), that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its
+ * grammar (valueGrammar.ts), is one `keepsOperand` permits and hands no function by name (`handsNoFunction`: a workbook
+ * function may count its calls); at least one drawing one stands short of its whole argument (kept alone by
+ * computedRangeReads.ts).
+ * Anything else is read as before. Pure: the registry is read for which names are built in and what they take.
  */
 
 import type { ArrayOperand } from "./arrayExpression";
 import { argumentStarts } from "./argumentStarts";
-import { handsNoFunction, keepsOperand, keptKey } from "./computedRangeReads";
+import { writtenNames } from "./calledText";
+import { handsNoFunction, keepsOperand, keptCall, keptKey, mayHandCallback } from "./computedRangeReads";
 import { parseFunctionArgs } from "./expressionText";
 import { formulaTokens, isOther } from "./formulaTokens";
 import { isHeldValueCall } from "./functions/let-lambda";
-import { isPublicBuiltIn } from "./registry";
+import { takesArgumentCount } from "./functionArity";
+import { blankedLiterals } from "./percentOperator";
+import { closingBracket } from "./referenceCalls";
+import { functionRegistry, isPublicBuiltIn } from "./registry";
 import { answersValueByGrammar } from "./valueGrammar";
 import type { FormulaValue } from "./types";
-
-const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
-const CATCHER_ARGUMENTS = 2;
 
 /** A call operand the lift read one cell of: its text, its place among the operands, the value read (a one-cell table
  *  kept as one where the call's shape is asked for), whether reading it drew, and whether a decision handed the value. */
@@ -50,12 +53,22 @@ interface ArgumentSpan {
   readonly text: string;
 }
 
-/** The operands of the catcher `name`'s call `call` whose lift read `reads` to hold; empty where none is permitted. */
+// Calls whose arguments bind names or hand callbacks, read otherwise than with a value held in an operand's place.
+const BINDERS: ReadonlySet<string> = new Set(["LET", "LAMBDA"]);
+
+/** Whether the call `name` of `count` arguments may read its lift's reads held: a public built-in `keptCall` permits
+ *  that binds no names and takes that many arguments, so its reading answers rather than refusing the count. */
+const holdsLiftReads = (name: string, count: number): boolean => {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && isPublicBuiltIn(name) && keptCall(name) && !BINDERS.has(name) && takesArgumentCount(definition, count);
+};
+
+/** The operands of the call `name`'s call `call` whose lift read `reads` to hold; empty where none is permitted. */
 export function heldLiftDraws(name: string, call: string, operands: readonly ArrayOperand[], reads: readonly LiftRead[]): HeldLiftDraw[] {
   const calls = operands.filter(({ kind }) => kind === "call").length;
-  if (!CATCHERS.has(name) || !reads.some(({ drew }) => drew) || reads.length !== calls || reads.some(({ handed }) => handed)) return [];
-  const spans = catcherArguments(call);
-  if (spans === null || spans.some((span) => writesRange(span, operands))) return [];
+  if (!reads.some(({ drew }) => drew) || reads.length !== calls || reads.some(({ handed }) => handed)) return [];
+  const spans = callArguments(call);
+  if (spans === null || !holdsLiftReads(name, spans.length) || spans.some((span) => refusesHolding(span, operands))) return [];
   const held = reads.map((read) => ({ read, operand: operands[read.place] }));
   const permitted = held.every(({ read, operand }) => operand !== undefined && isHeldOperand(operand, read, spans) && standsAlone(call, operand));
   const short = held.some(({ read, operand }) => read.drew && operand !== undefined && spans.some((span) => isPartOf(operand, span)));
@@ -79,26 +92,52 @@ const AFTER_HELD: ReadonlySet<string> = new Set([")", ",", "+", "-", "*", "/", "
 const standsAlone = (call: string, { start, end }: ArrayOperand): boolean =>
   BEFORE_HELD.has(call.slice(0, start).trimEnd().at(-1) ?? "") && AFTER_HELD.has(call.slice(end).trimStart().at(0) ?? "");
 
-/** Whether `span` writes a range operator outside the call operands, those the lift read, standing in it. */
-function writesRange(span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean {
+/** Whether the argument `span` refuses its operands held: outside the call operands standing in it, it may hand a
+ *  callback, or, holding one, writes a range operator outside every call that holds none of them (a range inside
+ *  such a call is that call's argument, beside no held value). */
+const refusesHolding = (span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean => {
   const inside = operands.filter(({ kind, start, end }) => kind === "call" && start >= span.start && end <= span.end);
-  const blanked = [...inside]
-    .sort((left, right) => right.start - left.start)
-    .reduce((text, { start, end }) => text.slice(0, start - span.start) + "0" + text.slice(end - span.start), span.text);
-  return formulaTokens(blanked).some((token) => isOther(token, ":"));
+  const local = inside.map(({ start, end }) => ({ start: start - span.start, end: end - span.start }));
+  if (mayHandCallback(withPiecesBlanked(span.text, local))) return true;
+  return (
+    local.length > 0 && formulaTokens(withPiecesBlanked(span.text, [...local, ...callsHoldingNone(span.text, local)])).some((token) => isOther(token, ":"))
+  );
+};
+
+/** A piece of an argument's text, from `start` up to `end`. */
+interface Piece {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Each call written in `text` that overlaps none of `held`, from its name to its closing bracket. */
+function callsHoldingNone(text: string, held: readonly Piece[]): Piece[] {
+  const blanked = blankedLiterals(text);
+  return writtenNames(text).flatMap(({ start, callOpen }) => {
+    const close = callOpen === -1 ? -1 : closingBracket(blanked, callOpen);
+    const piece = { start, end: close + 1 };
+    return close === -1 || held.some((other) => other.start < piece.end && piece.start < other.end) ? [] : [piece];
+  });
+}
+
+/** `text` with each outermost of `pieces` written as `0`. */
+function withPiecesBlanked(text: string, pieces: readonly Piece[]): string {
+  const ordered = [...pieces].sort((left, right) => left.start - right.start || right.end - left.end);
+  const outermost = ordered.filter((piece, at) => !ordered.slice(0, at).some((other) => other.start <= piece.start && piece.end <= other.end));
+  return outermost.reverse().reduce((written, { start, end }) => written.slice(0, start) + "0" + written.slice(end), text);
 }
 
 /** Whether `operand` stands within `span`, short of the whole argument. */
 const isPartOf = (operand: ArrayOperand, span: ArgumentSpan): boolean =>
   operand.start >= span.start && operand.end <= span.end && keptKey(span.text) !== keptKey(operand.text);
 
-/** Where each of the catcher call's two arguments stands in `call`; null where it is not one call of two arguments. */
-function catcherArguments(call: string): ArgumentSpan[] | null {
+/** Where each argument of the call stands in `call`; null where it is not one call whose arguments are all found. */
+function callArguments(call: string): ArgumentSpan[] | null {
   const trimmed = call.trim();
   const lead = call.length - call.trimStart().length;
   const starts = argumentStarts(trimmed);
   const args = parseFunctionArgs(trimmed.slice(trimmed.indexOf("(") + 1, -1));
-  if (starts === null || starts.length !== CATCHER_ARGUMENTS || args.length !== CATCHER_ARGUMENTS) return null;
+  if (starts === null || args.length === 0 || starts.length !== args.length) return null;
   return args.map((text, at) => ({ start: lead + (starts[at] ?? 0), end: lead + (starts[at] ?? 0) + text.length, text }));
 }
 
