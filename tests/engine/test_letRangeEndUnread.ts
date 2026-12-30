@@ -63,6 +63,22 @@ describe("a formula outside the plain ones", () => {
     OUTSIDE_FORMULAS.forEach((formula) => assert.deepEqual(firstRow(formula, "7"), firstRow(formula.replace("LET(x,B1,x)", "B1"), "7"), formula)));
 });
 
+describe("a cell formula writing a whole row or column", () => {
+  // The evaluator bounds it to the sheet's data before the LET is read, probing cells there, so it reads as before.
+  const sheet = (formula: string): CellValue[] => {
+    const data = [
+      [{ v: formula }, { v: "" }, { v: "" }],
+      [{ v: 1 }, { v: "=NA()" }, { v: 3 }],
+    ];
+    return new SpreadsheetEngine().calculate({ name: "S", data }).data[0] ?? [];
+  };
+
+  it("reads the LET as before, not as the bounded reference", () => {
+    assert.deepEqual(sheet("=COLUMNS(LET(x,2:2,x):B2)")[0], "#VALUE!");
+    assert.deepEqual(sheet("=ROWS(LET(x,A:A,y,B2,y):B2)")[0], "#N/A");
+  });
+});
+
 describe("a LET whose name is spaced from its bracket", () => {
   it("is no call, as the evaluator reads it", () => assert.deepEqual(firstRow("=ROWS(LET (x,B1,x):B2)", "7")[0], firstRow("=LET (x,B1,x)", "7")[0]));
 });

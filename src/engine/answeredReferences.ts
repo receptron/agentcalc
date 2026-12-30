@@ -29,7 +29,8 @@ import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
 import { namesHandedAlone, readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { SAMPLERS } from "./streamSeedSlot";
-import { answersAlikeReadAhead } from "./referenceCalls";
+import { answersAlikeReadAhead, ownFormula } from "./referenceCalls";
+import { writesWholeReference } from "./wholeReferences";
 import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
 import { answersAnew } from "./answersAlike";
@@ -212,7 +213,7 @@ const passingReader = (
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
-  passesPlainLetsUnread: ahead.lets && cellFormulaAnswersAlike(context),
+  passesPlainLetsUnread: ahead.lets && !writesWholeReference(ownFormula(context)) && cellFormulaAnswersAlike(context),
 });
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,

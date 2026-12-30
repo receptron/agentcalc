@@ -78,7 +78,8 @@ export interface PassingReader {
   holdsWrittenValues: (text: string) => boolean;
   /** Whether a plain LET (plainLetReference.ts) may pass its reference unread: it stands where a LET's names may be
    *  written in place (writtenLetEnd.ts `mayWriteLetBeside`, beside one cell, a whole argument of a plain reader, the
-   *  formula around it calling only plain readers and choices, in ASCII), and the cell's own formula may have its chains
+   *  formula around it calling only plain readers and choices, in ASCII), and the cell's own formula writes no whole
+   *  row or column (bounded before the LET is read, probing the sheet) and may have its chains
    *  read (chosenArgument.ts `cellFormulaAnswersAlike`: no draw, sampler, clock, defined name, database function or
    *  callback, at most one range operator beside a call). */
   passesPlainLetsUnread: boolean;

@@ -116,8 +116,13 @@ function boundedOrWritten(reference: WholeReference, extent: SheetExtent | null,
 }
 
 const outsideLiterals = (index: number): boolean => index % 2 === 0;
+const LITERAL_PARTS = /("(?:[^"]|"")*(?:"|$))/;
 
 const wholeReferencesIn = (code: string): WholeReference[] => [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code));
+
+/** Whether `formula` writes a whole-column or whole-row reference outside its string literals. */
+export const writesWholeReference = (formula: string): boolean =>
+  formula.split(LITERAL_PARTS).some((part, index) => outsideLiterals(index) && wholeReferencesIn(part).length > 0);
 
 /**
  * The formula with every whole-column and whole-row reference bounded to the data of the sheets
@@ -128,7 +133,7 @@ const wholeReferencesIn = (code: string): WholeReference[] => [...code.matchAll(
 export function boundWholeReferences(formula: string, extentOf: ExtentOf): string {
   // Splitting on the literal pattern keeps each literal at an odd index, with "" inside one. A
   // quote that never closes runs to the end, so text after it is never read as a reference.
-  const parts = formula.split(/("(?:[^"]|"")*(?:"|$))/);
+  const parts = formula.split(LITERAL_PARTS);
   const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part) : []));
   // Read in the order written, as reading an extent may settle a table spilled into the reference.
   const extents = references.map((reference) => extentFor(reference, extentOf));

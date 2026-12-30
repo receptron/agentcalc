@@ -18,6 +18,8 @@ passes that reference without reading anything, only where all of these hold:
 - the cell's own formula may have its chains read (`cellFormulaAnswersAlike`, #995): no draw, sampler or clock, no
   defined name, database function, LAMBDA or callback helper, and at most one range operator beside a call;
 - the LET's name touches its bracket (`adjacentCallParts`): `LET (` is no call to the evaluator.
+- the cell's own formula writes no whole row or column (`writesWholeReference`): the evaluator bounds it to the
+  sheet's data before the LET is read, probing cells there, so a bounded reference would lose its whole-line extent.
 
 Everything else reads as on main, the agreement check included.
 
