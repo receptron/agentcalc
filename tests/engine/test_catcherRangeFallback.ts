@@ -89,16 +89,19 @@ describe("the edges of a catcher's range fallback beside `:`", () => {
     assert.deepEqual(spilledBeside("=LET(d,IFERROR(1/0,A1:B2),d:A4)", block), block);
   });
 
-  it("leaves a drawn first argument that may answer a reference to the call's own reading, as on main", () => {
+  it("passes the cell a drawn pick picks and the call does not catch, as the same catcher bound by LET does", () => {
     const pickingB3: StoredCellValue[][] = [
       [1, ""],
       ["", ""],
       ["", "=IF(RAND()>=0,A1,A2)"],
       [5, ""],
     ];
-    ["=COUNTIF(IFERROR(IF(RAND()>=0,A1,A2),A1:A2):A4,1)", "=COUNTIF(IFNA(CHOOSE(1+RAND()*0,A1,A2),A1:A2):A4,1)"].forEach((formula) =>
-      assert.equal(countedBelow(formula, pickingB3).answer, 0, formula),
-    );
+    ["IFERROR(IF(RAND()>=0,A1,A2),A1:A2)", "IFNA(CHOOSE(1+RAND()*0,A1,A2),A1:A2)"].forEach((catcher) => {
+      const formula = `=COUNTIF(${catcher}:A4,1)`;
+      const bound = countedBelow(`=LET(d,${catcher},COUNTIF(d:A4,1))`, pickingB3);
+      assert.equal(bound.answer, 1, formula);
+      assert.deepEqual(countedBelow(formula, pickingB3), bound, formula);
+    });
   });
 
   it("draws once however deep such catchers nest", () => {
