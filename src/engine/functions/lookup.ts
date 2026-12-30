@@ -322,12 +322,24 @@ function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds
   return isSpreadsheetErrorValue(area) ? area : of(area);
 }
 
+const ONE_CELL: RangeBounds = { sheetPrefix: "", startRow: 0, endRow: 0, startCol: 0, endCol: 0 };
+
+/** Whether ROWS or COLUMNS sizes `arg` as the one cell the evaluator read it as, as `LET` binding it would: its one
+ *  reading ahead drew nothing and reads again alike (`undrawnReadAheadTableOf`: no reference, so it names none), and is
+ *  one cell holding no error, so reading it again answers one cell too. */
+function readsAheadAsOneCell(arg: string, context: FunctionContext): boolean {
+  const [row, ...rows] = context.undrawnReadAheadTableOf?.(arg) ?? [];
+  return row !== undefined && rows.length === 0 && row.length === 1 && !isSpreadsheetErrorValue(row[0]);
+}
+
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
     const written = readerArgument(requiredArg(context, args, 0));
     enterReadAheadArgument(context.currentCell, written);
     try {
+      // Before resolving a reference, which would read a choice's decider again after its chosen branch.
+      if (readsAheadAsOneCell(written, context)) return of(ONE_CELL);
       const arg = namedReference(written, context);
       if (isSpreadsheetError(arg)) return spreadsheetError(arg);
       // A union has no one size: Excel answers #REF!.

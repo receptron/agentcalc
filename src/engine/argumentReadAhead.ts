@@ -116,15 +116,18 @@ const rangeReader = (context: EvaluatorContext): ((text: string) => FormulaValue
   context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
 
 /** `read`, answering a value kept in `values` first and keeping there a value the call may reuse; each value it reads
- *  anew is noted in `noted` too, kept or not. */
+ *  anew is noted in `noted` too, kept or not, with whether reading it drew (outside a cell no draw is counted, so it may). */
 const keepingIn =
   (values: Map<string, FormulaValue>, context: EvaluatorContext, read: (arg: string) => FormulaValue, noted?: RangePlaceReads) =>
   (arg: string): FormulaValue => {
     const key = keptKey(arg);
     const kept = values.get(key);
     if (kept !== undefined) return kept;
-    const value = readKeeping(arg, read, context.currentCell, (keeping) => values.set(key, keeping));
-    noted?.set(key, [...(noted.get(key) ?? []), value]);
+    const cell = context.currentCell;
+    const drawsBefore = randomCallsMade(cell);
+    const value = readKeeping(arg, read, cell, (keeping) => values.set(key, keeping));
+    const drew = cell === undefined || randomCallsMade(cell) !== drawsBefore;
+    noted?.set(key, [...(noted.get(key) ?? []), { value, drew }]);
     return value;
   };
 
