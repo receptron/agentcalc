@@ -6,7 +6,7 @@
  */
 
 import { callParts } from "./unionCalls";
-import { isCellReferenceName, isValidName } from "./boundNames";
+import { isValidName } from "./boundNames";
 import { isSoleReference } from "./spillCandidate";
 import { isOnExcelGrid } from "./excelGrid";
 
@@ -71,12 +71,4 @@ export function plainLetReference(text: string, takes: TakesLetArguments): strin
   if (call?.name !== "LET" || call.args.length % ARGUMENTS_PER_BINDING === 0 || !takes(call.args.length)) return null;
   const scope = letScope(call.args.slice(0, -1));
   return scope === null ? null : referenceIn(call.args.at(-1) ?? "", scope);
-}
-
-/** Whether the LET call `text` binds a name that upper-cases to a cell reference (`ı1` to `I1`), which LET then reads
- *  wherever that reference is written, so the reference this file reads may not be the one LET answers. */
-export function bindsCellLikeName(text: string): boolean {
-  const call = callParts(text);
-  const names = call?.name === "LET" ? call.args.slice(0, -1).filter((_, at) => at % ARGUMENTS_PER_BINDING === 0) : [];
-  return names.some((name) => isCellReferenceName(name.trim().toUpperCase()));
 }

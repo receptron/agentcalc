@@ -16,8 +16,8 @@
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
  *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
  *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does:
- *   holding an error, only the plain reference of a LET binding no name that upper-cases to a cell passes, since a
- *   decided LET's error may come from a call in it and such a name makes LET read another reference than written.
+ *   holding an error, only the plain reference of a LET written in ASCII passes, since a decided LET's error may come
+ *   from a call in it and a name outside ASCII may make LET read another reference than written.
  * A reference a catcher or a plain-reference LET passes is the call's answer whatever its cells hold: an error in them is read only where the range's
  * cells are (`ROWS(IFNA(B3,A1):A5)` is `ROWS(B3:A5)` beside B3 holding #DIV/0!), as an IF in the call's place reads it.
  * Each is a call only with its name written against its bracket: `IFERROR (B2,1)` is a name, no call, as the evaluator
@@ -31,7 +31,7 @@
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { answersAgree, answersAgreeErrorsIncluded } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
-import { bindsCellLikeName, isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
+import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
@@ -67,6 +67,8 @@ export interface PassingReader {
 }
 
 const FALLBACK_ARGUMENTS = 2;
+// Outside ASCII a name may upper-case to another name or a cell (`ı1` to `I1`, `ﬀ` to `FF`) LET does not read alike.
+const OUTSIDE_ASCII = /[^\x20-\x7e]/;
 const PASSING_DIRECTLY: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "LET"]);
 
 /** Whether `text` is an IFERROR, IFNA or LET call, which only `directlyPassed` reads beside a range operator. */
@@ -138,13 +140,13 @@ export function endErrorCode(value: FormulaValue | null): string {
 }
 
 /** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does:
- *  an error included only for the plain reference of a LET binding no name LET reads as a cell, which the LET then
- *  answers by its writing alone. */
+ *  an error included only for the plain reference of a LET written in ASCII, which the LET then answers by its writing
+ *  alone. */
 function letPassed(text: string, reader: PassingReader): string | null {
   const plain = plainLetReference(text, reader.takesLetArguments);
   const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
-  const agree = plain !== null && !bindsCellLikeName(text) ? answersAgreeErrorsIncluded : answersAgree;
+  const agree = plain !== null && !OUTSIDE_ASCII.test(text) ? answersAgreeErrorsIncluded : answersAgree;
   return agree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
 }
 

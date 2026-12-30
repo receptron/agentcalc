@@ -24,12 +24,12 @@ is now the call's answer whatever its cells hold:
 - LET with plain references only (`plainLetReference`): kept where the LET answers what its reference does, now by
   `answersAgreeErrorsIncluded`, which reads each cell as IFERROR reads it (a number that is not finite as #NUM!) and
   lets errors of one code agree. Such a LET answers its reference by its writing alone, so an equal error is the
-  reference's own — only while no bound name upper-cases to a cell reference (`bindsCellLikeName`): LET matches names
-  upper-cased, so a name `ı1` makes LET read every written `I1` as A3 (`LET(ı1,A3,I1:I1)` answers A3:A3,
-  `LET(x,I1,ı1,A3,y,x,y)` answers A3), and the reference this file reads is not the one LET answers. Such a LET keeps
-  main's strict agreement, `LET(ı1,A3,ı1)` included, deliberately. `plainLetReference` itself is unchanged from main
-  (review rounds 3–5: patching its reading at name, then range end, each lost valid forms or left another; four
-  findings on LET's names, so the error agreement was narrowed instead).
+  reference's own — only for a LET written in ASCII throughout. Outside ASCII a name may upper-case to a cell or
+  another name LET does not read alike (`ı1` to `I1`, `ǰ` to `J̌`, `ﬀ` to `FF`), so `LET(ı1,A3,I1:I1)` answers A3:A3
+  and `LET(ǰ,A1,J̌)` #NAME? while `plainLetReference` reads I1:I1 and A1. Such a LET keeps main's strict agreement,
+  deliberately even where it does name its cell (`LET(ı1,A3,ı1)`), as writtenLetEnd.ts already refuses names outside
+  ASCII. `plainLetReference` itself is unchanged from main (review rounds 3–6: five findings on LET's names; patching
+  its reading lost valid forms each time, so the error agreement was narrowed to ASCII instead).
 - A LET deciding a call (`letReference`) keeps main's `answersAgree`, no error agreeing: there the LET's error may be
   a call's own (an inner spaced `LET (…)`, an IF / IFS / SWITCH given a count it does not take) and equal the cell's
   by chance (review round 2; the third finding on this rule, so the rule was narrowed rather than patched).
