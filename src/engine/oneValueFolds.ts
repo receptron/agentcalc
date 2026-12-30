@@ -71,7 +71,8 @@ export function withoutOneValueFolds(text: string): string {
 // written alone and an exponent. Anything else (a letter of a name, a reference sign, a call) is refused.
 const LITERALS_AND_OPERATORS = /^(?:[\s\d.+\-*/^&=<>%(){},;]|"_*"|\b(?:TRUE|FALSE)\b(?!\s*\()|(?<=\d)E[-+]?(?=\d))*$/i;
 // A call written in a fold: REDUCE itself is one, so a second is a call (another fold included) within its arguments.
-const CALL_OPEN = /[\p{L}_\\][\p{L}\p{N}_.]*\s*\(/gu;
+// A name is matched only from its first character, so a long run of blanked text is scanned once.
+const CALL_OPEN = /(?<![\p{L}\p{N}_.\\])[\p{L}_\\][\p{L}\p{N}_.]*\s*\(/gu;
 
 /** Whether `text` is one one-value fold calling nothing in its arguments, with only literals and operators beside it
  *  (`LITERALS_AND_OPERATORS`): calculating it draws the fold once and nothing else. */
