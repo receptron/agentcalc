@@ -11,7 +11,9 @@ Each arm's shape is the double the engine forms, prior + successes and prior + (
 Evan Miller's sum over B's whole α, sum_i B(αA + i, βA + βB) / ((βB + i) B(1 + i, βB) B(αA, βA)), or 1 minus the
 same sum over A's where only A's α is summable, taken with digits past the largest shape's magnitude so no term
 loses any, and on that route with digits past the smallest double's as well, so 1 minus the sum keeps a tail that small.
-The seeded batch keeps only answers strictly between 0 and 1, so each says more than the clamp to [0, 1] does.
+On that route the engine takes an answer below a quarter from its quadrature instead; a row whose trials reach the
+large-count quadrature's (LARGE_COUNT) is marked `largeCountQuadrature`, held to that quadrature's own agreement.
+The seeded batches keep only answers strictly between 0 and 1, so each says more than the clamp to [0, 1] does.
 Regenerate with:  uv run tests/tools/generate_bayes_exact_sum_reference.py  (then `yarn format` for the committed layout)
 """
 
@@ -27,6 +29,10 @@ FIXTURES = Path(__file__).resolve().parents[1] / "engine" / "fixtures"
 OUT = FIXTURES / "bayes-exact-sum-reference.json"
 SHIFT_OUT = FIXTURES / "beta-shift-ratio-reference.json"
 EXACT_TERMS = 10000
+# isLargeCount's cutoff, 1 / (2^-52 · 2^20): trials from here take the large-count quadrature.
+LARGE_COUNT = 2**32
+# The mirrored route answers below this from the quadrature rather than as 1 minus the exact sum.
+QUADRATURE_TAIL = 0.25
 LITERAL_DIGITS = 15
 # Digits beyond the largest shape's magnitude: ln Γ of a shape near 10^k needs k digits before its fraction starts.
 SPARE_DIGITS = 40
@@ -57,11 +63,12 @@ LISTED_ARMS = [
     ("0", "1E308", "1E308", "1E308"),
     # Every term below the smallest normal double: the answer, about 1E-320, is a sum of subnormal terms.
     ("1", "1", "9999", "1E164"),
-]
-# Mirrored arms whose small answer is held absolutely: 1 minus a sum near 1 keeps only the sum's absolute rounding.
-ABSOLUTE_ARMS = [
+    # Mirrored small tails, which 1 minus a sum near 1 would hold only to the sum's absolute rounding.
+    ("9999", "19998", "10267", "22033"),
     # A's α rounds to 10000 beside the prior, B's stays 9E-13: the mirrored walk starts at a tiny α beside huge βs.
     ("10000", "1E308", "0", "1E303", "9E-13", "1"),
+    # A's β of 1E-309 puts its tail past where the quadrature can place it: 1 minus the sum still answers.
+    ("1", "1", "0", "0", "1E-310", "1E-309"),
 ]
 # (q, p, r) for ln[B(q, p + r)/B(q, p)]: tiny, huge and ordinary shapes on both sides of Stirling's reach in p.
 SHIFT_RATIO_SHAPES = [
@@ -83,6 +90,13 @@ SEEDED_CASES = 40
 PRIORS = [(1.0, 1.0), (1.0, 0.5), (2.0, 3.0), (1.0, 1e-3), (1.0, 50.0)]
 TRIAL_DECADES = [6, 12, 17, 40, 300]
 B_SUCCESS_CAPS = [5, 50, 500, 9000]
+# Mirrored arms: A's successes summable, B's past EXACT_TERMS, B's rate set a z-score from A's so the tails span decades.
+MIRRORED_SEED = 966
+MIRRORED_CASES = 24
+MIRRORED_PRIORS = [(1.0, 1.0), (1.0, 0.5), (2.0, 3.0), (1.0, 50.0), (3.0, 0.25)]
+MIRRORED_B_SUCCESSES = (EXACT_TERMS, 6 * EXACT_TERMS)
+MIRRORED_RATE_DECADES = (-6, -0.05)
+MIRRORED_Z_SCORES = (-9, 1)
 
 
 def literal_value(text):
@@ -134,18 +148,29 @@ def seeded_arms(rng):
     return tuple(text(value) for value in (sa, na, sb, nb, pa, pb))
 
 
+def mirrored_arms(rng):
+    pa, pb = rng.choice(MIRRORED_PRIORS)
+    sa, sb = rng.randint(1, EXACT_TERMS - int(pa)), rng.randint(*MIRRORED_B_SUCCESSES)
+    rate_a = 10 ** rng.uniform(*MIRRORED_RATE_DECADES)
+    rate_b = rate_a * (1 + rng.uniform(*MIRRORED_Z_SCORES) * math.sqrt(1 / sa + 1 / sb))
+    if not 0 < rate_b < 1:
+        return None
+    return tuple(text(float(value)) for value in (sa, round(sa / rate_a), sb, max(sb, round(sb / rate_b)), pa, pb))
+
+
+def takes_large_count_quadrature(arms, answer):
+    trials = (literal_value(arms[1]), literal_value(arms[3]))
+    return not summable(shapes(arms)[2]) and answer < QUADRATURE_TAIL and max(trials) >= LARGE_COUNT
+
+
 def case(arms):
     sa, na, sb, nb = (literal_value(value) for value in arms[:4])
     aa, ba, ab, bb = shapes(arms)
     if sa > na or sb > nb or not (summable(ab) or summable(aa)) or not math.isfinite(ba + bb):
         return None
-    return {"formula": "=BAYES.ABTEST(%s)" % ",".join(arms), "expected": [float(probability(aa, ba, ab, bb))]}
-
-
-def absolute_case(arms):
-    entry = case(arms)
-    entry["absolute"] = True
-    return entry
+    answer = float(probability(aa, ba, ab, bb))
+    entry = {"formula": "=BAYES.ABTEST(%s)" % ",".join(arms), "expected": [answer]}
+    return {**entry, "largeCountQuadrature": True} if takes_large_count_quadrature(arms, answer) else entry
 
 
 def shift_ratio(q, p, r):
@@ -159,14 +184,19 @@ def informative(entry):
     return entry is not None and 0 < entry["expected"][0] < 1
 
 
+def seeded_batch(seed, count, draw):
+    rng = random.Random(seed)
+    batch = []
+    while len(batch) < count:
+        arms = draw(rng)
+        entry = case(arms) if arms else None
+        batch += [entry] if informative(entry) else []
+    return batch
+
+
 def main():
-    rng = random.Random(SEED)
     cases = [case(arms) for arms in LISTED_ARMS]
-    seeded = []
-    while len(seeded) < SEEDED_CASES:
-        entry = case(seeded_arms(rng))
-        seeded += [entry] if informative(entry) else []
-    cases += [absolute_case(arms) for arms in ABSOLUTE_ARMS]
+    seeded = seeded_batch(SEED, SEEDED_CASES, seeded_arms) + seeded_batch(MIRRORED_SEED, MIRRORED_CASES, mirrored_arms)
     OUT.write_text(json.dumps({"cases": [entry for entry in cases if entry] + seeded}, indent=1) + "\n")
     shifts = [{"shapes": list(shapes), "expected": shift_ratio(*shapes)} for shapes in SHIFT_RATIO_SHAPES]
     SHIFT_OUT.write_text(json.dumps({"cases": shifts}, indent=1) + "\n")
