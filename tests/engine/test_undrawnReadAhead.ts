@@ -53,9 +53,11 @@ const lookupPairs = (value: string): [string, string][] =>
     [`=XLOOKUP(${value},${value},B2,99${mode})`, `=LET(e,${value},f,${value},XLOOKUP(e,f,B2,99${mode}))`],
   ]);
 
+const SIZES = ["ROWS", "COLUMNS"];
+
 /** ROWS and COLUMNS over value-answering forms of `value`, and the same with the whole argument bound by LET. */
 const sizePairs = (value: string): [string, string][] =>
-  ["ROWS", "COLUMNS"].flatMap((size) =>
+  SIZES.flatMap((size) =>
     [value, `XMATCH(1,${value})`, `${value}*2`, `SUM(${value})`].map((arg): [string, string] => [`=${size}(${arg})`, `=LET(x,${arg},${size}(x))`]),
   );
 
@@ -160,6 +162,25 @@ describe("the chart a cell shows", () => {
     // Written alike only by an unused fallback, the lookup array is read again after the lookup value's chart, as on main.
     assert.deepEqual(shownChart('=XLOOKUP(LEN(SPARKLINE({3,4})),LEN(SPARKLINE({1,2})),{""},LEN(SPARKLINE({1,2})))'), [[1, 2]]);
     assert.deepEqual(shownChart(pairs[0]?.[0] ?? ""), [[3, 4]]);
+  });
+
+  it("is the chosen branch's under ROWS and COLUMNS, the choice's decider not read again after it, as in the LET form", () => {
+    const [decider, chosen] = ["LEN(SPARKLINE({3,4}))", "SPARKLINE({1,2})"];
+    const choices = [
+      `IF(${decider}=0,${chosen},0)`,
+      `CHOOSE(${decider}+1,${chosen},0)`,
+      `IFS(${decider}=0,${chosen},TRUE,0)`,
+      `SWITCH(${decider},0,${chosen},0)`,
+      `IFERROR(${decider}/0,${chosen})`,
+      `IFNA(NA()+${decider},${chosen})`,
+    ];
+    SIZES.forEach((size) =>
+      choices.forEach((choice) => {
+        const formula = `=IF(${size}(${choice}),"",0)`;
+        assert.deepEqual(shownChart(formula), [[1, 2]], formula);
+        assert.deepEqual(shownChart(`=LET(x,${choice},IF(${size}(x),"",0))`), [[1, 2]], formula);
+      }),
+    );
   });
 });
 

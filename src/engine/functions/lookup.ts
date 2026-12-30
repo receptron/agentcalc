@@ -338,11 +338,12 @@ const sizeHandler =
     const written = readerArgument(requiredArg(context, args, 0));
     enterReadAheadArgument(context.currentCell, written);
     try {
+      // Before resolving a reference, which would read a choice's decider again after its chosen branch.
+      if (readsAheadAsOneCell(written, context)) return of(ONE_CELL);
       const arg = namedReference(written, context);
       if (isSpreadsheetError(arg)) return spreadsheetError(arg);
       // A union has no one size: Excel answers #REF!.
       if (isUnion(arg)) return REF_ERROR;
-      if (readsAheadAsOneCell(arg, context)) return of(ONE_CELL);
       if (!answersTable(arg)) return referenceOrValueSize(arg, context, of);
       const table = sizedTable(arg, context);
       return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
