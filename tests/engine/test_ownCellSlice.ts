@@ -77,8 +77,9 @@ describe("a drawn choice beside ':' passing a slice that holds its own cell", ()
     );
   });
 
-  it("under a catcher, draws as the same choice passing an INDEX of its own cell does", () => {
-    ["IFERROR(%,99)", "IFNA(%,99)", "SUM(IFERROR(%,A2):A3)"].forEach((catcher) =>
+  it("under a catcher or as a deciding argument, draws as the same choice passing an INDEX of its own cell does", () => {
+    const readers = ["IFERROR(%,99)", "IFNA(%,99)", "SUM(IFERROR(%,A2):A3)", "IF(%,1,2)", "CHOOSE(%,1,2)", "SWITCH(1,%,1,2)", "IFS(FALSE,1,%,2)"];
+    readers.forEach((catcher) =>
       RANGES.forEach((range) => {
         const formula = (passed: string): string => `=${catcher.replace("%", range.replace("x", `IF(RAND()<2,${passed})`))}`;
         const drawn = drawnAnswer(formula("TAKE(A1:C2,1,1)"));

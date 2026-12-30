@@ -34,7 +34,8 @@ written slice's answer, the loop's.
 - One draw in total, as #919 expects: the sheet meets a loop and is calculated again, and each calculation draws once,
   as the LET form and a chosen written reference holding the own cell do. So this is part of #919.
 - A catcher over the range (`IFERROR(IF(RAND()<2,TAKE(A1:C2,1,1)):A3,99)`) decides the choice twice per calculation, as
-  it does a choice passing an INDEX with no own cell at all; filed as #961.
+  it does a choice passing an INDEX with no own cell at all; so does IF, IFS, CHOOSE or SWITCH reading the range as a
+  deciding argument (the registry lifts those arguments on the same path); filed as #961.
 - A chosen argument the range end cannot read as a reference and that holds no own cell (a calculated position, an
   array, another call) is still decided more than once without a loop; that is #606's shape.
 
@@ -42,5 +43,5 @@ written slice's answer, the loop's.
 
 `tests/engine/test_ownCellSlice.ts`: the issue's rows against their LET form; own-cell slices under drawn IF, CHOOSE and
 IFS at either end, under plain, reference and criteria readers, iterating or not, against the written slice's answer
-and the LET form's answer and draws (the fixtures where both agree); direct catchers against the own-cell INDEX form's
+and the LET form's answer and draws (the fixtures where both agree); direct catchers and deciding arguments against the own-cell INDEX form's
 draws; miscounted and spaced choices keep their error; slices left out; `isOwnCellSlice` both ways.
