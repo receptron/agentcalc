@@ -113,6 +113,27 @@ describe("a drawn slice whose source reaches a cell that reads the formula", () 
   });
 });
 
+describe("a drawn slice picking a cell that reads the formula", () => {
+  it("keeps main's reading: the loop's error, drawing as main does", () => {
+    const sheet = (formula: string): Shown => {
+      const data = VALUES.map((v, row) => [{ v: row === 0 ? "=C1" : v }, { v: null }, { v: row === 0 ? formula : null }]);
+      return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2] ?? null;
+    };
+    const script = [0.1, 0.1, 0.1, 0.1, 0.9, 0.1];
+    const pinned: readonly (readonly [string, number])[] = [
+      ["=IFERROR(IF(RAND()<0.5,INDEX(A1:A2,1),A2):A2,99)", 12],
+      ["=IF(IF(RAND()<0.5,TAKE(A1:A2,1),A2):A2,1,2)", 12],
+    ];
+    pinned.forEach(([formula, draws]) =>
+      assert.deepEqual(
+        withScriptedDraws(script, () => sheet(formula)),
+        { answer: "#REF!", draws },
+        formula,
+      ),
+    );
+  });
+});
+
 describe("two drawn choices ending ranges in one call", () => {
   it("reads two drawn ends in one call as the same choices passing the cells they pick written, spilling or blocked", () => {
     const pairs: readonly (readonly [string, string])[] = [
@@ -210,7 +231,12 @@ const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
   SEQUENCE: (count) => count >= 1 && count <= 4,
   NOW: (count) => count === 0,
 };
-const READING: ChoiceEndReading = { takesArguments: (name, count) => COUNTS[name]?.(count) ?? false };
+// B9 stands for a cell holding a formula; every other cell holds a written value.
+const FORMULA_CELL = { row: 8, col: 1 };
+const READING: ChoiceEndReading = {
+  takesArguments: (name, count) => COUNTS[name]?.(count) ?? false,
+  holdsWrittenValue: (cell) => cell.row !== FORMULA_CELL.row || cell.col !== FORMULA_CELL.col,
+};
 const CHOICE = "IF(RAND()<2,INDEX(A1:C2,1,1))";
 
 describe("isDrawnChoice", () => {
@@ -247,6 +273,11 @@ describe("isDrawnChoice", () => {
       "SWITCH(RAND()<2,A1:A2,A1,A2)",
       "SWITCH(RAND()<2,TRUE,A1:A2,A1)",
       "IF(RAND()<2,TAKE((A1:A5),1))",
+      "IF(RAND()<2,B9)",
+      "IF(RAND()<2,INDEX(B1:B9,9))",
+      "IF(RAND()<2,A1,TAKE(B1:C9,-1,1))",
+      "IFERROR(RAND(),INDEX(A1:A2,1))",
+      "IFNA(RAND(),TAKE(A1:A2,1))",
       "IF(RAND()<2,A1,A2,A3)",
       "IFS(RAND()<2,A1,TRUE)",
       "IF (RAND()<2,A1)",
@@ -316,7 +347,9 @@ describe("readsDrawnChoiceEnds", () => {
 });
 
 describe("readsChoiceEndsItself", () => {
-  const readsItself = (call: string): boolean => readsChoiceEndsItself(call, liftedOnce(call.slice(0, call.indexOf("(")), call), `=${call}`);
+  const OWN = { row: 0, col: 2 };
+  const readsItself = (call: string, writtenValuesOnly: (range: string) => boolean = () => true): boolean =>
+    readsChoiceEndsItself(call, liftedOnce(call.slice(0, call.indexOf("(")), call), { rootFormula: `=${call}`, currentCell: OWN, writtenValuesOnly });
 
   it("reads a whole formula the registry counts as given, over the operands the lift finds", () => {
     ["IFS(IF(RAND()<2,TAKE(A1:A2,1)):A1,1)", "IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99)"].forEach((call) => assert.equal(readsItself(call), true, call));
@@ -324,6 +357,18 @@ describe("readsChoiceEndsItself", () => {
 
   it("lifts IFS given an odd count, a count the registry's bounds alone allow", () => {
     assert.equal(readsItself("IFS(IF(RAND()<2,TAKE(A1:A2,1)):A1,1,TRUE)"), false);
+  });
+
+  it("asks the sheet whether each picked cell holds a written value, the formula's own cell aside", () => {
+    const asked: string[] = [];
+    const writtenSaveA1 = (reference: string): boolean => (asked.push(reference), reference !== "A1:A1");
+    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1),A4):A3,99)", writtenSaveA1), false);
+    assert.equal(readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,2,1),A4):A3,99)", writtenSaveA1), true);
+    assert.equal(
+      readsItself("IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)", () => false),
+      true,
+    );
+    assert.deepEqual(asked, ["A1:A1", "A2:A2", "A4:A4"]);
   });
 });
 
