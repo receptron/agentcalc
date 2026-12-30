@@ -1,4 +1,4 @@
-# fix: TAYLOR checks only the coefficients of a nested call that a lost argument coefficient reaches (part of #737)
+# fix: TAYLOR carries only the coefficients of a nested call that a lost argument coefficient reaches (part of #737)
 
 ## Problem
 
@@ -16,9 +16,21 @@ x² coefficient is (a₁·c₁ + 2a₂·c₀)/2, and c₁ = a₁·s₀ is exactl
   argument coefficient (not `trusted`) or a reached partner coefficient, beside a factor that is not an exact 0.
 - An exact 0 is one whose bound is exactly 0 (`isExactZero`), not a plain 0: a plain 0 lost to underflow (`EXP(-800+…)`'s
   start) does not absorb a loss. A lost coefficient with no bound a step can use is absorbed by nothing.
-- `nestedCallKept` checks and carries only the reached coefficients; every other one is read through the call's own
-  view, as the coefficients before the first loss already were. #796's cancellation zero stays as it is.
-- Only the nested reading changes; every other reading, and so every refusal they make, is untouched.
+- Two nested readings (Codex round 1 and its follow-ups). Both check every coefficient from the first loss on against
+  the nested bound (#921's prefix).
+  - #921's reading (generation ten) still carries all of them through their bound, but now vetoes only at nested calls
+    (`vetoesOnlyAtNestedCalls`): its carried widths of coefficients no loss reaches refuse right answers at later rational
+    steps (the SIN cancellation), but they also put an outer call on the nested route, whose own check catches its own
+    partner underflow (#852): `SIN(1E-170*x^2+1E100*x^3+(COS(1E-200*1E-200*x^5+x^3)-1))` to order 7 stays `#NUM!`.
+  - A new reading (generation eleven, route names `reachedRouteName`) carries a coefficient through its bound only where
+    the loss reaches it or its check failed (`2^40*SIN(1E-170*x^2+1E100*x^3+1E-200*1E-200*x^5)` to order 7 stays
+    `#NUM!`); every other takes the call's own bound, its exact plain value, and this reading vetoes everywhere.
+  - So a later rational step's refusal is the new reading's; a nested call's check refusal is either reading's.
+- A coefficient the loss does not reach keeps the call's own normal-range rounding, which a later cancellation can lift
+  exactly as it does for the call without the loss (`2^60*(SIN(1E-200*1E-200*x^2+0.1*x^3)-0.1*x^3)` answers what
+  `2^60*(SIN(0.1*x^3)-0.1*x^3)` answers, as before #921). Guarding normal rounding is no reading's contract (Codex
+  accepted).
+- Generations one to nine are untouched, so every refusal they make stays.
 
 ## Out of scope (noted for the follow-ups)
 
@@ -32,7 +44,8 @@ x² coefficient is (a₁·c₁ + 2a₂·c₀)/2, and c₁ = a₁·s₀ is exactl
   rounded 0 or an unbounded loss does not, nothing lost reaches nothing, an empty series), and a generated property: a
   coefficient not reached is the same plain value whatever the lost coefficients are, for `EXP` and both pairs.
 - `tests/engine/test_taylorNestedArguments.ts`: the SIN cancellation is kept again, with two more right answers #921
-  refused; the later-index lift `1E300*COS(1E-200*1E-200*x+x^2)` to order 3 stays `#NUM!`.
+  refused; #852's partner underflow past the loss is still refused; an unreached coefficient answers as the call without
+  the loss; the later-index lift `1E300*COS(1E-200*1E-200*x+x^2)` to order 3 stays `#NUM!`.
 - Differential against main over #921's generator, extended with cancellations against the call without its lost
   term: no number changes, nothing main answers is refused, and every newly answered formula is right by mpmath and is
   what main answered before #921.

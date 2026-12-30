@@ -23,7 +23,7 @@ import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { correctedVariablePower, recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
 import { functionView, ROUTE_GENERATIONS, viewRuleName } from "./taylor-function-bounds";
-import { nestedCallKept, nestedRouteName, readsLostArgument } from "./taylor-nested-bounds";
+import { nestedCallKept, nestedRouteName, reachedRouteName, readsLostArgument, vetoesOnlyAtNestedCalls } from "./taylor-nested-bounds";
 import { negatedSeries, plainView, rangeKeptOperation, rangeKeptPower, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 
 interface TaylorPoint {
@@ -195,7 +195,8 @@ type Predicate = (node: Expr) => boolean;
  *  and one whose bound cannot keep them is refused. Consumers read an operation's or power's own view, a negation's and
  *  an IF's picked arm's from their operand, and any other node's plain coefficients, trusted and taken as exact. Each
  *  later reading takes a function call's view from the bounded routes of one generation (functionView); a node any
- *  reading refuses is refused, so a function's bound only adds refusals, never answers one another reading refused. A strict reader of a
+ *  reading refuses is refused, so a function's bound only adds refusals, never answers one another reading refused; a
+ *  reading that vetoesOnlyAtNestedCalls refuses only at its nested calls. A strict reader of a
  *  node (anything but a rational consumer) sees #618's refusals (strictAnswer); the formula's answer sees the node's own. */
 function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settled: Predicate): Guard {
   const readings = [[], ...ROUTE_GENERATIONS].map((routes) => viewReading(evaluate, steady, routes));
@@ -204,7 +205,7 @@ function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settle
     const ranges = readings.map(({ views, viewOf, routes }) => {
       const range = keptOf(node, plain, { viewOf, routes, evaluate, settled });
       if (range !== null) views.set(node.id, range.view);
-      return range;
+      return vetoesOnlyAtNestedCalls(routes) && !isNestedCall(node) ? null : range;
     });
     if (ranges.some((range) => range?.answer === null)) refused.add(node.id);
     if (ranges.some((range) => range?.strictAnswer === null)) strictlyRefused.add(node.id);
@@ -216,6 +217,9 @@ function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settle
       set.has(node.id) || derivedFrom(node, evaluate, steady).some(refusedIn(set));
   return { kept, isRefused: refusedIn(refused), isStrictlyRefused: refusedIn(strictlyRefused) };
 }
+
+/** A call keptOf reads through nestedKeptOf: a call that is no power. */
+const isNestedCall = (node: Expr): boolean => node.kind === "call" && powerOperandsOf(node) === null;
 
 interface ViewReading {
   views: Map<number, SeriesView>;
@@ -310,11 +314,12 @@ function keptOf(node: Expr, plain: Series, reading: KeptReading): RangeKept | nu
 /** A call of one argument read on that argument's bounds where the reading routes it (nestedCallKept); null otherwise. */
 function nestedKeptOf(node: Expr, plain: Series, { viewOf, routes, evaluate }: KeptReading): RangeKept | null {
   const argument = node.kind === "call" && node.args.length === 1 ? node.args[0] : undefined;
-  if (node.kind !== "call" || argument === undefined || !routes.includes(nestedRouteName(node.name))) return null;
+  const reachedOnly = node.kind === "call" && routes.includes(reachedRouteName(node.name));
+  if (node.kind !== "call" || argument === undefined || !(reachedOnly || routes.includes(nestedRouteName(node.name)))) return null;
   const argumentView = viewOf(argument);
   // Checked first, so a call with nothing lost does not work its own bounded view in this reading too.
   if (!readsLostArgument(argumentView)) return null;
-  return nestedCallKept(node.name, plain, argumentView, calledView(node, plain, evaluate, routes) ?? plainView(plain));
+  return nestedCallKept(node.name, plain, argumentView, calledView(node, plain, evaluate, routes) ?? plainView(plain), reachedOnly);
 }
 
 /** A constant exponent's whole value from 0 to MOST_BOUNDED_POWER, or null. */

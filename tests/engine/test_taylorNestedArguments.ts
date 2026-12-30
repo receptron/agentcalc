@@ -10,6 +10,8 @@ import { spilledColumnBeside } from "./formulaAnswers.ts";
 const NUM = ["#NUM!"];
 const answerOf = (body: string, order: number): unknown[] => spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]);
 const LOST = "2^-550*2^-550";
+// Lost like LOST, but small enough that 2^60 leaves it below half a subnormal step.
+const UNLIFTED = "1E-200*1E-200";
 
 describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
   it("refuses a call that lifts the lost coefficient itself", () => {
@@ -47,6 +49,25 @@ describe("TAYLOR of a call whose argument lost a coefficient (#737)", () => {
     assert.deepEqual(answerOf("SIN(2^-1023*x+x^2)*6-6*x^2", 2), [0, 2 ** -1023 * 6, 0]);
     assert.deepEqual(answerOf("1E200*(SINH(2^-520*2^-530*x+0.5*x^2)-SINH(0.5*x^2))", 4), [0, 1e200 * 2 ** -1050, 0, 0, 0]);
     assert.deepEqual(answerOf(`2^40*(SINH(20+x^2+${LOST}*x^3)-SINH(20+x^2+${LOST}*x^3))`, 4), [0, 0, 0, 0, 0]);
+  });
+
+  it("still refuses a coefficient the loss does not reach where the check against its bound fails (#852's partner underflow)", () => {
+    assert.deepEqual(answerOf(`2^40*SIN(1E-170*x^2+1E100*x^3+${UNLIFTED}*x^5)`, 7), NUM);
+    assert.deepEqual(answerOf(`2^40*SINH(1E-170*x^2+1E100*x^3+${UNLIFTED}*x^5)`, 7), NUM);
+  });
+
+  it("still refuses where an outer call's own check catches its partner underflow only on main's carried bound (#852)", () => {
+    assert.deepEqual(answerOf(`SIN(1E-170*x^2+1E100*x^3+(COS(${UNLIFTED}*x^5+x^3)-1))`, 7), NUM);
+    assert.deepEqual(answerOf(`SIN(1E-170*x^2+1E100*x^3+(COS(${UNLIFTED}*x^7+x^3+1E-242*x^4)-1))`, 7), NUM);
+  });
+
+  it("answers a coefficient the loss does not reach as the call without the loss answers it, its rounding included", () => {
+    const pairs: [string, string][] = [
+      [`2^60*(SIN(${UNLIFTED}*x^2+0.1*x^3)-0.1*x^3)`, "2^60*(SIN(0.1*x^3)-0.1*x^3)"],
+      [`2^60*(EXP(${UNLIFTED}*x^2+0.1*x^3)-1-0.1*x^3)`, "2^60*(EXP(0.1*x^3)-1-0.1*x^3)"],
+      [`2^60*(COS(x+0.1*x^2+${UNLIFTED}*x^3)-1+0.5*x^2+0.1*x^3)`, "2^60*(COS(x+0.1*x^2)-1+0.5*x^2+0.1*x^3)"],
+    ];
+    pairs.forEach(([withLoss, without]) => assert.deepEqual(answerOf(withLoss, 3), answerOf(without, 3), withLoss));
   });
 
   it("checks a cosine by its own coefficients the loss reaches, not the sine's", () => {
