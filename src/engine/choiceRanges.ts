@@ -76,6 +76,8 @@ interface CallAt {
   inChain: boolean;
   /** Whether a catcher is read ahead before the range-ending choosing calls written after it (`readsBeforeLaterChoices`). */
   beforeLater?: boolean;
+  /** The cell's own formula as written, where the call stands in it unmoved; elsewhere no pick is read ahead. */
+  written?: string;
 }
 
 /** One choosing call replaced by its cell: the text before and after, where the call closed, and whether the next
@@ -105,6 +107,8 @@ interface ReadAhead {
   calls: boolean;
   anew: boolean;
   value: boolean;
+  /** Whether a drawing pick may be decided ahead (`decidesPickAhead`). */
+  picks: boolean;
   /** Whether a LET's names may be written in place: only where the call ends a range beside one cell in the cell's own
    *  formula, nothing glued to it (no intersection, union or chain), with only plain readers around it (writtenLetEnd.ts). */
   lets: boolean;
@@ -218,7 +222,18 @@ function readAhead(text: string, blanked: string, at: CallAt, close: number): Om
   const { start, opening, inChain } = at;
   const permitted = at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain);
   const anew = permitted && !/\s\($/.test(opening);
-  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value: anew && !standsUnread(blanked, start) };
+  const value = anew && !standsUnread(blanked, start);
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, picks: value && decidesPickAhead(at) };
+}
+
+/** Whether the call at `at` may have a drawing pick decided ahead: in the cell's own formula as written it ends a
+ *  range beside one cell with nothing glued to it (`endsBesideOneCell`), and nothing else written there draws. The
+ *  calls after it are already replaced by their cells, their draws taken, and a piece is read after draws outside it,
+ *  so only the whole formula as written tells whether deciding it now keeps every draw in its written turn. */
+function decidesPickAhead({ written, start, opening }: CallAt): boolean {
+  const close = written === undefined ? -1 : closingBracket(blankedLiterals(written), start + opening.length - 1);
+  if (written === undefined || close === -1 || !endsBesideOneCell(written, start, close + 1)) return false;
+  return answersAlikeAhead(`${written.slice(0, start)}${PLACE_HELD}${written.slice(close + 1)}`);
 }
 
 /** Whether `formula` is the cell's whole formula as written, not a piece of it read on its own: a reference call or a
@@ -336,7 +351,8 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
   // The text around a call is read from the cell's formula by position, which a catcher read ahead has moved.
   const cellFormula = ahead === formula ? asWritten : null;
   const resolved = matchesStartingNames(blankedLiterals(ahead), CHOOSING_CALL).reduceRight(
-    (text, match) => resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain }, isBracketed, context, cellFormula),
+    (text, match) =>
+      resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain, written: cellFormula ?? undefined }, isBracketed, context, cellFormula),
     ahead,
   );
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
