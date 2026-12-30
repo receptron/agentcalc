@@ -77,9 +77,16 @@ function pivoted(rows: Rational[][], k: number): boolean {
 }
 
 /** X with A·X = B exactly, for a square A of finite doubles and a B of its height; null when A is singular. */
-export function exactSolution(a: readonly (readonly number[])[], b: readonly (readonly number[])[]): Rational[][] | null {
+export const exactSolution = (a: readonly (readonly number[])[], b: readonly (readonly number[])[]): Rational[][] | null =>
+  exactFractionSolution(
+    a,
+    b.map((row) => row.map(rationalOf)),
+  );
+
+/** exactSolution for a B of fractions. */
+export function exactFractionSolution(a: readonly (readonly number[])[], b: readonly (readonly Rational[])[]): Rational[][] | null {
   const size = a.length;
-  const rows = a.map((row, r) => [...row, ...(b[r] ?? [])].map(rationalOf));
+  const rows = a.map((row, r) => [...row.map(rationalOf), ...(b[r] ?? [])]);
   if (!Array.from({ length: size }, (_, k) => k).every((k) => pivoted(rows, k))) return null;
   return rows.map((row, r) => row.slice(size).map((value) => dividedBy(value, row[r] ?? ONE)));
 }
