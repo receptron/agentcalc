@@ -23,7 +23,17 @@ is now the call's answer whatever its cells hold:
   the first's one value, without reading the fallback.
 - LET: kept only where the LET answers what its reference does (`answersAgree`), which now reads each cell as IFERROR
   reads it (a number that is not finite as #NUM!) and lets errors of one code agree, as equal values already did.
+- Each form is a call only with its name written against its bracket (`adjacentCallParts`): a spaced name
+  (`LET (x,A1,A3)`) is no call to the evaluator, and with equal errors agreeing its own error could otherwise pass the
+  cell it would name. Spaced catchers passed a reference on main; they now read as the evaluator reads them.
 Anything outside the permitted forms reads as before.
+
+## Left out (filed)
+
+- #982: the LET agreement check and the catch decision read the cell, so a cell depending on the formula loops
+  where the written reference does not (as on main, error or not).
+- #983: a catcher range end inside an outer call's deciding argument loses the range's spill (as on main for an
+  error-free cell).
 
 ## Checked
 

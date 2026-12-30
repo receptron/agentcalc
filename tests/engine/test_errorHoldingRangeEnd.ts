@@ -46,6 +46,16 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
   });
 
+  it("reads a name spaced from its bracket as no call, as the evaluator does, though its cells hold one error", () => {
+    // A1 and A3 hold the same error, so the spaced text's own error agrees with the cell it would name.
+    const twoErrors: StoredCellValue[][] = [["=1/0"], [2], ["=1/0"], [4]];
+    [
+      ["=ROWS(LET (x,A1,A3):A4)", "=LET (x,A1,A3)"],
+      ["=ROWS(IFERROR (A1,A3):A4)", "=IFERROR (A1,A3)"],
+      ["=ROWS(IFNA (A1,A3):A4)", "=IFNA (A1,A3)"],
+    ].forEach(([formula = "", alone = ""]) => assert.deepEqual(valueBelow(twoErrors, formula), valueBelow(twoErrors, alone), formula));
+  });
+
   it("still reads the error where the range's cells are read", () => {
     assert.equal(shownBelow("=SUM(LET(x,B3,x):A5)"), "#DIV/0!");
     assert.equal(shownBelow("=SUM(IFNA(B3,A1):A5)"), "#DIV/0!");

@@ -16,7 +16,7 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
 import { answersAgree } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
-import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR, SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
 import { A1_B2, A1_C3, B2_A11, GRID, ROWS, answer, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -215,6 +215,12 @@ describe("directlyPassed with a fallback holding an error", () => {
     assert.equal(directlyPassed("IFERROR(RAND()/0,F8)", recording), "F8");
     assert.deepEqual(read, ["RAND()/0", "RAND()/0"]);
   });
+
+  it("passes nothing for a name spaced from its bracket, which the evaluator reads as no call", () => {
+    ["IFERROR (F8,C3)", "IFNA (F8,C3)", "LET (x,F8,x)", "(LET (x,B2,x))", "IFERROR (1/0,E8)"].forEach((text) =>
+      assert.equal(directlyPassed(text, reader), null, text),
+    );
+  });
 });
 
 describe("directlyPassed with a fallback of several cells", () => {
@@ -340,6 +346,7 @@ describe("answersAgree", () => {
     assert.equal(answersAgree([[1, 2]], [[1, 2]]), true);
     assert.equal(answersAgree(NA_ERROR, NA_ERROR), true);
     assert.equal(answersAgree([[NA_ERROR, 1]], [[NA_ERROR, 1]]), true);
+    assert.equal(answersAgree(new SpreadsheetError("#N/A"), NA_ERROR), true);
     assert.equal(answersAgree(Number.NaN, Number.POSITIVE_INFINITY), true);
     assert.equal(answersAgree(NUM_ERROR, Number.NEGATIVE_INFINITY), true);
   });

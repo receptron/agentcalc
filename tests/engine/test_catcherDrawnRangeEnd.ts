@@ -78,6 +78,10 @@ describe("a catcher with a drawn first argument as a range end", () => {
 
   it("answers a fallback holding a number past the doubles as the range written", () => {
     assert.equal(shown(valueBelow([[Infinity], [2]], "=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)")), "#NUM!");
+    assert.deepEqual(
+      drawsDuring(() => valueBelow([[Infinity], [2]], "=ROWS(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)")),
+      { draws: 1, answer: 2 },
+    );
     [Infinity, Number.NaN].forEach((stored) =>
       ["=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)", "=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1:A1):A2)"].forEach((formula) =>
         assert.equal(shown(valueBelow([[stored], [2]], formula)), shown(valueBelow([[stored], [2]], "=SUM(A1:A2)")), `${formula} over ${stored}`),

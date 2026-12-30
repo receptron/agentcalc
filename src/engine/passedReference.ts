@@ -18,7 +18,8 @@
  *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does.
  * A reference passed is the call's answer whatever its cells hold: an error in them is read only where the range's
  * cells are (`ROWS(IFNA(B3,A1):A5)` is `ROWS(B3:A5)` beside B3 holding #DIV/0!), as an IF in the call's place reads it.
- * Neither is followed when an argument is a reference to a sheet the workbook does not have.
+ * Each is a call only with its name written against its bracket: `IFERROR (B2,1)` is a name, no call, as the evaluator
+ * reads it. Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
  * evaluated here, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.
  * Pure: evaluation, LET's argument count and written reference, whether a text answers alike or a value and the sheet
@@ -32,6 +33,7 @@ import { isPlainReference, plainLetReference, type TakesLetArguments } from "./p
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
+import { adjacentCallParts } from "./writtenReferenceChoice";
 import type { CellValue, FormulaValue } from "./types";
 
 /** How a call written directly beside a range operator is read: a plain reference evaluated with a table kept
@@ -143,7 +145,7 @@ function letPassed(text: string, reader: PassingReader): string | null {
 /** The reference the IFERROR, IFNA or LET call `text` passes through, as written; null for any other text and
  *  for any such call outside the permitted forms. */
 export function directlyPassed(text: string, reader: PassingReader): string | null {
-  const call = callParts(text);
+  const call = adjacentCallParts(text);
   // A reference to a missing sheet is left to main's reading, which keeps its answer.
   if (call === null || call.args.some(reader.namesMissingSheet)) return null;
   if (call.name === "LET") return letPassed(text, reader);
