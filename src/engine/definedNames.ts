@@ -4,7 +4,7 @@
  */
 
 import { lineBreaksAsSpaces } from "./lineBreaks";
-import { isCellReferenceName, isEngineName, isLogicalName } from "./boundNames";
+import { matchesCellReference, matchesEngineName, matchesLogical } from "./boundNames";
 import { WORD_CHARACTERS } from "./nameCharacters";
 import { withSheetOnReferences } from "./sheetlessReferences";
 import { isCodeText } from "./codeText";
@@ -65,9 +65,9 @@ export const nameSpecsOf = (names: unknown): DefinedNameSpec[] => (Array.isArray
 export function nameSpellingProblem(name: string): string | null {
   if (Array.from(name).length > MAX_NAME_CHARACTERS) return `a name is at most ${MAX_NAME_CHARACTERS} characters`;
   if (!NAME_SPELLING.test(name)) return "a name starts with a letter or _, then letters, digits, . and _, with no spaces";
-  if (isCellReferenceName(name) || ROW_OR_COLUMN.test(name)) return "a name cannot read as a cell reference (A1, R1C1) or be R or C";
-  if (isLogicalName(name)) return "a name cannot be TRUE or FALSE";
-  if (isEngineName(name)) return `${name.toUpperCase()} is reserved`;
+  if (matchesCellReference(name) || ROW_OR_COLUMN.test(name)) return "a name cannot read as a cell reference (A1, R1C1) or be R or C";
+  if (matchesLogical(name)) return "a name cannot be TRUE or FALSE";
+  if (matchesEngineName(name)) return `${name.toUpperCase()} is reserved`;
   return null;
 }
 
