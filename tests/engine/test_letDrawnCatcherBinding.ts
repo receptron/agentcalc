@@ -1,0 +1,118 @@
+// A LET name bound to IFERROR or IFNA whose first argument draws and which falls back to a reference written answers
+// as its first argument bound by a name of its own just before it (#915): the fallback stays a reference, from one draw.
+// The generated check rerun with LET_DRAWN_CATCHER_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { drawnCatcherParts } from "../../src/engine/drawnCatcher.ts";
+import { functionRegistry, isFunctionValueName } from "../../src/engine/registry.ts";
+import { answer } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+
+const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
+const measured = (formula: string, script: readonly number[] = SCRIPT): [unknown, number] => {
+  const { answer: value, draws } = withScriptedDraws(script, () => answer(`=${formula}`));
+  return [value, draws];
+};
+const READER = { isBuiltIn: (name: string) => functionRegistry.isBuiltIn(name), isFunctionName: isFunctionValueName };
+
+describe("the issue's formula", () => {
+  it("reads the fallback cell as a range end, from one draw", () => {
+    assert.deepEqual(measured("LET(d,IFERROR(RANDBETWEEN(2,1),A11),SUM(d:A12))"), [0, 1]);
+    assert.deepEqual(measured("LET(d,IFERROR(RANDBETWEEN(2,1),A11),SUM(d:A12))"), measured("LET(h,RANDBETWEEN(2,1),d,IFERROR(h,A11),SUM(d:A12))"));
+  });
+
+  it("answers as the catcher written in place and as one whose first argument draws nothing", () => {
+    assert.deepEqual(measured("SUM(IFERROR(RANDBETWEEN(2,1),A11):A12)"), [0, 1]);
+    assert.deepEqual(measured("LET(d,IFERROR(1/0,A11),SUM(d:A12))"), [0, 0]);
+  });
+});
+
+const CATCHERS = ["IFERROR", "IFNA", "iferror"];
+const FIRSTS = [
+  "RANDBETWEEN(2,1)",
+  "RAND()",
+  "RAND()/0",
+  "RAND()*0+NA()",
+  "RANDARRAY(2)",
+  "RANDARRAY(0)",
+  "IF(RAND()<0.5,A11,A1)",
+  "INDEX(A1:A3,RANDBETWEEN(1,3))",
+  "OFFSET(A1,RANDBETWEEN(0,1),0)",
+  "1/(RAND()<0)",
+  "NORM.INV(RAND(),0,-1)",
+  "NA()*RAND()",
+  "LET(t,RAND(),t/0)",
+  "XLOOKUP(9,A1:A3,B1:B3,RAND())",
+  "NOW()/0",
+  "IF(RAND()<0.5,A11:A12,#N/A)",
+];
+const FALLBACKS = ["A11", "A11:A12", "A1", "Sheet2!A1", "A1:B2", "$A$11", "A1:A2:A3"];
+const CALCULATIONS = ["SUM(d:A12)", "d", "ISREF(d)&y", "ROWS(d)&y", "ISBLANK(d)&y", "SUM(d)+y", 'IFERROR(AREAS(d),"a")&y', "SUM(A1:d)", "COUNTA(d:A12)&y"];
+const GENERATED_FORMULAS = 150;
+const baseSeed = Number(process.env["LET_DRAWN_CATCHER_SEED"] ?? Date.now() % 1_000_000);
+
+describe(`a drawing catcher bound by LET answers as its first argument bound just before it (seed ${baseSeed})`, () => {
+  it("over generated catchers, first arguments, fallbacks, calculations and draws", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: GENERATED_FORMULAS }).forEach(() => {
+      const [catcher, first, fallback, calculation] = [pick(random, CATCHERS), pick(random, FIRSTS), pick(random, FALLBACKS), pick(random, CALCULATIONS)];
+      const script = Array.from({ length: SCRIPT.length }, () => random());
+      const formula = `LET(d,${catcher}(${first},${fallback}),y,RAND(),${calculation})`;
+      const bound = `LET(h,${first},d,${catcher}(h,${fallback}),y,RAND(),${calculation})`;
+      assert.deepEqual(measured(formula, script), measured(bound, script), `seed ${baseSeed}: ${formula}`);
+    });
+  });
+});
+
+describe("a drawing catcher bound by LET outside the permitted shape", () => {
+  it("reads as before", () => {
+    [
+      ["LET(d,(IFERROR(RANDBETWEEN(2,1),A11)),y,RAND(),SUM(d:A12))", "#VALUE!", 2],
+      ["LET(d,IFERROR(RANDBETWEEN(2,1),0),y,RAND(),SUM(d:A12))", "#VALUE!", 2],
+      ["LET(d,IFERROR(RANDBETWEEN(2,1),INDEX(A1:A3,2)),y,RAND(),ISREF(d)&y)", "FALSE0.3", 2],
+      ["LET(d,IFERROR(RANDBETWEEN(2,1),A11,1),y,RAND(),SUM(d:A12))", "#ERROR!", 0],
+      ["LET(d,IFERROR (RANDBETWEEN(2,1),A11),y,RAND(),SUM(d:A12))", "#NUM!", 2],
+      ["LET(d,IFNA(RANDBETWEEN(2,1),(A11,A12)),y,RAND(),ISREF(d)&y)", "FALSE0.3", 2],
+    ].forEach(([formula = "", value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
+  });
+});
+
+describe("drawnCatcherParts", () => {
+  it("permits IFERROR or IFNA written bare, a first argument that may answer anew, a fallback written as a reference", () => {
+    assert.deepEqual(drawnCatcherParts("IFERROR(RANDBETWEEN(2,1),A2)", READER), { name: "IFERROR", first: "RANDBETWEEN(2,1)", fallback: "A2" });
+    assert.deepEqual(drawnCatcherParts(" ifna(RAND()/0, Sheet2!A1:B2) ", READER), { name: "IFNA", first: "RAND()/0", fallback: "Sheet2!A1:B2" });
+    ["IFERROR(NOW()/0,$A$2)", "IFERROR(INDEX(A1:A3,RANDBETWEEN(1,3)),A2:A3)", "IFERROR(MYFN(),A2)"].forEach((text) =>
+      assert.notEqual(drawnCatcherParts(text, READER), null, text),
+    );
+  });
+
+  it("refuses every other text", () => {
+    [
+      "",
+      "A1",
+      "RAND()",
+      "IFERROR(1/0,A2)",
+      "IFERROR(A1,A2)",
+      "IFERROR(RAND(),0)",
+      'IFERROR(RAND(),"x")',
+      "IFERROR(RAND(),A1+0)",
+      "IFERROR(RAND(),INDEX(A1:A3,2))",
+      "IFERROR(RAND(),(A1,A2))",
+      "IFERROR(RAND(),XFE1)",
+      "IFERROR(RAND(),)",
+      "IFERROR(RAND(),A2,1)",
+      "IFERROR(RAND())",
+      "IFERROR (RAND(),A2)",
+      "(IFERROR(RAND(),A2))",
+      "IFERROR(RAND(),A2)+0",
+      "IF(RAND()<0.5,A1,A2)",
+      "ISERROR(RAND(),A2)",
+      "IFERROR(LAMBDA(t,RAND()),A2)",
+      "IFERROR(CHOOSE(1+RAND(),ABS,SUM),A2)",
+      "IFERROR(IF(RAND()<0.5,(A1,B1),A2),A2)",
+      "IFERROR(RAND(),A2",
+    ].forEach((text) => assert.equal(drawnCatcherParts(text, READER), null, text));
+  });
+});

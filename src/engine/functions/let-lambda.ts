@@ -10,7 +10,7 @@ import { FUNCTION_NAME_SOURCE } from "../functionName";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
+import { bareName, hasInvalidParameter, parseLambda, substituteName, substituteNames, type Binding, type Lambda } from "../nameBinding";
 import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, isCellReferenceName, isValidName, OMITTED_ARGUMENT } from "../boundNames";
 import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
@@ -30,6 +30,7 @@ import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
 import { answersAsWritten, drawnChoiceParts } from "../drawnChoiceDecider";
+import { drawnCatcherParts } from "../drawnCatcher";
 import { mayAnswerUnion } from "../unionReach";
 import { recursionLimit } from "../recursionLimit";
 import { alikeReferenceOf } from "./chosenArgument";
@@ -197,6 +198,11 @@ const answersUnion = (text: string): boolean => mayAnswerUnion(text, isBuiltInNa
 /** What a name bound to `written` stands for: a blank when written empty, a LAMBDA, a function's
  *  name, a reference as written, or its value. */
 function bindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
+  return drawnCatcherBinding(name, written, context, holdings) ?? plainBindingFor(name, written, context, holdings);
+}
+
+/** `bindingFor` without a drawing catcher's first argument bound alone (`drawnCatcherBinding`). */
+function plainBindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
   const empty = emptyValueText(written);
   if (empty !== null) return { name, text: empty };
   const lambda = parseLambda(written);
@@ -221,6 +227,16 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
   if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
   return { name, text: hold(shapedValueOf(decided, context), holdings, decided) };
+}
+
+/** What a name bound to a catcher `drawnCatcherParts` permits stands for: the catcher with its first argument bound in
+ *  the binding's turn as a name bound just before it, so it answers as `LET(h,first,x,IFERROR(h,fallback),…)`. Null
+ *  where decisions are not held or `written` is no such catcher. */
+function drawnCatcherBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
+  const catcher = mayHoldDecisions() ? drawnCatcherParts(written, { isBuiltIn: isBuiltInName, isFunctionName: isFunctionValueName }) : null;
+  if (catcher === null) return null;
+  const first = plainBindingFor(name, catcher.first, context, holdings);
+  return plainBindingFor(name, substituteName(`${catcher.name}(${name},${catcher.fallback})`, first), context, holdings);
 }
 
 /** What a name bound to `written` stands for when its drawing fallbacks are held (`readWithFallbacksHeld`): the one
