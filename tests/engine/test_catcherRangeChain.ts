@@ -315,7 +315,9 @@ describe("any other formula", () => {
       ["=SUM(IFERROR(NOW(1),A1):IFERROR(RAND()/0,A4))", "#VALUE!", 0],
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawn(String(formula)), { answer, draws }, String(formula)));
   });
+});
 
+describe("a chain whose box may hold more than written values", () => {
   it("reads as before where a cell in the chain's box holds a formula, which might read the formula's own cell", () => {
     const formula = "=SUM(IFERROR(RAND()/0,A1):IFNA(1/(RAND()-0.6)+NA(),A2))";
     assert.deepEqual(drawn(formula), { answer: 1, draws: 2 });
