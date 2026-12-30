@@ -1,7 +1,7 @@
 /**
  * Whether a written argument picks one cell by its text alone: a cell, or an INDEX, TAKE or DROP of one written
- * reference, unbracketed, at literal positions whose answer is one cell of it. Anything else (a value, a calculated position, a
- * table, a reference past the sheet) is not. Pure.
+ * reference, unbracketed, at whole-number positions written as such whose answer is one cell of it. Anything else (a
+ * value, a calculated position, a table, a reference past the sheet) is not. Pure.
  */
 
 import { stripOuterParens } from "./outerParens";
@@ -13,6 +13,7 @@ import type { CellArea } from "./cellArea";
 
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const REFERENCE = /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/i;
+const WHOLE_NUMBER = /^-?\d+$/;
 
 /** Whether `text`, brackets aside, picks one cell (see the file's note). */
 export function picksOneCell(text: string): boolean {
@@ -21,7 +22,9 @@ export function picksOneCell(text: string): boolean {
   const member = literalMember(written);
   const [source = "", ...positions] = wholeCall(written)?.args ?? [];
   const area = member !== null && REFERENCE.test(source.trim()) ? areaOnSheet(source.trim()) : null;
-  return member !== null && area !== null && slicesOneCell(member.name, positions.map(Number), area);
+  const counts = positions.map((position) => position.trim());
+  const countable = counts.every((count) => WHOLE_NUMBER.test(count) && Number.isSafeInteger(Number(count)));
+  return member !== null && area !== null && countable && slicesOneCell(member.name, counts.map(Number), area);
 }
 
 /** Whether `text` is one cell written plainly, no brackets, inside the sheet's grid. */
