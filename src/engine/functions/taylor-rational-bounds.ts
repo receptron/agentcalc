@@ -172,7 +172,7 @@ function carriedRecurrence(plain: Series, own: readonly boolean[], bounded: read
 
 /** A coefficient a term reads: its plain value, whether it may carry a loss, and whether its bound is one a step can
  *  work with. */
-interface Read {
+export interface Read {
   value: number;
   lost: boolean;
   bounded: boolean;
@@ -182,7 +182,7 @@ const isExactZero = ({ value, lost }: Read): boolean => !lost && value === 0;
 // An exact 0 takes the other factor's loss to 0 exactly, but not a coefficient with no bound: 0 times that is undefined.
 const absorbs = (zero: Read, other: Read): boolean => isExactZero(zero) && other.bounded;
 /** Whether a term x·y reads a loss: a factor carries one that the other does not absorb. */
-const termReadsLoss = (x: Read, y: Read): boolean => (x.lost && !absorbs(y, x)) || (y.lost && !absorbs(x, y));
+export const termReadsLoss = (x: Read, y: Read): boolean => (x.lost && !absorbs(y, x)) || (y.lost && !absorbs(x, y));
 
 /** An operand's coefficients as terms read them, its bounds worked only for a coefficient it does not vouch for. */
 function operandReads(view: SeriesView): (k: number) => Read {

@@ -68,6 +68,8 @@ const isWhollyBelow = ({ value, uncertainty }: Bounded, power: number): boolean 
 export const excludesZero = ({ value, uncertainty }: Bounded): boolean =>
   scaledSum([sizeOf(value), [-Math.abs(uncertainty.mantissa), uncertainty.exponent]]).mantissa > 0;
 const SMALLEST_NORMAL_POWER = -1022;
+/** Whether a bound holds a value that is no exact 0 and lies wholly below the normal doubles, where a double loses it. */
+export const liesBelowNormal = (bound: Bounded): boolean => isBounded(bound) && !isExactZero(bound) && isWhollyBelow(bound, SMALLEST_NORMAL_POWER);
 // A bound that reaches normal sizes and holds 0 is taken as the recurrence's own rounding (a cancellation), as on main; an underflow it hides stands.
 export const showsLoss = (bound: Bounded): boolean =>
   isBounded(bound) && !isExactZero(bound) && (isWhollyBelow(bound, SMALLEST_NORMAL_POWER) || excludesZero(bound));

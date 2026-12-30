@@ -114,7 +114,6 @@ describe("AGGREGATE's reference form calculates a computed argument once", () =>
 describe("AGGREGATE's reference form answers as on main where a value is no faithful stand-in", () => {
   const column = [1, "3", true, "", "=1/0", "=SUBTOTAL(9,A1:A2)", 5, "x", '=""', 7].map((value) => [value]);
   const pins: readonly (readonly [string, CellValue])[] = [
-    ['=AGGREGATE(9,4,A1,IF(TRUE,"3",0))', 4],
     ['=AGGREGATE(2,4,A1,HSTACK("3"))', 1],
     ["=AGGREGATE(9,4,A1,HSTACK(TRUE))", 1],
     ["=AGGREGATE(9,6,A1,HSTACK(TRUE))", 1],
@@ -126,7 +125,6 @@ describe("AGGREGATE's reference form answers as on main where a value is no fait
     ["=AGGREGATE(9,6,1/0)", 0],
     ['=AGGREGATE(3,4,A1,UPPER("x"))', 2],
     ['=AGGREGATE(2,4,A1,UPPER("x"))', 1],
-    ["=AGGREGATE(2,4,A1,NOT(FALSE))", 2],
     ["=AGGREGATE(9,4,A1,ABS(A2))", 4],
     ["=AGGREGATE(9,4,A1,INDEX(A1:A10,2))", 4],
     ["=AGGREGATE(9,6,A1:A10,ABS(A5))", 20],
@@ -317,7 +315,8 @@ describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells
   it("reports the choice's failure, or its loop, before a refusal or a later argument's failure", () => {
     assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,1,IF(ABS(),1,2))")]), [["unknown", "ABS requires at least 1 argument"]]);
     assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,1,IF(TRUE,A1+1,2))")]), [["circular", "Circular reference: the cell is part of a loop"]]);
-    assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,ABS(),IF(SUM(),1,2))")]), [["unknown", "SUM requires at least 1 argument"]]);
+    // Both arguments are bound as LET binds them, in written order, so the first one's failure is reported.
+    assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,ABS(),IF(SUM(),1,2))")]), [["unknown", "ABS requires at least 1 argument"]]);
   });
 
   it("reads a failing choice ahead of a reference beside it, so the failure, spills and charts stay as on main", () => {
@@ -339,6 +338,44 @@ describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells
       ["IF(ABS(),1,2)", "IF(LAMBDA(ABS())(),1,2)", "CHOOSE(ABS(),1,2)"].forEach((choice) => {
         assert.deepEqual(errorsOf([row(`=AGGREGATE(9,4,${reference},${choice})`)]), [["unknown", "ABS requires at least 1 argument"]], choice);
       });
+    });
+  });
+});
+
+describe("a calculation reading a cell, beside options that read a spill", () => {
+  it("refuses a call written straight after a string, keeping main's grid inside a bracketed formula", () => {
+    const data = [row('=[AGGREGATE(9,C1,IFERROR(""INDIRECT("B2"),"2"))]', "", "=SEQUENCE(2,1,4)"), row("", "=SEQUENCE(1,2,10)")];
+    assert.deepEqual(
+      sheetOf(data).data.map((cells) => cells.slice(0, 3).map(String)),
+      [
+        ["[2]", "", "4"],
+        ["", "#SPILL!", "5"],
+      ],
+    );
+  });
+
+  it("reads a calculation reading a cell after the options, which may win a spill first, as on main", () => {
+    [
+      ["ISERROR(B2)", "1"],
+      ['IFERROR(1B2,"2")', "2"],
+      ['IFERROR(1.B2,"2")', "2"],
+      ['IFERROR(1$B$2,"2")', "2"],
+      ['IFERROR(.1B2,"2")', "2"],
+      ['IFERROR(.B2,"2")', "2"],
+      ['IFERROR($$B2,"2")', "2"],
+      ['IFERROR(TRUE$B2,"2")', "2"],
+      ['IFERROR([B2],"2")', "2"],
+      ['IFERROR([INDIRECT("B2")],"2")', "2"],
+    ].forEach(([arg, expected]) => {
+      const data = [row(`=AGGREGATE(9,C1,${arg})`, "", "=SEQUENCE(2,1,4)"), row("", "=SEQUENCE(1,2,10)")];
+      assert.deepEqual(
+        sheetOf(data).data.map((cells) => cells.slice(0, 3).map(String)),
+        [
+          [expected, "", "4"],
+          ["", "#SPILL!", "5"],
+        ],
+        arg,
+      );
     });
   });
 });

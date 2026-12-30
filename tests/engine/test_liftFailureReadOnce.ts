@@ -16,6 +16,17 @@ import type { FunctionDefinition } from "../../src/engine/registry.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { answer } from "./passedReferenceSheet.ts";
+import { keepDecidingOperands } from "../../src/engine/decidingOperands.ts";
+import {
+  enterReadAheadArgument,
+  keepSingleReadAhead,
+  leaveReadAheadArgument,
+  peekSingleReadAhead,
+  readAheadKey,
+  readsArgument,
+} from "../../src/engine/readAheadValues.ts";
+import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
+import { liftDrawHolding } from "../../src/engine/liftDrawReading.ts";
 
 /** How many times the handler of `name` runs while `formula` is calculated, and what the formula answers. */
 function handlerRuns(name: string, formula: string): { answer: unknown; runs: number } {
@@ -53,6 +64,22 @@ describe("a nest of lifted calls over an operand that fails", () => {
         assert.deepEqual(held, inPlace, `${wrapper} ${depth}`);
         assert.equal(held.runs, depth);
       }),
+    );
+  });
+
+  it("runs each level's handler once over a name bound to an error, written or failed, and draws as in place (#920)", () => {
+    const CORES = [(name: string) => `IF(ISNA(${name}),A11,A1)&"!"`, (name: string) => `IF(ISERROR(ABS(${name})),A11,A1)&"!"`];
+    const ERRORS = ["NA()", "#N/A", "1/0", '"a"*1', "IF(RAND()<2,NA())"];
+    CORES.forEach((innerOf) =>
+      ERRORS.forEach((binding) =>
+        DEPTHS.forEach((depth) => {
+          const [held, inPlace] = [innerOf("d"), innerOf(`(${binding})`)];
+          const [heldText, inPlaceText] = [`=LET(d,${binding},${nested(depth, "INT", held)})`, `=${nested(depth, "INT", inPlace)}`];
+          assert.deepEqual(handlerRuns("INT", heldText), { answer: "#VALUE!", runs: depth }, heldText);
+          assert.deepEqual(handlerRuns("INT", inPlaceText), { answer: "#VALUE!", runs: depth }, inPlaceText);
+          assert.equal(handlerRuns("RAND", heldText).runs, handlerRuns("RAND", inPlaceText).runs, heldText);
+        }),
+      ),
     );
   });
 
@@ -144,10 +171,64 @@ describe("the probe of a lifted call", () => {
     [true, false].forEach((draws) => {
       assert.deepEqual(
         probedRead(draws, () => VALUE_ERROR),
-        { drew: draws },
+        { drew: draws, oneCell: { shaped: VALUE_ERROR, place: 0, handed: false } },
       );
       assert.deepEqual(probedRead(draws, fail), { drew: draws, failure });
     }));
+});
+
+const CATCHER = "IFERROR(SEQUENCE(1)+RANDARRAY(1),5)";
+const catcherOperands: ArrayOperand[] = ["SEQUENCE(1)", "RANDARRAY(1)"].map((text) => {
+  const start = CATCHER.indexOf(text);
+  return { kind: "call", start, end: start + text.length, text };
+});
+const HELD_ANSWER = 7;
+const CARRIED_VALUE = 42;
+const fallbackKey = (call: string): string => readAheadKey("IFERROR", parseFunctionArgs(call.slice("IFERROR(".length, -1)), 1);
+
+/** Whether the rewritten catcher `rewritten` is read in its own scope, with the value kept for the call as written now
+ *  kept under its own key only. */
+const carriedTo = (rewritten: string): boolean =>
+  readsArgument(PROBED_CELL, rewritten) &&
+  peekSingleReadAhead(PROBED_CELL, fallbackKey(rewritten))?.value === CARRIED_VALUE &&
+  peekSingleReadAhead(PROBED_CELL, fallbackKey(CATCHER)) === undefined;
+
+/** What the catcher's lift hands each operand's read, and its held answer, `SEQUENCE(1)` handed by a decision where `handed`. */
+function liftedCatcher(handed: boolean): { reads: [string, OperandRead | undefined][]; held: FormulaValue | null } {
+  const reads: [string, OperandRead | undefined][] = [];
+  const holding = liftDrawHolding((text, _value, _after, read) => reads.push([text, read]));
+  const evaluate = (text: string): FormulaValue => {
+    if (text === "RANDARRAY(1)") callsBefore(PROBED_CELL);
+    return handed && text === "SEQUENCE(1)" ? readAgain(text) : [[1]];
+  };
+  const context: EvaluatorContext = { ...failingContext, currentCell: PROBED_CELL, evaluateKeepingBlanks: evaluate };
+  enterReadAheadArgument(PROBED_CELL, CATCHER);
+  try {
+    keepSingleReadAhead(PROBED_CELL, fallbackKey(CATCHER), CARRIED_VALUE, CATCHER);
+    if (handed) keepDecidingOperands(PROBED_CELL, [{ place: catcherOperands[0]?.start ?? 0, text: "SEQUENCE(1)", value: [[1]] }], CATCHER);
+    evaluateCallOverArrays(CATCHER, catcherOperands, context, "answer", undefined, holding.keep);
+    const written = { name: "IFERROR", argsStr: "SEQUENCE(1)+RANDARRAY(1),5", call: CATCHER };
+    return { reads, held: holding.answer(written, catcherOperands, context, () => (rewritten) => (carriedTo(rewritten) ? HELD_ANSWER : 0)) };
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
+describe("a catcher's lift over an operand a decision handed", () => {
+  it("tells the keeper the operand was handed, and holds nothing", () => {
+    const { reads, held } = liftedCatcher(true);
+    assert.deepEqual(
+      reads.map(([text, read]) => [text, read?.oneCell?.handed]),
+      [
+        ["SEQUENCE(1)", true],
+        ["RANDARRAY(1)", false],
+      ],
+    );
+    assert.equal(held, null);
+  });
+
+  it("holds the same lift's draw where nothing was handed, what was read ahead for it carried to the rewritten call", () =>
+    assert.equal(liftedCatcher(false).held, HELD_ANSWER));
 });
 
 const ARGS = ["ABS(A2)", "A1"];

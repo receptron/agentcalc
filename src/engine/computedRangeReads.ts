@@ -18,6 +18,7 @@ import type { OperandRead } from "./arrayEvaluation";
 import { blankedLiterals } from "./percentOperator";
 import { blankedWords, holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
+import { readsAgainAlike } from "./rereadValueText";
 import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
@@ -188,7 +189,7 @@ const readsAlike = (text: string, read: OperandRead | undefined): boolean =>
 
 /** Whether every bare name in `text` is one a LET or LAMBDA in it binds, spelled as no function the workbook knows: a
  *  binding scope spans the whole LET, so a later binding of a function's name would hide its earlier use. */
-function handsNoFunction(text: string): boolean {
+export function handsNoFunction(text: string): boolean {
   const scopes = bindingScopes(text);
   return writtenNames(text).every(
     (written) => !isBareName(written) || (isBoundAt(scopes, written.name.toUpperCase(), written.start) && !functionRegistry.hasFunction(written.name)),
@@ -347,18 +348,51 @@ export const keptTableIn =
     const value = writtenOnce(args, key) ? values.get(key) : undefined;
     return value === undefined ? undefined : grid(value);
   };
+/** A value a call's range place read ahead anew, and whether reading it drew. */
+export interface RangePlaceRead {
+  readonly value: FormulaValue;
+  readonly drew: boolean;
+}
+
 /** Each value a call's range places read ahead anew, by the text read. */
-export type RangePlaceReads = Map<string, FormulaValue[]>;
+export type RangePlaceReads = Map<string, RangePlaceRead[]>;
+
+/** The one reading noted for `arg`'s text; undefined where it was read more often than once, or not at all. */
+const soleRead = (reads: ReadonlyMap<string, readonly RangePlaceRead[]>, arg: string): RangePlaceRead | undefined => {
+  const [read, ...more] = reads.get(keptKey(arg)) ?? [];
+  return more.length > 0 ? undefined : read;
+};
 
 /** The table read ahead for an argument, blank elements kept: only where that text was read once for the call and no
  *  other argument of the call is written alike, so the value is that argument's own reading. */
 export const readAheadTableIn =
-  (reads: ReadonlyMap<string, readonly FormulaValue[]>, args: readonly string[]) =>
+  (reads: ReadonlyMap<string, readonly RangePlaceRead[]>, args: readonly string[]) =>
   (arg: string): CellArray | undefined => {
-    const key = keptKey(arg);
-    const [value, ...more] = reads.get(key) ?? [];
-    const alone = args.filter((written) => keptKey(written) === key).length === 1;
-    return value === undefined || more.length > 0 || !alone ? undefined : grid(value);
+    const read = soleRead(reads, arg);
+    const alone = args.filter((written) => keptKey(written) === keptKey(arg)).length === 1;
+    return read === undefined || !alone ? undefined : grid(read.value);
+  };
+
+// The calls a text read again alike may write: those of a permitted LET, a chart's value, a length and a position.
+const REREAD_CALLS: ReadonlySet<string> = new Set([...NUMERIC_CALLS, "LEN", "N", "SPARKLINE", "XMATCH"]);
+
+const isRereadCall = (name: string): boolean => REREAD_CALLS.has(name) && functionRegistry.isBuiltIn(name);
+
+/** Whether `arg` is written alike by no other argument but the call's first, which a lookup reads after its range places
+ *  are read ahead, so reusing the reading leaves its draws and charts where the same call with them bound by LET does. */
+const alikeOnlyFirst = (args: readonly string[], arg: string): boolean =>
+  args.filter((written, place) => place > 0 && keptKey(written) === keptKey(arg)).length <= 1;
+
+/** The table read ahead for an argument whose reading drew nothing, blank elements kept: only where that text was read
+ *  once for the call, no draw was counted, `readsAgainAlike` permits it, and only the call's first argument writes it
+ *  alike besides (`alikeOnlyFirst`), so reading it again, at its place or there, answers this value. A reading that drew
+ *  stands only for its own place (`readAheadTableIn`). */
+export const undrawnReadAheadTableIn =
+  (reads: ReadonlyMap<string, readonly RangePlaceRead[]>, args: readonly string[]) =>
+  (arg: string): CellArray | undefined => {
+    const read = soleRead(reads, arg);
+    const permitted = read !== undefined && !read.drew && alikeOnlyFirst(args, arg) && readsAgainAlike(arg, isRereadCall);
+    return permitted ? grid(read.value) : undefined;
   };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });

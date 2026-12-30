@@ -78,9 +78,10 @@ export const isOneValueLookupArray = (range: string): boolean =>
   (!mayNameReference(range) || answersAlikeAhead(range));
 
 /** The table the call `range` answers; a one value the evaluator read ahead for its error stands for it, as reading it
- *  again would calculate it again, a Database call's draws or a chart included, which the evaluator keeps no value for. */
+ *  again would calculate it again, a Database call's draws or a chart included, which the evaluator keeps no value for.
+ *  A reading that drew nothing stands for it where the lookup value is written alike too, as that one reads alike. */
 const calledGrid = (context: FunctionContext, range: string, read: (call: string) => CellValue[][]): CellValue[][] =>
-  (isOneValueLookupArray(range) ? context.readAheadTableOf?.(range) : undefined) ?? read(range);
+  (isOneValueLookupArray(range) ? (context.readAheadTableOf?.(range) ?? context.undrawnReadAheadTableOf?.(range)) : undefined) ?? read(range);
 
 /** Each cell of a range as the lookups read it: a blank cell as null (it matches no 0 and no empty
  *  text), the rest as the raw reader gives them. A table a call answers, or one value as a 1×1 table, has a

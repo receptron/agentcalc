@@ -61,6 +61,7 @@ import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
 import { computedOffsetsResolveAhead, withComputedOffsetsResolved } from "./computedOffsetResolution";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { readsCellInTurn, readsInTurn } from "./rangeChainReadAhead";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -711,11 +712,13 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
   const isHeld = heldForItsPiece(formula, namesChoice);
   const scanned = scannedText();
   const writtenCloses = closingBrackets(blankedLiterals(formula));
+  const readInTurn = readsCellInTurn(context) ? readsInTurn(formula) : (): boolean => false;
   const resolved = starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
+    if (readInTurn(match.index ?? 0)) return text;
     if (leftForItsScope(text.slice(match.index ?? 0, close + 1), context)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(
@@ -813,11 +816,13 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
   const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
   const isHeld = heldForItsPiece(formula, namesChoice);
   const scanned = scannedText();
+  const readInTurn = readsCellInTurn(context) ? readsInTurn(formula) : (): boolean => false;
   return starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || leftTrimRange(match[1] ?? "", text, match.index ?? 0, close, context)) return text;
+    if (readInTurn(match.index ?? 0)) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     const beside = besideRangeOperator(text, match.index ?? 0, close + 1);
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange, !beside);

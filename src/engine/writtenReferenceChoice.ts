@@ -29,15 +29,20 @@ const ANSWER_PLACES: Readonly<Record<string, AnswerPlaces>> = {
   SWITCH: switchAnswers,
 };
 
+/** The texts the IF, CHOOSE, IFS or SWITCH `text` is written as may answer, its deciders left out; null for any other
+ *  text. An IF without its third argument answers one empty text, so no answer test holds for it. */
+export function choiceAnswerTexts(text: string): readonly string[] | null {
+  const call = adjacentCallParts(text);
+  const places = call === null ? undefined : ANSWER_PLACES[call.name];
+  return call === null || places === undefined ? null : places(call.args);
+}
+
 /** Whether `text` answers only references written in it: a sole reference, or an IF, CHOOSE, IFS or SWITCH whose every
  *  answer does. A decider may be anything; an answer that is any other call (a catcher included), a LET, a value or
  *  empty is not. */
 export function answersWrittenReference(text: string): boolean {
   const written = stripOuterParens(text.trim());
   if (isSoleReference(written)) return true;
-  const call = adjacentCallParts(written);
-  const places = call === null ? undefined : ANSWER_PLACES[call.name];
-  if (call === null || places === undefined) return false;
-  const answers = places(call.args);
-  return answers.length > 0 && answers.every(answersWrittenReference);
+  const answers = choiceAnswerTexts(written);
+  return answers !== null && answers.length > 0 && answers.every(answersWrittenReference);
 }

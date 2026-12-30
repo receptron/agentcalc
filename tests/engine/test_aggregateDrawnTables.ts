@@ -102,11 +102,9 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
     [2, 3, 9].forEach((fn) => [4, 6].forEach((options) => LET_DRAWN.forEach((x) => shapesOf(`${fn},${options}`, x).forEach(assertAsBound))));
   });
 
-  it("reads every argument as before beside a LET that draws nothing, or one binding a reference", () => {
-    [
-      ['AGGREGATE(9,4,LET(x,A1:A2,SUM(x)),IF(TRUE,"2",RAND()))', 14],
-      ['AGGREGATE(9,4,A1:A2,LET(x,1,x),IF(TRUE,"2",RAND()))', 15],
-    ].forEach(([formula = "", expected = 0]) => assert.equal(answer(`=${formula}`), expected, String(formula)));
+  it("reads every argument as before beside a LET reading a cell, and binds one that reads none", () => {
+    assert.equal(answer('=AGGREGATE(9,4,LET(x,A1:A2,SUM(x)),IF(TRUE,"2",RAND()))'), 14);
+    assertAsBound(['AGGREGATE(9,4,A1:A2,LET(x,1,x),IF(TRUE,"2",RAND()))', 'LET(a,LET(x,1,x),b,IF(TRUE,"2",RAND()),AGGREGATE(9,4,A1:A2,a,b))']);
     // With these draws A1 bound as a reference answers 22; bound as a value it would answer 12.
     const offset = withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1,LET(x,A1,y,RAND(),OFFSET(x,RANDBETWEEN(0,2),0)))"));
     assert.deepEqual(offset, { answer: 22, draws: 4 });
@@ -195,6 +193,8 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
     );
   });
 
+  // A1's 1 and the caught "2" handed to SUM as written, which counts it.
+  const CAUGHT_TEXT_AS_WRITTEN = 3;
   it("reads a text calling a function it does not know, or a name fragment, as before", () => {
     [
       'IFERROR(#N/A/FOO(1),"2")',
@@ -208,9 +208,7 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
       'IFERROR(RAND (),"2")',
       'IFERROR(SUM({RAND()}),"2")',
       'IFERROR(SUM({1,RAND()}),"2")',
-    ].forEach((text) =>
-      [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), answer(`=AGGREGATE(9,${options},A1,IFERROR(1/0,"2"))`), text)),
-    );
+    ].forEach((text) => [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), CAUGHT_TEXT_AS_WRITTEN, text)));
   });
 
   it("reads every argument as before beside a Database function, whose criteria cells may draw", () => {

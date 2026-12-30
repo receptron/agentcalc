@@ -12,6 +12,8 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // The engine's layout cap, as completeRows.ts states it: a table of more places than this is refused.
 const CAP = 2 ** 27;
+// Generous: FILTER's row-local path took seconds at the cap, BYROW a line at a time tens of seconds past it.
+const QUICK_MS = 5000;
 const NUM = "#NUM!";
 const DENSE = { numericOnly: false };
 const KINDS = [DENSE, { numericOnly: false, keepBlanks: true }, { numericOnly: true }, { numericOnly: false, skipBlanks: true }];
@@ -185,6 +187,43 @@ describe("a function building a table element by element over a reference too la
   });
 });
 
+describe("BYROW and BYCOL over a reference too large to lay out (#937)", () => {
+  it("answers #NUM! from BYROW and BYCOL past the cap, at once, and their lines below it (#937)", () => {
+    const started = Date.now();
+    const formulas = ["=BYROW(@,LAMBDA(r,SUM(r)))", "=ROWS(BYROW(@,LAMBDA(r,SUM(r))))", "=BYCOL(@,LAMBDA(c,SUM(c)))", "=ROWS(BYROW(S!A1:XFD8193,LAMBDA(r,1)))"];
+    assert.deepEqual(
+      formulas.map(onEmpty),
+      formulas.map(() => NUM),
+    );
+    assert.ok(Date.now() - started < QUICK_MS, "refused without calling the LAMBDA per line");
+    assert.equal(onEmpty("=ROWS(BYROW(S!A1:XFD100,LAMBDA(r,SUM(r))))"), 100);
+    assert.equal(onEmpty("=IFERROR(BYCOL(@,LAMBDA(c,1)),7)"), 7);
+  });
+
+  it("calls BYROW's and BYCOL's LAMBDA once at the first line before refusing, as MAP's at its first element", () => {
+    assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,~))"), { answer: "#REF!", draws: 0 });
+    // B1 holds a value: BYROW and BYCOL ask for no spill room, so the refusal is #NUM!, not MAP's #SPILL!.
+    assert.deepEqual(builtIn("=BYROW(@,LAMBDA(r,RAND()))", 1), { answer: NUM, draws: 1 });
+    assert.deepEqual(builtIn("=BYCOL(@,LAMBDA(c,RAND()))", 1), { answer: NUM, draws: 1 });
+    // The LAMBDA draws only when handed exactly the first line, whole and as a reference: S holds 0 then 1 in its first row.
+    const firstRow = "AND(ISREF(r),ROWS(r)=1,COLUMNS(r)=16384,COUNT(r)=2,SUM(r)=1,INDEX(r,1,2)=1)";
+    const firstColumn = "AND(ISREF(c),ROWS(c)=262144,COLUMNS(c)=1,COUNT(c)=1,SUM(c)=0,ISNUMBER(INDEX(c,1,1)))";
+    assert.deepEqual(builtIn(`=BYROW(@,LAMBDA(r,IF(${firstRow},RAND(),0)))`), { answer: NUM, draws: 1 });
+    assert.deepEqual(builtIn(`=BYCOL(@,LAMBDA(c,IF(${firstColumn},RAND(),0)))`), { answer: NUM, draws: 1 });
+    assert.equal(onEmpty("=BYROW(Nope!A1:XFD262144,LAMBDA(r,1))"), "#REF!");
+  });
+
+  it("finds a loop through a cell in neither first line, as the stored cells are read before refusing", () => {
+    const formulas = ["=BYROW(A1:XFD262144,LAMBDA(r,1))", "=BYCOL(A1:XFD262144,LAMBDA(c,1))"];
+    const inB2 = (formula: string): unknown =>
+      new SpreadsheetEngine().calculateWorkbook([{ name: "F", data: [[null], [null, { v: formula }]] }])[0]?.data[1]?.[1];
+    assert.deepEqual(
+      formulas.map(inB2),
+      formulas.map(() => "#REF!"),
+    );
+  });
+});
+
 // A table too large to lay out is refused after the reads a table too large to spill is refused after: each formula
 // with `@` as a reference the formula's cell has room for, and `~` as that cell, answers and draws as the same formula
 // does where `@` cannot spill, with that refusal's #SPILL! as #NUM!. Sheet S holds 0 then 1, so one element is taken.
@@ -260,9 +299,8 @@ describe("what comes before the layout refusal", () => {
 });
 
 // FILTER over S!A1:XFD262144 (S empty) and a mask in sheet M read row by row past the sheet: the kept rows are refused
-// when too large to lay out, and only they are copied (#935). Generous: the old path took seconds at the cap.
+// when too large to lay out, and only they are copied (#935).
 const ROW_LOCAL_FILTER = "FILTER(S!A1:XFD262144,M!A1:A262144)";
-const QUICK_MS = 5000;
 
 /** What `formula` answers in F!A1 (or F!B1 when `offset`) beside a mask `mask` in M's column A, and how long it took. */
 function filteredBy(mask: (number | null)[], formula: string, offset = false): { answer: unknown; quick: boolean } {

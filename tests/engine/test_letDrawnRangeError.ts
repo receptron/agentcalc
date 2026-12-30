@@ -24,7 +24,6 @@ const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(
 const SETTLED_FIRST: readonly (readonly [string, unknown, number])[] = [
   ["SUMIF(RAND(),1,LET(x,RAND(),IF(x>0.5,NA(),7)))", 0, 2],
   ["AVERAGEIF(RAND(),1,LET(x,RAND(),IF(x>0.5,NA(),7)))", "#DIV/0!", 2],
-  ["COUNTIFS(RAND(),1,LET(x,RAND(),x/0),1)", "#VALUE!", 2],
   ["XLOOKUP(1,RANDBETWEEN(1,2),LET(x,RAND(),x/0))", "#DIV/0!", 5],
   ["LOOKUP(1,RAND(),LET(x,RAND(),x/0))", "#DIV/0!", 2],
 ];

@@ -1,6 +1,6 @@
 // Which arguments AGGREGATE's reference form (functions 1–13) takes as LET would bind them: calculated once, in written
-// order, ahead of the call. Each may answer anew and can answer only a value, or is a drawn choice of a callable whose
-// decider alone is bound.
+// order, ahead of the call. Each can answer only a value, or is a drawn choice of a callable whose decider alone is
+// bound.
 
 import { blankedLiterals } from "./percentOperator";
 import { DRAWS_A_CHART, keptCall, mayHandCallback } from "./computedRangeReads";
@@ -21,6 +21,13 @@ import { drawnChoiceParts, isPlainLiteral, type DrawnChoice } from "./drawnChoic
 import { mayHoldDecisions } from "./heldDecisionVeto";
 import { parseLambda } from "./nameBinding";
 import { isValueOnlyHelper } from "./valueOnlyHelper";
+import { mayAnswerReference } from "./aggregateArguments";
+import { isSoleReference } from "./spillCandidate";
+import { writesOnlyPermittedTokens } from "./permittedTokens";
+import { isValueCategoryCall } from "./valueCategories";
+import { foldsReadNoCell, withoutOneValueFolds } from "./oneValueFolds";
+import { answersAlikeOnce } from "./liftedOnce";
+import { holdsValue } from "./earlierScalarDraws";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -197,12 +204,13 @@ function drawingDrawsOnlyAsWritten(arg: string): boolean {
 }
 
 /** The argument (from `first`) that is a helper calculated once as LET binds it (`isValueOnlyHelper`), where it is the
- *  only text in the call that may hand a callback and no answer is a callable choice; -1 for any other call. */
-function soleCallbackHelperAt(args: readonly string[], first: number, choices: readonly (DrawnChoice | null)[]): number {
+ *  only text in the call that may hand a callback, but the bound values at `bound`, and no answer is a callable choice;
+ *  -1 for any other call. */
+function soleCallbackHelperAt(args: readonly string[], first: number, choices: readonly (DrawnChoice | null)[], bound: ReadonlySet<number>): number {
   const isHelper = (arg: string, index: number): boolean =>
     index >= first && deepestBracket(blankedLiterals(arg)) <= MAX_BRACKET_DEPTH && isValueOnlyHelper(arg);
   const at = choices.some((choice) => choice !== null) ? -1 : args.findIndex(isHelper);
-  return at >= 0 && args.every((arg, index) => index === at || !mayHandCallback(arg)) ? at : -1;
+  return at >= 0 && args.every((arg, index) => index === at || bound.has(index) || !mayHandCallback(arg)) ? at : -1;
 }
 
 /** A drawn IF or CHOOSE (`drawnChoiceParts`) written with a count it takes, whose answers are each a plain literal or a
@@ -223,18 +231,88 @@ export interface DrawnPlace {
   choice: DrawnChoice | null;
 }
 
-/** The places of AGGREGATE's arguments (from `first`) that LET would bind ahead of the call, in written order: values
+/** The places of AGGREGATE's arguments (from `first`) that may answer anew and LET would bind ahead of the call: values
  *  answering anew, and drawn choices of a callable (`callableChoiceOf`) where decisions may be held. None when any other
  *  argument may draw other than through a call it writes (`drawsOnlyAsWritten`) or any that may answer anew is not a
- *  value (`isDrawnValue`), so the call reads them all as before. */
-export function drawnPlan(args: readonly string[], first: number): DrawnPlace[] {
+ *  value (`isDrawnValue`), so the call reads them as before. */
+function drawingPlaces(args: readonly string[], first: number, bound: ReadonlySet<number>): DrawnPlace[] {
   const choices = args.map((arg, index) => (index >= first && mayHoldDecisions() ? callableChoiceOf(arg) : null));
   const isValuePlace = (arg: string, index: number): boolean =>
-    index >= first && choices[index] === null && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name));
+    index >= first && choices[index] === null && !bound.has(index) && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name));
   const drawing = args.flatMap((arg, index) => (isValuePlace(arg, index) ? [index] : []));
-  const helperAt = soleCallbackHelperAt(args, first, choices);
+  const helperAt = soleCallbackHelperAt(args, first, choices, bound);
   const readsAsWritten = (arg: string, index: number): boolean =>
-    index < first || choices[index] !== null || index === helperAt || (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
+    index < first ||
+    choices[index] !== null ||
+    index === helperAt ||
+    bound.has(index) ||
+    (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
   if (!args.every(readsAsWritten) || !drawing.every((index) => index === helperAt || isDrawnValue(args[index] ?? ""))) return [];
   return args.flatMap((_, index) => (drawing.includes(index) || choices[index] !== null ? [{ index, choice: choices[index] ?? null }] : []));
+}
+
+/** Whether an argument that answers alike is one LET binds as the value it calculates: a call, which the reference
+ *  form takes unread where a value written plainly is refused, within Excel's nesting limit, handing no callback,
+ *  calling only kept built-ins and reading no cell (`readsNoCell`). Bound so, a text or logical it answers is read as a
+ *  bound value is, not as one written in the call. */
+export function isBoundValue(arg: string): boolean {
+  const text = arg.trim();
+  if (text === "" || isSoleReference(text) || !mayAnswerReference(text) || !evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))) return false;
+  const scanned = blankedLiterals(text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length)));
+  if (deepestBracket(scanned) > MAX_BRACKET_DEPTH || !drawingDrawsOnlyAsWritten(text)) return false;
+  const parts = letBoundParts(text);
+  if (!writesOnlyPermittedTokens(scanned, { call: isValueCategoryCall, localNames: parts !== null })) return false;
+  return parts === null ? readsNoCell(text) : !writesUnion(text) && parts.every(readsNoCell);
+}
+
+/** Whether a written name is a logical word or a call `isValueCategoryCall` permits, and no reference. */
+const namesValueOnly = (written: WrittenName): boolean => namesNoReference(written) && (written.callOpen === -1 || isValueCategoryCall(written.name));
+
+/** Whether `text` can answer only a value and every name it writes is one `namesValueOnly` permits: it reads no cell,
+ *  so calculating it ahead of the call's other readings decides no spill and no other cell's answer. */
+const readsNoCell = (text: string): boolean => valueNames(text)?.every(namesValueOnly) === true;
+
+// A call answering one value alike, which a one-value fold stands as in `isBoundFold`.
+const ONE_VALUE_CALL = "ABS(0)";
+
+/** Whether `arg` holds a one-value fold from a literal (oneValueFolds.ts) reading no cell and, each fold written as a call
+ *  answering one value alike, is a bound value (`isBoundValue`): LET binds it as that value, its fold drawn once. */
+const isBoundFold = (arg: string): boolean => {
+  const standing = withoutOneValueFolds(arg, ONE_VALUE_CALL);
+  return standing !== arg && foldsReadNoCell(arg) && isBoundValue(standing);
+};
+
+/** The places of AGGREGATE's arguments (from `first`) that LET would bind ahead of the call, in written order: those
+ *  `drawingPlaces` plans, and each other argument that is a bound value (`isBoundValue`, `isBoundFold`), whose calculation
+ *  has no effect but its value, so binding it ahead of any other changes only how its value is read. Folds are bound
+ *  only where `cellCall`, the cell's whole formula when it is this call, draws nothing outside its one-value folds. */
+export function drawnPlan(args: readonly string[], first: number, cellCall?: string): DrawnPlace[] {
+  const placesWhere = (holds: (arg: string) => boolean): Set<number> => new Set(args.flatMap((arg, index) => (index >= first && holds(arg) ? [index] : [])));
+  const bound = placesWhere(isBoundValue);
+  const withFolds = drawsOnlyInFolds(cellCall) ? new Set([...bound, ...placesWhere(isBoundFold)]) : bound;
+  const folded = withFolds.size > bound.size ? planBinding(args, first, withFolds) : null;
+  return folded !== null && foldsKeepOrder(args, first, folded) ? folded : planBinding(args, first, bound);
+}
+
+/** The plan `drawingPlaces` makes beside the values at `bound`, in written order. */
+function planBinding(args: readonly string[], first: number, bound: ReadonlySet<number>): DrawnPlace[] {
+  const drawing = new Map(drawingPlaces(args, first, bound).map((place) => [place.index, place]));
+  return args.flatMap((_, index) => drawing.get(index) ?? (bound.has(index) ? [{ index, choice: null }] : []));
+}
+
+/** Whether `arg` draws nothing however it is read: it answers alike, hands no draw by name and hands no callback. */
+const drawsNothing = (arg: string): boolean => answersAlikeOnce(arg) && !mayHandCallback(arg);
+
+// The evaluator may decide a drawing choice ahead and hand the call what it reached, so the arguments alone cannot show
+// a draw; the call as written can.
+const drawsOnlyInFolds = (cellCall: string | undefined): boolean => cellCall !== undefined && drawsNothing(withoutOneValueFolds(cellCall));
+
+/** Whether binding a fold as `plan` does keeps every draw in written order, as LET binding them: no argument holds a
+ *  value calculated ahead of the call (its draws are out of order already), neither leading argument draws (they are
+ *  read on either side of the plan), and every argument after them that may draw is planned too. Otherwise a fold
+ *  would be drawn ahead of a draw written before it. */
+function foldsKeepOrder(args: readonly string[], first: number, plan: readonly DrawnPlace[]): boolean {
+  const planned = new Set(plan.map(({ index }) => index));
+  const inOrder = (arg: string, index: number): boolean => (index < first ? drawsNothing(arg) : planned.has(index) || drawsNothing(arg));
+  return !args.some(holdsValue) && args.every(inOrder);
 }

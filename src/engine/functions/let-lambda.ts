@@ -10,7 +10,7 @@ import { FUNCTION_NAME_SOURCE } from "../functionName";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
+import { bareName, hasInvalidParameter, parseLambda, substituteName, substituteNames, type Binding, type Lambda } from "../nameBinding";
 import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, isCellReferenceName, isValidName, OMITTED_ARGUMENT } from "../boundNames";
 import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
@@ -30,6 +30,7 @@ import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
 import { answersAsWritten, drawnChoiceParts } from "../drawnChoiceDecider";
+import { drawnCatcherParts, type DrawnCatcher } from "../drawnCatcher";
 import { mayAnswerUnion } from "../unionReach";
 import { recursionLimit } from "../recursionLimit";
 import { alikeReferenceOf } from "./chosenArgument";
@@ -223,6 +224,30 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   return { name, text: hold(shapedValueOf(decided, context), holdings, decided) };
 }
 
+const CATCHER_READER = { isBuiltIn: isBuiltInName, isFunctionName: isFunctionValueName };
+
+/** The catcher `written` is, as written, where `drawnCatcherParts` permits both it and its reading with the names
+ *  `bound` written into its first argument and its fallback apart, and no name in `bound` is spelled as the catcher;
+ *  null otherwise. */
+function catcherAfter(written: string, bound: readonly Binding[]): DrawnCatcher | null {
+  const asWritten = drawnCatcherParts(written, CATCHER_READER);
+  if (asWritten === null || bound.some((binding) => binding.name.toUpperCase() === asWritten.name)) return null;
+  const [first, fallback] = [substituteNames(asWritten.first, bound), substituteNames(asWritten.fallback, bound)];
+  return drawnCatcherParts(`${asWritten.name}(${first},${fallback})`, CATCHER_READER) === null ? null : asWritten;
+}
+
+/** What a LET name bound to `written`, as written with the names `bound` before it, stands for (`bindingFor`), a
+ *  catcher `catcherAfter` permits read as `LET(h,first,x,IFERROR(h,fallback),…)`: its first argument bound in the
+ *  binding's turn as a name of its own just before it, then the catcher written as that name leaves it. */
+function bindingAfter(name: string, written: string, bound: readonly Binding[], context: FunctionContext, holdings: Holdings): Binding {
+  const catcher = mayHoldDecisions() ? catcherAfter(written, bound) : null;
+  if (catcher === null) return bindingFor(name, substituteNames(written, bound), context, holdings);
+  // The first argument's own name is written only where it stands, so the fallback is never read for it; the names
+  // before are then written over the whole call, as over a catcher of a name bound just before it.
+  const first = substituteName(name, bindingAfter(name, catcher.first, bound, context, holdings));
+  return bindingFor(name, substituteNames(`${catcher.name}(${first},${catcher.fallback})`, bound), context, holdings);
+}
+
 /** What a name bound to `written` stands for when its drawing fallbacks are held (`readWithFallbacksHeld`): the one
  *  reference it answers, or its value, either read with each fallback drawn only if read; null where it holds none. */
 function heldFallbackBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
@@ -294,7 +319,7 @@ const letHandler: FunctionHandler = (args, context) => {
   const bindsDraws = context.isCellFormula === true && !args.some((arg) => namesDrawOrLet(arg, EVALUATOR_QUOTES));
   return withHoldings((holdings) => {
     const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => {
-      const binding = bindingFor(name, substituteNames(written, bound), context, holdings);
+      const binding = bindingAfter(name, written, bound, context, holdings);
       bound.push("lambda" in binding ? { ...binding, bindsDraws } : binding);
       return bound;
     }, []);
@@ -456,17 +481,20 @@ const mapHandler: FunctionHandler = (args, context) => {
   });
 };
 
-/** BYROW and BYCOL: the LAMBDA at each row (a column of answers) or each column (a row of answers). */
+/** BYROW and BYCOL: the LAMBDA at each row (a column of answers) or each column (a row of answers). A source too
+ *  large to lay out is refused as MAP's table is, after the LAMBDA at its first line, so no line is called per blank. */
 const byLineHandler =
   (byRows: boolean): FunctionHandler =>
   (args, context) => {
     const callee = functionArgument(requiredArg(context, args, 1), 1, context);
     if (isSpreadsheetErrorValue(callee)) return callee;
+    const arrayArg = requiredArg(context, args, 0);
     return withHoldings((holdings) => {
-      const source = elementSource(requiredArg(context, args, 0), context, holdings);
-      const lines = Array.from({ length: byRows ? source.rows : source.columns }, (_, index) =>
-        singleCell(callee([byRows ? source.rowText(index) : source.columnText(index)])),
-      );
+      const source = elementSource(arrayArg, context, holdings);
+      const lineAt = (index: number): CellValue => singleCell(callee([byRows ? source.rowText(index) : source.columnText(index)]));
+      const refused = refusedOversizedTable(source, rangeArguments([arrayArg]), () => lineAt(0), context);
+      if (refused !== null) return refused;
+      const lines = Array.from({ length: byRows ? source.rows : source.columns }, (_, index) => lineAt(index));
       return byRows ? lines.map((value) => [value]) : [lines];
     });
   };

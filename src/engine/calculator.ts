@@ -6,6 +6,7 @@
 
 import { cellFormulaDepth, leaveCellFormulas } from "./drawingOffsetBase";
 import { mayBeEmptyReader } from "./cellEmptiness";
+import { writtenValuesOnlyReader } from "./writtenValuesOnly";
 import { lineBreaksAsSpaces } from "./lineBreaks";
 import { enterCellScope, leaveCellScope } from "./heldDecisionVeto";
 import { catchesUntoldIn } from "./answeredReferences";
@@ -298,23 +299,32 @@ function openSheet(
     const value = isObj(cell) ? cell.v : undefined;
     return typeof value === "string" && value.startsWith("=") ? value : null;
   };
-  const { spilledCells, unspilledTables, placeResult, ensureSpillsReaching, spillsPendingReaching, noteCellUndo, settleDeferredTables, sheetExtent } =
-    sheetSpills({
-      data,
-      calculated,
-      formulaAt,
-      reach,
-      knownReach,
-      workbookKey,
-      reportError,
-      inProgress,
-      trace,
-      evaluated,
-      calculating,
-      resolveFormulaCell: (formulaText, position) => resolveFormulaCell(formulaText, position),
-      traceKeyOf: (row, col) => traceKeyOf(row, col),
-      isArrayFormulaAnchor: (row, col) => arrayRanges.has(`${row},${col}`),
-    });
+  const {
+    spilledCells,
+    unspilledTables,
+    placeResult,
+    ensureSpillsReaching,
+    spillsPendingReaching,
+    spillsMayReach,
+    noteCellUndo,
+    settleDeferredTables,
+    sheetExtent,
+  } = sheetSpills({
+    data,
+    calculated,
+    formulaAt,
+    reach,
+    knownReach,
+    workbookKey,
+    reportError,
+    inProgress,
+    trace,
+    evaluated,
+    calculating,
+    resolveFormulaCell: (formulaText, position) => resolveFormulaCell(formulaText, position),
+    traceKeyOf: (row, col) => traceKeyOf(row, col),
+    isArrayFormulaAnchor: (row, col) => arrayRanges.has(`${row},${col}`),
+  });
 
   /** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, brackets that change nothing dropped, a bracketed reference beside it unbracketed, a number literal past 15 significant digits cut to 15,
    *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a range chain naming a sheet
@@ -601,6 +611,7 @@ function openSheet(
     getCellValue,
     isCellEmpty,
     mayBeCellEmpty: mayBeEmptyReader({ resolveSheetData, sourceSheetOf, isCellEmpty }),
+    writtenValuesOnly: writtenValuesOnlyReader({ resolveSheetData, sourceSheetOf }),
     cellFormula,
     cellFormat,
     writtenCellAt,
@@ -618,6 +629,7 @@ function openSheet(
     read: getRawValue,
     ensureSpillsReaching,
     spillsPendingReaching,
+    spillsMayReach,
     isCalculated: (row, col) => evaluated.has(`${row},${col}`),
     calculateAt: (row, col) => {
       getRawValue(calculated[row]?.[col], { cells: calculated[row] ?? [], row, col });
