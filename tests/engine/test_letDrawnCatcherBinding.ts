@@ -1,5 +1,6 @@
 // A LET name bound to IFERROR or IFNA whose first argument draws and which falls back to a reference written answers
-// as its first argument bound by a name of its own just before it (#915): the fallback stays a reference, from one draw.
+// as its first argument bound by a name of its own just before it (#915): the fallback stays a reference, with the
+// draws of that two-step form in the same order.
 // The generated check rerun with LET_DRAWN_CATCHER_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -47,8 +48,13 @@ const FIRSTS = [
   "XLOOKUP(9,A1:A3,B1:B3,RAND())",
   "NOW()/0",
   "IF(RAND()<0.5,A11:A12,#N/A)",
+  "IFERROR(RAND()/0,A11)",
+  "IFNA(IFERROR(RANDBETWEEN(2,1),A11:A12),B2)",
+  "RAND()+RAND()",
 ];
-const FALLBACKS = ["A11", "A11:A12", "A1", "Sheet2!A1", "A1:B2", "$A$11", "A1:A2:A3"];
+const FALLBACKS = ["A11", "A11:A12", "A1", "Sheet2!A1", "A1:B2", "$A$11", "A1:A2:A3", "D$11", "A11:B$11", "B$11:B12"];
+// Names spelled as a fallback's column, which a fallback must keep as written.
+const NAMES = ["d", "b", "a"];
 const CALCULATIONS = ["SUM(d:A12)", "d", "ISREF(d)&y", "ROWS(d)&y", "ISBLANK(d)&y", "SUM(d)+y", 'IFERROR(AREAS(d),"a")&y', "SUM(A1:d)", "COUNTA(d:A12)&y"];
 const GENERATED_FORMULAS = 150;
 const baseSeed = Number(process.env["LET_DRAWN_CATCHER_SEED"] ?? Date.now() % 1_000_000);
@@ -57,12 +63,33 @@ describe(`a drawing catcher bound by LET answers as its first argument bound jus
   it("over generated catchers, first arguments, fallbacks, calculations and draws", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_FORMULAS }).forEach(() => {
-      const [catcher, first, fallback, calculation] = [pick(random, CATCHERS), pick(random, FIRSTS), pick(random, FALLBACKS), pick(random, CALCULATIONS)];
+      const [catcher, first, fallback, name] = [pick(random, CATCHERS), pick(random, FIRSTS), pick(random, FALLBACKS), pick(random, NAMES)];
+      const calculation = pick(random, CALCULATIONS).replace(/\bd\b/g, name);
       const script = Array.from({ length: SCRIPT.length }, () => random());
-      const formula = `LET(d,${catcher}(${first},${fallback}),y,RAND(),${calculation})`;
-      const bound = `LET(h,${first},d,${catcher}(h,${fallback}),y,RAND(),${calculation})`;
+      const formula = `LET(${name},${catcher}(${first},${fallback}),y,RAND(),${calculation})`;
+      const bound = `LET(h,${first},${name},${catcher}(h,${fallback}),y,RAND(),${calculation})`;
       assert.deepEqual(measured(formula, script), measured(bound, script), `seed ${baseSeed}: ${formula}`);
     });
+  });
+});
+
+describe("a drawing catcher bound by LET answers as the two-step form (#963 review 1)", () => {
+  it("keeps a fallback whose column is spelled as the name, its row fixed, as written", () => {
+    assert.deepEqual(measured("LET(d,IFERROR(RANDBETWEEN(2,1),D$11),SUM(d:D12))"), [0, 1]);
+    assert.deepEqual(measured("LET(b,IFERROR(RAND()/0,A11:B$11),y,RAND(),SUM(b)&y)"), ["00.8", 2]);
+  });
+
+  it("binds a catcher written as the first argument as a name bound to it would be", () => {
+    assert.deepEqual(measured("LET(d,IFNA(IFERROR(RAND()/0,A11),B2),y,RAND(),ISREF(d)&y)"), ["TRUE0.8", 2]);
+    assert.deepEqual(measured("LET(d,IFNA(IFERROR(RAND()/0,A11),B2),SUM(d:A12))"), [0, 1]);
+  });
+
+  it("keeps the fallback IFNA catches a not-available draw with", () => {
+    assert.deepEqual(measured("LET(d,IFNA(RAND()*0+NA(),A11),y,RAND(),ISREF(d)&y)"), ["TRUE0.8", 2]);
+  });
+
+  it("reads as before in a formula whose decisions are not held", () => {
+    assert.deepEqual(measured("LET(d,IFERROR(RAND()/0,A11),SUM(d:A12))+IF(TRUE,0,#REF!)"), ["#VALUE!", 1]);
   });
 });
 

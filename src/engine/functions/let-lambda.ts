@@ -230,13 +230,14 @@ function plainBindingFor(name: string, written: string, context: FunctionContext
 }
 
 /** What a name bound to a catcher `drawnCatcherParts` permits stands for: the catcher with its first argument bound in
- *  the binding's turn as a name bound just before it, so it answers as `LET(h,first,x,IFERROR(h,fallback),…)`. Null
- *  where decisions are not held or `written` is no such catcher. */
+ *  the binding's turn as a name bound just before it, so it answers as `LET(h,first,x,IFERROR(h,fallback),…)`. The
+ *  fallback stays as written, as a name not yet bound leaves it. Null where decisions are not held or `written` is no
+ *  such catcher. */
 function drawnCatcherBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
   const catcher = mayHoldDecisions() ? drawnCatcherParts(written, { isBuiltIn: isBuiltInName, isFunctionName: isFunctionValueName }) : null;
   if (catcher === null) return null;
-  const first = plainBindingFor(name, catcher.first, context, holdings);
-  return plainBindingFor(name, substituteName(`${catcher.name}(${name},${catcher.fallback})`, first), context, holdings);
+  const first = substituteName(name, bindingFor(name, catcher.first, context, holdings));
+  return plainBindingFor(name, `${catcher.name}(${first},${catcher.fallback})`, context, holdings);
 }
 
 /** What a name bound to `written` stands for when its drawing fallbacks are held (`readWithFallbacksHeld`): the one
