@@ -12,6 +12,7 @@ import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
 import { answersNumber, bindsDrawOnce, calculatesOver, callsDraw, inOperandPlaces, isWholeText, LET_MOST_NAMES, namesDrawOrLet } from "./drawingArgument";
+import { isFixedRowCellAt } from "./fixedRowColumn";
 import { boundTextInPlace, standsBesideRangeOperator } from "./boundReferenceText";
 import { characterBefore, characterBeforeSpaces, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
@@ -306,7 +307,7 @@ export function substituteName(text: string, binding: Binding, form: TextForm = 
   const columns = binding.keepsLineRanges === true ? lineRangeOffsets(text, form.tokens) : NO_OFFSETS;
   while (state.index < text.length) {
     const before = characterBefore(text, state.index);
-    const isName = !IDENTIFIER_BEFORE.test(before) && !columns.has(state.index);
+    const isName = !IDENTIFIER_BEFORE.test(before) && !columns.has(state.index) && !isFixedRowCellAt(text, state.index);
     const identifier = isName ? IDENTIFIER.exec(text.slice(state.index))?.[0] : undefined;
     const verbatimEnd = endOfVerbatim(text, state.index, form);
     if (verbatimEnd !== null || identifier === undefined) {
