@@ -18,6 +18,7 @@ Regenerate with:  uv run tests/tools/generate_bayes_exact_sum_reference.py  (the
 import json
 import math
 import random
+from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
 import mpmath as mp
@@ -26,6 +27,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "engine" / "fixtures"
 OUT = FIXTURES / "bayes-exact-sum-reference.json"
 SHIFT_OUT = FIXTURES / "beta-shift-ratio-reference.json"
 EXACT_TERMS = 10000
+LITERAL_DIGITS = 15
 # Digits beyond the largest shape's magnitude: ln Γ of a shape near 10^k needs k digits before its fraction starts.
 SPARE_DIGITS = 40
 # Digits for an answer down to the smallest double, about 10^-324, after a cancellation: 1 - sum on the mirrored route,
@@ -73,6 +75,8 @@ SHIFT_RATIO_SHAPES = [
     (2.5, 0.5, 3.0),
     (1e-300, 5.0, 1e5),
     (3.0, 12.0, 1e-20),
+    # q + p + r past the largest double, so Stirling's terms form their quotients as ratios to the larger.
+    (1e308, 5e307, 5e307),
 ]
 SEED = 909
 SEEDED_CASES = 40
@@ -81,9 +85,17 @@ TRIAL_DECADES = [6, 12, 17, 40, 300]
 B_SUCCESS_CAPS = [5, 50, 500, 9000]
 
 
+def literal_value(text):
+    """A formula literal as the engine reads it: its first 15 significant digits kept and the rest dropped."""
+    value = Decimal(text)
+    if value == 0:
+        return 0.0
+    return float(value.quantize(Decimal(1).scaleb(value.adjusted() - (LITERAL_DIGITS - 1)), rounding=ROUND_DOWN))
+
+
 def shapes(arms):
-    sa, na, sb, nb = (float(value) for value in arms[:4])
-    pa, pb = (float(value) for value in arms[4:]) if len(arms) > 4 else (1.0, 1.0)
+    sa, na, sb, nb = (literal_value(value) for value in arms[:4])
+    pa, pb = (literal_value(value) for value in arms[4:]) if len(arms) > 4 else (1.0, 1.0)
     return pa + sa, pb + (na - sa), pa + sb, pb + (nb - sb)
 
 
@@ -110,7 +122,7 @@ def probability(aa, ba, ab, bb):
 
 
 def text(value):
-    return repr(float(value)).replace("e", "E") if float(value) != int(float(value)) or float(value) >= 1e16 else str(int(float(value)))
+    return ("%.15g" % value).replace("e+", "E+").replace("e-", "E-")
 
 
 def seeded_arms(rng):
@@ -123,8 +135,9 @@ def seeded_arms(rng):
 
 
 def case(arms):
+    sa, na, sb, nb = (literal_value(value) for value in arms[:4])
     aa, ba, ab, bb = shapes(arms)
-    if not (summable(ab) or summable(aa)) or not math.isfinite(ba + bb):
+    if sa > na or sb > nb or not (summable(ab) or summable(aa)) or not math.isfinite(ba + bb):
         return None
     return {"formula": "=BAYES.ABTEST(%s)" % ",".join(arms), "expected": [float(probability(aa, ba, ab, bb))]}
 
@@ -137,7 +150,7 @@ def absolute_case(arms):
 
 def shift_ratio(q, p, r):
     # The loggammas cancel to an answer that can be as small as the smallest double.
-    mp.mp.dps = SPARE_DIGITS + int(math.log10(max(q, p, r, q + p + r))) + 1 + MIRROR_GUARD_DIGITS
+    mp.mp.dps = SPARE_DIGITS + int(math.log10(max(q, p, r))) + 2 + MIRROR_GUARD_DIGITS
     q, p, r = mp.mpf(q), mp.mpf(p), mp.mpf(r)
     return float(mp.loggamma(p + r) + mp.loggamma(q + p) - mp.loggamma(p) - mp.loggamma(q + p + r))
 

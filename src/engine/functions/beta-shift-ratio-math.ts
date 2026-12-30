@@ -25,8 +25,8 @@ function stirlingMainTerms(q: number, p: number, r: number): number {
   return (p - 0.5) * Math.log1p(cross) - r * Math.log1p(quotientOverSum(q, p, r)) - q * Math.log1p(quotientOverSum(r, q, p));
 }
 
-/** ln[B(q, p + r) / B(q, p)] for positive shapes. Below Stirling's reach in p, ln B(q, p) is no larger than about
- *  p·ln q, so the plain difference keeps its digits. */
+/** ln[B(q, p + r) / B(q, p)] for positive shapes. Below Stirling's reach in p the plain difference is taken, its
+ *  error a few ulps of ln B(q, p); an r below p's last digit rounds away in p + r there, leaving 0. */
 export function logBetaShiftRatio(q: number, p: number, r: number): number {
   if (p < STIRLING_FROM) return logBeta(q, p + r) - logBeta(q, p);
   return stirlingMainTerms(q, p, r) + stirlingRemainders(q, p, r);
