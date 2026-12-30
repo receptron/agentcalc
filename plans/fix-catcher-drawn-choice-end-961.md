@@ -42,6 +42,10 @@ The rows the rule reaches keep main's answer and spill: an arm that may answer a
 refused, and so is a later condition or case value that may be a table, so its spill, its blocked `#SPILL!` and its
 draws stay as on main.
 
+One answer moves: where the slice's source reaches a cell that reads the formula (A2 holding `=C1` under
+`IFERROR(IF(RAND()<2,TAKE(A1:A2,1)):A1,99)` in C1), main's probe read A2 and answered the cycle's `#REF!`. The call now
+reads the picked cell only and answers 2, as `TAKE(A1:A2,1):A1` written alone and the same choice under `SUM` do.
+
 ## Draws
 
 Where the choice answers a cell, the formula now decides it once per calculation of the cell, as the same choice
