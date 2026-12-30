@@ -375,6 +375,7 @@ describe("answersAgreeErrorsIncluded", () => {
   it("disagrees on another error, an error beside a value, another shape and no answer", () => {
     assert.equal(answersAgreeErrorsIncluded(NA_ERROR, DIV_ZERO_ERROR), false);
     assert.equal(answersAgreeErrorsIncluded([[NA_ERROR]], [[DIV_ZERO_ERROR]]), false);
+    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR, 1]], [[NA_ERROR, 2]]), false);
     assert.equal(answersAgreeErrorsIncluded(NA_ERROR, "#N/A"), false);
     assert.equal(answersAgreeErrorsIncluded("#N/A", NA_ERROR), false);
     assert.equal(answersAgreeErrorsIncluded(Number.NaN, DIV_ZERO_ERROR), false);

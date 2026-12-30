@@ -92,9 +92,9 @@ describe("a plain LET beside `:` over a cell holding an error, by how its text i
     assert.equal(valueBelow(numbers, "=ROWS(LET(\u01311,A3,S!I1:I2):A4)"), valueBelow(numbers, "=ROWS(S!I1:I2:A4)"));
   });
 
-  it("passes a plain LET spaced by ASCII tabs or line breaks over a cell holding an error", () => {
+  it("passes a plain LET spaced by ASCII whitespace controls over a cell holding an error", () => {
     const errorAtA1: StoredCellValue[][] = [["=1/0"], [2]];
-    ["=ROWS(LET(x,\tA1,x):A2)", "=ROWS(LET(x,\nA1,\r\nx):A2)"].forEach((formula) =>
+    ["=ROWS(LET(x,\tA1,x):A2)", "=ROWS(LET(x,\nA1,\r\nx):A2)", "=ROWS(LET(x,\vA1,x):A2)", "=ROWS(LET(x,\fA1,x):A2)"].forEach((formula) =>
       assert.equal(valueBelow(errorAtA1, formula), valueBelow(errorAtA1, "=ROWS(A1:A2)"), JSON.stringify(formula)),
     );
   });
