@@ -3,7 +3,7 @@
  * DVAR and DVARP, each `(database, field, criteria)`. The rules live in database-math.ts.
  */
 
-import { withOneCellLiftFormula } from "../oneCellLiftPermitted";
+import { beginReplayedFormula, endReplayedFormula } from "../oneCellLiftPermitted";
 import { answersTable, functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isRangeNumber } from "../numericCoercion";
 import { indexToColumn } from "../parser";
@@ -93,7 +93,12 @@ function computedTest(formula: string, cell: CriteriaCell, criteriaArg: string, 
   const key = criteriaCellKey(criteriaCellRef(criteriaArg, cell.row, cell.column) ?? "", context);
   const calculate = (index: number): boolean => {
     const shifted = shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix);
-    return computedAnswerPasses(withOneCellLiftFormula([stripFormulaPrefix(formula), shifted], () => context.evaluateFormula(shifted)));
+    const replayed = beginReplayedFormula([stripFormulaPrefix(formula), shifted]);
+    try {
+      return computedAnswerPasses(context.evaluateFormula(shifted));
+    } finally {
+      endReplayedFormula(replayed);
+    }
   };
   return (_record, index) => {
     try {

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, DefinedNameSpec } from "../../src/engine/types.ts";
 import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
@@ -247,27 +247,52 @@ describe("a call lifted over a one-cell array beside a draw (#979)", () => {
 
 const ALWAYS_DRAWN = 0.2;
 const DRAWS_SCRIPTED = 12;
+const CONSTANT_DRAWS = Array<number>(DRAWS_SCRIPTED).fill(ALWAYS_DRAWN);
+const SPLIT_DRAWS = [0.2, 0.2, 0.2, 0.9, 0.9, 0.9, 0.9];
 
-/** B2's own answer and C1's `dsum` over the records in A1:A3, under B2's computed criterion, with every draw scripted. */
-function criterionAndDatabase(criterion: string, dsum: string): { answer: CellValue[]; draws: number } {
+interface DatabaseSheet {
+  criterion: string;
+  caller: string;
+  draws?: readonly number[];
+  names?: DefinedNameSpec[];
+}
+
+/** B2's own answer and C1's and C2's under `caller` over the records in A1:A3, B1:B2 its criteria, with draws scripted. */
+function criterionAndDatabase({ criterion, caller, draws = CONSTANT_DRAWS, names = [] }: DatabaseSheet): { answer: CellValue[]; draws: number } {
   const data = [
-    [{ v: "Field" }, { v: "Test" }, { v: dsum }],
+    [{ v: "Field" }, { v: "Test" }, { v: caller }],
     [{ v: 2 }, { v: criterion }, { v: "" }],
     [{ v: 3 }, { v: "" }, { v: "" }],
   ];
-  return withScriptedDraws(Array<number>(DRAWS_SCRIPTED).fill(ALWAYS_DRAWN), () => {
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-    return [sheet?.data[1]?.[1] ?? null, sheet?.data[0]?.[2] ?? null];
+  return withScriptedDraws(draws, () => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, ...(names.length === 0 ? {} : { names }) }]);
+    return [sheet?.data[1]?.[1] ?? null, sheet?.data[0]?.[2] ?? null, sheet?.data[1]?.[2] ?? null];
   });
 }
+
+const DSUM_CALL = "=DSUM(A1:A3,1,B1:B2)";
 
 describe("a database criterion replayed per record (#979)", () => {
   it("decides by the criterion's own formula, not the calling cell's", () => {
     const lifted = "=SUM(SEQUENCE({2}))=1";
     const drawing = "=SUM(ABS(SEQUENCE({2},1,RAND())+0))>1";
-    assert.deepEqual(criterionAndDatabase(lifted, "=DSUM(A1:A3,1,B1:B2)"), { answer: [true, 5], draws: 0 });
-    assert.deepEqual(criterionAndDatabase(lifted, "=DSUM(A1:A3,1,B1:B2)+0*RAND()"), { answer: [true, 5], draws: 1 });
-    assert.deepEqual(criterionAndDatabase(drawing, "=DSUM(A1:A3,1,B1:B2)"), { answer: [true, 5], draws: 3 });
-    assert.deepEqual(criterionAndDatabase(drawing, "=DSUM(A1:A3,1,B1:B2)+0*RAND()"), { answer: [true, 5], draws: 4 });
+    const answered = (criterion: string, caller: string): { answer: CellValue[]; draws: number } => criterionAndDatabase({ criterion, caller });
+    assert.deepEqual(answered(lifted, DSUM_CALL), { answer: [true, 5, ""], draws: 0 });
+    assert.deepEqual(answered(lifted, `${DSUM_CALL}+0*RAND()`), { answer: [true, 5, ""], draws: 1 });
+    assert.deepEqual(answered(drawing, DSUM_CALL), { answer: [true, 5, ""], draws: 3 });
+    assert.deepEqual(answered(drawing, `${DSUM_CALL}+0*RAND()`), { answer: [true, 5, ""], draws: 4 });
+  });
+
+  it("reads a call holding a database function as it always did, since it replays its criteria", () => {
+    const answered = (caller: string): { answer: CellValue[]; draws: number } => criterionAndDatabase({ criterion: "=RAND()<0.5", caller, draws: SPLIT_DRAWS });
+    assert.deepEqual(answered("=ABS(SEQUENCE({2},1,DSUM(A1:A3,1,B1:B2))+0)"), { answer: [true, 5, 6], draws: 3 });
+    assert.deepEqual(answered("=ABS(SEQUENCE({2})+DSUM(A1:A3,1,B1:B2))"), { answer: [true, 6, 2], draws: 5 });
+  });
+
+  it("replays a criterion naming a defined name as it always did", () => {
+    const named = (criterion: string, refersTo: string): { answer: CellValue[]; draws: number } =>
+      criterionAndDatabase({ criterion, caller: DSUM_CALL, names: [{ name: "Tax", refersTo }] });
+    assert.deepEqual(named("=SUM(SEQUENCE({2}))+Tax=3", "=0"), { answer: [true, 5, ""], draws: 0 });
+    assert.deepEqual(named("=SUM(ABS(SEQUENCE({2},1,Tax)+0))>1", "=RAND()"), { answer: [true, 5, ""], draws: 3 });
   });
 });
