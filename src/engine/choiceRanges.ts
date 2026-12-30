@@ -31,7 +31,7 @@ import { mentionsMissingSheet } from "./sheetMentions";
 import { callsTakeTheirCounts, endsBesideOneCell, isPlainDecision } from "./plainDecision";
 import { functionRegistry } from "./registry";
 import { takesArgumentCount as takesCount } from "./functionArity";
-import type { Evaluate } from "./unionCalls";
+import { callParts, type Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredReferences";
@@ -42,11 +42,19 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
 import { mayWriteLetBeside } from "./writtenLetEnd";
+import { type CallSpan, catcherOpening, heldAround, isCatcherCall, keptStart, laterCatchers, rightCatcher } from "./catcherRangePartner";
+import { liftedOnce } from "./liftedOnce";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
 const PLACE_HELD = "A1";
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
+
+/** A choosing call by position: where its name starts, and its name and bracket as written. */
+interface CallAt {
+  start: number;
+  opening: string;
+}
 
 /** `evaluate` as the choosing functions read a deciding argument, a failure as its error value. */
 const caughtEvaluate =
@@ -127,12 +135,23 @@ function calledReferenceAhead(chosen: string, context: EvaluatorContext): string
   return called !== null && isSoleReference(called) ? called : null;
 }
 
+/** Whether the call at `span` of `text` is lifted over no operand: one that is, never read ahead (passedReference.ts),
+ *  is evaluated in its turn, so it keeps holding back the ends before it. */
+const liftsNothing =
+  (text: string) =>
+  ({ start, close }: CallSpan): boolean => {
+    const call = text.slice(start, close + 1);
+    return liftedOnce(callParts(call)?.name ?? "", call).length === 0;
+  };
+
 /** Whether the choosing call from `start` to `close` may be read ahead: it stands in no argument read only when needed,
  *  no other reference call is held back, and the formula's other reference calls may be read ahead once it is gone,
- *  as the choosing call that kept them in their turn then is. */
+ *  as the choosing call that kept them in their turn then is. A catcher is checked with the catchers ending its chain
+ *  of ranges after it gone too, each read ahead right after the one before it (catcherRangePartner.ts). */
 function readsCallAhead(text: string, blanked: string, start: number, close: number): boolean {
   if (heldBackPositions(blanked)[start] === true || holdsHeldReferenceCall(blanked, start, close)) return false;
-  return readsReferenceCallsAhead(`${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`);
+  const later = isCatcherCall(text.slice(start)) ? laterCatchers(blanked, close, liftsNothing(text)) : [];
+  return readsReferenceCallsAhead(heldAround(text, { start, close }, later, PLACE_HELD));
 }
 
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
@@ -153,10 +172,10 @@ export const isCellFormula = (formula: string, context: EvaluatorContext): boole
  *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
  *  `cellFormula` is the cell's own formula as written, or null for a piece of it; the text around the call is read
  *  from it, so a later call already replaced hides no draw. */
-function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext, cellFormula: string | null): string {
-  const start = match.index ?? 0;
+function resolvedAt(text: string, at: CallAt, isBracketed: () => boolean, context: EvaluatorContext, cellFormula: string | null): string {
+  const { start, opening } = at;
   const blanked = blankedLiterals(text);
-  const close = closingBracket(blanked, start + match[0].length - 1);
+  const close = closingBracket(blanked, start + opening.length - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
@@ -167,9 +186,20 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
       ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
       : null;
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
-  const ahead = { ...readAhead(text, blanked, start, close, match[0]), lets };
+  const ahead = { ...readAhead(text, blanked, start, close, opening), lets };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
-  return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
+  if (cell === null) return text;
+  const joined = joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
+  return isSoleReference(cell) ? withRightCatcherRead(text, joined, close, isBracketed, context) : joined;
+}
+
+/** `joined`, `text` with the choosing call closing at `close` replaced by its cell, with the catcher ending that range
+ *  next read ahead as if written so, a piece of the cell's formula; `joined` where there is none or the rewrite moved it. */
+function withRightCatcherRead(text: string, joined: string, close: number, isBracketed: () => boolean, context: EvaluatorContext): string {
+  const later = rightCatcher(blankedLiterals(text), close);
+  const start = later === null ? null : keptStart(text, joined, later.start);
+  const opening = start === null ? null : catcherOpening(joined.slice(start));
+  return start === null || opening === null ? joined : resolvedAt(joined, { start, opening }, isBracketed, context, null);
 }
 
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
@@ -180,6 +210,9 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
   // Read from the formula as received: a rewrite on another sheet writes brackets of its own.
   const isBracketed = (): boolean => (known.bracketed ??= holdsBracketedRangeOperand(formula));
   const cellFormula = isCellFormula(formula, context) ? formula : null;
-  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, isBracketed, context, cellFormula), formula);
+  const resolved = starts.reduceRight(
+    (text, match) => resolvedAt(text, { start: match.index ?? 0, opening: match[0] }, isBracketed, context, cellFormula),
+    formula,
+  );
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }
