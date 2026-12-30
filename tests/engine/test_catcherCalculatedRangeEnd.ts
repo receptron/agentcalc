@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { readsCatcherChain, type ChainReading } from "../../src/engine/passingRangeEnd.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -32,6 +33,21 @@ const expectWritten = (pairs: readonly (readonly [string, string])[]): void =>
 function expectLetForm(script: number[], rows: StoredCellValue[][], formula: string, letForm: string): void {
   const read = (text: string) => withScriptedDraws(script, () => shown(valueBelow(rows, text)));
   assert.deepEqual(read(formula), read(letForm), formula);
+}
+
+/** What `formula` answers below `rows`, and the calls of `names` it makes, in order. */
+function tracedBelow(formula: string, rows: StoredCellValue[][], names: readonly string[]): { answer: CellValue; calls: string[] } {
+  const definitions = names.map((name) => functionRegistry.get(name));
+  const calls: string[] = [];
+  definitions.forEach((definition) => {
+    assert.ok(definition);
+    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(definition.name), definition.handler(args, context)) });
+  });
+  try {
+    return { answer: shown(valueBelow(rows, formula)), calls };
+  } finally {
+    definitions.forEach((definition) => definition && functionRegistry.register(definition));
+  }
 }
 
 const AGGREGATES = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "COUNTA"];
@@ -78,6 +94,13 @@ describe("an aggregate over a range ending at a catcher with a calculated first 
       ["=SUM(IFERROR(1/0,A1):IFNA(NA(),A3),RAND())", "=SUM(A1:A3,RAND())"],
       ["=SUM(A1:IFERROR(1/0,A3):A2,RAND())", "=SUM(A1:A3:A2,RAND())"],
     ]);
+  });
+
+  it("calculates the first once, in its turn, and reads a fallback of several cells as the range written", () => {
+    const formula = "=SUM(A1:IFERROR(SQRT(-1),A3:A4),RAND())";
+    const traced = withScriptedDraws([0.2], () => tracedBelow(formula, rowsHolding(7), ["SQRT", "RAND"])).answer;
+    const written = withScriptedDraws([0.2], () => shown(valueBelow(rowsHolding(7), "=SUM(A1:A4,RAND())"))).answer;
+    assert.deepEqual(traced, { answer: written, calls: ["SQRT", "RAND"] });
   });
 
   it("reads each of two chains of catchers beside a draw", () => {
