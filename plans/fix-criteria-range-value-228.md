@@ -29,7 +29,14 @@ Kept as before:
   function (`CELL("row")`, `INDEX`), some of them safe, by choice.
 
 A draw at the range place is drawn once: the evaluator's kept reading of it hands the call its value, which is then
-read as one cell. A `LAMBDA` call drawing the value answers as its `LET` form too.
+read as one cell. A `LAMBDA` call drawing the value answers as its `LET` form too. This holds for a drawn value that
+reads a cell (`A1+RAND()`) or calls a function outside the value categories: the evaluator read it ahead on main too,
+reading the same cells and drawing once, so no new read happens; only how its value counts changes, to `LET`'s
+answer. A settled draw may be written with an exponent (`3e-8`), so the token scan reads one.
+
+Left open, unchanged from main: a drawn value an array criteria lifts element by element
+(`COUNTIF(RAND(),{">0","<0"})` reads no draw), a drawn sum range after a drawn criteria (`SUMIF(A1,RAND(),RAND())`),
+and a failing call's diagnostic at a range place (`COUNTIF(ABS(),1)` reports the propagated error).
 
 Left open: `COUNTIFS(RAND(),1,LET(x,RAND(),x/0),1)` now reads the drawn `LET`'s error as a cell holding it (0), where
 `LET` answers `#DIV/0!` and main answered `#VALUE!`; the drawn-range reading of a `LET` error is its own work.
