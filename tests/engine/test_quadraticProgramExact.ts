@@ -481,6 +481,36 @@ const halfStep: QuadraticProgramSpec = {
   ],
 };
 
+/** QUADPROG_SEED=136, first program: one equality leaves a direction free at the optimum. */
+const freeLine: QuadraticProgramSpec = {
+  q: [
+    [25, 15],
+    [15, 10],
+  ],
+  c: [-1, -3],
+  inequalities: none,
+  equalities: { coefficients: [[4, 5]], rhs: [11] },
+  bounds: [
+    { lower: -3, upper: 0 },
+    { lower: 1, upper: 5 },
+  ],
+};
+
+/** QUADPROG_SEED=426, first program: an equality's miss moves the reference along the free direction. */
+const freeDiagonal: QuadraticProgramSpec = {
+  q: [
+    [33, 0],
+    [0, 41],
+  ],
+  c: [1, -2],
+  inequalities: none,
+  equalities: { coefficients: [[-4, -5]], rhs: [-17] },
+  bounds: [
+    { lower: 1, upper: 5 },
+    { lower: 0, upper: 3 },
+  ],
+};
+
 /** The nearest doubles to the vertex where the five rows meet once row `moved`'s right side moves by `shift`. */
 function vertexWithRowAt(moved: number, shift: number): number[] {
   const normals = [...roundedVertex.inequalities.coefficients, ...roundedVertex.equalities.coefficients];
@@ -518,21 +548,14 @@ describe("the generated checks' moved reference (#1001)", () => {
   });
 
   it("still holds x to the moved optimum along a direction no active row fixes (QUADPROG_SEED=136, first program)", () => {
-    const line: QuadraticProgramSpec = {
-      q: [
-        [25, 15],
-        [15, 10],
-      ],
-      c: [-1, -3],
-      inequalities: none,
-      equalities: { coefficients: [[4, 5]], rhs: [11] },
-      bounds: [
-        { lower: -3, upper: 0 },
-        { lower: 1, upper: 5 },
-      ],
-    };
-    const faults = answerFaults(line, [-1 + 2 ** -50, 3], GENERATED_CHECKS).map((fault) => fault.split(" ")[0]);
+    const faults = answerFaults(freeLine, [-1 + 2 ** -50, 3], GENERATED_CHECKS).map((fault) => fault.split(" ")[0]);
     assert.deepEqual(faults, ["(Q·x)0", "(Q·x)1", "objective"]);
+  });
+
+  it("accepts what the plain checks accept, where the move is the stricter (QUADPROG_SEED=426, first program)", () => {
+    const x = [1.838622552329534, 1.9291019581363673];
+    assert.deepEqual(answerFaults(freeDiagonal, x), []);
+    assert.deepEqual(answerFaults(freeDiagonal, x, GENERATED_CHECKS), []);
   });
 
   it("still holds Q·x to the moved optimum", () => {

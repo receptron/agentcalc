@@ -134,12 +134,13 @@ export function toDouble(value: Rational): number {
 /** Which checks a verdict makes: every one, or rows and objective alone where Q·x, a forward error, is out of reach;
  *  the latter with the row deficit (rowDeficitAllowance) allowed below the optimum, for a rescaled program. */
 export type VerdictChecks =
-  "rows, Q·x and objective" | "rows, Q·x and objective of the row-rounded optimum" | "rows and objective" | "rows and objective, row deficit allowed";
+  "rows, Q·x and objective" | "rows, Q·x and objective, else of the row-rounded optimum" | "rows and objective" | "rows and objective, row deficit allowed";
 
-/** The checks a generated program of small integer rows is held to: Q·x and the objective against rowRoundedOptimum.
+/** The checks a generated program of small integer rows is held to: the plain checks, or failing them, the same with Q·x
+ *  and the objective against rowRoundedOptimum, which can be the stricter where a move leaves a direction free.
  *  The plain checks stay the default, as a hand program's row of tiny coefficient can hide a whole step in a
  *  rounding-sized slack, which the moved reference would accept. */
-export const GENERATED_CHECKS: VerdictChecks = "rows, Q·x and objective of the row-rounded optimum";
+export const GENERATED_CHECKS: VerdictChecks = "rows, Q·x and objective, else of the row-rounded optimum";
 
 /** Whether row `at` of constraintRows is a box side, which QUADPROG meets exactly (docs/functions.md), so it never moves. */
 const isBoxSide = (problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], at: number): boolean =>
@@ -175,14 +176,23 @@ export function rowRoundedOptimum(
 /** Every way the exact x falls short of the program's exact optimum under `checks`; empty when it is the optimum up
  *  to rounding. */
 export function exactAnswerFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], checks: VerdictChecks = "rows, Q·x and objective"): string[] {
+  if (checks === GENERATED_CHECKS) return exactAnswerFaults(problem, exactX).length === 0 ? [] : rowRoundedFaults(problem, exactX);
   const rows = constraintRows(problem);
-  const certified = certifiedOptimum(problem, nearlyActive(rows, exactX));
-  if (certified === null) return ["no active set certifies an optimum"];
-  const optimum = checks === GENERATED_CHECKS ? rowRoundedOptimum(problem, rows, certified, exactX) : certified;
-  const curvature = checks === "rows, Q·x and objective" || checks === GENERATED_CHECKS ? curvatureFaults(problem, exactX, optimum.x) : [];
+  const optimum = certifiedOptimum(problem, nearlyActive(rows, exactX));
+  if (optimum === null) return ["no active set certifies an optimum"];
+  const curvature = checks === "rows, Q·x and objective" ? curvatureFaults(problem, exactX, optimum.x) : [];
   const objective =
     checks === "rows and objective, row deficit allowed" ? deficitObjectiveFaults(problem, rows, optimum, exactX) : objectiveFaults(problem, exactX, optimum.x);
   return [...exactFeasibilityFaults(rows, exactX), ...curvature, ...objective];
+}
+
+/** The plain checks' faults with Q·x and the objective held to rowRoundedOptimum. */
+function rowRoundedFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[]): string[] {
+  const rows = constraintRows(problem);
+  const certified = certifiedOptimum(problem, nearlyActive(rows, exactX));
+  if (certified === null) return ["no active set certifies an optimum"];
+  const optimum = rowRoundedOptimum(problem, rows, certified, exactX);
+  return [...exactFeasibilityFaults(rows, exactX), ...curvatureFaults(problem, exactX, optimum.x), ...objectiveFaults(problem, exactX, optimum.x)];
 }
 
 /** Σ μᵢ·(bᵢ − aᵢ·x) over the certified active inequalities (bounds included) x leaves slack: f's rise from leaving

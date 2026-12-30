@@ -29,6 +29,9 @@ move by at most their own rounding. The move is not free: it is x's own miss on 
    KKT system exactly with those right sides moved, and take it as the reference only when it certifies for the moved
    program (every other row met exactly, inequality multipliers ≥ 0).
 3. Otherwise keep the unmoved optimum. Then judge Q·x and the objective against the reference as before.
+4. The generated check accepts x when the plain checks do, and otherwise when these do. The moved reference alone can
+   be the stricter: where a move leaves a direction free, an answer within its entry error of the exact optimum can
+   miss the moved one (Codex, round 5, `QUADPROG_SEED=426`). So the generated check never rejects what main's accepts.
 
 A box side never moves (its allowed move is 0): QUADPROG meets a bound exactly (docs/functions.md, "x lies within its
 box"), so an answer past one is not rounding (Codex, round 2, `QUADPROG_SEED=548`).
@@ -52,6 +55,11 @@ slack row beside a large entry (#138 rounds 30 and 31).
   whose slack lies between the own-terms bound and the feasibility allowance is rejected too.
 - A point off the optimum only along Q is rejected under `GENERATED_CHECKS` by Q·x alone.
 - `QUADPROG_SEED=548`'s first program: a point just past an upper bound is rejected; QUADPROG's answer is accepted.
+- After a move, x is still held to the original rows (the first row past its feasibility allowance) and to the moved
+  optimum along a free direction (`QUADPROG_SEED=136`'s first program).
+- `QUADPROG_SEED=426`'s first program: a point the plain checks accept and the moved reference alone would not is
+  accepted.
+- The seed's program also runs through `checkOptimal` in `test_quadraticProgram.ts`.
 - The half-step program's stalled point: rejected by the default checks, accepted by `GENERATED_CHECKS`, the optimum
   accepted by both.
 - `shiftedOptimum` refuses a move past a zero-slack row outside the active set, and one that turns a zero multiplier
