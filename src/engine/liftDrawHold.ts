@@ -6,7 +6,7 @@
  * PERMITTED only where the catcher has its two arguments, the lift read every call operand of the call, no value was
  * handed by a decision, at least one read drew, neither argument writes a range operator outside its calls (a range
  * beside a held value reads otherwise than beside LET's bound name), and every operand read is a call standing within one
- * of the two arguments that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its grammar
+ * of the two arguments, between brackets, commas or operators (a value followed by a bracket is read as a call), that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its grammar
  * (valueGrammar.ts), is one `keepsOperand` permits and hands no function by name (`handsNoFunction`: a workbook function
  * may count its calls); at least one drawing one stands short of its whole argument (kept alone by computedRangeReads.ts).
  * Anything else is read as before. Pure: the registry is read for which names are built in.
@@ -55,7 +55,7 @@ export function heldLiftDraws(name: string, call: string, operands: readonly Arr
   const spans = catcherArguments(call);
   if (spans === null || spans.some((span) => writesRange(span, operands))) return [];
   const held = reads.map((read) => ({ read, operand: operands[read.place] }));
-  const permitted = held.every(({ read, operand }) => operand !== undefined && isHeldOperand(operand, read, spans));
+  const permitted = held.every(({ read, operand }) => operand !== undefined && isHeldOperand(operand, read, spans) && standsAlone(call, operand));
   const short = held.some(({ read, operand }) => read.drew && operand !== undefined && spans.some((span) => isPartOf(operand, span)));
   return permitted && short ? held.flatMap(({ read, operand }) => (operand === undefined ? [] : [{ operand, value: read.value }])) : [];
 }
@@ -67,6 +67,15 @@ const isHeldOperand = (operand: ArrayOperand, read: LiftRead, spans: readonly Ar
   operand.text === read.text &&
   spans.some((span) => operand.start >= span.start && operand.end <= span.end) &&
   (isHeldValueCall(operand.text) || (answersValueByGrammar(operand.text, isPublicBuiltIn) && keepsOperand(operand.text) && handsNoFunction(operand.text)));
+
+// What may stand next to a held operand, spaces aside: a space or bracket after a value reads it as a call or an intersection.
+const BEFORE_HELD: ReadonlySet<string> = new Set(["(", ",", "+", "-", "*", "/", "^", "&", "=", "<", ">"]);
+const AFTER_HELD: ReadonlySet<string> = new Set([")", ",", "+", "-", "*", "/", "^", "&", "=", "<", ">", "%"]);
+
+/** Whether `operand` stands in `call` between an opening bracket, a comma or an operator and a closing bracket, a comma
+ *  or an operator, so its held value is read as LET's bound name is. */
+const standsAlone = (call: string, { start, end }: ArrayOperand): boolean =>
+  BEFORE_HELD.has(call.slice(0, start).trimEnd().at(-1) ?? "") && AFTER_HELD.has(call.slice(end).trimStart().at(0) ?? "");
 
 /** Whether `span` writes a range operator outside the call operands standing in it. */
 function writesRange(span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean {

@@ -22,6 +22,9 @@ Stated as what is permitted (liftDrawHold.ts `heldLiftDraws`, pure); anything el
   decision; at least one read drew.
 - Neither argument writes a range operator `:` outside its calls (tokens, so a colon in a string or inside a call does
   not count).
+- Every operand read stands between an opening bracket, a comma or an operator and a closing bracket, a comma or an
+  operator, spaces aside: a value followed by a bracket (`RANDARRAY(1) (A1,A3)`) is read as a call, beside a space as
+  an intersection, otherwise than beside LET's bound name.
 - Every operand read is a call standing within one of the two arguments that is either a value LET already holds
   (`LET.VALUE(n)`) or answers a value by its grammar (valueGrammar.ts, so no reference call, LET or LAMBDA) and is one
   `keepsOperand` permits (no chart, no Database or workbook function) and hands no function by name (`handsNoFunction`:

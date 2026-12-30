@@ -57,6 +57,11 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
     assert.deepEqual(drawn("=IFNA(RANDARRAY(1)*NA(),A1:{#N/A})"), { answer: "#VALUE!", draws: 2 });
   });
 
+  it("reads as before a catcher writing a held call's value as a call", () => {
+    assert.deepEqual(callOrder("=IFERROR(RANDARRAY(1) (A1,A3),RAND())", ["RANDARRAY", "RAND"]), ["RANDARRAY", "RANDARRAY"]);
+    assert.deepEqual(callOrder("=IFNA({#N/A},RANDARRAY(1) (RAND()))", ["RANDARRAY", "RAND"]), ["RANDARRAY", "RANDARRAY", "RAND"]);
+  });
+
   it("leaves ROWS reading again a catcher whose fallback is no reference", () => {
     assert.deepEqual(drawn("=ROWS(IFERROR(RANDARRAY(1)/0,5))"), { answer: 1, draws: 2 });
     assert.deepEqual(drawn("=ROWS(IFERROR(RANDARRAY(1)/0,A1))"), { answer: 1, draws: 1 });
@@ -211,6 +216,28 @@ describe("heldLiftDraws holding", () => {
   });
 });
 
+describe("heldLiftDraws refusing what it cannot write in place", () => {
+  it("refuses a range in either argument and a held value read as a call or intersected", () => {
+    const refused: readonly (readonly [string, string?])[] = [
+      ["IFERROR(RANDARRAY(1):A3,5)"],
+      ["IFNA({#N/A}:RANDARRAY(1),5)", "IFNA"],
+      ["IFERROR(( RANDARRAY(1) ):S!A1,5)"],
+      ["IFERROR(RANDARRAY(1)/0,A1:A2)"],
+      ["IFNA(RANDARRAY(1)*NA(),{#N/A}:A1)", "IFNA"],
+      ["IFERROR(RANDARRAY(1) (A1,A3),5)"],
+      ["IFERROR(1/0,RANDARRAY(1) (5))"],
+      ["IFERROR(A1 RANDARRAY(1)/0,5)"],
+    ];
+    refused.forEach(([call, name]) => assert.deepEqual(heldFor(call, "RANDARRAY(1)", name), [], call));
+  });
+
+  it("refuses where the call short of its argument draws nothing", () => {
+    const call = "IFERROR(SEQUENCE(1)/0,RANDARRAY(1))";
+    const operands = [operandIn(call, "SEQUENCE(1)"), operandIn(call, "RANDARRAY(1)")];
+    assert.deepEqual(heldLiftDraws("IFERROR", call, operands, [readOf("SEQUENCE(1)", 0, false), readOf("RANDARRAY(1)", 1)]), []);
+  });
+});
+
 describe("heldLiftDraws refusing", () => {
   it("refuses every other catcher shape", () => {
     const refused: readonly (readonly [string, string, string?])[] = [
@@ -227,11 +254,6 @@ describe("heldLiftDraws refusing", () => {
       ["IF(RANDARRAY(1)>0.5,1,2)", "RANDARRAY(1)", "IF"],
       ["SUM(RANDARRAY(1)/0,A1)", "RANDARRAY(1)", "SUM"],
       ["IFERROR(RANDARRAY(1)/0,A1", "RANDARRAY(1)"],
-      ["IFERROR(RANDARRAY(1):A3,5)", "RANDARRAY(1)"],
-      ["IFNA({#N/A}:RANDARRAY(1),5)", "RANDARRAY(1)", "IFNA"],
-      ["IFERROR(( RANDARRAY(1) ):S!A1,5)", "RANDARRAY(1)"],
-      ["IFERROR(RANDARRAY(1)/0,A1:A2)", "RANDARRAY(1)"],
-      ["IFNA(RANDARRAY(1)*NA(),{#N/A}:A1)", "RANDARRAY(1)", "IFNA"],
       ["", "RANDARRAY(1)"],
     ];
     refused.forEach(([call, text, name]) => assert.deepEqual(heldFor(call, text, name), [], call));
