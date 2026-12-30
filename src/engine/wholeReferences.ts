@@ -154,9 +154,11 @@ const outsideLiterals = (index: number): boolean => index % 2 === 0;
 const wholeReferencesIn = (code: string, takesLetArguments: TakesLetArguments): WholeReference[] =>
   [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code, takesLetArguments));
 
-/** `references` with each passed one read from the grid's size, when any is and `permits` admits `bounded`. */
+/** `references` with each passed one read from the grid's size, when any is, every other is read from it too, and
+ *  `permits` admits `bounded`: a line bounded to the data beside one spanning the grid would pair with it no longer. */
 function withPassedLines(references: WholeReference[], bounded: string, permits: PassedLines["permits"]): WholeReference[] | null {
-  if (!references.some(({ passed }) => passed) || !permits(bounded)) return null;
+  const spansGrid = ({ passed, readsGrid }: WholeReference): boolean => passed || readsGrid;
+  if (!references.some(({ passed }) => passed) || !references.every(spansGrid) || !permits(bounded)) return null;
   return references.map((reference) => (reference.passed ? { ...reference, readsGrid: true } : reference));
 }
 

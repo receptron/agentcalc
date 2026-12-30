@@ -116,6 +116,12 @@ describe("a whole line passed where the formula is not permitted", () => {
     );
   });
 
+  it("is read as on main where another whole reference is bounded to the data, so the two still pair", () => {
+    const rows = SHEET.length + 4;
+    const formulas = ["=ROWS(LET(x,B:B,x):B3)+SUM(C:C)", "=SUMPRODUCT(LET(x,B:B,x):B3,C:C)", "=SUMPRODUCT(IFERROR(A2,B:B):B3,C:C)", "=SUMPRODUCT(B:B:B3,C:C)"];
+    assert.deepEqual(answers(formulas), [rows + 2, 6, 6, 6]);
+  });
+
   it("is read as on main for a catcher whose first argument is calculated", () => {
     assert.deepEqual(answers(["=ROWS(IFERROR(NA(),B:B):B3)", "=ROWS(IFNA(1/0,B:B):B3)"]), [SHEET.length + 2, "#DIV/0!"]);
   });

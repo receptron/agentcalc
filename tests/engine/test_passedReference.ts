@@ -73,6 +73,7 @@ const STUB_READER: PassingReader = {
   liftsOverTable: () => false,
   // C3:C4 and E8:E9 hold only written values; B2:C3 holds a formula.
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
+  withinData: (text) => text,
 };
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
 
@@ -100,6 +101,25 @@ describe("directlyPassed", () => {
     assert.equal(directlyPassed("IFERROR(F8,E8)", reader), null);
     assert.equal(directlyPassed("IFERROR(F8,1)", reader), null);
     assert.equal(directlyPassed("IFERROR(F8,)", reader), null);
+  });
+
+  it("reads a passed reference written out to the grid within the data, and passes it as written", () => {
+    const read: string[] = [];
+    const gridReader: PassingReader = {
+      ...reader,
+      evaluateKeepingTables: (text) => {
+        read.push(text);
+        return stubEvaluate(text.replace("C1048576", "C4"));
+      },
+      withinData: (text) => text.replaceAll("C1:C1048576", "C1:C4"),
+      letReference: (text) => (text.startsWith("LET(z,") ? "C1:C1048576" : null),
+    };
+    assert.equal(directlyPassed("IFERROR(F8,C1:C1048576)", gridReader), "C1:C1048576");
+    assert.equal(directlyPassed("LET(x,C1:C1048576,x)", gridReader), "C1:C1048576");
+    assert.deepEqual(read, ["F8", "C1:C4", "LET(x,C1:C4,x)", "C1:C4"]);
+    read.length = 0;
+    directlyPassed("LET(z,IF(TRUE,C1:C1048576),z)", gridReader);
+    assert.deepEqual(read, ["LET(z,IF(TRUE,C1:C1048576),z)", "C1:C1048576"]);
   });
 
   it("passes LET's plain reference when the LET answers what it does", () => {

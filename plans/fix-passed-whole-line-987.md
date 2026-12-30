@@ -18,6 +18,9 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
   against a `:` on either side.
 - `wholeReferences.ts` writes such a reference out to the whole grid, as it writes one read from the grid's size
   (`ROWS(B:B)`), and leaves it out of the size the other whole references share, as the glued written form is.
+- Only where every other whole reference of the formula is read from the grid's size too (passed so, or read for its
+  size as `ROWS(C:C)` is): a line bounded to the data beside one spanning the grid would no longer pair with it
+  (`SUMPRODUCT(LET(x,B:B,x):B3,C:C)`), so such a formula is bounded as on main.
 - Only where the cell's formula permits it (`alikeEachTime.ts` `passedLinesFor`): the formula as written names no
   defined name or table, and, bounded, answers alike each time (built-ins only, a database function counting as none;
   no draw, sampler or clock name; no name other than a plain one) and calls nothing back (LAMBDA and the helpers that
@@ -30,9 +33,10 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
 
 - A catcher whose first argument is calculated (`IFERROR(NA(),B:B):B3`): its range fallback is admitted only as a small
   box of written values, which a whole line is not, so it is bounded to the data as on main.
-- A fallback holding an error (#841), a whole reference passed anywhere but right beside `:`, one anchored with `$`, on
-  a quoted sheet or on a sheet whose name a function answers to (the plain-name scan reads those as no plain name).
+- A fallback holding an error (#841), a whole reference passed anywhere but right beside `:`, one on a quoted sheet or
+  on a sheet whose name a function answers to (`T!B:B`: the plain-name scan reads those as no plain name).
 - A whole reference passed by a LET or catcher that is not beside `:` (`ROWS(LET(x,B:B,x))`): bounded as on main.
+- A formula holding another whole reference bounded to the data (`ROWS(LET(x,B:B,x):B3)+SUM(C:C)`).
 
 ## Verification
 
