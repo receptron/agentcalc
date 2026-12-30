@@ -64,6 +64,15 @@ describe("a reader of a choice deciding on a call answering a one-cell table", (
     cases.forEach(([formula, answer, draws]) => assert.deepEqual(drawn(formula), { answer, draws }, formula));
   });
 
+  it("reads again a call its choice reads after something else, which the decision may skip or take out of order", () => {
+    const cases: readonly (readonly [string, CellValue, number])[] = [
+      ["=SUM(IFS(RAND()>0.5,1,SORT(RAND()),2))", 1, 4],
+      ["=SUM(SWITCH(1,RAND(),0,SORT(ROUND(RAND(),0)),1,2))", 2, 4],
+      ["=ROWS(IFS(FALSE,SORT(RAND()),SEQUENCE(1+(ABS(RAND()-0.4)>0.1)),1))", 2, 3],
+    ];
+    cases.forEach(([formula, answer, draws]) => assert.deepEqual(drawn(formula), { answer, draws }, formula));
+  });
+
   it("leaves a choice ending a range, and a reference reader over a catcher holding the call in a larger argument, as before", () => {
     assert.deepEqual(drawn("=SUM(IF(SORT(RAND()),1,2):A3)"), { answer: "#VALUE!", draws: 4 });
     assert.deepEqual(drawn("=ROWS(IFERROR(SORT(RAND())/0,4))"), { answer: 1, draws: 3 });

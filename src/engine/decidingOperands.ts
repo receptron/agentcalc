@@ -12,6 +12,7 @@ import { hasLiteralArgumentsOnly, isLiftedOverNothing, type ScalarCalls } from "
 import { CALL_NAMES, isPublicBuiltIn } from "./registry";
 import { keepsOperand } from "./computedRangeReads";
 import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
+import { readsNothingBefore } from "./readsNothingBefore";
 
 /** An operand a decision calculated: where it is written in the choice, its text, and its value. */
 export interface NotedOperand {
@@ -97,9 +98,16 @@ export function noteDirectOperands(
 
 const keyOf = (choice: string, place: number, text: string): string => readAheadKey("CHOICE", [choice, String(place), text], 0);
 
-/** Keeps the operands a decision of `choice` noted, for its own calculation element by element to take. */
+/** Keeps the operands a decision of `choice` noted, for its own calculation element by element to take. A one-cell table
+ *  of a call written with more than literals is kept only where the choice reads nothing before it (readsNothingBefore.ts):
+ *  the decision may skip or reorder what stands before it, which the calculation would then read on the other side of it. */
 export const keepDecidingOperands = (cell: CellCoordinates | undefined, noted: readonly NotedOperand[], choice: string): void =>
-  noted.forEach(({ place, text, value }) => keepReadAhead(cell, keyOf(choice.trim(), place, text), value, choice));
+  noted
+    .filter(({ place, text, value }) => !isOneCellOfCalls(value, text) || readsNothingBefore(choice.trim(), place))
+    .forEach(({ place, text, value }) => keepReadAhead(cell, keyOf(choice.trim(), place, text), value, choice));
+
+const isOneCellOfCalls = (value: FormulaValue, text: string): boolean =>
+  isCellArray(value) && value.length === 1 && value[0]?.length === 1 && !hasLiteralArgumentsOnly(text);
 
 /** For the call `call` taken element by element, each call operand's value its decision kept at that operand's place,
  *  taken now; undefined where none is, and for every operand unless the reader's argument is `call` itself. */

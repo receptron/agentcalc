@@ -5,7 +5,7 @@
  * - `isLiftedOverNothing`: the whole text one call, written only with number and logical literals, the operators
  *   `+ - * / ^ & = < > %`, brackets, and calls, each bracket touching its name, to functions the caller permits; every call
  *   inside it answers no table, and a comma stands only between a call's arguments (`SORT(RAND()*2)`). No array can arise
- *   anywhere in it, so no part of it is lifted over one.
+ *   anywhere in it, so no part of it is lifted over one. Brackets nest no deeper than Excel's limit.
  * A reference, array, name, union, intersection or space can be lifted over where the shape is kept and read whole where
  * it is not (`SEQUENCE({2})`). Text is refused too, on purpose: it costs only a second calculation, never an answer.
  * Pure: which functions are permitted, and which calls may answer a table, is injected.
@@ -14,6 +14,8 @@ import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { formulaTokens, type FormulaToken } from "./formulaTokens";
+import { deepestBracket } from "./aggregateDrawnValues";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 
 const CALLED = /^([A-Z_][\w.]*)\(/i;
 const NUMBER_OR_LOGICAL = /^(?:[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|)$/i;
@@ -49,9 +51,10 @@ interface Walk {
 
 export function isLiftedOverNothing(call: string, calls: ScalarCalls): boolean {
   const written = call.trim();
-  if (wholeCall(written) === null) return false;
-  const tokens = formulaTokens(written);
   const blanked = blankedLiterals(written);
+  // Each call asks the registry about its whole extent, so a deeper nesting is refused before any is asked.
+  if (deepestBracket(blanked) > MAX_BRACKET_DEPTH || wholeCall(written) === null) return false;
+  const tokens = formulaTokens(written);
   const start: Walk = { permitted: true, at: 0, brackets: [], afterName: false };
   const end = tokens.reduce((walk, token, index) => (walk.permitted ? step(walk, token, tokens[index + 1], blanked, calls) : walk), start);
   return end.permitted && end.brackets.length === 0;

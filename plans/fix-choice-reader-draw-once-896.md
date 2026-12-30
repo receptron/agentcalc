@@ -21,7 +21,12 @@ PERMITTED (literalArgumentsCall.ts, pure, the registry injected): a one-cell tab
 - one whole call, written only with number and logical literals, the operators `+ - * / ^ & = < > %`, brackets, and calls
   whose bracket touches their name, to public built-in functions;
 - every call inside it answers no table (`CALL_NAMES.answersTable`), and a comma stands only between a call's arguments;
-- and names no chart or workbook-reading function (`keepsOperand`).
+- and names no chart or workbook-reading function (`keepsOperand`);
+- brackets nest no deeper than Excel's limit (each inner call asks the registry about its whole extent);
+- and it is kept only where the choice reads nothing before it (readsNothingBefore.ts, pure): every word written before
+  the operand is a logical literal or the name of a call enclosing it. The decision may skip or reorder what stands
+  before it (`IFS(RAND()>0.5,1,SORT(RAND()),2)`, `IFS(FALSE,SORT(RAND()),SEQUENCE(…),1)`), which the element-by-element
+  call would read on the other side of the handed value; such a call is read again, as on main.
 
 No array can arise anywhere in such a call, so no part of it is lifted over one, and it answers alike whether a one-cell
 table's shape is kept (the decision) or not (the lift). Anything else, a reference, a name, an array, text, an error, a

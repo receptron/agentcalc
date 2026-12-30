@@ -31,6 +31,16 @@ describe("noteDirectOperands", () => {
     assert.deepEqual(noted, [{ place: 3, text: "SEQUENCE(1,1)", value: [[1]] }]);
   });
 
+  it("notes a one-cell table of a call built only of literals, operators and built-in calls answering no table", () => {
+    ["SORT(ABS(-2))", "SORT(RAND()*2)", "SEQUENCE(1,1,RAND())"].forEach((call) =>
+      assert.deepEqual(
+        notedWhile(cell, text, 3, () => noteDirectOperands(text, [operand(call, 0)], [[[2]]], cell)),
+        [{ place: 3, text: call, value: [[2]] }],
+        call,
+      ),
+    );
+  });
+
   it("notes no one-cell table of a call with an argument it may be lifted over", () => {
     ["SEQUENCE({2})", "SEQUENCE(A2)", "INDEX(A1:A2,{0})", "SEQUENCE(ROWS(A1))"].forEach((call) =>
       assert.deepEqual(

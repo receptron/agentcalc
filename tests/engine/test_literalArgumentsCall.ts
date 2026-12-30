@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { hasLiteralArgumentsOnly, isLiftedOverNothing, type ScalarCalls } from "../../src/engine/literalArgumentsCall.ts";
 import { CALL_NAMES, isPublicBuiltIn } from "../../src/engine/registry.ts";
+import { MAX_BRACKET_DEPTH } from "../../src/engine/drawingFallback.ts";
 import "../../src/engine/functions/index.ts";
 import { internalLiterals } from "../../src/engine/stringLiterals.ts";
 
@@ -37,48 +38,52 @@ describe("hasLiteralArgumentsOnly", () => {
 
 const SCALAR_CALLS: ScalarCalls = { permits: isPublicBuiltIn, answersTable: CALL_NAMES.answersTable };
 
+const ADMITTED = [
+  "SORT(RAND())",
+  "SORT(RAND()*2)",
+  "SEQUENCE(1,1,RAND())",
+  "RANDARRAY(1,1,0,RANDBETWEEN(1,9))",
+  "SORT(ABS(-2))",
+  "SORT(-(RAND()+1)%)",
+  "SORT(RAND()>0.5)",
+  "SEQUENCE(1)",
+  "RANDARRAY()",
+  " SORT(TRUE) ",
+  "SORT(IF(TRUE,2))",
+  "TRANSPOSE(SUM(1,2))",
+];
+
+const REFUSED = [
+  "SORT(RAND()+A1)",
+  "SORT(x)",
+  "SORT({1})",
+  'SORT(RAND()&"")',
+  "SORT(#N/A)",
+  "SORT(RAND() *2)",
+  "SORT((1,2))",
+  "SORT(SORT(RAND()))",
+  "SORT(SEQUENCE(1))",
+  "SORT(A1:A2)",
+  "SORT(Sheet1!A1)",
+  "SORT(@RAND())",
+  "SORT(RAND()#)",
+  "SORT(MYFN(1))",
+  "SORT(RAND ())",
+  "SORT(RAND())+0",
+  "(SORT(RAND()))",
+  "SORT(RAND()",
+  "SORT(1))",
+  "SORT(1;2)",
+  "1",
+  "",
+];
+
 describe("isLiftedOverNothing", () => {
   it("is a call of literals, operators, brackets and built-in calls answering no table", () => {
-    [
-      "SORT(RAND())",
-      "SORT(RAND()*2)",
-      "SEQUENCE(1,1,RAND())",
-      "RANDARRAY(1,1,0,RANDBETWEEN(1,9))",
-      "SORT(ABS(-2))",
-      "SORT(-(RAND()+1)%)",
-      "SORT(RAND()>0.5)",
-      "SEQUENCE(1)",
-      "RANDARRAY()",
-      " SORT(TRUE) ",
-      "SORT(IF(TRUE,2))",
-      "TRANSPOSE(SUM(1,2))",
-    ].forEach((call) => assert.equal(isLiftedOverNothing(call, SCALAR_CALLS), true, call));
+    ADMITTED.forEach((call) => assert.equal(isLiftedOverNothing(call, SCALAR_CALLS), true, call));
   });
   it("is no call with a reference, name, array, text, error, space, union or call that may answer a table", () => {
-    [
-      "SORT(RAND()+A1)",
-      "SORT(x)",
-      "SORT({1})",
-      'SORT(RAND()&"")',
-      "SORT(#N/A)",
-      "SORT(RAND() *2)",
-      "SORT((1,2))",
-      "SORT(SORT(RAND()))",
-      "SORT(SEQUENCE(1))",
-      "SORT(A1:A2)",
-      "SORT(Sheet1!A1)",
-      "SORT(@RAND())",
-      "SORT(RAND()#)",
-      "SORT(MYFN(1))",
-      "SORT(RAND ())",
-      "SORT(RAND())+0",
-      "(SORT(RAND()))",
-      "SORT(RAND()",
-      "SORT(1))",
-      "SORT(1;2)",
-      "1",
-      "",
-    ].forEach((text) => assert.equal(isLiftedOverNothing(text, SCALAR_CALLS), false, text));
+    REFUSED.forEach((text) => assert.equal(isLiftedOverNothing(text, SCALAR_CALLS), false, text));
   });
   it("asks the injected permission and table test of every call, the whole call's table test aside", () => {
     const asked: string[] = [];
@@ -89,8 +94,15 @@ describe("isLiftedOverNothing", () => {
     assert.equal(isLiftedOverNothing("F(NO(1))", calls), false);
     assert.equal(isLiftedOverNothing("NO(1)", calls), false);
   });
-  it("walks a long expression without overflowing", () => {
+  it("walks a long expression, and nests within Excel's limit only, asking nothing deeper", () => {
+    const nested = (depth: number): string => `SORT(${"ABS(".repeat(depth)}1${")".repeat(depth)})`;
     assert.equal(isLiftedOverNothing(`SORT(${Array.from({ length: 4000 }, () => "RAND()").join("+")})`, SCALAR_CALLS), true);
-    assert.equal(isLiftedOverNothing(`SORT(${"(".repeat(3000)}1${")".repeat(3000)})`, SCALAR_CALLS), true);
+    assert.equal(isLiftedOverNothing(nested(MAX_BRACKET_DEPTH - 1), SCALAR_CALLS), true);
+    assert.equal(isLiftedOverNothing(nested(MAX_BRACKET_DEPTH), SCALAR_CALLS), false);
+    assert.equal(isLiftedOverNothing(`SORT(${"(".repeat(MAX_BRACKET_DEPTH)}1${")".repeat(MAX_BRACKET_DEPTH)})`, SCALAR_CALLS), false);
+    const asked: string[] = [];
+    const counting: ScalarCalls = { permits: () => true, answersTable: (_name, call) => asked.push(call) < 0 };
+    assert.equal(isLiftedOverNothing(nested(3000), counting), false);
+    assert.deepEqual(asked, []);
   });
 });
