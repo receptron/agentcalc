@@ -38,6 +38,7 @@ import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { readerArgument } from "./chosenArgument";
+import { withoutOneValueFolds } from "../oneValueFolds";
 import { refusedOversizedTable } from "../hugeTableAnswer";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
@@ -304,6 +305,13 @@ function soleError({ bounds, cellAt }: LookupTable): SpreadsheetError | undefine
 
 const sizeOrValueError = (bounds: RangeBounds | null, of: (bounds: RangeBounds) => number): number | SpreadsheetError => (bounds ? of(bounds) : VALUE_ERROR);
 
+/** The table ROWS or COLUMNS sizes for an argument that may answer one: one holding a one-value fold that was read
+ *  ahead stands as that reading, as `LET` binding it does, since reading it again would draw again. */
+function sizedTable(arg: string, context: FunctionContext): LookupTable | null {
+  const kept = withoutOneValueFolds(arg) === arg ? undefined : context.readAheadTableOf?.(arg);
+  return kept === undefined ? lookupTable(arg, context) : calledTable(kept);
+}
+
 /** ROWS' or COLUMNS' answer for an argument that answers no table: the size of the reference it is, or of
  *  the value it is when it is written as neither a reference nor a union. */
 function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds: RangeBounds) => number): number | SpreadsheetError {
@@ -324,7 +332,7 @@ const sizeHandler =
       // A union has no one size: Excel answers #REF!.
       if (isUnion(arg)) return REF_ERROR;
       if (!answersTable(arg)) return referenceOrValueSize(arg, context, of);
-      const table = lookupTable(arg, context);
+      const table = sizedTable(arg, context);
       return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
     } finally {
       leaveReadAheadArgument();
