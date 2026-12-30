@@ -16,6 +16,9 @@ import type { FunctionDefinition } from "../../src/engine/registry.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { answer } from "./passedReferenceSheet.ts";
+import { keepDecidingOperands } from "../../src/engine/decidingOperands.ts";
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../../src/engine/readAheadValues.ts";
+import { liftDrawHolding } from "../../src/engine/liftDrawReading.ts";
 
 /** How many times the handler of `name` runs while `formula` is calculated, and what the formula answers. */
 function handlerRuns(name: string, formula: string): { answer: unknown; runs: number } {
@@ -164,6 +167,49 @@ describe("the probe of a lifted call", () => {
       );
       assert.deepEqual(probedRead(draws, fail), { drew: draws, failure });
     }));
+});
+
+const CATCHER = "IFERROR(SEQUENCE(1)+RANDARRAY(1),5)";
+const catcherOperands: ArrayOperand[] = ["SEQUENCE(1)", "RANDARRAY(1)"].map((text) => {
+  const start = CATCHER.indexOf(text);
+  return { kind: "call", start, end: start + text.length, text };
+});
+const HELD_ANSWER = 7;
+
+/** What the catcher's lift hands each operand's read, and its held answer, `SEQUENCE(1)` handed by a decision where `handed`. */
+function liftedCatcher(handed: boolean): { reads: [string, OperandRead | undefined][]; held: FormulaValue | null } {
+  const reads: [string, OperandRead | undefined][] = [];
+  const holding = liftDrawHolding((text, _value, _after, read) => reads.push([text, read]));
+  const evaluate = (text: string): FormulaValue => {
+    if (text === "RANDARRAY(1)") callsBefore(PROBED_CELL);
+    return handed && text === "SEQUENCE(1)" ? readAgain(text) : [[1]];
+  };
+  const context: EvaluatorContext = { ...failingContext, currentCell: PROBED_CELL, evaluateKeepingBlanks: evaluate };
+  enterReadAheadArgument(PROBED_CELL, CATCHER);
+  try {
+    if (handed) keepDecidingOperands(PROBED_CELL, [{ place: catcherOperands[0]?.start ?? 0, text: "SEQUENCE(1)", value: [[1]] }], CATCHER);
+    evaluateCallOverArrays(CATCHER, catcherOperands, context, "answer", undefined, holding.keep);
+    const written = { name: "IFERROR", argsStr: "SEQUENCE(1)+RANDARRAY(1),5", call: CATCHER };
+    return { reads, held: holding.answer(written, catcherOperands, context, () => () => HELD_ANSWER) };
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
+describe("a catcher's lift over an operand a decision handed", () => {
+  it("tells the keeper the operand was handed, and holds nothing", () => {
+    const { reads, held } = liftedCatcher(true);
+    assert.deepEqual(
+      reads.map(([text, read]) => [text, read?.oneCell?.handed]),
+      [
+        ["SEQUENCE(1)", true],
+        ["RANDARRAY(1)", false],
+      ],
+    );
+    assert.equal(held, null);
+  });
+
+  it("holds the same lift's draw where nothing was handed", () => assert.equal(liftedCatcher(false).held, HELD_ANSWER));
 });
 
 const ARGS = ["ABS(A2)", "A1"];

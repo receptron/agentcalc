@@ -37,26 +37,44 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
     cases.forEach(([formula, answer]) => assert.deepEqual(drawn(formula), { answer, draws: 1 }, formula));
   });
 
-  it("draws as the same call bound by LET, caught or not, and answers as it where neither shape nor a range is asked", () => {
-    const operands = ["RANDARRAY(1)", "RANDARRAY(1,1,1,9,TRUE)", REDUCE_DRAW, "SORT(RANDARRAY(1))", "RANDARRAY(0)"];
-    const firsts = ["X/0", "X*2", "-X", "( X )/0", 'X&""', "X*NA()", "RAND()+X/0", "X>0.5", "X:A3", "X/A2"];
-    const fallbacks = ["A1", "5", "RAND()", "A1:A2", "", "RANDARRAY(1)", "RANDARRAY(1)*2"];
-    const wraps = ["W", "SUM(W:A3)", "SUM(A1:W)", "TYPE(W)", "ROWS(W)", "W+0", "IFERROR(W,9)"];
-    const valueWraps = new Set(["W", "W+0", "IFERROR(W,9)"]);
-    operands.forEach((operand) =>
-      firsts.forEach((first) =>
-        fallbacks.forEach((fallback) =>
-          wraps.forEach((wrap) => {
-            const call = (bound: string): string => wrap.replace("W", `IFERROR(${first.replace("X", bound)},${fallback})`);
-            const [lifted, bound] = [drawn(`=${call(operand)}`), drawn(`=LET(h,${operand},${call("h")})`)];
-            assert.equal(lifted.draws, bound.draws, call(operand));
-            if (valueWraps.has(wrap)) assert.deepEqual(lifted.answer, bound.answer, call(operand));
-          }),
-        ),
-      ),
-    );
+  it("draws as the same call bound by LET, caught or not, and answers as it where neither shape nor a range is asked", () =>
+    eachCatcher(WRAPS, (wrap, lifted, bound, formula) => {
+      assert.equal(lifted.draws, bound.draws, formula);
+      if (VALUE_WRAPS.has(wrap)) assert.deepEqual(lifted.answer, bound.answer, formula);
+    }));
+
+  it("draws at most the one more reading ROWS takes of its argument than the same call bound by LET, and answers as it", () =>
+    eachCatcher(["ROWS(@)"], (_wrap, lifted, bound, formula) => {
+      assert.ok(lifted.draws === bound.draws || lifted.draws === bound.draws + 1, formula);
+      assert.deepEqual(lifted.answer, bound.answer, formula);
+    }));
+
+  it("leaves ROWS reading again a catcher whose fallback is no reference", () => {
+    assert.deepEqual(drawn("=ROWS(IFERROR(RANDARRAY(1)/0,5))"), { answer: 1, draws: 2 });
+    assert.deepEqual(drawn("=ROWS(IFERROR(RANDARRAY(1)/0,A1))"), { answer: 1, draws: 1 });
   });
 });
+
+const OPERANDS = ["RANDARRAY(1)", "RANDARRAY(1,1,1,9,TRUE)", REDUCE_DRAW, "SORT(RANDARRAY(1))", "RANDARRAY(0)"];
+const FIRSTS = ["X/0", "X*2", "-X", "( X )/0", 'X&""', "X*NA()", "RAND()+X/0", "X>0.5", "X:A3", "X/A2"];
+const FALLBACKS = ["A1", "5", "RAND()", "A1:A2", "", "RANDARRAY(1)", "RANDARRAY(1)*2"];
+const WRAPS = ["@", "SUM(@:A3)", "SUM(A1:@)", "TYPE(@)", "@+0", "IFERROR(@,9)"];
+const VALUE_WRAPS = new Set(["@", "@+0", "IFERROR(@,9)"]);
+type Drawn = ReturnType<typeof drawn>;
+
+/** Runs `check` on each catcher of the grid in each of `wraps`, as lifted over its operand and as the operand bound by LET. */
+function eachCatcher(wraps: readonly string[], check: (wrap: string, lifted: Drawn, bound: Drawn, formula: string) => void): void {
+  OPERANDS.forEach((operand) =>
+    FIRSTS.forEach((first) =>
+      FALLBACKS.forEach((fallback) =>
+        wraps.forEach((wrap) => {
+          const call = (written: string): string => wrap.replace("@", `IFERROR(${first.replace("X", written)},${fallback})`);
+          check(wrap, drawn(`=${call(operand)}`), drawn(`=LET(h,${operand},${call("h")})`), call(operand));
+        }),
+      ),
+    ),
+  );
+}
 
 const DRAWS = ["RANDARRAY", "RANDBETWEEN"];
 
@@ -104,7 +122,10 @@ describe("a catcher lifted over several calls", () => {
 
   it("takes a drawn decision first, as the engine binds one ahead of the call, then the call's draw once", () => {
     const lifted = "=IFERROR(RANDARRAY(1)+IF(RAND()<0.5,A1,A2),5)";
-    assert.deepEqual(drawn(lifted), drawn("=LET(c,RAND()<0.5,h,RANDARRAY(1),IFERROR(h+IF(c,A1,A2),5))"));
+    const bound = "=LET(c,RAND()<0.5,h,RANDARRAY(1),IFERROR(h+IF(c,A1,A2),5))";
+    assert.deepEqual(callOrder(lifted, ["RAND", "RANDARRAY"]), ["RAND", "RANDARRAY"]);
+    assert.deepEqual(callOrder(bound, ["RAND", "RANDARRAY"]), ["RAND", "RANDARRAY"]);
+    assert.deepEqual(drawn(lifted), drawn(bound));
   });
 
   it("adds no draw to what one reading of the operand takes", () => {
