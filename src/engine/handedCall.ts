@@ -33,8 +33,17 @@ export function missingSheetAhead(call: Pick<HandedCall, "name" | "args" | "fail
 /** The call's answer for the handler's `answer`, or the #REF! of a missing sheet among its arguments when it is an error. */
 export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {
   const { name, func, args, context } = call;
-  const answer = call.firstCellOnly === true && isCellArray(handlerAnswer) ? (handlerAnswer[0]?.[0] ?? "") : handlerAnswer;
+  if (call.firstCellOnly === true) return firstCellKept(call, handlerAnswer);
+  const answer = handlerAnswer;
   refuseMissingSheetBehind(name, args, answer, call.failsWhole);
   if (func.spills !== true && !answersChosenArgument(name)) return scalarOf(answer);
   return answerKeepingOneCell(answer, context.keepsOneCellTable === true && keepsOneCellAnswer(name, args, holdsTable));
+}
+
+/** A call lifted over a one-cell array answers one cell, kept a one-cell table (an array in Excel) so a call reading it
+ *  is lifted over it in turn; an error stays the error, as `answerKeepingOneCell` never keeps one. */
+function firstCellKept(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {
+  const first = isCellArray(handlerAnswer) ? (handlerAnswer[0]?.[0] ?? "") : scalarOf(handlerAnswer);
+  refuseMissingSheetBehind(call.name, call.args, first, call.failsWhole);
+  return answerKeepingOneCell([[first]], true);
 }

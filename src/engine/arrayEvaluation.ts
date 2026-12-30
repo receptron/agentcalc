@@ -7,8 +7,9 @@ import { byElements } from "./elementCalls";
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
-import { answerKeepingOneCell } from "./oneCellTables";
-import { answersOneCellArray, passesShape } from "./oneCellArrayOperands";
+import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
+import { wholeCall } from "./heldDecisions";
+import { holdsTable } from "./functions/let-lambda";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
@@ -54,20 +55,27 @@ function rangeTable(range: string): OperandTable {
   return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}`, isRange: true };
 }
 
-/** A call operand's value, its blank elements kept; read for its shape too when the whole formula's shape is asked for,
- *  or where only its value can tell (`passesShape`). Elsewhere it is read as it always was, and is an array where its
- *  text says it answers one (oneCellArrayOperands.ts); a one-cell error is no array, as a function handed an error
- *  answers it. A value its choice's decision calculated (decidingOperands.ts), `handed`, is taken in place of
- *  calculating it. */
+/** A call operand's value, its blank elements kept, and whether it is an array, one cell included. Read for its shape
+ *  where the whole formula's shape is asked for, or where only the shape tells (a call `keepsOneCellAnswer` names, LET
+ *  among them); elsewhere read as it always was, a one-cell table it answers (a call lifted over a one-cell array,
+ *  handedCall.ts) still an array. A one-cell error is no array, as a function handed an error answers it. A value its
+ *  choice's decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
 function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue): { value: FormulaValue; isArray: boolean } {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
-  if (evaluateTable && (context.keepsOneCellTable === true || passesShape(text))) {
+  if (evaluateTable && context.keepsOneCellTable === true) {
     const value = handed ?? evaluateTable(text);
-    return { value: normalizedValue(value), isArray: isCellArray(value) && (context.keepsOneCellTable === true || !isErrorValue(value)) };
+    return { value: normalizedValue(value), isArray: isCellArray(value) };
   }
-  const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
-  const value = normalizedValue(handed ?? evaluate(text));
-  return { value, isArray: answersOneCellArray(text) && !isSpreadsheetErrorValue(value) };
+  const evaluate =
+    evaluateTable && answersOneCellTable(text) ? evaluateTable : (context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula);
+  const value = handed ?? evaluate(text);
+  return { value: normalizedValue(value), isArray: isCellArray(value) && !isErrorValue(value) };
+}
+
+/** Whether `text` is a call whose one-cell answer only a read keeping its shape shows to be a table. */
+function answersOneCellTable(text: string): boolean {
+  const call = wholeCall(text);
+  return call !== null && keepsOneCellAnswer(call.name, call.args, holdsTable);
 }
 
 const isErrorValue = (value: FormulaValue): boolean => isSpreadsheetErrorValue(normalizedValue(value));

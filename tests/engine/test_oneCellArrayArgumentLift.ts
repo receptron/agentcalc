@@ -81,6 +81,23 @@ describe("a one-cell array argument", () => {
 });
 
 describe("a one-cell array argument beside other arguments and directions", () => {
+  it("lifts only over an operand that answered an array, as its LET form", () => {
+    const operands = [
+      ['REGEXEXTRACT("2","2")', [1, 2, null]],
+      ["IFERROR(SEQUENCE(0),2)", [1, 2, null]],
+      ["IF(INDEX(A1,1),2,SEQUENCE(4))", [1, 2, null]],
+      ["CHOOSE(INDEX(A1,1),2,SORT(4))", [1, 2, null]],
+      ["ABS(LET(t,2,t))", [1, 2, null]],
+      ["IFERROR(LET(t,{2},t),0)", [1, null, null]],
+      ["ABS(LET(t,{2},t))", [1, null, null]],
+    ] as const;
+    operands.forEach(([operand, answer]) => {
+      const direct = `=SEQUENCE(${operand})`;
+      assert.deepEqual(columnC(direct), answer, direct);
+      assert.deepEqual(columnC(direct), columnC(`=LET(h,${operand},SEQUENCE(h))`), direct);
+    });
+  });
+
   it("reads a lookup's table and its other arguments as its LET form does", () => {
     const pairs: readonly (readonly [string, string])[] = [
       [

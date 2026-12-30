@@ -27,13 +27,14 @@ Where the read keeps a one-cell table's shape (`keepsOneCellTable`, a LET body) 
 before. Elsewhere the call still reads its arguments as it always has, so draws, errors and read-ahead are unchanged,
 and `evaluateCallOverArrays` reports that it saw a one-cell array; `calledAnswer` then keeps the handler's first cell.
 
-Outside a shape-keeping read, a call operand is read as a value, as before, and is an array where its text is one
-`oneCellArrayOperands.ts` PERMITS: a call `answersArray` names (or a slice of an array constant or held table); an
-`IFERROR` / `IFNA` whose first argument is, or calculates over, a one-cell array constant or such a call; any other
-call lifted (`liftedOperands`) over such a constant or call (`INDEX(A1:A3,{0}+0)`). Only LET and a held value, which
-answer what was bound, are read with their shape kept to tell. Reading operands with their shape kept, instead of
-deciding from the text, took a lookup's lift over a one-cell column index and skipped its table's draw. A one-cell
-error is no array, as `answerKeepingOneCell` never keeps one.
+A call lifted over a one-cell array this way answers its first cell kept as a one-cell table (`calledAnswer`), an
+array as in Excel, so a call reading it is lifted over it in turn (`=SEQUENCE(INDEX(A3:A3,{0}))` is 1). Outside a
+shape-keeping read a call operand is read as it always was, and is an array where the value it answers is such a
+table; only a call `keepsOneCellAnswer` names (SORT, SEQUENCE, a slice of an array, LET) is read with its shape kept,
+since only that read shows its one-cell table. A one-cell error is no array, as `answerKeepingOneCell` never keeps one.
+Two earlier forms failed review: reading every operand with its shape kept took a lookup's lift over a one-cell column
+index and skipped its table's draw; deciding array-ness from the operand's text called arrays what answered values
+(`REGEXEXTRACT("2","2")`, `IFERROR(SEQUENCE(0),2)`, an IF's unused arm).
 
 ## Left out
 
