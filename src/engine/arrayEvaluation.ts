@@ -242,6 +242,9 @@ const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[]
 export interface OperandRead {
   drew: boolean;
   failure?: unknown;
+  /** Where every operand read one cell: the value as its call answered it, a one-cell array kept as one (`valuesOf`),
+   *  the operand's place among the call's operands, and whether a decision handed the value rather than it being read. */
+  oneCell?: { shaped: FormulaValue | undefined; place: number; handed: boolean };
 }
 
 /** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading; a failed
@@ -271,11 +274,18 @@ export function evaluateCallOverArrays(
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
   if (hasRange || !isSingle || keepsOneCell(tables, context)) return evaluateOverTables(call, operands, tables, context, answersBlank);
   if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return BLANK_ELEMENT;
-  operands.forEach(({ kind, text }, index) => {
-    const value = tables[index]?.value;
-    if (kind === "call" && value !== undefined) keep?.(text, value, false, { drew: tables[index]?.drew === true });
-  });
+  if (keep !== undefined) keepEachOneCell(operands, tables, handed, keep);
   return null;
+}
+
+/** Each call operand's one-cell value handed to `keep`, with how it was read. */
+function keepEachOneCell(operands: ArrayOperand[], tables: OperandTable[], handed: readonly (FormulaValue | undefined)[] | undefined, keep: KeepOperand): void {
+  const shaped = valuesOf(tables);
+  operands.forEach(({ kind, text }, place) => {
+    const value = tables[place]?.value;
+    const oneCell = { shaped: shaped[place], place, handed: handed?.[place] !== undefined };
+    if (kind === "call" && value !== undefined) keep(text, value, false, { drew: tables[place]?.drew === true, oneCell });
+  });
 }
 
 /** Whether a one-cell answer over `tables` stays a table: its shape is asked for and an operand is an array. */
