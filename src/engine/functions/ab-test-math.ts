@@ -7,8 +7,8 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { meanOf, pointAtX, type BetaQuadrature, type BetaShape } from "./beta-quadrature-math";
+import { exactBBeatsA } from "./ab-test-exact-sum-math";
 import { brentRoot } from "./brent-math";
-import { logBeta } from "./special-functions";
 import { allRead, type Read } from "./table-args";
 
 // The exact sum runs over the whole shape's terms; past this many, the quadrature is used instead.
@@ -25,17 +25,6 @@ const SMALLEST_TOLERANCE = 4 * Number.MIN_VALUE;
 const toleranceOn = (scale: number): number => Math.max(ROOT_TOLERANCE * scale, SMALLEST_TOLERANCE);
 // The least magnitude a root is sought down to on its log scale.
 const SMALLEST_LOG_MAGNITUDE = Math.log(Number.MIN_VALUE);
-
-/** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
-function exactBBeatsA(a: BetaShape, b: BetaShape): number {
-  const terms = Array.from({ length: b.alpha }, (_, i) =>
-    Math.exp(logBeta(a.alpha + i, a.beta + b.beta) - Math.log(b.beta + i) - logBeta(1 + i, b.beta) - logBeta(a.alpha, a.beta)),
-  );
-  return Math.min(
-    1,
-    terms.reduce((sum, term) => sum + term, 0),
-  );
-}
 
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
 // Each term's ln B(αA + i, βA + βB) needs the two βs' sum, which can pass the largest double.
