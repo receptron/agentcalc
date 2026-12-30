@@ -138,6 +138,7 @@ describe("readsCatcherChain", () => {
       "A1:A3",
       "IFERROR(1/0,A3)",
       "A1:IF(TRUE,A3)",
+      "A1:SUM(1/0,A3)",
       "A1:IFERROR(1/0,A3)*1",
       "(A1:IFERROR(1/0,A3))",
       "SUM(A1:IFERROR(1/0,A3))",
