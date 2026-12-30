@@ -573,7 +573,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
           ? evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep)
           : null;
       if (liftedValue !== null) return { answer: liftedValue };
-      const heldAnswer = liftHolding.answer({ name: funcName, argsStr, call }, lifted, context, standingFor(isCellPart(), context));
+      const heldAnswer = liftHolding.answer({ name: funcName, argsStr, call }, lifted, context, () => standingFor(isCellPart(), context));
       if (heldAnswer !== null) return { answer: heldAnswer };
 
       const writtenArgs = parseFunctionArgs(argsStr);

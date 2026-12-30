@@ -18,15 +18,19 @@ catcher caught anything (`=IFERROR(RANDARRAY(1)*2,A1)`), and for a drawing call 
 Stated as what is permitted (liftDrawHold.ts `heldLiftDraws`, pure); anything else is read as before.
 
 - The call is IFERROR or IFNA with its two arguments.
-- The lift read every call operand one cell, with no failure, and no operand's value was handed by a decision.
-- Every operand whose read drew is a call standing within one of the two arguments, answering a value by its grammar
-  (valueGrammar.ts, so no reference call, LET or LAMBDA) and one `keepsOperand` permits (no chart, no Database
-  function); at least one stands short of its whole argument (a whole argument alone is the keeper's case).
+- The lift read every call operand of the call one cell, with no failure, and no operand's value was handed by a
+  decision; at least one read drew.
+- Every operand read is a call standing within one of the two arguments that is either a value LET already holds
+  (`LET.VALUE(n)`) or answers a value by its grammar (valueGrammar.ts, so no reference call, LET or LAMBDA) and is one
+  `keepsOperand` permits (no chart, no Database or workbook function); at least one drawing one stands short of its whole argument
+  (a whole argument alone is the keeper's case).
 
-Where permitted, liftDrawReading.ts writes each drawn value in its operand's place, held as LET holds a bound value
+Where permitted, liftDrawReading.ts writes each value read in its operand's place, held as LET holds a bound value
 (`LET.VALUE(n)`), and the call is read on that text, read-ahead values carried over as other call rewrites carry them.
-Every drawn operand is held, not only the one in the first argument: an operand left as written would be drawn again by
-the rewritten call's own lift. The result answers and draws as the same calls bound by LET in written order.
+Every operand read is held, drawing or not: an operand left as written would be read again by the rewritten call's own
+lift, so a drawing one would draw again and a sibling whose reading changes state (a chart, a workbook function) would
+be read a third time; where such a sibling cannot be held the catcher reads as before. The result answers and draws as
+the same calls bound by LET in written order.
 
 `OperandRead` (arrayEvaluation.ts) gains `oneCell`, set only on the one-cell fallback: the value as its call answered
 it (a one-cell array kept as one where shape is asked for), the operand's place, and whether its value was handed.
@@ -42,6 +46,7 @@ it (a one-cell array kept as one where shape is asked for), the operand's place,
 
 - `tests/engine/test_catcherLiftDrawOnce.ts`: the issue's rows; a generated grid of catchers, drawing operands, first
   arguments, fallbacks and wrappers whose draws equal the LET-bound form's (and answers too where neither shape nor a
-  range is asked); `heldLiftDraws` in both directions.
+  range is asked); the order of two draws against the two-binding LET form; a workbook-function or chart sibling read as
+  before; `heldLiftDraws` in both directions.
 - Differential against main over a generated corpus (the generator crosses catcher, operand, first argument, fallback
   and wrapper): every changed formula draws fewer than on main, every unchanged one answers and draws as on main.

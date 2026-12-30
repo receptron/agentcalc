@@ -1,10 +1,12 @@
 /**
  * A catcher (IFERROR, IFNA) whose lift read its call operands one cell each, took a draw, and fell back to the catcher's
- * own reading: each value the lift drew is written in its operand's place, held as LET holds a bound value, so the catcher
- * reads those calls as the same calls bound by LET do (`LET(h,RANDARRAY(1),IFERROR(h/0,A1))`), each drawn once.
- * PERMITTED only where the catcher has its two arguments, no operand's value was handed by a decision, and every operand
- * whose read drew is a call standing within one of the two arguments, answering a value by its grammar (valueGrammar.ts)
- * and one `keepsOperand` permits, at least one of them short of its whole argument (a whole argument alone is kept by
+ * own reading: every call operand's value the lift read is written in that operand's place, held as LET holds a bound
+ * value, so the catcher reads those calls as the same calls bound by LET do (`LET(h,RANDARRAY(1),IFERROR(h/0,A1))`): a
+ * drawing one drawn once, and none read again by the rewritten call's own lift.
+ * PERMITTED only where the catcher has its two arguments, the lift read every call operand of the call, no value was
+ * handed by a decision, at least one read drew, and every operand read is a call standing within one of the two arguments
+ * that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its grammar (valueGrammar.ts) and is one
+ * `keepsOperand` permits; at least one drawing one stands short of its whole argument (kept alone by
  * computedRangeReads.ts). Anything else is read as before. Pure: the registry is read for which names are built in.
  */
 
@@ -12,6 +14,7 @@ import type { ArrayOperand } from "./arrayExpression";
 import { argumentStarts } from "./argumentStarts";
 import { keepsOperand, keptKey } from "./computedRangeReads";
 import { parseFunctionArgs } from "./expressionText";
+import { isHeldValueCall } from "./functions/let-lambda";
 import { isPublicBuiltIn } from "./registry";
 import { answersValueByGrammar } from "./valueGrammar";
 import type { FormulaValue } from "./types";
@@ -29,7 +32,7 @@ export interface LiftRead {
   readonly handed: boolean;
 }
 
-/** A drawing operand to hold and the value the lift drew for it. */
+/** An operand to hold and the value the lift read for it. */
 export interface HeldLiftDraw {
   readonly operand: ArrayOperand;
   readonly value: FormulaValue;
@@ -42,24 +45,25 @@ interface ArgumentSpan {
   readonly text: string;
 }
 
-/** The drawing operands of the catcher `name`'s call `call` whose lift read `reads` to hold; empty where none is permitted. */
+/** The operands of the catcher `name`'s call `call` whose lift read `reads` to hold; empty where none is permitted. */
 export function heldLiftDraws(name: string, call: string, operands: readonly ArrayOperand[], reads: readonly LiftRead[]): HeldLiftDraw[] {
+  const calls = operands.filter(({ kind }) => kind === "call").length;
+  if (!CATCHERS.has(name) || !reads.some(({ drew }) => drew) || reads.length !== calls || reads.some(({ handed }) => handed)) return [];
   const spans = catcherArguments(call);
-  const drawn = reads.filter(({ drew }) => drew);
-  if (!CATCHERS.has(name) || spans === null || drawn.length === 0 || reads.some(({ handed }) => handed)) return [];
-  const held = drawn.map((read) => ({ read, operand: operands[read.place] }));
+  if (spans === null) return [];
+  const held = reads.map((read) => ({ read, operand: operands[read.place] }));
   const permitted = held.every(({ read, operand }) => operand !== undefined && isHeldOperand(operand, read, spans));
-  const short = held.some(({ operand }) => operand !== undefined && spans.some((span) => isPartOf(operand, span)));
+  const short = held.some(({ read, operand }) => read.drew && operand !== undefined && spans.some((span) => isPartOf(operand, span)));
   return permitted && short ? held.flatMap(({ read, operand }) => (operand === undefined ? [] : [{ operand, value: read.value }])) : [];
 }
 
-/** Whether `operand` is the call `read` read, within one of `spans`, answering a value by its grammar and kept. */
+/** Whether `operand` is the call `read` read, within one of `spans`: a value LET already holds, or one answering a value
+ *  by its grammar and kept. */
 const isHeldOperand = (operand: ArrayOperand, read: LiftRead, spans: readonly ArgumentSpan[]): boolean =>
   operand.kind === "call" &&
   operand.text === read.text &&
   spans.some((span) => operand.start >= span.start && operand.end <= span.end) &&
-  answersValueByGrammar(operand.text, isPublicBuiltIn) &&
-  keepsOperand(operand.text);
+  (isHeldValueCall(operand.text) || (answersValueByGrammar(operand.text, isPublicBuiltIn) && keepsOperand(operand.text)));
 
 /** Whether `operand` stands within `span`, short of the whole argument. */
 const isPartOf = (operand: ArrayOperand, span: ArgumentSpan): boolean =>

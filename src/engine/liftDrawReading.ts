@@ -1,6 +1,6 @@
 /**
  * The catcher reading liftDrawHold.ts permits: the lift's reads noted as the call's operand keeper is handed them, and
- * the call read again with the draw the lift took held in its place, as a LET holds a bound value.
+ * the call read again with each value the lift read held in its operand's place, as a LET holds a bound value.
  */
 
 import type { KeepOperand, OperandRead } from "./arrayEvaluation";
@@ -19,14 +19,14 @@ export interface LiftedCall {
   readonly call: string;
 }
 
-/** A keeper noting the lift's reads, and the catcher's answer with its drawn operand held, null where none is permitted. */
+/** A keeper noting the lift's reads, and the catcher's answer with its operands held, null where none is permitted. */
 export interface LiftDrawHolding {
   readonly keep: KeepOperand;
   readonly answer: (
     written: LiftedCall,
     operands: readonly ArrayOperand[],
     context: EvaluatorContext,
-    evaluate: (rewritten: string) => FormulaValue,
+    evaluate: () => (rewritten: string) => FormulaValue,
   ) => FormulaValue | null;
 }
 
@@ -44,7 +44,7 @@ export function liftDrawHolding(keep: KeepOperand): LiftDrawHolding {
   const answer: LiftDrawHolding["answer"] = (written, operands, context, evaluate) => {
     const held = failed.value ? [] : heldLiftDraws(written.name.toUpperCase(), written.call, operands, reads);
     if (held.length === 0) return null;
-    return withHoldingScope((hold) => evaluate(rewrittenCarrying(written, withLiftDrawsHeld(written.call, held, hold), context)));
+    return withHoldingScope((hold) => evaluate()(rewrittenCarrying(written, withLiftDrawsHeld(written.call, held, hold), context)));
   };
   return { keep: noting, answer };
 }

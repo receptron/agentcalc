@@ -7,6 +7,8 @@ import type { CellValue, FormulaValue, StoredCellValue } from "../../src/engine/
 import type { ArrayOperand } from "../../src/engine/arrayExpression.ts";
 import { heldLiftDraws, withLiftDrawsHeld, type LiftRead } from "../../src/engine/liftDrawHold.ts";
 import { isSpreadsheetErrorValue, spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -53,6 +55,57 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
         ),
       ),
     );
+  });
+});
+
+const DRAWS = ["RANDARRAY", "RANDBETWEEN"];
+
+/** The calls of `names` that `formula` makes, by name in the order made, each delegating to the function it stands for. */
+function callOrder(formula: string, names: readonly string[] = DRAWS): string[] {
+  const originals = names.flatMap((name) => functionRegistry.get(name) ?? []);
+  const order: string[] = [];
+  originals.forEach((definition) =>
+    functionRegistry.register({ ...definition, handler: (args, context) => (order.push(definition.name), definition.handler(args, context)) }),
+  );
+  try {
+    valueBelow(ROWS, formula);
+    return order;
+  } finally {
+    originals.forEach((definition) => functionRegistry.register(definition));
+  }
+}
+
+/** What `formula` answers in A1 and `=MYADD(1,1)` beside it in B1, MYADD a workbook function answering its call count. */
+function besideCounter(formula: string): (CellValue | undefined)[] {
+  const calls = { count: 0 };
+  const counter: FunctionDefinition = {
+    name: "MYADD",
+    handler: () => (calls.count += 1),
+    minArgs: 2,
+    maxArgs: 2,
+    description: "",
+    examples: [],
+    category: "Custom",
+  };
+  return functionRegistry.withOverlay(new Map([["MYADD", counter]]), () => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: formula }, { v: "=MYADD(1,1)" }]] }]);
+    return [sheet?.data[0]?.[0], sheet?.data[0]?.[1]];
+  });
+}
+
+describe("a catcher lifted over several calls", () => {
+  it("draws each drawing call once, in written order, as the calls bound by LET in that order", () => {
+    const lifted = "=IFERROR(RANDARRAY(1)/0,SEQUENCE(1,1,RANDBETWEEN(1,9))*2)";
+    const bound = "=LET(h,RANDARRAY(1),k,SEQUENCE(1,1,RANDBETWEEN(1,9)),IFERROR(h/0,k*2))";
+    assert.deepEqual(callOrder(lifted), ["RANDARRAY", "RANDBETWEEN"]);
+    assert.deepEqual(callOrder(lifted), callOrder(bound));
+    assert.deepEqual(drawn(lifted), drawn(bound));
+  });
+
+  it("is read as before where a call beside the draw cannot be held, a workbook function or a chart", () => {
+    assert.deepEqual(besideCounter("=IFERROR(RANDARRAY(1)*0+SEQUENCE(1,1,IF(MYADD(1,1)>2,RAND(),7)),5)"), [7, 3]);
+    const charted = callOrder("=IFERROR(RANDARRAY(1)+SORT(SPARKLINE({1,2})),5)", ["RANDARRAY", "SPARKLINE"]);
+    assert.deepEqual(charted, ["RANDARRAY", "SPARKLINE", "RANDARRAY", "SPARKLINE"]);
   });
 });
 
@@ -140,6 +193,11 @@ describe("heldLiftDraws refusing", () => {
     ];
     refusedReads.forEach((reads) => assert.deepEqual(heldLiftDraws("IFERROR", call, operands, reads), [], JSON.stringify(reads)));
     assert.equal(heldLiftDraws("IFERROR", call, [{ ...operandIn(call, "RANDARRAY(1)"), kind: "range" }], [readOf("RANDARRAY(1)")]).length, 0);
-    assert.equal(heldLiftDraws("IFERROR", call, operands, [readOf("RANDARRAY(1)"), undrawn]).length, 1);
+    const holdable = operands.slice(0, 2);
+    assert.equal(heldLiftDraws("IFERROR", call, holdable, [readOf("RANDARRAY(1)")]).length, 0);
+    assert.equal(heldLiftDraws("IFERROR", call, holdable, [readOf("RANDARRAY(1)"), undrawn]).length, 2);
+    const heldValue = "IFERROR(LET.VALUE(3)/0,RANDARRAY(1)*2)";
+    const heldOperands = [operandIn(heldValue, "LET.VALUE(3)"), operandIn(heldValue, "RANDARRAY(1)")];
+    assert.equal(heldLiftDraws("IFERROR", heldValue, heldOperands, [readOf("LET.VALUE(3)", 0, false), readOf("RANDARRAY(1)", 1)]).length, 2);
   });
 });
