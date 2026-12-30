@@ -30,6 +30,7 @@ import { readSheetQualifier } from "./readSheetQualifier";
 import { answersAlikeAhead } from "./referenceCalls";
 import { callsOnlyPureFunctions } from "./computedRangeReads";
 import { sheetNameMatching } from "./sheetNames";
+import { withCaughtMissingCellsAsErrors } from "./caughtMissingCells";
 import { answeredAheadOfMissingOperand, missingSheetOperand } from "./missingSheetOperands";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { withRangeOperandBracketsDropped, withSheetedChainsWritten } from "./rangeOperandBrackets";
@@ -232,6 +233,12 @@ function openSheet(
   // The sheet a written name reaches, spelled as the workbook spells it; a name no sheet has is kept.
   const workbookSheetNames = processedAllSheets?.map((each) => each.name) ?? [sheetName];
   const sheetNamed = (written: string): string => sheetNameMatching(workbookSheetNames, written) ?? written;
+  // Folded as sameSheetName folds, built on first use: a formula may test a name per catch.
+  const foldedSheetNames: { names?: ReadonlySet<string> } = {};
+  const isWorkbookSheet = (written: string): boolean => {
+    foldedSheetNames.names ??= new Set(sheetNames.map((name) => name.toLowerCase()));
+    return foldedSheetNames.names.has(written.toLowerCase());
+  };
   // Header cells as stored, before dates are read in them: a header is the column's name, as Excel keeps it.
   const { tables } = tableSetOf(allSheets ?? [sheet]);
   /** A formula's body with its structured references written as A1 references, before Excel's reading of it. */
@@ -354,12 +361,20 @@ function openSheet(
     }
   };
 
+  /** `written` with IFERROR's caught missing cells read as `#REF!` (caughtMissingCells.ts) where it writes no name or table. */
+  const withCaughtCellsRead = (written: string, resolvedOf: (text: string) => string): { source: string; resolved: string } => {
+    const resolved = resolvedOf(written);
+    const caught = resolved === written ? withCaughtMissingCellsAsErrors(written, isWorkbookSheet) : written;
+    // Names and tables left the written text as it is, and a caught cell becomes no name: the rewrite is resolved already.
+    return caught === written ? { source: written, resolved } : { source: caught, resolved: caught };
+  };
+
   /** A formula cell's text read as its answer reads it, with what the cell's scope holds and the operand on a missing sheet. */
   const cellForms = (formulaText: string, row: number, col: number): CellForms => {
     // drop the leading "="; the literals are read as Excel writes them
     const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
-    const source = lineBreaksAsSpaces(formulaText.substring(1));
-    const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
+    const resolvedOf = (text: string): string => withNamesAndTablesWritten(text, typedNamesRead, (each) => withTables(each, { row, col }));
+    const { source, resolved } = withCaughtCellsRead(lineBreaksAsSpaces(formulaText.substring(1)), resolvedOf);
     const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
     // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
     const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
