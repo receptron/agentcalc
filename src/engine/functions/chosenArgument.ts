@@ -28,7 +28,7 @@ import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import type { EvaluatorContext } from "../evaluatorContext";
-import { REGISTERED_BUILT_INS } from "../registeredBuiltIns";
+import { answersAlikeEachTime } from "../alikeEachTime";
 import { withDefinedNames, type NameScope } from "../definedNameExpansion";
 import { CELL_FORM } from "../textForm";
 import { callParts, letWrittenInPlace } from "../unionCalls";
@@ -44,7 +44,7 @@ import { argumentStarts, wholeCallIn } from "../argumentStarts";
 import { passedRange } from "../passingRangeChain";
 import { passesByText } from "../passingCall";
 import { resolveChoiceRanges } from "../choiceRanges";
-import { callsBack, rangeOperatorsBesideCalls, writesDrawingName, writesOnlyPlainNames } from "../chosenRangeChainReaders";
+import { callsBack, rangeOperatorsBesideCalls } from "../chosenRangeChainReaders";
 
 type Remembered = Attempted;
 
@@ -146,18 +146,9 @@ const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
 const ADJACENT_CALLED_NAME = /^([A-Z][\w.]*)\(/i;
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
-// A database function evaluates its criteria cells' formulas once per record, out of sight of the cell's formula.
-const CHAIN_NAMES = { isBuiltIn: REGISTERED_BUILT_INS.isBuiltIn, isFunction: (name: string): boolean => functionRegistry.get(name) !== undefined };
-
 const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn);
 
 const readAheadAlike = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
-
-/** Whether `text` answers alike each time it is evaluated: it calls only built-ins, writes no drawing, sampling or
- *  clock name anywhere (`REDUCE(1,{100},RANDBETWEEN)`), and writes no name it does not call other than a reference, a
- *  logical or one a LET binds (`REDUCE(1,{1},TICK)`, a workbook function handed by name). */
-const answersAlikeEachTime = (text: string): boolean =>
-  evaluatesAlike(text, CHAIN_NAMES.isBuiltIn) && !writesDrawingName(text) && writesOnlyPlainNames(text, CHAIN_NAMES);
 
 type Pick = (args: string[], context: FunctionContext) => string | null;
 

@@ -31,8 +31,7 @@
 
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { answersAgree, holdsNoError } from "./answersAgree";
-import { isSoleRangeReference } from "./spillCandidate";
-import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
+import { isPlainCell, isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { CHOICE_OUTCOMES, iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { wholeCall } from "./heldDecisions";
 import { stripOuterParens } from "./outerParens";
@@ -73,6 +72,9 @@ export interface PassingReader {
   /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
    *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
   holdsWrittenValues: (text: string) => boolean;
+  /** `text`, plain references only, with each written out to the whole grid bounded to its sheet's data, which reads
+   *  alike and builds no blank line past the data (wholeReferences.ts `gridLinesBounded`). */
+  withinData: (text: string) => string;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -87,12 +89,9 @@ function catches(name: string, value: CellValue | null): boolean {
   return "at" in outcome;
 }
 
-/** Whether `text` is one cell written plainly, perhaps on a sheet. */
-const isPlainCell = (text: string): boolean => isPlainReference(text) && !isSoleRangeReference(text);
-
 /** `written`, a plain reference, when its cells hold no error; else null. */
 function settled(written: string, reader: PassingReader): string | null {
-  return holdsNoError(reader.evaluateKeepingTables(written)) ? written.trim() : null;
+  return holdsNoError(reader.evaluateKeepingTables(reader.withinData(written))) ? written.trim() : null;
 }
 
 /** IFERROR's or IFNA's passed argument: as a plain cell first argument passes it (`cellFallbackPassed`), or a
@@ -211,9 +210,12 @@ export function endErrorCode(value: FormulaValue | null): string {
 
 /** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does. */
 function letPassed(text: string, reader: PassingReader): string | null {
-  const passed = plainLetReference(text, reader.takesLetArguments) ?? reader.letReference(text);
+  const plain = plainLetReference(text, reader.takesLetArguments);
+  const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
-  return answersAgree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
+  // Only a plain LET is references alone; any other may write a literal the bounding would misread.
+  const read = plain === null ? (each: string): string => each : reader.withinData;
+  return answersAgree(reader.evaluateKeepingTables(read(text)), reader.evaluateKeepingTables(read(passed))) ? passed : null;
 }
 
 /** The reference the IFERROR, IFNA or LET call `text` passes through, as written; null for any other text and

@@ -41,6 +41,7 @@ import { withSheetSpansWritten } from "./threeDReferences";
 import { functionRegistry } from "./registry";
 import type { CellCoordinates } from "./cellCoordinates";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
+import { passedLinesFor } from "./alikeEachTime";
 import { internalLiterals } from "./stringLiterals";
 import { CELL_FORM } from "./textForm";
 import { withIntersectionsResolved } from "./implicitIntersection";
@@ -384,7 +385,8 @@ function openSheet(
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
     return { body, missing, writtenSource: resolved === source ? source : null, holds, catches: catchesUntoldIn(writtenLiterals) };
   };
-  const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
+  const answeredFormula = ({ body, writtenSource }: CellForms): string =>
+    withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf, passedLinesFor(writtenSource))));
 
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
@@ -417,9 +419,9 @@ function openSheet(
       try {
         answered =
           forms.missing === undefined
-            ? evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.writtenSource)
+            ? evaluateAnswer(answeredFormula(forms), { row, col }, arrayRanges.has(positionKey), forms.writtenSource)
             : answeredAheadOfMissingOperand(forms.missing, () =>
-                evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.writtenSource),
+                evaluateAnswer(answeredFormula(forms), { row, col }, arrayRanges.has(positionKey), forms.writtenSource),
               );
       } finally {
         leaveCellScope(enclosing);

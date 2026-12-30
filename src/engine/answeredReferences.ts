@@ -3,6 +3,7 @@
  * rather than its value.
  */
 import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
+import { gridLinesBounded } from "./wholeReferences";
 import { functionRegistry, answersChosenArgument, answersTable, argumentsAsRead, isPublicBuiltIn, liftedOperands, type FunctionContext } from "./registry";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
@@ -182,7 +183,7 @@ function shapeKeptOutcomeOf(text: string, context: EvaluatorContext): FormulaVal
 }
 
 /** Whether LET takes `count` arguments, as it is registered. */
-function takesLetArguments(count: number): boolean {
+export function takesLetArguments(count: number): boolean {
   const definition = functionRegistry.get("LET");
   return definition !== undefined && takesArgumentCount(definition, count);
 }
@@ -212,6 +213,7 @@ const passingReader = (
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
+  withinData: (text) => (context.boundWholeReferences ? gridLinesBounded(text, context.boundWholeReferences) : text),
 });
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,

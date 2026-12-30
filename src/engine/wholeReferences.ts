@@ -5,13 +5,16 @@
  * Everything past a sheet's data is blank, so the cells read are Excel's, two whole references
  * still pair cell for cell, and every reader downstream sees an ordinary `A1:B2` range. A reference
  * answered from the grid's size alone (gridSizedReading.ts: `ROWS(A:A)`, `INDEX(A:A,10)`) is written
- * out to the whole grid instead, as Excel's is: nothing past the data is built from it.
+ * out to the whole grid instead, as Excel's is: nothing past the data is built from it. So is one a call passes to a range
+ * operator beside it (passedWholeLine.ts), where the formula permits it: the range then spans the line as Excel's does.
  */
 
 import { columnToIndex, indexToColumn } from "./parser";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
 import { readsGridSize } from "./gridSizedReading";
+import { passedBesideRange } from "./passedWholeLine";
+import type { TakesLetArguments } from "./plainLetReference";
 
 /** How far a sheet's data reaches: the number of rows, and the longest row's length. */
 export interface SheetExtent {
@@ -55,7 +58,18 @@ interface WholeReference {
   rows?: [string, string];
   /** Answered from the grid's size alone, so written out to the whole grid; it pairs with nothing. */
   readsGrid: boolean;
+  /** Passed to a range operator beside the call around it (passedWholeLine.ts). */
+  passed: boolean;
 }
+
+/** How whole references a call passes to a range operator are read: LET's argument count, and whether the formula,
+ *  with every whole reference bounded to the data, permits writing them out to the whole grid. */
+export interface PassedLines {
+  takesLetArguments: TakesLetArguments;
+  permits: (bounded: string) => boolean;
+}
+
+const NO_PASSED_LINES: PassedLines = { takesLetArguments: () => false, permits: () => false };
 
 /** The size every whole reference of one formula is bounded to: its tallest sheet's rows for a
  *  whole column, its widest sheet's columns for a whole row. Excel's whole references all span the
@@ -65,7 +79,7 @@ interface CommonSize {
   columns: number;
 }
 
-const referenceOf = (match: RegExpMatchArray, text: string): WholeReference => {
+const referenceOf = (match: RegExpMatchArray, text: string, takesLetArguments: TakesLetArguments): WholeReference => {
   const [whole, quotedSheet, plainSheet, firstColumn, lastColumn, firstRow, lastRow] = match;
   const start = match.index ?? 0;
   const columns = firstColumn && lastColumn ? inOrder([firstColumn, lastColumn], columnToIndex) : undefined;
@@ -77,6 +91,7 @@ const referenceOf = (match: RegExpMatchArray, text: string): WholeReference => {
     columns,
     rows,
     readsGrid: readsGridSize(text.slice(0, start), text.slice(start + whole.length), axis),
+    passed: passedBesideRange(text, start, start + whole.length, takesLetArguments),
   };
 };
 
@@ -115,24 +130,58 @@ function boundedOrWritten(reference: WholeReference, extent: SheetExtent | null,
   return boundedReference(reference, reference.readsGrid ? GRID_SIZE : size);
 }
 
+// A reference written out to the whole grid as `boundedReference` writes one: a column's from row 1 to the last row, a
+// row's from column A to the last column, standing alone as an operand.
+const GRID_LINE = new RegExp(
+  String.raw`(?<=^|${BEFORE_OPERAND})((?:${SHEET_PREFIX})?)(?:([A-Z]{1,3})1:([A-Z]{1,3})${EXCEL_ROWS}|A(\d+):${indexToColumn(EXCEL_COLUMNS - 1)}(\d+))(?=$|${AFTER_OPERAND})`,
+  "gu",
+);
+
+/** `text`, holding no literal, with each reference written out to the whole grid bounded by `bound` as the whole column
+ *  or row it spans (`B1:B1048576` as `B:B`): past a sheet's data every cell is blank, so it reads alike, and each such
+ *  reference is bounded alone, so the same one is bounded alike in every text. */
+export function gridLinesBounded(text: string, bound: (whole: string) => string): string {
+  return text.replace(GRID_LINE, (...match: (string | undefined)[]) => {
+    const [written = "", prefix = "", , , firstColumn, lastColumn, firstRow, lastRow] = match;
+    const whole = firstColumn !== undefined && lastColumn !== undefined ? `${firstColumn}:${lastColumn}` : `${firstRow}:${lastRow}`;
+    const bounded = bound(`${prefix}${whole}`);
+    return bounded === `${prefix}${whole}` ? written : bounded;
+  });
+}
+
 const outsideLiterals = (index: number): boolean => index % 2 === 0;
 
-const wholeReferencesIn = (code: string): WholeReference[] => [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code));
+const wholeReferencesIn = (code: string, takesLetArguments: TakesLetArguments): WholeReference[] =>
+  [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code, takesLetArguments));
+
+/** `references` with each passed one read from the grid's size, when any is and `permits` admits `bounded`. */
+function withPassedLines(references: WholeReference[], bounded: string, permits: PassedLines["permits"]): WholeReference[] | null {
+  if (!references.some(({ passed }) => passed) || !permits(bounded)) return null;
+  return references.map((reference) => (reference.passed ? { ...reference, readsGrid: true } : reference));
+}
+
+/** `parts`, split around literals, with each of `references` in written order bounded by `extents`. */
+function boundedParts(parts: string[], references: WholeReference[], extents: (SheetExtent | null)[]): string {
+  const size = commonSizeOf(references, extents);
+  const bounded = references.map((reference, index) => boundedOrWritten(reference, extents[index] ?? null, size)).values();
+  return parts.map((part, index) => (outsideLiterals(index) ? part.replace(WHOLE_REFERENCE, (whole) => bounded.next().value ?? whole) : part)).join("");
+}
 
 /**
  * The formula with every whole-column and whole-row reference bounded to the data of the sheets
  * they name, all whole columns to one height and all whole rows to one width. Text inside a string
  * literal (`"A:A"`) is left as written. A reference to a sheet that does not exist is left as
- * written too, so it fails as any reference to that sheet does.
+ * written too, so it fails as any reference to that sheet does. One a call passes to a range operator is written out to
+ * the whole grid where `lines` permits the formula so bounded.
  */
-export function boundWholeReferences(formula: string, extentOf: ExtentOf): string {
+export function boundWholeReferences(formula: string, extentOf: ExtentOf, lines: PassedLines = NO_PASSED_LINES): string {
   // Splitting on the literal pattern keeps each literal at an odd index, with "" inside one. A
   // quote that never closes runs to the end, so text after it is never read as a reference.
   const parts = formula.split(/("(?:[^"]|"")*(?:"|$))/);
-  const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part) : []));
+  const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part, lines.takesLetArguments) : []));
   // Read in the order written, as reading an extent may settle a table spilled into the reference.
   const extents = references.map((reference) => extentFor(reference, extentOf));
-  const size = commonSizeOf(references, extents);
-  const bounded = references.map((reference, index) => boundedOrWritten(reference, extents[index] ?? null, size)).values();
-  return parts.map((part, index) => (outsideLiterals(index) ? part.replace(WHOLE_REFERENCE, (whole) => bounded.next().value ?? whole) : part)).join("");
+  const bounded = boundedParts(parts, references, extents);
+  const passing = withPassedLines(references, bounded, lines.permits);
+  return passing === null ? bounded : boundedParts(parts, passing, extents);
 }
