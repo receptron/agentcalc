@@ -3,6 +3,7 @@
  * a call handing a draw that way may answer no table. Pure.
  */
 import { blankedLiterals } from "./percentOperator";
+import { isWrittenArrayConstant } from "./arrayExpression";
 import { closingBrackets } from "./referenceCalls";
 
 // A whole name next to its bracket: `X.REDUCE(` and `REDUCE (` are no REDUCE calls.
@@ -48,10 +49,12 @@ const foldsOneValue = (blanked: string, open: number, close: number, commas: rea
   spans(LITERAL_ARGUMENT, blanked, open + 1, commas[0] ?? -1) &&
   spans(ONE_VALUE_DRAW_ARGUMENT, blanked, (commas[1] ?? -1) + 1, close);
 
-/** Whether a fold whose argument `commas` are given steps through anything but a literal or an array constant of them. */
-function stepsThroughCells(blanked: string, commas: readonly number[]): boolean {
+/** Whether a fold in `text` (`blanked`) whose argument `commas` are given steps through anything but a literal or a
+ *  well-formed array constant of them. */
+function stepsThroughCells(text: string, blanked: string, commas: readonly number[]): boolean {
   const [start, end] = [(commas[0] ?? -1) + 1, commas[1] ?? -1];
-  return !spans(LITERAL_ARGUMENT, blanked, start, end) && !spans(CONSTANT_ARGUMENT, blanked, start, end);
+  const isConstant = spans(CONSTANT_ARGUMENT, blanked, start, end) && isWrittenArrayConstant(text.slice(start, end).trim());
+  return !spans(LITERAL_ARGUMENT, blanked, start, end) && !isConstant;
 }
 
 /** The spans of the REDUCE calls in `text` folding a one-value draw from a literal, outermost only, in order. */
@@ -64,7 +67,7 @@ function oneValueFoldSpans(text: string): Span[] {
     const open = match.index + match[0].length - 1;
     const close = closes[open] ?? -1;
     if (match.index < (found.at(-1)?.end ?? 0) || close < 0 || !foldsOneValue(blanked, open, close, commas.get(open) ?? [])) return;
-    found.push({ start: match.index, end: close + 1, readsCell: stepsThroughCells(blanked, commas.get(open) ?? []) });
+    found.push({ start: match.index, end: close + 1, readsCell: stepsThroughCells(text, blanked, commas.get(open) ?? []) });
   });
   return found;
 }

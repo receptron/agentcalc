@@ -9,6 +9,8 @@ import { foldsReadNoCell, withoutOneValueFolds } from "../../src/engine/oneValue
 import "../../src/engine/index.ts";
 
 const FOLD = "REDUCE(1,{100},RANDBETWEEN)";
+const BRACKETED = "REDUCE(1,{100},(RANDBETWEEN))";
+const DRAW = "RANDBETWEEN(1,100)";
 
 /** What `formula` (no `=`) answers with RAND scripted, and the draws it takes. */
 const measured = (formula: string): { answer: unknown; draws: number } => withScriptedDraws([0.1, 0.2, 0.3, 0.4], () => answer(`=${formula}`));
@@ -28,12 +30,27 @@ describe("AGGREGATE over an argument holding a one-value fold (#879)", () => {
     ].forEach(([inline = "", bound = ""]) => assert.deepEqual(measured(inline), measured(bound), inline));
   });
 
+  // RANDBETWEEN draws from the same stream as the fold (RAND answers its own script), so a swapped order changes the answer.
   it("draws it in written order beside another drawing argument and before drawing options", () => {
     [
-      [`AGGREGATE(9,6,IF(${FOLD}>50,1,4),RAND())`, `LET(a,IF(${FOLD}>50,1,4),b,RAND(),AGGREGATE(9,6,a,b))`],
-      [`AGGREGATE(9,6,RAND(),IF(${FOLD}>50,1,4))`, `LET(a,RAND(),b,IF(${FOLD}>50,1,4),AGGREGATE(9,6,a,b))`],
-      [`AGGREGATE(9,4+0*RAND(),A1:A2,IF(${FOLD}>50,1,4))`, `LET(b,IF(${FOLD}>50,1,4),AGGREGATE(9,4+0*RAND(),A1:A2,b))`],
+      [`AGGREGATE(9,6,IF(${FOLD}>50,1,4),${DRAW}*10)`, `LET(a,IF(${FOLD}>50,1,4),b,${DRAW}*10,AGGREGATE(9,6,a,b))`],
+      [`AGGREGATE(9,6,${DRAW}*10,IF(${FOLD}>50,1,4))`, `LET(a,${DRAW}*10,b,IF(${FOLD}>50,1,4),AGGREGATE(9,6,a,b))`],
+      [`AGGREGATE(9,6,${DRAW}*10,${BRACKETED})`, `LET(a,${DRAW}*10,b,${BRACKETED},AGGREGATE(9,6,a,b))`],
+      [`AGGREGATE(9,6,${BRACKETED},${DRAW}*10)`, `LET(a,${BRACKETED},b,${DRAW}*10,AGGREGATE(9,6,a,b))`],
+      [`AGGREGATE(9,6+0*${DRAW},${FOLD})`, `LET(b,${FOLD},AGGREGATE(9,6+0*${DRAW},b))`],
+      [`AGGREGATE(9,6+0*RAND(),A1:A2,IF(${FOLD}>50,1,4))`, `LET(b,IF(${FOLD}>50,1,4),AGGREGATE(9,6+0*RAND(),A1:A2,b))`],
     ].forEach(([inline = "", bound = ""]) => assert.deepEqual(measured(inline), measured(bound), inline));
+  });
+
+  // Main's readings: binding the fold there would draw it ahead of a draw written before it that is not bound, or after
+  // a choice the evaluator decided ahead of the call.
+  it("binds no fold where a draw it would pass is left unbound", () => {
+    [
+      [`AGGREGATE(9,6,${DRAW}*10,${FOLD},ISNUMBER(${FOLD}))`, 846, 6],
+      [`AGGREGATE(9,6,${DRAW}*10,${FOLD},REDUCE(1,A2,RANDBETWEEN))`, 855, 6],
+      [`AGGREGATE(9+0,6+0*${DRAW},${FOLD})`, 49, 3],
+      [`AGGREGATE(9,6,${BRACKETED},IF(${FOLD}>50,A1,4))`, 53, 3],
+    ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), { answer: expected, draws }, String(formula)));
   });
 
   // Main's readings: a cell read, a fold stepping through cells, an Information call and the array form are not bound.
@@ -60,6 +77,8 @@ describe("foldsReadNoCell", () => {
       "REDUCE(1,A1,RANDBETWEEN)",
       "REDUCE(1,SEQUENCE(2),RANDBETWEEN)",
       "REDUCE(1,{#N/A},RANDBETWEEN)",
+      "REDUCE(1,{E1},RANDBETWEEN)",
+      "REDUCE(1,{1,2;3},RANDBETWEEN)",
       `${FOLD}+REDUCE(1,B1:B2,RAND)`,
     ].forEach((text) => assert.equal(foldsReadNoCell(text), false, text));
   });

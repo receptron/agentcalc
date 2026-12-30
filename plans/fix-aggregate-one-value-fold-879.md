@@ -13,11 +13,20 @@ fold's `RANDBETWEEN` handed by name kept it off the plan.
 `drawnPlan` (`src/engine/aggregateDrawnValues.ts`) now also binds an argument where `isBoundFold` permits it, and only
 there:
 
-- it holds at least one one-value fold, each stepping through a literal or an array constant of literals
+- it holds at least one one-value fold, each stepping through a literal or a well-formed array constant of literals
   (`foldsReadNoCell`): a fold over a range or a cell reads cells and keeps main's reading, as #945 leaves a cell read;
 - with each fold written as `ABS(0)`, a call answering one value alike (`withoutOneValueFolds` with a stand-in), the
   argument is a bound value (`isBoundValue`): it answers alike, reads no cell, calls only value-category built-ins and
   is written in permitted tokens.
+
+- every draw keeps its written order (`foldsKeepOrder`): no argument holds a value the evaluator calculated ahead of
+  the call (`holdsValue`, a choice decided ahead), the plan is bound before the options (a function number
+  written as digits) or neither leading argument may draw, and every other argument that may draw (`answersAlikeOnce`
+  fails, or it hands a callback) is planned too. Otherwise no fold is bound and the plan is main's, since a fold bound
+  ahead would be drawn before a draw written ahead of it.
+
+A fold-bound argument is not also a drawing candidate, so a fold whose callback is bracketed (`(RANDBETWEEN)`), which
+the draw scan reads as a draw, does not veto the rest of the plan.
 
 Such an argument has no effect but its value and its fold's draws, which LET binding it takes once, ahead of the call, in
 written order beside the other planned arguments. The binding is of the whole argument, as the plan binds any drawing
@@ -36,7 +45,8 @@ another drawing argument) are separate.
 
 - `tests/engine/test_aggregateOneValueFold.ts`: each shape against its LET form by answer and draws, the controls with
   main's answers, the pure predicates both ways.
-- A differential over generated `AGGREGATE` calls (functions 1–7, 9, 10, 12, 14 and `9+0`; options 0, 3, 4, 6 and a
-  drawing option; a fold-holding argument in each place, alone, twice and beside a range, a draw, a bound value and a
-  plain value) run on main and on this branch, each beside its LET form: every answer that changed equals its LET form,
-  and no LET form changed.
+- A differential over generated `AGGREGATE` calls (literal and calculated function numbers, plain and drawing options,
+  a fold-holding argument in each place, alone, twice and beside a range, a `RAND` or `RANDBETWEEN` draw, a bound value,
+  a plain value, a bracketed fold and arguments that veto the plan) run on main and on this branch, each beside the LET
+  form binding every drawing argument in written order: every answer that changed equals its LET form, and no LET form
+  changed. `RANDBETWEEN` shares the fold's stream, so a swapped order shows; RAND answers its own script.
