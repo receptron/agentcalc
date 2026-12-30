@@ -2,16 +2,7 @@
  * Lookup and Reference Functions
  */
 
-import {
-  numberArgument,
-  numberOrError,
-  functionRegistry,
-  answersTable,
-  isPublicBuiltIn,
-  requiredArg,
-  type FunctionHandler,
-  type FunctionContext,
-} from "../registry";
+import { numberArgument, numberOrError, functionRegistry, answersTable, requiredArg, type FunctionHandler, type FunctionContext } from "../registry";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, tableShape, type RangeBounds } from "../formulaRefs";
 import { approximateMatchIndex, isApproximateMatch, type LookupCell } from "./lookup-math";
@@ -49,7 +40,6 @@ import { tableReadInPlace } from "./drawnArgumentOrder";
 import { readerArgument } from "./chosenArgument";
 import { isLoneFoldExpression } from "../oneValueFolds";
 import { refusedOversizedTable } from "../hugeTableAnswer";
-import { answersValueByGrammar } from "../valueGrammar";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -334,11 +324,11 @@ function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds
 
 const ONE_CELL: RangeBounds = { sheetPrefix: "", startRow: 0, endRow: 0, startCol: 0, endCol: 0 };
 
-/** Whether ROWS or COLUMNS sizes `arg` as the one cell the evaluator read it as, as `LET` binding it would: it answers a
- *  value by its grammar, never a reference, and its one reading ahead drew nothing and is one cell holding no error, so
- *  reading it again answers one cell too. */
+/** Whether ROWS or COLUMNS sizes `arg` as the one cell the evaluator read it as, as `LET` binding it would: its one
+ *  reading ahead drew nothing and reads again alike (`undrawnReadAheadTableOf`: no reference, so it names none), and is
+ *  one cell holding no error, so reading it again answers one cell too. */
 function readsAheadAsOneCell(arg: string, context: FunctionContext): boolean {
-  const [row, ...rows] = (answersValueByGrammar(arg, isPublicBuiltIn) ? context.undrawnReadAheadTableOf?.(arg) : undefined) ?? [];
+  const [row, ...rows] = context.undrawnReadAheadTableOf?.(arg) ?? [];
   return row !== undefined && rows.length === 0 && row.length === 1 && !isSpreadsheetErrorValue(row[0]);
 }
 

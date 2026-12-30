@@ -18,6 +18,7 @@ import type { OperandRead } from "./arrayEvaluation";
 import { blankedLiterals } from "./percentOperator";
 import { blankedWords, holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { mayAnswerUnion } from "./unionReach";
+import { readsAgainAlike } from "./rereadValueText";
 import { callsNothing } from "./valueCallRangeEnd";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
@@ -372,20 +373,20 @@ export const readAheadTableIn =
     return read === undefined || !alone ? undefined : grid(read.value);
   };
 
-/** Whether `text` writes the name of no built-in that may read formula text from cells (a Database function's criteria
- *  cells), whose draws are not counted against the formula's cell. */
-const readsNoFormulaCells = (text: string): boolean =>
-  !namesBeyondSheets(blankedLiterals(text)).some((name) => functionRegistry.isBuiltIn(name) && !keptCall(name.toUpperCase()));
+// The calls a text read again alike may write: those of a permitted LET, a chart's value, a length and a position.
+const REREAD_CALLS: ReadonlySet<string> = new Set([...NUMERIC_CALLS, "LEN", "N", "SPARKLINE", "XMATCH"]);
+
+const isRereadCall = (name: string): boolean => REREAD_CALLS.has(name) && functionRegistry.isBuiltIn(name);
 
 /** The table read ahead for an argument whose reading drew nothing, blank elements kept: only where that text was read
- *  once for the call, no draw was counted and it reads no formula text from cells, where a draw goes uncounted. Its text
- *  answers alike (it was read ahead), so reading it again, here or where another argument writes it alike, answers this
- *  value; a reading that drew may stand only for its own place, as `readAheadTableIn`. */
+ *  once for the call, no draw was counted and `readsAgainAlike` permits it, so reading it again, at its place or where
+ *  another argument writes it alike, answers this value. A reading that drew stands only for its own place
+ *  (`readAheadTableIn`). */
 export const undrawnReadAheadTableIn =
   (reads: ReadonlyMap<string, readonly RangePlaceRead[]>) =>
   (arg: string): CellArray | undefined => {
     const read = soleRead(reads, arg);
-    return read === undefined || read.drew || !readsNoFormulaCells(arg) ? undefined : grid(read.value);
+    return read === undefined || read.drew || !readsAgainAlike(arg, isRereadCall) ? undefined : grid(read.value);
   };
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });
