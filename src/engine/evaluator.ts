@@ -40,6 +40,7 @@ import {
   type FunctionDefinition,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
+import { readsChosenRangeChains } from "./chosenRangeChainReaders";
 import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankElement } from "./blankElement";
 
 // "s": a line break kept in a text literal or quoted sheet name is part of the arguments.
@@ -635,6 +636,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       // The handler is called where the reading returns to (`evaluateNamed`). Only a function that says it may answer a table answers one.
       const handed: FunctionContext = {
         functionName: normalizedFuncName,
+        readsChosenRangeChains: readsChosenRangeChains(normalizedFuncName),
         getCellValue: context.getCellValue,
         getRangeValues: readers.getRangeValues,
         getRangeValuesRaw: readers.getRangeValuesRaw,

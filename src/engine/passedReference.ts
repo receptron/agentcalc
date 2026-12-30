@@ -7,9 +7,14 @@
  * - IFERROR or IFNA of two arguments whose first may answer anew (a draw, a clock read or a function the engine does
  *   not know) or answers a value, never a reference, by its grammar (valueGrammar.ts), and whose second is one plain
  *   cell, where the reader may read it ahead (`readsAnewAhead`) and lifted over no operand that may answer a table: the
- *   first is calculated once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches its one value,
- *   the second when it holds no error; else the error the range end then answers (the call's own error, #NUM! past the
- *   doubles, else #VALUE!), so the first is never calculated again.
+ *   first is read once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches
+ *   its one value, the second when it holds no error; else the error the range end then answers (the call's own error,
+ *   #NUM! past the doubles, else #VALUE!), so the first is never read again. A drawing first that is a pick (an IF,
+ *   IFS, CHOOSE or SWITCH given a count it takes, each of whose arguments is a plain cell, perhaps bracketed, a written
+ *   value, answers a value by its grammar or is a pick) is read, where `readsPicksAhead` holds (the call ends a range
+ *   beside one cell in the cell's own formula as written, nothing glued to it, and nothing else there draws), by deciding its deciding arguments once each, as its
+ *   handler does (choiceOutcome.ts), and reading the argument it picks so: a picked cell the call does not catch is
+ *   passed, one on a sheet the workbook does not have read as its value. Any other first is read as one value.
  * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
  *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told before the first is calculated: where the call
  *   catches the first's one value, the second.
@@ -32,7 +37,10 @@ import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { answersAgree, answersAgreeErrorsIncluded, holdsNoError } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
 import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
-import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
+import { CHOICE_OUTCOMES, iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
+import { wholeCall } from "./heldDecisions";
+import { stripOuterParens } from "./outerParens";
+import { isWrittenValue } from "./writtenValue";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
 import { adjacentCallParts } from "./writtenReferenceChoice";
@@ -57,6 +65,12 @@ export interface PassingReader {
   readsAnewAhead: boolean;
   /** `readsAnewAhead`, and the call stands in no call refused for its argument count, whose arguments are never read. */
   readsValueAhead: boolean;
+  /** `readsValueAhead`, the call ends a range beside one cell in the cell's own formula as written, nothing glued to
+   *  it, and nothing else written there draws, so a drawing pick decided ahead takes its draws in their written turn
+   *  (choiceRanges.ts `decidesPickAhead`). */
+  readsPicksAhead: boolean;
+  /** Whether the choosing function `name` takes `count` arguments, as registered and as IFS takes them in pairs. */
+  takesChoiceArguments: (name: string, count: number) => boolean;
   /** Whether the call `text` is lifted over an operand that may answer a table (registry.ts `liftedOperands`): its
    *  answer is then a table, whose shape one value read ahead does not tell. With `heldValuesAside`, a LET name's held
    *  value that is one value is no such operand. */
@@ -102,16 +116,17 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
   return isPlainReference(second) ? second.trim() : null;
 }
 
-/** For a first argument that may answer anew or answers a value by its grammar, calculated once, and a second that is
- *  one plain cell: that cell, when the call catches the first's one value and the cell holds no error; else the error
- *  code the range end answers. Every answer involved is then one value, so nothing in place of the call loses a table's
- *  shape (the first argument's, as `liftsOverTable` rules out its lift). Null, decided before anything is calculated,
- *  where it may not be read ahead, where the call is lifted over a table, and for a first answering alike that may
- *  answer a reference (`(B2)`, `IF(…)`, `INDEX(…)`): read as a value, the reference it passes would be lost. */
+/** For a first argument that may answer anew or answers a value by its grammar, read once (`readFirst`), and a second
+ *  that is one plain cell: as `uncaughtEnd` where the call does not catch the first's one value; else that second cell
+ *  when it holds no error, else its error code. Every answer involved is then one cell or one value, so nothing in place
+ *  of the call loses a table's shape (the first argument's, as `liftsOverTable` rules out its lift). Null, decided
+ *  before anything is read, where it may not be read ahead, where the call is lifted over a table, and for a first
+ *  answering alike that may answer a reference (`(B2)`, `IF(…)`, `INDEX(…)`): read as a value, the reference it passes
+ *  would be lost. */
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
   if (!readsFirstAhead(name, first, second, reader)) return null;
-  const value = reader.evaluateKeepingTables(first);
-  if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
+  const uncaught = uncaughtEnd(name, readFirst(first, reader));
+  if (uncaught !== null) return uncaught;
   const fallback = reader.evaluateKeepingTables(second);
   return holdsNoError(fallback) ? second.trim() : endErrorCode(fallback);
 }
@@ -125,6 +140,57 @@ function calculatedRangeFallbackPassed(name: string, first: string, second: stri
   if (!holdsNoError(reader.evaluateKeepingTables(second))) return null;
   const value = reader.evaluateKeepingTables(first);
   return value === null || isCellArray(value) || !catches(name, value) ? endErrorCode(value) : second.trim();
+}
+
+/** A catcher's first argument read once: its one value, and the plain cell a pick picked, if it did. */
+interface FirstReading {
+  value: FormulaValue | null;
+  cell?: string;
+}
+
+const PICKING: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
+
+/** `text` as a pick (module header) parts, or null where it is none; read from its text alone. */
+function pickParts(text: string, reader: PassingReader): { name: string; args: string[] } | null {
+  const parts = wholeCall(text);
+  if (parts === null || !PICKING.has(parts.name) || !reader.takesChoiceArguments(parts.name, parts.args.length)) return null;
+  const permitted = (arg: string): boolean =>
+    isPlainCell(stripOuterParens(arg)) || isWrittenValue(arg) || reader.answersValue(arg) || pickParts(arg, reader) !== null;
+  return parts.args.every(permitted) ? parts : null;
+}
+
+/** `text` read once: a plain cell's value and the cell, unless on a missing sheet; a drawing pick by the argument it
+ *  picks; else its value. */
+function readFirst(text: string, reader: PassingReader): FirstReading {
+  const cell = stripOuterParens(text).trim();
+  if (isPlainCell(cell))
+    return reader.namesMissingSheet(cell) ? { value: reader.evaluateKeepingTables(cell) } : { value: reader.evaluateKeepingTables(cell), cell };
+  const parts = reader.answersValue(text) || !reader.readsPicksAhead ? null : pickParts(text, reader);
+  if (parts === null) return { value: reader.evaluateKeepingTables(text) };
+  const decided = decidedPick(parts, reader);
+  return "at" in decided ? readFirst(parts.args[decided.at] ?? "", reader) : { value: decided.value };
+}
+
+/** The argument the pick `parts` answers with, or the one value it answers instead, each deciding argument read once;
+ *  a deciding table is that value, as the whole call would answer one. */
+function decidedPick(parts: { name: string; args: string[] }, reader: PassingReader): { at: number } | { value: FormulaValue | null } {
+  const table: { value?: FormulaValue } = {};
+  const outcome = (CHOICE_OUTCOMES[parts.name] ?? (() => ({ value: VALUE_ERROR })))(parts.args, (at) => {
+    const value = reader.evaluateKeepingTables(parts.args[at] ?? "");
+    if (!isCellArray(value)) return value;
+    table.value ??= value;
+    return VALUE_ERROR;
+  });
+  return table.value === undefined ? outcome : { value: table.value };
+}
+
+/** What the range end answers where the call does not catch the first's one `reading`: the cell a pick picked, else
+ *  the error code it fails with; null where the call catches it. */
+function uncaughtEnd(name: string, reading: FirstReading): string | null {
+  const { value, cell } = reading;
+  if (isCellArray(value)) return endErrorCode(value);
+  if (cell !== undefined) return catches(name, value) ? null : cell;
+  return value !== null && catches(name, value) ? null : endErrorCode(value);
 }
 
 /** Whether the catcher's calculated first argument may be read ahead: as the reader permits for one that answers anew,

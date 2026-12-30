@@ -21,6 +21,7 @@ import type { FormulaValue } from "../../src/engine/types.ts";
 import { A1_B2, A1_C3, B2_A11, GRID, ROWS, answer, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
+import { takesChoiceArguments } from "../../src/engine/answeredReferences.ts";
 
 const LET_MOST_ARGUMENTS = functionRegistry.get("LET")?.maxArgs ?? 0;
 // Each pair is a name and its value; the last argument is the calculation.
@@ -67,6 +68,8 @@ const STUB_READER: PassingReader = {
   answersValue: (text) => answersValueByGrammar(text, (name) => functionRegistry.isBuiltIn(name)),
   readsAnewAhead: true,
   readsValueAhead: true,
+  readsPicksAhead: true,
+  takesChoiceArguments,
   liftsOverTable: () => false,
   // C3:C4 and E8:E9 hold only written values; B2:C3 holds a formula.
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
@@ -186,7 +189,7 @@ describe("directlyPassed with a calculated first argument", () => {
   });
 
   it("passes nothing where the call stands in an argument read only when needed, or is lifted over a table", () => {
-    const heldBack = { ...reader, readsAnewAhead: false, readsValueAhead: false };
+    const heldBack = { ...reader, readsAnewAhead: false, readsValueAhead: false, readsPicksAhead: false };
     const lifted = { ...reader, liftsOverTable: (text: string) => text.includes("RANDARRAY") };
     ["IFERROR(RAND()/0,B2)", "IFNA(RAND()/0,B2)", "IFERROR(RAND(),B2)", "IFERROR(1/0,B2)"].forEach((text) =>
       assert.equal(directlyPassed(text, heldBack), null, text),
@@ -196,7 +199,7 @@ describe("directlyPassed with a calculated first argument", () => {
   });
 
   it("passes nothing for a first answering a value where the call stands in a call refused for its argument count", () => {
-    const refused = { ...reader, readsValueAhead: false };
+    const refused = { ...reader, readsValueAhead: false, readsPicksAhead: false };
     ["IFERROR(1/0,B2)", "IFNA(NA(),B2)", "IFERROR(SQRT(-1),B2)"].forEach((text) => assert.equal(directlyPassed(text, refused), null, text));
     assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", refused), "B2");
   });
@@ -251,7 +254,7 @@ describe("directlyPassed with a fallback of several cells", () => {
   it("reads nothing for a fallback of several cells not admitted as written values, or where the first may not be read ahead", () => {
     const read: string[] = [];
     const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
-    const heldBack = { ...recording, readsAnewAhead: false, readsValueAhead: false };
+    const heldBack = { ...recording, readsAnewAhead: false, readsValueAhead: false, readsPicksAhead: false };
     const lifted = { ...recording, liftsOverTable: () => true };
     assert.equal(directlyPassed("IFERROR(1/0,B2:C3)", recording), null);
     assert.equal(directlyPassed("IFERROR(1/0,Sheet2!C3:C4)", recording), null);
