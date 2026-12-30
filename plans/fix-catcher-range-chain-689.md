@@ -21,7 +21,7 @@ Stated as what is permitted (catcherRangePartner.ts `isCatcherChainFormula`, pur
   and that argument is one chain of ranges: every end a plain cell of this sheet or an IFERROR or IFNA call, its
   bracket touching its name, at least two of them.
 - Each catcher has two arguments: the second a plain cell, the first answering a value by its grammar (valueGrammar.ts)
-  and written only of cells, numbers, operators and calls to RAND, RANDBETWEEN (of two numbers), NOW, TODAY and NA,
+  and written only of cells, numbers, operators and calls to RAND, RANDBETWEEN (of two numbers), NOW, TODAY and NA (the others of no argument),
   read as tokens, with no space inside it (two operands side by side are no value). So no first argument may answer a reference, read a reference call, lift over a table or hand a
   function on.
 - Before a first argument's last draw stand only earlier RAND() calls, signs, brackets and one finite number with its

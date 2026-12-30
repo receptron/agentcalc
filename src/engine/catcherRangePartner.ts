@@ -37,6 +37,8 @@ const PERMITTED_CALL = /^(?:RAND|RANDBETWEEN|NOW|TODAY|NA)$/i;
 const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%", "(", ")", ","]);
 const DRAW_CALL = /RAND\(\)|RANDBETWEEN\(\d+,\d+\)/gi;
 const DRAW_NAME = /^RAND(?:BETWEEN)?$/i;
+// RANDBETWEEN's two numbers are checked with the draws; every other permitted call takes no argument.
+const BETWEEN_NAME = /^RANDBETWEEN$/i;
 // Before the last draw only what cannot fail may stand: a failing operand ends the sum before the draw is taken.
 const UNFAILING_LEAD = /^(?:[\s(+-]|RAND\(\))*(?:NUMBER\s*[-+*/^](?:[\s(+-]|RAND\(\))*)?$/i;
 
@@ -110,7 +112,8 @@ function isPermittedToken(tokens: readonly FormulaToken[], index: number): boole
   if (token.kind === "other") return OPERATORS.has(token.text);
   if (token.kind !== "word") return false;
   const isCall = isOther(tokens[index + 1], "(");
-  return isCall ? PERMITTED_CALL.test(token.text) : CELL_WORD.test(token.text);
+  if (!isCall) return CELL_WORD.test(token.text);
+  return PERMITTED_CALL.test(token.text) && (BETWEEN_NAME.test(token.text) || isOther(tokens[index + 2], ")"));
 }
 
 /** Whether every draw of `first` is RAND() or RANDBETWEEN of two numbers, before the last only earlier RAND() calls,

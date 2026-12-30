@@ -56,13 +56,14 @@ function drawingNothing(formula: string): string {
   return written;
 }
 
-/** What `formula` answers below `ROWS` while NOW answers `CLOCK`, and the calls to RAND, RANDBETWEEN and NOW in the
- *  order made. */
+/** What `formula` answers below `ROWS` while NOW and TODAY answer `CLOCK`, and the calls to RAND, RANDBETWEEN, NOW
+ *  and TODAY in the order made. */
 function tracedCalls(formula: string): { answer: CellValue; calls: string[] } {
   const now = functionRegistry.get("NOW");
   const rand = functionRegistry.get("RAND");
   const between = functionRegistry.get("RANDBETWEEN");
-  assert.ok(now && rand && between);
+  const today = functionRegistry.get("TODAY");
+  assert.ok(now && rand && between && today);
   const calls: string[] = [];
   const traced =
     (name: string, answer: typeof rand.handler): typeof rand.handler =>
@@ -73,11 +74,13 @@ function tracedCalls(formula: string): { answer: CellValue; calls: string[] } {
   functionRegistry.register({ ...now, handler: traced("NOW", () => CLOCK) });
   functionRegistry.register({ ...rand, handler: traced("RAND", rand.handler) });
   functionRegistry.register({ ...between, handler: traced("RANDBETWEEN", between.handler) });
+  functionRegistry.register({ ...today, handler: traced("TODAY", () => CLOCK) });
   try {
     return { answer: shown(valueBelow(ROWS, formula)), calls };
   } finally {
     functionRegistry.register(now);
     functionRegistry.register(between);
+    functionRegistry.register(today);
     functionRegistry.register(rand);
   }
 }
@@ -105,6 +108,10 @@ const REFUSED = [
   "=SUM(IFERROR(RANDBETWEEN(A1,2),A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(RANDBETWEEN(1,2)+RAND(),A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(1E999*RAND(),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(NOW(1),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(TODAY(1),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(NA(NOW()),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND(1)/0,A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(RAND() A1/0,A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(RAND() RAND()/0,A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(RAND() / 0,A1):IFERROR(1/0,A2))",
@@ -272,6 +279,13 @@ describe("the order a permitted chain draws and reads the clock in", () => {
     assert.deepEqual(seen, { answer: { answer: "#VALUE!", calls: ["RAND", "NOW"] }, draws: 1 });
   });
 
+  it("reads TODAY once, before a later draw, and takes several draws in one first argument", () => {
+    const today = withScriptedDraws(SCRIPT, () => tracedCalls("=SUM(IFERROR(TODAY()/0,A1):IFERROR(RAND()/0,A4))"));
+    assert.deepEqual(today, { answer: { answer: 6, calls: ["TODAY", "RAND"] }, draws: 1 });
+    // 0.4 + 0.7/0 fails, so the left end falls back; the third draw, 0.2, then divides by zero.
+    assert.deepEqual(drawn("=SUM(IFERROR(RAND()+RAND()/0,A1):IFERROR(1/(RAND()-0.2),A4))"), { answer: 6, draws: 3 });
+  });
+
   it("takes a RANDBETWEEN draw in its turn", () => {
     const formula = "=SUM(IFERROR(1/(RANDBETWEEN(2,2)-2),A1):IFERROR(RAND()/0,A4))";
     const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
@@ -298,6 +312,7 @@ describe("any other formula", () => {
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND() A1/0,A4))", "#VALUE!", 1],
       ["=SUM(IFERROR(RAND() RAND()/0,A1):IFERROR(RAND()/0,A4))", "#VALUE!", 2],
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4):)", "#VALUE!", 1],
+      ["=SUM(IFERROR(NOW(1),A1):IFERROR(RAND()/0,A4))", "#VALUE!", 0],
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawn(String(formula)), { answer, draws }, String(formula)));
   });
 
@@ -308,6 +323,17 @@ describe("any other formula", () => {
       [[1], ["=A5"], [""], [5]],
       [[1], ["=A4"], [""], [5]],
     ].forEach((rows) => assert.deepEqual(drawn(formula, rows), { answer: "#VALUE!", draws: 1 }, String(rows[1])));
+  });
+
+  it("reads as before where the chain's box is past the cells checked", () => {
+    const rows: StoredCellValue[][] = [
+      ["", 8],
+      ["", ""],
+      ["", ""],
+      ["", ""],
+    ];
+    assert.deepEqual(drawn("=SUM(IFERROR(RAND()/0,B1):IFERROR(RAND()/0,B1024))", rows), { answer: 8, draws: 2 });
+    assert.deepEqual(drawn("=SUM(IFERROR(RAND()/0,B1):IFERROR(RAND()/0,B1025))", rows), { answer: "#VALUE!", draws: 1 });
   });
 
   it("reads as before where a table could spill into the chain's box, without calculating it to find out", () => {
