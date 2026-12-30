@@ -95,6 +95,9 @@ describe("a drawing catcher beside ':' before a drawn choice written after it", 
       ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,5),1)", [LOW, HIGH, LOW], "#VALUE!", 2],
       ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,5),1)", [HIGH, LOW, HIGH], 0, 1],
       ["=COUNTIF(IFERROR(1/(RAND()>0.5),A1):LET(r,RAND(),IF(r<0.5,A3,A4)),1)", [LOW, HIGH, LOW], 0, 0],
+      // Two drawn choices after it, one answering a value, in either order.
+      ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4))+SUM(A1:IF(RAND()<0.5,A2,5))", [LOW, LOW, HIGH], "#VALUE!", 3],
+      ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A2,5))+SUM(A1:IF(RAND()<0.5,A3,A4))", [HIGH, LOW, LOW], 13, 3],
       // In an argument read only when needed.
       ["=XLOOKUP(9,A1:A4,A1:A4,COUNTIF(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4),1))", [HIGH, LOW, HIGH], 1, 2],
       // A fallback that may read the formula's own cell.
