@@ -33,6 +33,20 @@ export const isCellReferenceName = (name: string): boolean => (CELL_LIKE.test(na
 /** Whether `name` is TRUE or FALSE, in any case. */
 export const isLogicalName = (name: string): boolean => LOGICAL.test(name);
 
-/** Whether `name` may be bound: letters, digits, `_` and `.`, starting with a letter or `_`, and not a cell
- *  reference, a logical value, or a call the engine writes. */
-export const isValidName = (name: string): boolean => isNameSpelling(name) && !isCellReferenceName(name) && !isLogicalName(name) && !isEngineName(name);
+/** The form a bound, parameter or defined name is matched in: upper-cased, so `ı1` is matched as `I1`. */
+export const matchedForm = (name: string): string => name.toUpperCase();
+
+/** `reads` widened to a name whose matched form it reads: such a name would stand for every written use of that form. */
+const asMatched =
+  (reads: (name: string) => boolean) =>
+  (name: string): boolean =>
+    reads(name) || reads(matchedForm(name));
+
+/** Whether `name`, as written or as matched, is a cell reference (`A1`, `ı1`), TRUE or FALSE (`falſe`), or an engine call. */
+export const matchesCellReference = asMatched(isCellReferenceName);
+export const matchesLogical = asMatched(isLogicalName);
+export const matchesEngineName = asMatched(isEngineName);
+
+/** Whether `name` may be bound. Permitted: letters, digits, `_` and `.`, starting with a letter or `_`, whose spelling
+ *  neither as written nor as matched is a cell reference, a logical value, or a call the engine writes. */
+export const isValidName = (name: string): boolean => isNameSpelling(name) && !matchesCellReference(name) && !matchesLogical(name) && !matchesEngineName(name);
