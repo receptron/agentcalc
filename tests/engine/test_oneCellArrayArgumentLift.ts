@@ -273,12 +273,15 @@ function criterionAndDatabase({ criterion, caller, draws = CONSTANT_DRAWS, names
 const DSUM_CALL = "=DSUM(A1:A3,1,B1:B2)";
 
 describe("a database criterion replayed per record (#979)", () => {
-  it("decides by the criterion's own formula, not the calling cell's", () => {
+  it("replays a criterion as it always did, whatever the calling cell holds", () => {
     const lifted = "=SUM(SEQUENCE({2}))=1";
     const drawing = "=SUM(ABS(SEQUENCE({2},1,RAND())+0))>1";
     const answered = (criterion: string, caller: string): { answer: CellValue[]; draws: number } => criterionAndDatabase({ criterion, caller });
-    assert.deepEqual(answered(lifted, DSUM_CALL), { answer: [true, 5, ""], draws: 0 });
-    assert.deepEqual(answered(lifted, `${DSUM_CALL}+0*RAND()`), { answer: [true, 5, ""], draws: 1 });
+    assert.deepEqual(answered(lifted, DSUM_CALL), { answer: [true, 0, ""], draws: 0 });
+    assert.deepEqual(answered(lifted, `${DSUM_CALL}+0*RAND()`), { answer: [true, 0, ""], draws: 1 });
+    ['=SUM(SEQUENCE({2}))+0*LEN("a")=1', "=SUM(SEQUENCE({2}))+0*A$2=1", "=SUM(SEQUENCE({2}))+0*$A$2=1"].forEach((criterion) =>
+      assert.deepEqual(answered(criterion, DSUM_CALL), { answer: [true, 0, ""], draws: 0 }, criterion),
+    );
     assert.deepEqual(answered(drawing, DSUM_CALL), { answer: [true, 5, ""], draws: 3 });
     assert.deepEqual(answered(drawing, `${DSUM_CALL}+0*RAND()`), { answer: [true, 5, ""], draws: 4 });
   });
@@ -294,5 +297,13 @@ describe("a database criterion replayed per record (#979)", () => {
       criterionAndDatabase({ criterion, caller: DSUM_CALL, names: [{ name: "Tax", refersTo }] });
     assert.deepEqual(named("=SUM(SEQUENCE({2}))+Tax=3", "=0"), { answer: [true, 5, ""], draws: 0 });
     assert.deepEqual(named("=SUM(ABS(SEQUENCE({2},1,Tax)+0))>1", "=RAND()"), { answer: [true, 5, ""], draws: 3 });
+    const offGrid = [
+      { name: "XFE1", refersTo: "=RAND()" },
+      { name: "XFE2", refersTo: "=RAND()" },
+    ];
+    assert.deepEqual(criterionAndDatabase({ criterion: "=SUM(ABS(SEQUENCE({2},1,XFE1)+0))>1", caller: DSUM_CALL, names: offGrid }), {
+      answer: [true, 5, ""],
+      draws: 3,
+    });
   });
 });

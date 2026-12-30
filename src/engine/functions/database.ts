@@ -93,7 +93,7 @@ function computedTest(formula: string, cell: CriteriaCell, criteriaArg: string, 
   const key = criteriaCellKey(criteriaCellRef(criteriaArg, cell.row, cell.column) ?? "", context);
   const calculate = (index: number): boolean => {
     const shifted = shiftRelativeRows(stripFormulaPrefix(formula), index, sheetPrefix);
-    const replayed = beginReplayedFormula([stripFormulaPrefix(formula), shifted]);
+    const replayed = beginReplayedFormula();
     try {
       return computedAnswerPasses(context.evaluateFormula(shifted));
     } finally {

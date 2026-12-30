@@ -38,26 +38,20 @@ const answersAlikeThroughout = (text: string): boolean =>
 
 const REFUSED: CellFormulas = { written: [null], permits: false };
 
-// A name standing alone, neither called, a cell, a sheet nor a logical: possibly a defined name the replay writes in later.
-const BARE_NAME = /(?<![\p{L}\p{N}_.$\\])[\p{L}_\\][\p{L}\p{N}_.]*(?![\p{L}\p{N}_.(!])/gu;
-const CELL_OR_LOGICAL = /^(?:[A-Z]{1,3}\d+|TRUE|FALSE)$/i;
-
-const namesBareName = (text: string): boolean => (blankedLiterals(text).match(BARE_NAME) ?? []).some((name) => !CELL_OR_LOGICAL.test(name.replace(/\$/g, "")));
-
 /** The cell formula open where another cell's formula is evaluated in its place, restored by `endReplayedFormula`. */
 export interface ReplayedFormula {
   readonly depth: number;
   readonly caller: CellFormulas;
 }
 
-/** Begins evaluating another cell's formula, written as and standing as `written`, in place of the cell formula now open
- *  (a database criterion replayed per record): it decides by its own texts, refusing any that names a bare name. End it
- *  with `endReplayedFormula` in a finally; begun and ended around the read, so a chain of cells holds no more stack. */
-export function beginReplayedFormula(written: readonly string[]): ReplayedFormula | null {
+/** Begins evaluating another cell's formula in place of the cell formula now open (a database criterion replayed per
+ *  record), refused the one-cell lift: whether its text reaches a draw only after names are written in is not known here.
+ *  End it with `endReplayedFormula` in a finally; begun and ended around the read, so a chain of cells holds no more stack. */
+export function beginReplayedFormula(): ReplayedFormula | null {
   const depth = cellFormulaDepth() - 1;
   if (depth < 0) return null;
   const caller = cellsByDepth[depth] ?? REFUSED;
-  cellsByDepth[depth] = written.some(namesBareName) ? REFUSED : { written };
+  cellsByDepth[depth] = REFUSED;
   return { depth, caller };
 }
 

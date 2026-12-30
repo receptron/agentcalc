@@ -27,9 +27,9 @@ Permitted only in a cell formula that, as written and as evaluated, calls only b
 (`evaluatesAlike`) and names no drawing, sampling, clock or database function anywhere, called, handed on as a callback, or
 seeded (`oneCellLiftPermitted.ts`). The decision is the whole cell formula's, at its depth among the cells under
 evaluation, so a rewrite or a draw-free child cannot escape it. A cell formula naming a database function reads as
-on main too, since the function evaluates its criteria cells' formulas again per record. That replay decides by the
-criterion's own texts in place of the calling cell's (`beginReplayedFormula`), refusing a criterion naming a bare
-name, which the replay may write a defined name in for. A cell formula with a defined name or a table written
+on main too, since the function evaluates its criteria cells' formulas again per record. Inside that replay the rule never applies (`beginReplayedFormula`), so the criterion reads exactly as on main: whether
+its text reaches a draw only once names are written in is not known there. A criterion cell that lifts on its own may
+then answer differently from its replay, as main's criterion cell and replay already can. A cell formula with a defined name or a table written
 in, or any formula outside a cell, reads exactly as on main, spill and draws included. Telling a table an operand
 spilled on main from a one-cell table a call answers takes the draws a second reading would take, so that case fails
 closed (#1003).
@@ -56,6 +56,8 @@ refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 
 - A call holding a draw, sample or clock read answers its whole answer over a one-cell array, as on main, where Excel
   and its LET form answer one cell (`ABS(SEQUENCE({2},1,RAND())+0)`, `SEQUENCE(ABS(RANDARRAY(1,1,2,2,TRUE)+0))`): #1003.
+- A database criterion replayed per record never lifts, so a criterion cell lifted on its own (`=SUM(SEQUENCE({2}))=1`,
+  TRUE) still fails its replay, as on main (`DSUM` 0).
 - An unused failing fallback (`IFERROR({2},SORT(1/0))`) loses the successful deciding array, as on main (#1003).
 
 - An error constant: `SEQUENCE(IFERROR({#N/A},2))` answers one cell, where binding `{#N/A}` by LET and catching it
