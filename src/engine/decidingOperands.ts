@@ -8,7 +8,9 @@ import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
 import type { ArrayOperand } from "./arrayExpression";
 import { isCellArray } from "./cellArray";
-import { hasLiteralArgumentsOnly } from "./literalArgumentsCall";
+import { hasLiteralArgumentsOnly, isLiftedOverNothing, type ScalarCalls } from "./literalArgumentsCall";
+import { CALL_NAMES, isPublicBuiltIn } from "./registry";
+import { keepsOperand } from "./computedRangeReads";
 import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
 
 /** An operand a decision calculated: where it is written in the choice, its text, and its value. */
@@ -28,10 +30,15 @@ interface Deciding {
 
 const deciding: Deciding[] = [];
 
+const SCALAR_CALLS: ScalarCalls = { permits: isPublicBuiltIn, answersTable: CALL_NAMES.answersTable };
+
 /** Whether `value`, a call's, may be handed to that call taken element by element: a table of more than one cell, read
- *  alike whether a one-cell table's shape is kept or not, or a one-cell table of a call lifted over nothing. */
+ *  alike whether a one-cell table's shape is kept or not, or a one-cell table of a call lifted over nothing: written with
+ *  literals only, or with built-in calls answering no table that name no chart or workbook-reading function (`keepsOperand`). */
 const isHandedTable = (value: FormulaValue, call: string): boolean =>
-  isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1 || hasLiteralArgumentsOnly(call));
+  isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1 || isOneCellHanded(call));
+
+const isOneCellHanded = (call: string): boolean => hasLiteralArgumentsOnly(call) || (isLiftedOverNothing(call, SCALAR_CALLS) && keepsOperand(call));
 
 /** A choice being decided: the cell it is decided for, where each of its arguments starts in it, where what its deciding
  *  arguments calculate is noted, and the whole call an argument is, if any. */

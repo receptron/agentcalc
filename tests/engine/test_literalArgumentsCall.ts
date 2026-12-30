@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { hasLiteralArgumentsOnly } from "../../src/engine/literalArgumentsCall.ts";
+import { hasLiteralArgumentsOnly, isLiftedOverNothing, type ScalarCalls } from "../../src/engine/literalArgumentsCall.ts";
+import { CALL_NAMES, isPublicBuiltIn } from "../../src/engine/registry.ts";
+import "../../src/engine/functions/index.ts";
 import { internalLiterals } from "../../src/engine/stringLiterals.ts";
 
 describe("hasLiteralArgumentsOnly", () => {
@@ -30,5 +32,65 @@ describe("hasLiteralArgumentsOnly", () => {
       "SEQUENCE(1.2.3)",
       `SEQUENCE(${"9".repeat(5000)}x)`,
     ].forEach((text) => assert.equal(hasLiteralArgumentsOnly(text), false, text));
+  });
+});
+
+const SCALAR_CALLS: ScalarCalls = { permits: isPublicBuiltIn, answersTable: CALL_NAMES.answersTable };
+
+describe("isLiftedOverNothing", () => {
+  it("is a call of literals, operators, brackets and built-in calls answering no table", () => {
+    [
+      "SORT(RAND())",
+      "SORT(RAND()*2)",
+      "SEQUENCE(1,1,RAND())",
+      "RANDARRAY(1,1,0,RANDBETWEEN(1,9))",
+      "SORT(ABS(-2))",
+      "SORT(-(RAND()+1)%)",
+      "SORT(RAND()>0.5)",
+      "SEQUENCE(1)",
+      "RANDARRAY()",
+      " SORT(TRUE) ",
+      "SORT(IF(TRUE,2))",
+      "TRANSPOSE(SUM(1,2))",
+    ].forEach((call) => assert.equal(isLiftedOverNothing(call, SCALAR_CALLS), true, call));
+  });
+  it("is no call with a reference, name, array, text, error, space, union or call that may answer a table", () => {
+    [
+      "SORT(RAND()+A1)",
+      "SORT(x)",
+      "SORT({1})",
+      'SORT(RAND()&"")',
+      "SORT(#N/A)",
+      "SORT(RAND() *2)",
+      "SORT((1,2))",
+      "SORT(SORT(RAND()))",
+      "SORT(SEQUENCE(1))",
+      "SORT(A1:A2)",
+      "SORT(Sheet1!A1)",
+      "SORT(@RAND())",
+      "SORT(RAND()#)",
+      "SORT(MYFN(1))",
+      "SORT(RAND ())",
+      "SORT(RAND())+0",
+      "(SORT(RAND()))",
+      "SORT(RAND()",
+      "SORT(1))",
+      "SORT(1;2)",
+      "1",
+      "",
+    ].forEach((text) => assert.equal(isLiftedOverNothing(text, SCALAR_CALLS), false, text));
+  });
+  it("asks the injected permission and table test of every call, the whole call's table test aside", () => {
+    const asked: string[] = [];
+    const calls: ScalarCalls = { permits: (name) => name !== "NO", answersTable: (name, call) => asked.push(call) > 0 && name === "T" };
+    assert.equal(isLiftedOverNothing("T(F(1),G(H(2)))", calls), true);
+    assert.deepEqual(asked, ["F(1)", "G(H(2))", "H(2)"]);
+    assert.equal(isLiftedOverNothing("F(T(1))", calls), false);
+    assert.equal(isLiftedOverNothing("F(NO(1))", calls), false);
+    assert.equal(isLiftedOverNothing("NO(1)", calls), false);
+  });
+  it("walks a long expression without overflowing", () => {
+    assert.equal(isLiftedOverNothing(`SORT(${Array.from({ length: 4000 }, () => "RAND()").join("+")})`, SCALAR_CALLS), true);
+    assert.equal(isLiftedOverNothing(`SORT(${"(".repeat(3000)}1${")".repeat(3000)})`, SCALAR_CALLS), true);
   });
 });
