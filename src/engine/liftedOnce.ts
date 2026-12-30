@@ -23,7 +23,6 @@ const CHOICE_END_READING: ChoiceEndReading = {
     const definition = functionRegistry.get(name);
     return definition !== undefined && takesArgumentCount(definition, count) && takesOwnCount(name, count);
   },
-  answersAlike: answersAlikeOnce,
 };
 
 /** Whether the call `call`, the cell's whole formula `rootFormula` (`standsAsWholeFormula`), reads its arguments itself
