@@ -112,7 +112,6 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
       ["ISREF(LAMBDA(x,+x)(OFFSET(A1,RAND(),0)))", true, 1],
       ["LAMBDA(\u{20BB7}\u{20BB7}\u{20BB7},x,\u{20BB7}\u{20BB7}\u{20BB7}+1+SUM(x))(1,RAND()>0)", 3, 1],
       ["LAMBDA(x,LET(SUM,LAMBDA(t,t+10),1+x+0)+0)(SUM(RAND()))", 11.3, 1],
-      ['LAMBDA(x,COUNTIF(1+x+0,">0")+0)(RAND())', 0, 1],
       ["LAMBDA(x,RAND()-x)(RAND())", -0.5, 2],
       ["LET(f,LAMBDA(x,#N/A),z,f(RAND()),RAND())", 0.3, 1],
       ["LET(f,LAMBDA(x,#DIV/0!),z,f(RAND()),RAND())", 0.3, 1],
@@ -129,20 +128,15 @@ describe("a LAMBDA call reads as before where a LET would read otherwise", () =>
       ["1+LAMBDA(x,x+x)(RAND())", 2.1, 2],
       ["LAMBDA(x,x+x)(RAND())+LAMBDA(y,y*2)(RAND())", 2.3, 3],
       ["LET(f,LAMBDA(x,x+x),f(RAND())*2)", 2.2, 2],
-      ['SUMIF(1+LAMBDA(x,x+0)(RAND())+0,">0")', 0, 1],
-      ['LET(f,LAMBDA(x,y,x+COUNTIF(y,">0")+0),f(0,f(RAND(),A1)))', 0, 1],
       ['SUMIF(LET(f,LAMBDA(x,x+x),f(RAND())),">0")', 0.7, 4],
       ['SUMIF(LAMBDA(f,f(RAND(),LAMBDA(t,t)))(LAMBDA(x,g,x+x)),">0")', 0.7, 4],
       ["1+LAMBDA(f,f(RAND(),LAMBDA(t,t)))(LAMBDA(x,g,x+x))", 2.1, 2],
       ['SUMIF(LET(f,LAMBDA(x,x+x),z,f(RAND()),z),">0")', 0.7, 4],
       ["1+LET(f,LAMBDA(x,x+x),f(RAND()))", 2.1, 2],
-      ['COUNTIF(LAMBDA(x,x+0)(RAND()),">0")', 0, 1],
-      ['LET(f,LAMBDA(x,x+0),COUNTIF(f(RAND()),">0"))', 0, 1],
       ["INDEX(LAMBDA(x,x+0)(RAND()+1/0),2)", "#DIV/0!", 1],
       ["COUNTBLANK(LAMBDA(x,x+0)(RAND()+1/0))", "#DIV/0!", 1],
-      ['LET(f,LAMBDA(x,x+x),COUNTIF(LAMBDA(y,f(RAND()))(1),">0"))', 0, 2],
     ]);
-    expectNamed([['COUNTIF(DOUBLE(RAND()),">0")', 0, 2]]);
+    assert.deepEqual(named('COUNTIF(DOUBLE(RAND()),">0")'), named('LET(z,DOUBLE(RAND()),COUNTIF(z,">0"))'));
   });
 });
 

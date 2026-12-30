@@ -13,7 +13,7 @@ import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefus
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { closingBrackets } from "./referenceCalls";
 import { choosesCallables } from "./functionValues";
-import { categoryOf, functionRegistry, handedArguments, isFunctionValueName } from "./registry";
+import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { letBoundParts } from "./letBoundParts";
 import { writesUnion } from "./unionArguments";
@@ -24,6 +24,7 @@ import { isValueOnlyHelper } from "./valueOnlyHelper";
 import { mayAnswerReference } from "./aggregateArguments";
 import { isSoleReference } from "./spillCandidate";
 import { writesOnlyPermittedTokens } from "./permittedTokens";
+import { isValueCategoryCall } from "./valueCategories";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -257,22 +258,12 @@ export function isBoundValue(arg: string): boolean {
   const scanned = blankedLiterals(text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length)));
   if (deepestBracket(scanned) > MAX_BRACKET_DEPTH || !drawingDrawsOnlyAsWritten(text)) return false;
   const parts = letBoundParts(text);
-  if (!writesOnlyPermittedTokens(scanned, { call: isValueOnlyCall, localNames: parts !== null })) return false;
+  if (!writesOnlyPermittedTokens(scanned, { call: isValueCategoryCall, localNames: parts !== null })) return false;
   return parts === null ? readsNoCell(text) : !writesUnion(text) && parts.every(readsNoCell);
 }
 
-// The categories of built-ins that calculate from the values they are handed alone. Information (CELL, INFO, ISREF, …),
-// Lookup & Reference, Database and uncategorised functions may read a cell they are not handed, so they are turned away.
-const VALUE_CATEGORIES: ReadonlySet<string> = new Set(["Mathematical", "Text", "Logical", "Statistical", "Engineering", "Financial", "Date & Time"]);
-
-/** Whether `name` is a built-in in `VALUE_CATEGORIES`. */
-function isValueOnlyCall(name: string): boolean {
-  const definition = functionRegistry.isBuiltIn(name) ? functionRegistry.get(name.toUpperCase()) : undefined;
-  return definition !== undefined && VALUE_CATEGORIES.has(categoryOf(definition));
-}
-
-/** Whether a written name is a logical word or a call of a built-in in `VALUE_CATEGORIES`, and no reference. */
-const namesValueOnly = (written: WrittenName): boolean => namesNoReference(written) && (written.callOpen === -1 || isValueOnlyCall(written.name));
+/** Whether a written name is a logical word or a call `isValueCategoryCall` permits, and no reference. */
+const namesValueOnly = (written: WrittenName): boolean => namesNoReference(written) && (written.callOpen === -1 || isValueCategoryCall(written.name));
 
 /** Whether `text` can answer only a value and every name it writes is one `namesValueOnly` permits: it reads no cell,
  *  so calculating it ahead of the call's other readings decides no spill and no other cell's answer. */

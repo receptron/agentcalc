@@ -9,7 +9,7 @@ const permits = (text: string, localNames = false): boolean =>
 
 describe("writesOnlyPermittedTokens", () => {
   it("permits calls, logical words, numbers, strings and operators", () => {
-    ["", " ", 'IF(TRUE,"2")', 'ABS(-1.5)&""', "NOT(false)", "{1;2}*3", "1+2^3%", 'UPPER("a B2 $x [y]")', "GCD(1,)"].forEach((text) =>
+    ["", " ", 'IF(TRUE,"2")', 'ABS(-1.5)&""', "NOT(false)", "{1;2}*3", "1+2^3%", 'UPPER("a B2 $x [y]")', "GCD(1,)", "1E5", "3e-8", "1.5E+21"].forEach((text) =>
       assert.equal(permits(text), true, text),
     );
   });
@@ -24,8 +24,26 @@ describe("writesOnlyPermittedTokens", () => {
   });
 
   it("turns away a fragment the name scan skips, a reference sign or an unknown character", () => {
-    ["A1", "1B2", "1.B2", "1$B$2", ".1B2", ".B2", "$$B2", "TRUE$B2", "[B2]", "1E5", "1.", "S!A1", "A1:A2", "B2#", "@x", "'S'", "\u{20BB7}(1)"].forEach((text) =>
-      assert.equal(permits(text, true), false, text),
-    );
+    [
+      "A1",
+      "1B2",
+      "1.B2",
+      "1$B$2",
+      ".1B2",
+      ".B2",
+      "$$B2",
+      "TRUE$B2",
+      "[B2]",
+      "1.",
+      "1E5B2",
+      "1E",
+      "3e-8x",
+      "S!A1",
+      "A1:A2",
+      "B2#",
+      "@x",
+      "'S'",
+      "\u{20BB7}(1)",
+    ].forEach((text) => assert.equal(permits(text, true), false, text));
   });
 });
