@@ -27,9 +27,10 @@ import { randomCallsMade } from "../randomCalls";
 import { CHOICE_OUTCOMES } from "../choiceOutcome";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
+import type { EvaluatorContext } from "../evaluatorContext";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
-import { answersAlikeReadAhead, closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { answersAlikeReadAhead, closingBracket, indexCallReference, ownFormula, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
@@ -230,12 +231,20 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
 export const chainReadingFor = (arg: string, context: FunctionContext): FunctionContext =>
   context.readsChosenRangeChains === true && !answersAlikeEachTime(arg) ? { ...context, readsChosenRangeChains: false } : context;
 
-/** Whether the cell's whole formula as handed to the evaluator answers alike each time: a draw anywhere in it, even in a
- *  sibling argument, lifts the calls around it and decides each choice again, so only a formula with none reads a chain. */
-const cellFormulaAnswersAlike = (context: FunctionContext): boolean => {
-  const cellFormula = context.evaluatorContext?.rootFormula;
-  return cellFormula !== undefined && answersAlikeEachTime(cellFormula);
-};
+const CELL_FORMULA_ALIKE = new WeakMap<EvaluatorContext, boolean>();
+
+/** Whether the cell's own formula as written answers alike each time: a draw anywhere in it, even in a sibling argument,
+ *  lifts the calls around it and decides each choice again. Read from the cell, not the evaluator's root text, so a
+ *  reader evaluated in a nested context decides as the outermost one does. */
+function cellFormulaAnswersAlike(evaluator: EvaluatorContext | undefined): boolean {
+  if (evaluator === undefined) return false;
+  const known = CELL_FORMULA_ALIKE.get(evaluator);
+  if (known !== undefined) return known;
+  const cellFormula = ownFormula(evaluator);
+  const alike = cellFormula.trim() !== "" && answersAlikeEachTime(cellFormula);
+  CELL_FORMULA_ALIKE.set(evaluator, alike);
+  return alike;
+}
 
 /** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
  *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a permitted
@@ -243,8 +252,8 @@ const cellFormulaAnswersAlike = (context: FunctionContext): boolean => {
  *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
 export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const reading = chosenOf(arg, context);
-  if (reading?.kind !== "argument" || context.readsChosenRangeChains !== true || !answersAlikeEachTime(arg)) return reading;
-  if (!cellFormulaAnswersAlike(context)) return reading;
+  if (reading?.kind !== "argument" || context.readsChosenRangeChains !== true || !reading.text.includes(":")) return reading;
+  if (!answersAlikeEachTime(arg) || !cellFormulaAnswersAlike(context.evaluatorContext)) return reading;
   // A context built from an evaluator's (a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
   const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));

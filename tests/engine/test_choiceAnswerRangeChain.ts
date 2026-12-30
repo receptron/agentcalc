@@ -186,13 +186,30 @@ describe("a chosen range chain in a formula that draws anywhere", () => {
     assert.deepEqual(counted("=SUM(RAND(),IF(TRUE,A1:IFERROR(A3,A3),1))"), { answer: "#VALUE!", draws: 1 });
   });
 
-  // A defined name written in leaves no formula as written to scan, so nothing in it is read as a chain.
-  it("reads the chain as on main in a formula with a defined name written in", () => {
+  // A defined name may draw, and the cell's formula scan reads no name as plain unless it is a cell, sheet or bound name.
+  it("reads the chain as on main in a formula using a defined name", () => {
     const named = "=SUM(D,IF(TRUE,A1:IFERROR(A3,A3),1))";
     assert.deepEqual(
       withScriptedDraws([0.2, 0.8], () => belowWithName(named, "=RAND()")),
       { answer: "#VALUE!", draws: 1 },
     );
     assert.equal(belowWithName(named, "=1"), "#VALUE!");
+  });
+});
+
+describe("chosen range chains read by aggregates nested in one another", () => {
+  const C = "IF(TRUE,A1:IFERROR(A3,A3),1)";
+  const W = "IF(TRUE,A1:A3,1)";
+  // A nested aggregate is evaluated in a context of its own, and decides from the same cell formula as the outer one.
+  it("answers as the written ranges at every level", () => {
+    const pairs: [string, string][] = [
+      [`=COUNT(${C},IF(COUNT(${C}),NA(),1))`, `=COUNT(${W},IF(COUNT(${W}),NA(),1))`],
+      [`=SUM(${C},COUNT(${C}))`, `=SUM(${W},COUNT(${W}))`],
+      [`=SUM(COUNT(${C}),${C})`, `=SUM(COUNT(${W}),${W})`],
+      [`=IF(COUNT(${C})>0,SUM(${C}),0)`, `=IF(COUNT(${W})>0,SUM(${W}),0)`],
+    ];
+    expectWritten(ROWS, pairs);
+    expectWritten([[1], [""], [""]], pairs.slice(0, 1));
+    expectWritten([[1], ["x"], ["y"]], pairs.slice(0, 1));
   });
 });

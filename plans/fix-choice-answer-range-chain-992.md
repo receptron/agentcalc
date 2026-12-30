@@ -35,9 +35,11 @@ sampling or clock name anywhere outside its literals (`writesDrawingName`), and 
 not call than a logical, or a cell, a sheet, a number or a LET- or LAMBDA-bound name that no function answers to
 (`writesOnlyPlainNames`: a function handed by name may answer anew, however it is spelled or bound), decided once on the whole
 argument the reader was handed and kept for every choice inside it (`chainReadingFor`) (`aggregateChosenOf`, chosenArgument.ts).
-The cell's whole formula as handed to the evaluator (`rootFormula`) must answer alike each time by the same scans
-(`cellFormulaAnswersAlike`): a formula with a draw, a sampler or the clock anywhere, a sibling argument included, or
-with a defined name written in (no formula as written to scan), reads every chain as on main.
+The cell's own formula as written must answer alike each time by the same scans (`cellFormulaAnswersAlike`): a formula
+with a draw, a sampler or the clock anywhere, a sibling argument included, or with a defined name (not a plain name),
+reads every chain as on main. It is read from the cell (`ownFormula`), not the evaluator's root text, because a reader
+evaluated in a nested context has no root text and must decide as the outermost reader does
+(`COUNT(C,IF(COUNT(C),NA(),1))`); the decision is kept per evaluator context, so a call scans the formula once.
 The evaluator marks the context of a permitted function it calls (`readsChosenRangeChains`); a function handing its
 context to another (SUBTOTAL, AGGREGATE) keeps its own mark. `chosenOf` itself, and so every probe of an argument
 ahead of its call (`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.
