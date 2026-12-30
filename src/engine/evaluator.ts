@@ -98,6 +98,7 @@ import { drawsOrSamples, isDrawnTable } from "./drawnTable";
 import { isDrawingOffsetCall } from "./drawingOffsetBase";
 import { releaseHoldings, shapedValueOf, withHoldingScope, withReferenceHoldings, type Holdings } from "./functions/let-lambda";
 import { heldOccurrences, writtenAs } from "./filterOccurrences";
+import { drawnEndReference, withRangeChainsRead } from "./rangeChainReference";
 import { withOccurrencesHeld } from "./occurrencesHeld";
 import {
   computedRangeError,
@@ -170,12 +171,13 @@ const rangeValueFailure = (expr: string, rangeAt: number, context: EvaluatorCont
 
 /** The reference a call standing as a range operand answers (`OFFSET(B2,0,0)`, `INDEX(A1:C3,2,2)`, `IF(1,B2)`), or
  *  null when it answers none: there the call is that reference, as in Excel, not its cell's value. */
-function calledReference(call: string, context: EvaluatorContext): string | null {
+function calledReference(call: string, context: EvaluatorContext, chosenBy: "written" | "choice" = "written"): string | null {
   const chosen = chosenAnswer(call, (text) => formulaCaught(text, context), answersUnion);
-  if (chosen !== null && chosen.trim() !== call.trim()) return isSoleReference(chosen) ? chosen.trim() : calledReference(chosen, context);
+  if (chosen !== null && chosen.trim() !== call.trim()) return isSoleReference(chosen) ? chosen.trim() : calledReference(chosen, context, "choice");
   const resolved = resolveReferenceCalls(call, context);
   if (resolved !== call && isSoleReference(resolved)) return resolved;
-  return indexCallReference(call, context, "area");
+  // Only a written end is a range chain's (rangeChainCallEnds.ts); a choice's pick reads as before.
+  return (chosenBy === "written" ? drawnEndReference(call, context) : null) ?? indexCallReference(call, context, "area");
 }
 
 /** `arg` with the one INDEX call ending its range (`soleIndexEnd`) written as the reference it picks, read where the
@@ -587,7 +589,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         throw refusal;
       }
       const handedArgs = handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func);
-      const args = callArgumentsAsReferences(normalizedFuncName, handedArgs, context);
+      const args = withRangeChainsRead(normalizedFuncName, callArgumentsAsReferences(normalizedFuncName, handedArgs, context), context);
 
       // Validate argument count
       if (func.minArgs !== undefined && args.length < func.minArgs) {

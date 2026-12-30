@@ -9,7 +9,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { failsAsLookupArray } from "../../src/engine/functions/lookupArrayError.ts";
-import { spreadsheetError, type SpreadsheetErrorCode } from "../../src/engine/spreadsheet-errors.ts";
+import { REF_ERROR, spreadsheetError, type SpreadsheetErrorCode } from "../../src/engine/spreadsheet-errors.ts";
 import { xlookupChosenArgument } from "../../src/engine/functions/xlookup.ts";
 import type { FunctionContext } from "../../src/engine/registry.ts";
 
@@ -30,7 +30,7 @@ const FAILING_LOOKUPS = [
   "IFS(TRUE,#DIV/0!)",
 ];
 const APPROXIMATE_FAILING = ["SEQUENCE(-1)", "{#N/A}", "IF(TRUE,#VALUE!)"];
-const READERS = ["SUM(%s)", "AVERAGE(%s)", "MAX(%s)", "COUNT(%s)", "LET(v,%s,SUM(v))"];
+const READERS = ["SUM(%s)", "AVERAGE(%s)", "MAX(%s)", "LET(v,%s,SUM(v))"];
 
 const lookup = (array: string): string => `XLOOKUP(1,${array},S!B1,9)`;
 
@@ -40,6 +40,10 @@ const answersAsAlone = (call: (array: string) => string, arrays: readonly string
     const alone = answer(`=${call(array)}`);
     assert.match(String(alone), /^#/, array);
     READERS.forEach((reader) => assert.equal(answer(`=${reader.replace("%s", call(array))}`), alone, `${reader} ${call(array)}`));
+    // COUNT passes over an error, so it reads the call as its error written alone (0, where the fallback counts 1); a
+    // thrown #REF! fails it whole, as a missing sheet's may.
+    const counted = alone === REF_ERROR.code ? alone : answer(`=COUNT(${String(alone)})`);
+    assert.equal(answer(`=COUNT(${call(array)})`), counted, `COUNT ${call(array)}`);
   });
 
 describe("an aggregate reading XLOOKUP over a lookup array that fails", () => {
