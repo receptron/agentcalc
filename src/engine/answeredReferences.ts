@@ -21,6 +21,7 @@ import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
+import { takesOwnCount } from "./heldDecisions";
 import { isFormulaError } from "./formulaError";
 import type { PassingReader } from "./passedReference";
 import { withSplicedReferencesOnSheets, type TextSpan } from "./rangeOperandBrackets";
@@ -186,10 +187,16 @@ function takesLetArguments(count: number): boolean {
   return definition !== undefined && takesArgumentCount(definition, count);
 }
 
+/** Whether the choosing function `name` takes `count` arguments, as it is registered and as IFS takes them in pairs. */
+function takesChoiceArguments(name: string, count: number): boolean {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesArgumentCount(definition, count) && takesOwnCount(name, count);
+}
+
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
 const passingReader = (
   context: EvaluatorContext,
-  ahead: { anew: boolean; value: boolean; lets: boolean },
+  ahead: { anew: boolean; value: boolean; picks: boolean; lets: boolean },
   holdsWrittenValues: (text: string) => boolean,
 ): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
@@ -200,6 +207,8 @@ const passingReader = (
   answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
   readsAnewAhead: ahead.anew,
   readsValueAhead: ahead.value,
+  readsPicksAhead: ahead.picks,
+  takesChoiceArguments,
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
@@ -324,7 +333,17 @@ function slicedArgument(name: string, place: number, arg: string, context: Evalu
   return readsArgumentWhenNeeded(name, place) ? null : slicedReferenceBy(arg, context);
 }
 
-export { blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, callArgumentsAsReferences, handingArguments, passingReader, referencedOperands };
+export {
+  blankAnswerFor,
+  blankChosenBy,
+  boundReferenceOf,
+  calledReferenceOf,
+  callArgumentsAsReferences,
+  handingArguments,
+  passingReader,
+  referencedOperands,
+  takesChoiceArguments,
+};
 
 // Names a catching cell may not write anywhere, called or not: a binding may stand for a built-in whose arguments the
 // alike reading takes as unread, and a draw or sampler may run where an enclosing call is refused only after lifting.
