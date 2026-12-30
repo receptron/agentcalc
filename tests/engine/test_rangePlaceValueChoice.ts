@@ -71,15 +71,13 @@ const CALLS = [
 const ANSWERS = ["1", "-2.5", "0"];
 const CONDITIONS = [`${COUNTED_LENGTH}=0`, `${COUNTED_LENGTH}=1`];
 
-/** Every choice of each kind over the conditions and two different answers; a nested choice is left out, as the
- *  argument handing still probes it. */
+/** Every IF and CHOOSE over the conditions and two different answers; an IFS, a SWITCH and a nested choice decide by
+ *  several deciders and are read as before. */
 const CHOICES = CONDITIONS.flatMap((condition) =>
   ANSWERS.flatMap((first) =>
     ANSWERS.filter((second) => second !== first).flatMap((second) => [
       `IF(${condition},${first},${second})`,
       `CHOOSE(${COUNTED_LENGTH}+1,${first},${second})`,
-      `IFS(${condition},${first},TRUE,${second})`,
-      `SWITCH(${COUNTED_LENGTH},0,${first},${second})`,
       `(IF((${condition}),(${first}),${second}))`,
     ]),
   ),
@@ -177,5 +175,32 @@ describe("range calls chained through the deciders of choices", () => {
         assert.ok(answering.calls < mainAnsweringCalls(depth), `${call} ${depth}: ${answering.calls}`);
       });
     });
+  });
+});
+
+describe("a choice deciding by several deciders, one failing", () => {
+  it("calculates the deciders before the failing one as often as main does", () => {
+    [
+      "=XMATCH(NA(),IFS(LEN(SPARKLINE({1,2}))=1,1,ABS(),2))",
+      "=XMATCH(NA(),SWITCH(LEN(SPARKLINE({1,2})),1,1,ABS(),2))",
+      "=COUNTIF(IFS(LEN(SPARKLINE({1,2}))=1,1,ABS(),2),1)",
+      "=ROWS(SWITCH(LEN(SPARKLINE({1,2})),1,1,ABS(),2))",
+      "=XMATCH(NA(),IF(LEN(SPARKLINE({1,2}))=1,1,IF(ABS(),1,2)))",
+    ].forEach((formula) => assert.deepEqual(calculatedCounting(formula, ["SPARKLINE"], DRAWING_ROWS), { answer: "#ERROR!", calls: 1 }, formula));
+  });
+});
+
+// Main calculates the failing decider each time the choice is read, three times here as IFERROR catches its failure
+// and the outer call reads on; each read calculates it once more, so twice main's count.
+const CAUGHT_MAIN_CALLS = 3;
+
+describe("a failing choice whose failure is caught and read again", () => {
+  it("calculates the failing decider once more for each read, answering as main does", () => {
+    [
+      ["=XMATCH(1,IF(IFERROR(XMATCH(1,IF(LEN(SPARKLINE({1,2}))+ABS(),1,2)),1),1,2))", 1],
+      ["=COUNTIF(IF(IFERROR(XMATCH(1,IF(LEN(SPARKLINE({1,2}))+ABS(),1,2)),1),1,2),1)", 0],
+    ].forEach(([formula, answer]) =>
+      assert.deepEqual(calculatedCounting(String(formula), ["SPARKLINE"], DRAWING_ROWS), { answer, calls: 2 * CAUGHT_MAIN_CALLS }, String(formula)),
+    );
   });
 });

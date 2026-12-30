@@ -1,6 +1,7 @@
-// Whether a text answers only values written in it, and can be calculated one time fewer: a literal, or a choice each
-// of whose answers is one, deciding by nothing that draws. Stated as what is permitted: a reference, a call, an array,
-// an empty answer, a malformed choice, a name handed on (a callback, a bound name) or any other text is turned away.
+// Whether a text answers only values written in it, and can be calculated one time fewer: a literal, or a choice by
+// one decider each of whose answers is one, deciding by nothing that draws. Stated as what is permitted: a reference,
+// a call, an array, an empty answer, a malformed or nested choice, a name handed on (a callback, a bound name) or any
+// other text is turned away.
 
 import { isLogicalName } from "./boundNames";
 import { evaluatesAlike } from "./answersAlike";
@@ -22,33 +23,25 @@ const isClosedString = (text: string): boolean => text.startsWith(QUOTE) && endO
 /** Whether `text` is one number, logical, string or error literal and nothing else. */
 const isValueLiteral = (text: string): boolean => NUMBER_OR_LOGICAL.test(text) || isClosedString(text) || loneWrittenError(text) !== undefined;
 
-// The argument counts a choice is called with when it is not refused as malformed.
-const WELL_FORMED: Readonly<Record<string, (argCount: number) => boolean>> = {
+// The choices decided by one decider, with the argument counts they are called with when not refused as malformed. An
+// IFS, a SWITCH or a nested choice decides by several, and reading it again after one fails repeats those before it.
+const ONE_DECIDER: Readonly<Record<string, (argCount: number) => boolean>> = {
   IF: (argCount) => argCount === 3,
   CHOOSE: (argCount) => argCount >= 2,
-  IFS: (argCount) => argCount >= 2 && argCount % 2 === 0,
-  SWITCH: (argCount) => argCount >= 3,
 };
 
 /** Whether the function `name` is registered to take `argCount` arguments. */
 type AcceptsArgCount = (name: string, argCount: number) => boolean;
 
-/** Whether `text` is an IF, CHOOSE, IFS or SWITCH called with an argument count it accepts (`accepts` too). */
-function isWellFormedChoice(text: string, accepts: AcceptsArgCount): boolean {
-  const call = adjacentCallParts(text);
-  return call !== null && WELL_FORMED[call.name]?.(call.args.length) === true && accepts(call.name, call.args.length);
-}
-
-// How deep choices may nest before the text is turned away, so a scan of any formula stays within the stack.
-const NESTING_LIMIT = 64;
-
-/** Whether `text` answers only values written in it: a literal, or a well-formed IF, CHOOSE, IFS or SWITCH whose every
- *  answer does, nested no deeper than NESTING_LIMIT. A decider's value is never the answer, and its error is no reference. */
-export function answersWrittenValue(text: string, accepts: AcceptsArgCount = () => true, depthLeft = NESTING_LIMIT): boolean {
+/** Whether `text` answers only values written in it: a literal, or a well-formed IF or CHOOSE (one `accepts` too)
+ *  every answer of which is a literal. A decider's value is never the answer, and its error is no reference. */
+export function answersWrittenValue(text: string, accepts: AcceptsArgCount = () => true): boolean {
   const written = stripOuterParens(text.trim()).trim();
   if (isValueLiteral(written)) return true;
-  const answers = depthLeft > 0 && isWellFormedChoice(written, accepts) ? choiceAnswerTexts(written) : null;
-  return answers !== null && answers.length > 0 && answers.every((answer) => answersWrittenValue(answer, accepts, depthLeft - 1));
+  const call = adjacentCallParts(written);
+  if (call === null || ONE_DECIDER[call.name]?.(call.args.length) !== true || !accepts(call.name, call.args.length)) return false;
+  const answers = choiceAnswerTexts(written);
+  return answers !== null && answers.every((answer) => isValueLiteral(stripOuterParens(answer.trim()).trim()));
 }
 
 // A LET or LAMBDA binds names that may stand for a drawing function.
