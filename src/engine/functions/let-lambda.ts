@@ -30,7 +30,7 @@ import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
 import { answersAsWritten, drawnChoiceParts } from "../drawnChoiceDecider";
-import { drawnCatcherParts } from "../drawnCatcher";
+import { drawnCatcherParts, type DrawnCatcher } from "../drawnCatcher";
 import { mayAnswerUnion } from "../unionReach";
 import { recursionLimit } from "../recursionLimit";
 import { alikeReferenceOf } from "./chosenArgument";
@@ -198,11 +198,6 @@ const answersUnion = (text: string): boolean => mayAnswerUnion(text, isBuiltInNa
 /** What a name bound to `written` stands for: a blank when written empty, a LAMBDA, a function's
  *  name, a reference as written, or its value. */
 function bindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
-  return drawnCatcherBinding(name, written, context, holdings) ?? plainBindingFor(name, written, context, holdings);
-}
-
-/** `bindingFor` without a drawing catcher's first argument bound alone (`drawnCatcherBinding`). */
-function plainBindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
   const empty = emptyValueText(written);
   if (empty !== null) return { name, text: empty };
   const lambda = parseLambda(written);
@@ -229,15 +224,26 @@ function plainBindingFor(name: string, written: string, context: FunctionContext
   return { name, text: hold(shapedValueOf(decided, context), holdings, decided) };
 }
 
-/** What a name bound to a catcher `drawnCatcherParts` permits stands for: the catcher with its first argument bound in
- *  the binding's turn as a name bound just before it, so it answers as `LET(h,first,x,IFERROR(h,fallback),…)`. The
- *  fallback stays as written, as a name not yet bound leaves it. Null where decisions are not held or `written` is no
- *  such catcher. */
-function drawnCatcherBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
-  const catcher = mayHoldDecisions() ? drawnCatcherParts(written, { isBuiltIn: isBuiltInName, isFunctionName: isFunctionValueName }) : null;
-  if (catcher === null) return null;
-  const first = substituteName(name, bindingFor(name, catcher.first, context, holdings));
-  return plainBindingFor(name, `${catcher.name}(${first},${catcher.fallback})`, context, holdings);
+const CATCHER_READER = { isBuiltIn: isBuiltInName, isFunctionName: isFunctionValueName };
+
+/** The catcher `written` is, as written, where `drawnCatcherParts` permits both it and its reading with the names
+ *  `bound` written into its first argument and its fallback apart; null otherwise. */
+function catcherAfter(written: string, bound: readonly Binding[]): DrawnCatcher | null {
+  const asWritten = drawnCatcherParts(written, CATCHER_READER);
+  if (asWritten === null) return null;
+  const [first, fallback] = [substituteNames(asWritten.first, bound), substituteNames(asWritten.fallback, bound)];
+  return drawnCatcherParts(`${asWritten.name}(${first},${fallback})`, CATCHER_READER) === null ? null : asWritten;
+}
+
+/** What a LET name bound to `written`, as written with the names `bound` before it, stands for (`bindingFor`), a
+ *  catcher `catcherAfter` permits read as `LET(h,first,x,IFERROR(h,fallback),…)`: its first argument bound in the
+ *  binding's turn as a name of its own just before it, the names before written into each argument apart. */
+function bindingAfter(name: string, written: string, bound: readonly Binding[], context: FunctionContext, holdings: Holdings): Binding {
+  const catcher = mayHoldDecisions() ? catcherAfter(written, bound) : null;
+  if (catcher === null) return bindingFor(name, substituteNames(written, bound), context, holdings);
+  // The first argument's own name is written only where it stands, so the fallback is never read for it.
+  const first = substituteName(name, bindingAfter(name, catcher.first, bound, context, holdings));
+  return bindingFor(name, `${catcher.name}(${first},${substituteNames(catcher.fallback, bound)})`, context, holdings);
 }
 
 /** What a name bound to `written` stands for when its drawing fallbacks are held (`readWithFallbacksHeld`): the one
@@ -311,7 +317,7 @@ const letHandler: FunctionHandler = (args, context) => {
   const bindsDraws = context.isCellFormula === true && !args.some((arg) => namesDrawOrLet(arg, EVALUATOR_QUOTES));
   return withHoldings((holdings) => {
     const bindings = pairs.reduce<Binding[]>((bound, { name, written }) => {
-      const binding = bindingFor(name, substituteNames(written, bound), context, holdings);
+      const binding = bindingAfter(name, written, bound, context, holdings);
       bound.push("lambda" in binding ? { ...binding, bindsDraws } : binding);
       return bound;
     }, []);

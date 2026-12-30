@@ -15,27 +15,33 @@ path.
 
 ## Fix
 
-`bindingFor` first tries `drawnCatcherBinding`. What is PERMITTED (`drawnCatcherParts` in `drawnCatcher.ts`, plus
-`mayHoldDecisions`):
+The LET handler binds each name through `bindingAfter`, which reads the text as written, before the names bound
+earlier are substituted into it. What is PERMITTED (`catcherAfter` in let-lambda.ts over `drawnCatcherParts` in
+`drawnCatcher.ts`, plus `mayHoldDecisions`):
 
 - decisions may be held in the cell (no missing-sheet veto);
-- the text LET binds is IFERROR or IFNA written bare (no bracket around the call) and against its bracket, with exactly
-  two arguments;
-- its first argument may answer anew (`evaluatesAlike` refuses it) and binds as one thing: no LAMBDA, choice among
-  functions or union, which a binding keeps as written;
-- its fallback is a reference written on the grid (`isWrittenReference`: a cell or range, a sheet allowed).
+- the text is IFERROR or IFNA written bare (no bracket around the call) and against its bracket, with exactly two
+  arguments;
+- its first argument may answer anew (`evaluatesAlike` refuses it) and binds as one thing: no LAMBDA (`writtenLambda`,
+  whatever its parameters), choice among functions or union;
+- its fallback is a reference written on the grid (`isWrittenReference`: a cell or range, a sheet allowed);
+- all of that holds both as written and with the earlier names written into the first argument and the fallback apart.
 
-There the first argument is bound in the binding's turn exactly as a name bound just before it would be (the full
-`bindingFor` path, so a catcher written as the first argument is bound so in turn), written in the first argument's
-place as `substituteName` writes a bound name, the fallback kept as written (a name not yet bound leaves it so, and a
-fallback such as `D$2` must not have its column read as the name `d`), and that text is bound without the catcher step.
-The name so answers as `LET(h,first,x,CATCHER(h,fallback),…)`, with the same draws in the same order. Any other text
-binds as on main.
+There the first argument is bound as a name of its own would be in the same place (`bindingAfter` on it as written,
+so the earlier names go into it alone and a catcher written as the first argument is read so in turn), written in its
+place as `substituteName` writes a bound name; the earlier names are written into the fallback apart, and that text is
+bound by `bindingFor`. The fallback is never scanned for the first argument's own name, so a fallback such as `D$2`
+keeps its column under a name `d`. The name so answers as `LET(h_,first,x,CATCHER(h_,fallback),…)` with a fresh name
+`h_`, with the same draws in the same order. Any other text binds as on main: `bindingFor` over the text with the
+earlier names substituted, as before.
 
 ## Left out
 
-- A fallback that is not a reference written (a value, `INDEX(…)`, a union, a spill reference), a bracketed or spaced
-  catcher, three arguments, a catcher inside an expression: as main.
+- A fallback that is not a reference written (a value, `INDEX(…)`, a union, a spill reference, a name bound to a
+  reference such as `r` in `LET(r,A11,x,IFERROR(RANDBETWEEN(2,1),r),…)`), a first argument that writes a union once
+  the earlier names are in it, a bracketed or spaced catcher, three arguments, a catcher inside an expression: as main.
+- A LET name spelled as a column written into a reference with a fixed row (`A$1` under a name `a`) is broken on main
+  (#965); where a two-step form reads its own text through that bug, the one-step form answers as main.
 - A LAMBDA called with such a catcher (`LAMBDA(d,SUM(d:A3))(IFERROR(RANDBETWEEN(2,1),A2))`) is still `#VALUE!`, on main
   and here: LAMBDA arguments are not bound through `bindingFor`.
 - The target is the two-step form, not Excel: where the two-step form itself answers a value for a first argument that
@@ -44,9 +50,10 @@ binds as on main.
 ## Tests
 
 `tests/engine/test_letDrawnCatcherBinding.ts`: the issue's formula; a seeded generated check that the one-step binding
-answers and draws as the two-step form over catchers, drawing first arguments (a nested catcher among them), fallbacks (mixed references among them), names
-and calculations
+answers and draws as the two-step form with a fresh name `h_` over catchers, drawing first arguments (a nested catcher
+among them), fallbacks (mixed references among them), names, names bound earlier (a LAMBDA and a draw) and calculations
 (`LET_DRAWN_CATCHER_SEED` reruns one); shapes outside the rule, and a formula whose decisions are not held, pinned to main's answers; `drawnCatcherParts` in both
-directions. A scratch run over the full cross product of those lists found no difference from the two-step form, where
-main differed in many; a second scratch run over shapes outside the rule found main and this branch alike, except a
+directions. Scratch runs over the full cross products of those lists, and of names bound earlier with first arguments and fallbacks
+using them, found no difference from the two-step form inside the rule, where main differed in many; every difference
+left is a shape outside the rule, where this branch answers as main; a second scratch run over shapes outside the rule found main and this branch alike, except a
 fallback written as a range chain, which the evaluator bounds to a range before LET binds it.

@@ -5,7 +5,7 @@
 import { evaluatesAlike } from "./answersAlike";
 import { choosesCallables, type IsFunctionName } from "./functionValues";
 import { isWrittenReference } from "./heldDecisions";
-import { parseLambda } from "./nameBinding";
+import { writtenLambda } from "./nameBinding";
 import { writesUnion } from "./unionArguments";
 import { adjacentCallParts } from "./writtenReferenceChoice";
 
@@ -26,10 +26,10 @@ export interface CatcherReader {
   readonly isFunctionName: IsFunctionName;
 }
 
-/** Whether `first` binds as text standing for one value or reference: no LAMBDA, choice among functions or union,
- *  which a binding keeps as written. */
+/** Whether `first` binds as text standing for one value or reference: no LAMBDA (whatever its parameters), choice among
+ *  functions or union, which a binding keeps as written or refuses. */
 const bindsAsOneThing = (first: string, reader: CatcherReader): boolean =>
-  parseLambda(first.trim()) === null && !choosesCallables(first, reader.isFunctionName) && !writesUnion(first);
+  writtenLambda(first) === null && !choosesCallables(first, reader.isFunctionName) && !writesUnion(first);
 
 /** The parts of `text` when it is IFERROR or IFNA written bare and against its bracket, of two arguments: a first that
  *  may answer anew (`evaluatesAlike` refuses it) and binds as one thing, and a fallback that is a reference written on

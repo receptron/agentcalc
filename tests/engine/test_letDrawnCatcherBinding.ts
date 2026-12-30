@@ -55,6 +55,9 @@ const FIRSTS = [
 const FALLBACKS = ["A11", "A11:A12", "A1", "Sheet2!A1", "A1:B2", "$A$11", "A1:A2:A3", "D$11", "A11:B$11", "B$11:B12"];
 // Names spelled as a fallback's column, which a fallback must keep as written.
 const NAMES = ["d", "b", "a"];
+// Names bound before the catcher, written into its first argument as into a name of its own.
+const EARLIER = ["", "f,LAMBDA(t,t-t),", "q,RAND(),", "f,LAMBDA(t,t-t),q,RAND(),"];
+const EARLIER_FIRSTS = ["f(RAND()/0)", "q/0", "IF(q<2,A11,A1)", "f(q)/0", "IFERROR(f(RAND()/0),A11)"];
 const CALCULATIONS = ["SUM(d:A12)", "d", "ISREF(d)&y", "ROWS(d)&y", "ISBLANK(d)&y", "SUM(d)+y", 'IFERROR(AREAS(d),"a")&y', "SUM(A1:d)", "COUNTA(d:A12)&y"];
 const GENERATED_FORMULAS = 150;
 const baseSeed = Number(process.env["LET_DRAWN_CATCHER_SEED"] ?? Date.now() % 1_000_000);
@@ -63,11 +66,12 @@ describe(`a drawing catcher bound by LET answers as its first argument bound jus
   it("over generated catchers, first arguments, fallbacks, calculations and draws", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: GENERATED_FORMULAS }).forEach(() => {
-      const [catcher, first, fallback, name] = [pick(random, CATCHERS), pick(random, FIRSTS), pick(random, FALLBACKS), pick(random, NAMES)];
+      const [catcher, fallback, name, earlier] = [pick(random, CATCHERS), pick(random, FALLBACKS), pick(random, NAMES), pick(random, EARLIER)];
+      const first = pick(random, earlier === "" ? FIRSTS : [...FIRSTS, ...EARLIER_FIRSTS]);
       const calculation = pick(random, CALCULATIONS).replace(/\bd\b/g, name);
       const script = Array.from({ length: SCRIPT.length }, () => random());
-      const formula = `LET(${name},${catcher}(${first},${fallback}),y,RAND(),${calculation})`;
-      const bound = `LET(h,${first},${name},${catcher}(h,${fallback}),y,RAND(),${calculation})`;
+      const formula = `LET(${earlier}${name},${catcher}(${first},${fallback}),y,RAND(),${calculation})`;
+      const bound = `LET(${earlier}h_,${first},${name},${catcher}(h_,${fallback}),y,RAND(),${calculation})`;
       assert.deepEqual(measured(formula, script), measured(bound, script), `seed ${baseSeed}: ${formula}`);
     });
   });
@@ -88,6 +92,12 @@ describe("a drawing catcher bound by LET answers as the two-step form (#963 revi
     assert.deepEqual(measured("LET(d,IFNA(RAND()*0+NA(),A11),y,RAND(),ISREF(d)&y)"), ["TRUE0.8", 2]);
   });
 
+  it("writes a name bound before it into the first argument alone, as into a name of its own (#963 review 2)", () => {
+    const formula = "LET(f,LAMBDA(t,t-t),x,IFERROR(f(RAND()/0),A11),y,RAND(),SUM(x:A12)+y)";
+    assert.deepEqual(measured(formula), [0.8, 2]);
+    assert.deepEqual(measured(formula), measured("LET(f,LAMBDA(t,t-t),h_,f(RAND()/0),x,IFERROR(h_,A11),y,RAND(),SUM(x:A12)+y)"));
+  });
+
   it("reads as before in a formula whose decisions are not held", () => {
     assert.deepEqual(measured("LET(d,IFERROR(RAND()/0,A11),SUM(d:A12))+IF(TRUE,0,#REF!)"), ["#VALUE!", 1]);
   });
@@ -102,6 +112,8 @@ describe("a drawing catcher bound by LET outside the permitted shape", () => {
       ["LET(d,IFERROR(RANDBETWEEN(2,1),A11,1),y,RAND(),SUM(d:A12))", "#ERROR!", 0],
       ["LET(d,IFERROR (RANDBETWEEN(2,1),A11),y,RAND(),SUM(d:A12))", "#NUM!", 2],
       ["LET(d,IFNA(RANDBETWEEN(2,1),(A11,A12)),y,RAND(),ISREF(d)&y)", "FALSE0.3", 2],
+      ["LET(x,IFERROR(LAMBDA(A1,RAND()),A11),y,RAND(),SUM(x:A12))", "#VALUE!", 1],
+      ["LET(r,A11,x,IFERROR(RANDBETWEEN(2,1),r),y,RAND(),SUM(x:A12)&y)", "#VALUE!", 2],
     ].forEach(([formula = "", value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
   });
 });
@@ -137,6 +149,7 @@ describe("drawnCatcherParts", () => {
       "IF(RAND()<0.5,A1,A2)",
       "ISERROR(RAND(),A2)",
       "IFERROR(LAMBDA(t,RAND()),A2)",
+      "IFERROR(LAMBDA(A1,RAND()),A2)",
       "IFERROR(CHOOSE(1+RAND(),ABS,SUM),A2)",
       "IFERROR(IF(RAND()<0.5,(A1,B1),A2),A2)",
       "IFERROR(RAND(),A2",
