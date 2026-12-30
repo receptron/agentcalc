@@ -13,6 +13,7 @@ import {
   exactDot,
   exactObjective,
   isExactlyInfeasible,
+  shiftedOptimum,
   type CertifiedOptimum,
   type ConstraintRow,
 } from "./quadraticProgramExact.ts";
@@ -36,6 +37,11 @@ const exactEntryErrorOf = (x: readonly Rational[]): Rational =>
     rationalOf(CLOSE_SHARE),
     x.map(absolute).reduce((largest, value) => (atMostRational(value, largest) ? largest : value), ZERO),
   );
+
+/** CLOSE_SHARE of the row's own terms at x, Σ|a_k·x_k| + |b|: the miss a backward-stable answer leaves on it. Unlike
+ *  the feasibility allowance it counts no other entry's size, which would excuse a slack row beside a large one. */
+const ownTermsAllowance = (row: ConstraintRow, x: readonly Rational[]): Rational =>
+  times(rationalOf(CLOSE_SHARE), plus(absoluteSum(row.normal.map((value, k) => times(rationalOf(value), x[k] ?? ZERO))), absolute(rationalOf(row.rhs))));
 
 /** How far the row is from met at x, exactly: past b for an inequality (≤ 0 when met), |a·x − b| for an equality. */
 function exactMiss(row: ConstraintRow, x: readonly Rational[]): Rational {
@@ -128,12 +134,39 @@ export function toDouble(value: Rational): number {
  *  the latter with the row deficit (rowDeficitAllowance) allowed below the optimum, for a rescaled program. */
 export type VerdictChecks = "rows, Q·x and objective" | "rows and objective" | "rows and objective, row deficit allowed";
 
+/** The optimum Q·x and the objective are held to: `optimum`'s active set with each active row's right side moved to
+ *  its value at x, when every move is within ownTermsAllowance and the moved program certifies; else `optimum`.
+ *  A backward-stable answer meets its rows only to rounding, and where they fix x through an ill-conditioned system
+ *  that rounding moves x far past its entry error (QUADPROG_SEED=925807). */
+export function rowRoundedOptimum(
+  problem: QuadraticProgramSpec,
+  rows: readonly ConstraintRow[],
+  optimum: CertifiedOptimum,
+  exactX: readonly Rational[],
+): CertifiedOptimum {
+  const moves = optimum.active.flatMap((at) => {
+    const row = rows[at];
+    return row === undefined ? [] : [{ shift: minus(exactDot(row.normal, exactX), rationalOf(row.rhs)), allowed: ownTermsAllowance(row, exactX) }];
+  });
+  const withinRounding = moves.length === optimum.active.length && moves.every(({ shift, allowed }) => atMostRational(absolute(shift), allowed));
+  return (
+    (withinRounding
+      ? shiftedOptimum(
+          problem,
+          optimum,
+          moves.map(({ shift }) => shift),
+        )
+      : null) ?? optimum
+  );
+}
+
 /** Every way the exact x falls short of the program's exact optimum under `checks`; empty when it is the optimum up
  *  to rounding. */
 export function exactAnswerFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], checks: VerdictChecks = "rows, Q·x and objective"): string[] {
   const rows = constraintRows(problem);
-  const optimum = certifiedOptimum(problem, nearlyActive(rows, exactX));
-  if (optimum === null) return ["no active set certifies an optimum"];
+  const certified = certifiedOptimum(problem, nearlyActive(rows, exactX));
+  if (certified === null) return ["no active set certifies an optimum"];
+  const optimum = checks === "rows, Q·x and objective" ? rowRoundedOptimum(problem, rows, certified, exactX) : certified;
   const curvature = checks === "rows, Q·x and objective" ? curvatureFaults(problem, exactX, optimum.x) : [];
   const objective =
     checks === "rows and objective, row deficit allowed" ? deficitObjectiveFaults(problem, rows, optimum, exactX) : objectiveFaults(problem, exactX, optimum.x);

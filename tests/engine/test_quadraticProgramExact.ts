@@ -7,9 +7,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
-import type { Rational } from "./exactRational.ts";
+import { exactSolution, nearestDouble, type Rational } from "./exactRational.ts";
 import { box, mappedAnswer, none, zero } from "./quadraticProgramFixtures.ts";
-import { constraintRows, exactObjective, exactOptimum, subsetsUpTo } from "./quadraticProgramExact.ts";
+import { certifiedOptimum, constraintRows, exactObjective, exactOptimum, shiftedOptimum, subsetsUpTo } from "./quadraticProgramExact.ts";
 import { answerFaults, checkAgainstExact, feasibilityFaults } from "./quadraticProgramVerdict.ts";
 
 const fraction = (numerator: bigint, denominator = 1n): Rational => ({ numerator, denominator });
@@ -440,5 +440,87 @@ describe("the generated programs whose answers a rounded step left beside an opt
       ],
     };
     checkAgainstExact(problem, mappedAnswer(problem), "QUADPROG's answer");
+  });
+});
+
+/** QUADPROG_SEED=925807: five rows fix the optimum (−2, −2, 1, 1, 0) through an ill-conditioned system. */
+const roundedVertex: QuadraticProgramSpec = {
+  q: [
+    [29, 3, -1, -13, 9],
+    [3, 18, 9, -12, 9],
+    [-1, 9, 54, 21, 15],
+    [-13, -12, 21, 26, -3],
+    [9, 9, 15, -3, 9],
+  ],
+  c: [4, 4, 1, -2, 4],
+  inequalities: {
+    coefficients: [
+      [0, -5, 5, -1, -1],
+      [5, 3, 5, -3, -2],
+      [-3, 2, 2, 0, 5],
+    ],
+    rhs: [14, -14, 4],
+  },
+  equalities: {
+    coefficients: [
+      [3, -4, -5, 0, -1],
+      [-1, 0, 4, -1, 3],
+    ],
+    rhs: [-3, 5],
+  },
+  bounds: [
+    { lower: -3, upper: -1 },
+    { lower: -4, upper: 0 },
+    { lower: -1, upper: 3 },
+    { lower: 0, upper: 3 },
+    { lower: -2, upper: 2 },
+  ],
+};
+
+/** The nearest doubles to the vertex where the five rows meet once the first row's right side moves by `shift`. */
+function vertexWithFirstRowAt(shift: number): number[] {
+  const normals = [...roundedVertex.inequalities.coefficients, ...roundedVertex.equalities.coefficients];
+  const sides = [...roundedVertex.inequalities.rhs, ...roundedVertex.equalities.rhs].map((rhs, at) => [at === 0 ? rhs + shift : rhs]);
+  const solved = exactSolution(normals, sides);
+  assert.ok(solved !== null, "the five rows are independent");
+  return solved.map((entry) => nearestDouble(entry[0] ?? fraction(0n)));
+}
+
+describe("a vertex its rows fix through an ill-conditioned system (#1001)", () => {
+  it("accepts QUADPROG's answer, whose rows' rounding moves x past its entry error", () => {
+    checkAgainstExact(roundedVertex, mappedAnswer(roundedVertex), "QUADPROG's answer");
+  });
+
+  it("rejects a point that leaves an active row slack by more than its rounding", () => {
+    const slack = vertexWithFirstRowAt(-(2 ** -30));
+    assert.deepEqual(feasibilityFaults(constraintRows(roundedVertex), slack), []);
+    assert.ok(answerFaults(roundedVertex, slack).some((fault) => fault.startsWith("objective")));
+  });
+});
+
+describe("the optimum of a program whose active rows move", () => {
+  const shift = fraction(1n, 1n << 40n);
+  const negated = fraction(-1n, 1n << 40n);
+
+  it("is not taken past a row outside the active set that meets the optimum too", () => {
+    const twice: QuadraticProgramSpec = {
+      q: zero(1),
+      c: [-1],
+      inequalities: { coefficients: [[1]], rhs: [1] },
+      equalities: none,
+      bounds: [{ lower: 0, upper: 1 }],
+    };
+    const optimum = certifiedOptimum(twice);
+    assert.ok(optimum !== null && optimum.active.length === 1, "one of the two rows at 1 is active");
+    assert.equal(shiftedOptimum(twice, optimum, [shift]), null);
+    assert.notEqual(shiftedOptimum(twice, optimum, [negated]), null);
+  });
+
+  it("is not taken where the move turns an inequality's multiplier negative", () => {
+    const touching: QuadraticProgramSpec = { q: [[1]], c: [0], inequalities: none, equalities: none, bounds: [{ lower: 0, upper: Infinity }] };
+    const optimum = certifiedOptimum(touching, [0]);
+    assert.ok(optimum !== null && optimum.active.length === 1, "the lower bound is active with multiplier 0");
+    assert.equal(shiftedOptimum(touching, optimum, [shift]), null);
+    assert.deepEqual(shiftedOptimum(touching, optimum, [negated])?.x, [shift]);
   });
 });

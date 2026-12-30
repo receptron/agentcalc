@@ -127,7 +127,8 @@ describe("a rescaled program judged at its own exact optimum (#138)", () => {
   it("accepts QUADPROG's answer where a chain of rows amplifies the rounded equality past the original's allowance", () => {
     const answer = mappedAnswer(scaled);
     assert.deepEqual(rescaledAnswerFaults(original, scaled, answer, scales), { faults: [], fallback: "none" });
-    assert.notDeepEqual(
+    // x misses the original's active rows by less than their own rounding, so it is the moved program's optimum.
+    assert.deepEqual(
       answerFaults(
         original,
         answer.map((value, j) => value * (scales[j] ?? 1)),
@@ -310,7 +311,8 @@ const vertexScales = [1, 0.1, 1, 10];
 describe("a rescaled program whose rounding moves a degenerate vertex (QUADPROG_SCALE_SEED=284320, trial 158)", () => {
   it("accepts QUADPROG's answer, the original's optimum, though the rounded program's own optimum is elsewhere", () => {
     const answer = mappedAnswer(vertexScaled);
-    assert.notDeepEqual(answerFaults(vertexScaled, answer), []);
+    // Its misses on the rounded program's active rows are within their own rounding, so the plain verdict takes it.
+    assert.deepEqual(answerFaults(vertexScaled, answer), []);
     assert.deepEqual(exactAnswerFaults(vertexOriginal, mappedBack(answer, vertexScales)), []);
     assert.deepEqual(rescaledAnswerFaults(vertexOriginal, vertexScaled, answer, vertexScales), { faults: [], fallback: "none" });
   });
