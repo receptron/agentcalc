@@ -22,9 +22,14 @@ beside one cell:
 
 - the operand's argument, brackets aside, is the choice and one cell joined by `:` in either order, the choice
   bracketed or not, no space beside `:`;
+- the cell at the range's other end lies on the sheet;
 - the choice is an IF, IFS, CHOOSE or SWITCH, every call in it touching its bracket and given a count it takes, whose
-  first argument calls RAND or RANDBETWEEN and nothing else (cells, numbers and logicals beside), and whose other
-  arguments answer alike.
+  first argument calls RAND or RANDBETWEEN and nothing else (cells, numbers and logicals beside; no range, sheet, spill,
+  percent or array constant);
+- every argument the choice may answer (IF's and CHOOSE's arms, IFS's values, SWITCH's results and default) picks one
+  cell by its text (`oneCellArm.ts` `picksOneCell`, pure): a cell on the sheet, or an INDEX, TAKE or DROP of one
+  written reference at literal non-zero positions answering one cell of it; its other arguments (later conditions,
+  case values) answer alike.
 
 Such a call is not probed (`arrayEvaluation.ts` `evaluateCallOverArrays` answers null at once, through `liftedOnce.ts`
 `readsChoiceEndsItself`): it reads its arguments itself, as it does the same choice passing a written reference, which
@@ -32,15 +37,23 @@ the lift never finds. Anything else is probed as on main.
 
 ## Answers
 
-The rows the rule reaches keep main's answer, except where the choice's range holds the formula's own cell and the
-chosen argument is a table (`IF(RAND()<2,INDEX(A1:B2,0,1)):C1`): main's lift answered the catcher's fallback there,
-and the formula now answers the loop's error, as its LET form and the chosen argument written in place do.
+The rows the rule reaches keep main's answer and spill: an arm that may answer a table, a value or a calculated slice is
+refused, so its spill, its blocked `#SPILL!` and its draws stay as on main.
+
+## Draws
+
+Where the choice answers a cell, the formula now decides it once per calculation of the cell, as the same choice
+passing the cell it picks written does and as the LET form does (a cycle through the formula's own cell calculates it
+again, drawing anew each time, as the written cell does). A reader that never reaches the range (a later IFS condition)
+draws nothing for it, as the written cell does, where the LET form draws its binding.
 
 ## Left out
 
 - A call read as a piece of a larger formula (`SUMPRODUCT(IFERROR(…))`, a LET around the catcher): its probe is kept.
 - A chosen argument that draws, a decider reading anything but RAND, RANDBETWEEN, cells and literals, a range whose
   other end is no plain cell, and a formula naming a sheet: probed as before.
+- A choice that answers no cell (IF without an else taking it, an IFS or SWITCH matching nothing, CHOOSE out of range)
+  now draws as the same choice passing written cells does, which still decides it again: that is #606.
 - Shapes the probe was not alone in deciding again draw less than on main but more than their LET form, as the same
   range under `SUM` does or worse: a chosen OFFSET, and a decider reading the formula's own cell (`RAND()<C1`).
 - An own-cell slice chosen with a third argument (`IF(RAND()<2,TAKE(A1:C2,1,1),A4)`) now draws as under `SUM`; its LET
@@ -50,5 +63,7 @@ and the formula now answers the loop's error, as its LET form and the chosen arg
 
 `tests/engine/test_drawnChoiceEnds.ts`: the issue's rows against their LET form; generated readers × range shapes ×
 drawn choices × passed INDEX and TAKE, iterating or not, drawing as the LET form and answering as the same choice
-passing the cell it picks written; refused shapes reading as before; `readsDrawnChoiceEnds`, `isDrawnChoice`,
-`endsRangeBesideCell` and `standsAsWholeFormula` both ways.
+passing the cell it picks written; scripted decisions both ways, with C2 empty and blocked, against the written cell;
+table, value and calculated arms pinned with their spill and blocked spill; `readsDrawnChoiceEnds`, `isDrawnChoice`,
+`endsRangeBesideCell` and `standsAsWholeFormula` both ways. `tests/engine/test_oneCellArm.ts`: `picksOneCell` both
+ways.
