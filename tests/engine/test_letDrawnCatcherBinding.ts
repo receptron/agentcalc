@@ -108,6 +108,18 @@ describe("a drawing catcher bound by LET answers as the two-step form (#963 revi
   });
 });
 
+describe("a drawing catcher bound by a LET a union reader probes first (#695)", () => {
+  it("draws as on main, its binding answering the reference it falls back to", () => {
+    [
+      ["SUM(LET(x,IFERROR(RAND(),A11),IF(TRUE,x,(A1,B1))))", 0.8, 2],
+      ["SUM(LET(x,IFNA(RAND(),A11),IF(TRUE,x,(A1,B1))))", 0.8, 2],
+      ["SUM(LET(x,IFERROR(RANDBETWEEN(2,1),A11),IF(TRUE,SUM(x:A12),(A1,B1))))", 0, 2],
+      ["SUM(LET(x,IFERROR(RAND()/0,A11),IF(RAND()<0.5,(A1,B1),A2)))", "#VALUE!", 4],
+      ["SUM(LET(x,IFERROR(RAND()/0,A11),IF(TRUE,SUM(x:A12),(A1,B1))))", 0, 2],
+    ].forEach(([formula = "", value, draws]) => assert.deepEqual(measured(String(formula)), [value, draws], String(formula)));
+  });
+});
+
 describe("a drawing catcher bound by LET outside the permitted shape", () => {
   it("reads as before", () => {
     [

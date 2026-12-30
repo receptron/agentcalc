@@ -47,6 +47,10 @@ before.
   agree, and may differ from main; a fallback the bug corrupts is no reference written, so that binding reads as main.
 - A LAMBDA called with such a catcher (`LAMBDA(d,SUM(d:A3))(IFERROR(RANDBETWEEN(2,1),A2))`) is still `#VALUE!`, on main
   and here: LAMBDA arguments are not bound through `bindingFor`.
+- The equivalence holds for one evaluation of the binding, where the extra binding fits within LET's argument limit. A
+  reader that probes the LET for a union before the LET binds (`SUM(LET(x,IFERROR(RAND(),A11),IF(TRUE,x,(A1,B1))))`)
+  evaluates the catcher in its probe and draws as on main (#695, the #693 family, as #755 left it); the binding itself
+  then answers as the two-step form. Those draw counts are pinned at main's.
 - The target is the two-step form, not Excel: where the two-step form itself answers a value for a first argument that
   names a reference through a draw (`INDEX(A1:A3,RANDBETWEEN(1,3))`), so does this.
 
