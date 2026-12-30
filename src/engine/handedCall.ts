@@ -6,11 +6,11 @@
 import { answersChosenArgument, type FunctionContext, type FunctionDefinition } from "./registry";
 import { isFormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
-import { spreadsheetError } from "./spreadsheet-errors";
-import { isCellArray, scalarOf } from "./cellArray";
+import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
+import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { holdsTable } from "./functions/let-lambda";
-import { noteOneCellLift } from "./oneCellLiftNotes";
+import { noteOneCellLift, notedIf } from "./oneCellLiftNotes";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
@@ -38,8 +38,13 @@ export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): For
   const answer = handlerAnswer;
   refuseMissingSheetBehind(name, args, answer, call.failsWhole);
   if (func.spills !== true && !answersChosenArgument(name)) return scalarOf(answer);
-  return answerKeepingOneCell(answer, context.keepsOneCellTable === true && keepsOneCellAnswer(name, args, holdsTable));
+  const keeps = keepsOneCellAnswer(name, args, holdsTable);
+  return notedIf(keeps && isOneCellTable(answer), answerKeepingOneCell(answer, context.keepsOneCellTable === true && keeps));
 }
+
+/** Whether `answer` is a one-cell table of a value, an array in Excel; a one-cell error is no array. */
+const isOneCellTable = (answer: FormulaValue): boolean =>
+  isCellArray(answer) && answer.length === 1 && answer[0]?.length === 1 && !isSpreadsheetErrorValue(normalizedValue(answer));
 
 /** A call lifted over a one-cell array answers its answer's first cell, noted for an operand reading it (oneCellLiftNotes.ts). */
 function firstCellKept(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {

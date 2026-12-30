@@ -7,11 +7,10 @@ import { byElements } from "./elementCalls";
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
-import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
-import { wholeCall } from "./heldDecisions";
+import { answerKeepingOneCell } from "./oneCellTables";
 import { noteOneCellLift, readOperand } from "./oneCellLiftNotes";
-import { holdsTable } from "./functions/let-lambda";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
+import { answersChosenArgument, decidingOperands } from "./registry";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
@@ -42,6 +41,8 @@ interface OperandTable {
   unreadDraw?: boolean;
   /** Whether reading a call operand here took a draw. */
   drew?: boolean;
+  /** A call operand whose own call was lifted over a one-cell array: read element by element, as its table was. */
+  lifted?: boolean;
   /** The value at an element of a constant or a call's table. */
   valueAt?: (row: number, col: number) => CellValue;
 }
@@ -56,29 +57,28 @@ function rangeTable(range: string): OperandTable {
   return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}`, isRange: true };
 }
 
-/** A call operand's value, its blank elements kept, and whether it is an array, one cell included. Read for its shape
- *  where the whole formula's shape is asked for, or where only the shape tells (a call `keepsOneCellAnswer` names, LET
- *  among them); elsewhere read as it always was, an array where its call was lifted over a one-cell array
- *  (oneCellLiftNotes.ts). A one-cell error is no array, as a function handed an error answers it. A value its choice's
- *  decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
-function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue): { value: FormulaValue; isArray: boolean } {
+/** A call operand's value, its blank elements kept, whether it is an array, one cell included, and whether its call
+ *  was lifted over a one-cell array (oneCellLiftNotes.ts). Read for its shape where the whole formula's shape is asked
+ *  for, else as it always was. A one-cell error is no array, as a function handed an error answers it. A value its
+ *  choice's decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
+function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue): CallOperandValue {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
-  if (evaluateTable && (context.keepsOneCellTable === true || answersOneCellTable(text))) {
+  if (evaluateTable && context.keepsOneCellTable === true) {
     const read = handed ?? evaluateTable(text);
-    const value = normalizedValue(read);
-    return { value, isArray: isCellArray(read) && (context.keepsOneCellTable === true || !isSpreadsheetErrorValue(value)) };
+    return { value: normalizedValue(read), isArray: isCellArray(read), lifted: false };
   }
-  if (handed !== undefined) return { value: normalizedValue(handed), isArray: false };
+  if (handed !== undefined) return { value: normalizedValue(handed), isArray: false, lifted: false };
   const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
   const read = readOperand(() => evaluate(text));
   const value = normalizedValue(read.value);
-  return { value, isArray: (read.liftedOverOneCell || isCellArray(read.value)) && !isSpreadsheetErrorValue(value) };
+  const isArray = (read.liftedOverOneCell || isCellArray(read.value)) && !isSpreadsheetErrorValue(value);
+  return { value, isArray, lifted: isArray && read.liftedOverOneCell };
 }
 
-/** Whether `text` is a call whose one-cell answer only a read keeping its shape shows to be a table. */
-function answersOneCellTable(text: string): boolean {
-  const call = wholeCall(text);
-  return call !== null && keepsOneCellAnswer(call.name, call.args, holdsTable);
+interface CallOperandValue {
+  value: FormulaValue;
+  isArray: boolean;
+  lifted: boolean;
 }
 
 /** Whether one element's formula answers a reference to a blank cell (`XLOOKUP((2),D1:D3,E1:E3)` with E2
@@ -112,17 +112,17 @@ function operandTable({ kind, text, spreadDraw, handed }: HandedOperand, context
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
-  const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed);
-  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
+  const { value, isArray, lifted } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed);
+  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value, lifted };
 }
 
 /** A drawing operand's one value, a table read as one value is (#VALUE!); its failure is its error, which every
  *  element then answers as it would its own. */
-function drawnValue(text: string, context: EvaluatorContext): { value: FormulaValue; isArray: boolean } {
+function drawnValue(text: string, context: EvaluatorContext): CallOperandValue {
   try {
-    return { value: scalarOf(callValue(text, context).value), isArray: false };
+    return { value: scalarOf(callValue(text, context).value), isArray: false, lifted: false };
   } catch (failure) {
-    if (isFormulaError(failure)) return { value: spreadsheetError(failure.display), isArray: false };
+    if (isFormulaError(failure)) return { value: spreadsheetError(failure.display), isArray: false, lifted: false };
     throw failure;
   }
 }
@@ -299,17 +299,18 @@ export function evaluateCallOverArrays(
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
   if (hasRange || !isSingle || keepsOneCell(tables, context))
-    return answeredOverTables(evaluateOverTables(call, operands, tables, context, answersBlank), tables);
-  if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return answeredOverTables(BLANK_ELEMENT, tables);
+    return answeredOverTables(evaluateOverTables(call, operands, tables, context, answersBlank), liftsOverArray(call, operands, tables));
+  if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true)
+    return answeredOverTables(BLANK_ELEMENT, liftsOverArray(call, operands, tables));
   if (keep !== undefined) keepEachOneCell(operands, tables, handed, keep);
-  return { answer: null, overOneCellArray: holdsArray(tables) };
+  return { answer: null, overOneCellArray: liftsOverArray(call, operands, tables) };
 }
 
 const answered = (answer: FormulaValue): CallOverArrays => ({ answer, overOneCellArray: false });
 
 /** The answer over `tables`; one cell over an array operand is a one-cell array in Excel, noted for its reader. */
-function answeredOverTables(answer: FormulaValue, tables: OperandTable[]): CallOverArrays {
-  if (!isCellArray(answer) && holdsArray(tables) && !isSpreadsheetErrorValue(answer)) noteOneCellLift();
+function answeredOverTables(answer: FormulaValue, overArray: boolean): CallOverArrays {
+  if (!isCellArray(answer) && overArray && !isSpreadsheetErrorValue(answer)) noteOneCellLift();
   return answered(answer);
 }
 
@@ -325,6 +326,15 @@ function keepEachOneCell(operands: ArrayOperand[], tables: OperandTable[], hande
 
 /** Whether a one-cell answer over `tables` stays a table: its shape is asked for and an operand is an array. */
 const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolean => context.keepsOneCellTable === true && holdsArray(tables);
+
+/** Whether `call` is lifted over an array, one cell included: for a choosing function only a deciding operand counts,
+ *  since a scalar decision answers its chosen argument whole and the unused arms are never read (registry.ts). */
+function liftsOverArray(call: string, operands: ArrayOperand[], tables: OperandTable[]): boolean {
+  const name = call.slice(0, call.indexOf("(")).trim();
+  if (!answersChosenArgument(name)) return holdsArray(tables);
+  const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));
+  return holdsArray(tables.filter((_table, place) => deciding.has(operands[place]?.start ?? -1)));
+}
 
 /** Whether an operand is an array in Excel, one cell included. */
 const holdsArray = (tables: OperandTable[]): boolean => tables.some(({ isArray }) => isArray === true);

@@ -33,16 +33,22 @@ criteria, a cell) has always received it. That it was an array in Excel is noted
 (`SUM(INDEX(A3:A3,{0}))`) does not make the aggregate an array. A call answering one cell over a range beside a
 one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. So is a call answered through a rewrite of itself, which is evaluated a level deeper (`relayedToSameCall`), a held draw, or a blank element. Outside a shape-keeping read a call operand is read as
 it always was, and is an array where it answered a table or its call was noted; only a call `keepsOneCellAnswer`
-names (SORT, SEQUENCE, a slice of an array, LET) is read with its shape kept. A one-cell error is no array.
-Three earlier forms failed review: reading every operand with its shape kept took a lookup's lift over a one-cell
-column index and skipped its table's draw; deciding array-ness from the operand's text called arrays what answered
+names (SORT, SEQUENCE, a slice of an array, LET) is noted where it answers a one-cell table (`calledAnswer`); no
+operand is read with its shape kept outside a shape-keeping read. A noted operand is read element by element, as its
+table was on main, so the call does not read it again. A choosing function counts only its deciding operands: decided
+on one value it answers its chosen argument whole, its unused arms unread. A one-cell error is no array.
+Earlier forms failed review: reading every operand with its shape kept took a lookup's lift over a one-cell column
+index and skipped its table's draw, and moved a drawing MAKEARRAY under a catcher onto another path; deciding array-ness from the operand's text called arrays what answered
 values (`REGEXEXTRACT("2","2")`, an IF's unused arm); answering a kept one-cell table let it reach a range end, which
 refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 
 ## Left out
 
-- A LET binding a catcher over a lifted call's error (`LET(h,IFERROR(VLOOKUP(1,{1;2},SORT(…)/0,FALSE),9),SEQUENCE(h))`)
-  holds a value where Excel holds a one-cell array; the direct form now answers Excel's one cell.
+- A catcher over a lifted call's error (`IFERROR(VLOOKUP(1,{1;2},SORT(…)/0,FALSE),9)`) answers a value where Excel
+  answers a one-cell array, so `SEQUENCE` over it spills in the direct and the LET form alike, as on main.
+
+- A drawing reference-capable operand (`ABS(INDEX(A1:B3,{0},1+(RAND()>0.5))+0)`) is read twice, as main already reads
+  it for `{1}` in that place: the lift hold does not hold a call that may answer a reference.
 
 - `IF`, `CHOOSE` and `INDEX` answering a one-cell array (`=SEQUENCE(IF(TRUE,{2}))`) spill in the direct and the LET form
   alike; Excel lifts there too, but both forms agree and the LET form's binding is its own matter.

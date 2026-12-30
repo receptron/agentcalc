@@ -38,6 +38,7 @@ function rowOne(formula: string): CellValue[] {
 }
 
 const BELOW = 99;
+const MAKEARRAY_DRAWS = [0.4, 0.7, 0.2, 0.9, 0.3, 0.5];
 const DRAWS = [0.4, 0.7, 0.2, 0.9];
 
 describe("a one-cell array argument", () => {
@@ -209,5 +210,20 @@ describe("a call lifted over a one-cell array beside ranges (#979)", () => {
       assert.deepEqual(columnC(`=SEQUENCE(${operand})`), answer, operand);
       assert.deepEqual(columnC(`=LET(h,${operand},SEQUENCE(h))`), answer, operand);
     });
+  });
+
+  it("leaves a choice decided on one value unlifted, whatever its unused arms hold", () => {
+    ["IFERROR(LET(t,2,t),{4})", "IF(LET(t,1,t),2,{4})", "CHOOSE(LET(t,1,t),2,{4})", "SWITCH(LET(t,1,t),1,2,{4})"].forEach((operand) =>
+      assert.deepEqual(columnC(`=SEQUENCE(${operand})`), [1, 2, null], operand),
+    );
+    assert.deepEqual(columnC("=SEQUENCE(IF(ABS({1}),3,0))"), [1, null, null]);
+  });
+
+  it("reads a drawing MAKEARRAY under a catcher as it always did", () => {
+    const formula = "=SUM(IFERROR(MAKEARRAY(SORT(2+0*RAND()),1,LAMBDA(i,j,IF(i=1,RAND(),0))),9))";
+    assert.deepEqual(
+      withScriptedDraws(MAKEARRAY_DRAWS, () => valueBelow([], formula)),
+      { answer: 0.3, draws: 5 },
+    );
   });
 });
