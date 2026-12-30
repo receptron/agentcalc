@@ -282,8 +282,8 @@ describe("the order a permitted chain draws and reads the clock in", () => {
   it("reads TODAY once, before a later draw, and takes several draws in one first argument", () => {
     const today = withScriptedDraws(SCRIPT, () => tracedCalls("=SUM(IFERROR(TODAY()/0,A1):IFERROR(RAND()/0,A4))"));
     assert.deepEqual(today, { answer: { answer: 6, calls: ["TODAY", "RAND"] }, draws: 1 });
-    // 0.4 + 0.7/0 fails, so the left end falls back; the third draw, 0.2, then divides by zero.
-    assert.deepEqual(drawn("=SUM(IFERROR(RAND()+RAND()/0,A1):IFERROR(1/(RAND()-0.2),A4))"), { answer: 6, draws: 3 });
+    // Drawn in written order, 0.7 makes the left end divide by zero and 0.2 the right; with the first two swapped the left is finite.
+    assert.deepEqual(drawn("=SUM(IFERROR(RAND()+1/(RAND()-0.7),A1):IFERROR(1/(RAND()-0.2),A4))"), { answer: 6, draws: 3 });
   });
 
   it("takes a RANDBETWEEN draw in its turn", () => {
@@ -323,6 +323,9 @@ describe("any other formula", () => {
       [[1], ["=A5"], [""], [5]],
       [[1], ["=A4"], [""], [5]],
     ].forEach((rows) => assert.deepEqual(drawn(formula, rows), { answer: "#VALUE!", draws: 1 }, String(rows[1])));
+    const across = "=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4))";
+    assert.deepEqual(drawn(across, [[1], [1], [""], [5]]), { answer: 7, draws: 2 });
+    assert.deepEqual(drawn(across, [[1], ["=A4"], [""], [5]]), { answer: "#VALUE!", draws: 1 });
   });
 
   it("reads as before where the chain's box is past the cells checked", () => {
