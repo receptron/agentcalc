@@ -187,7 +187,11 @@ function takesLetArguments(count: number): boolean {
 }
 
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
-const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value: boolean; lets: boolean }): PassingReader => ({
+const passingReader = (
+  context: EvaluatorContext,
+  ahead: { anew: boolean; value: boolean; lets: boolean },
+  holdsWrittenValues: (text: string) => boolean,
+): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
@@ -198,6 +202,7 @@ const passingReader = (context: EvaluatorContext, ahead: { anew: boolean; value:
   readsValueAhead: ahead.value,
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
+  holdsWrittenValues,
 });
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,

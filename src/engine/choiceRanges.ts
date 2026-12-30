@@ -56,6 +56,7 @@ import {
 } from "./catcherRangePartner";
 import type { CellArea } from "./cellArea";
 import { answersValueByGrammar } from "./valueGrammar";
+import { rangeOrCellArea } from "./formulaRefs";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -106,7 +107,7 @@ interface ReadAhead {
  *  that INDEX, a catcher or a drawn decision's value answers; null when it chooses no single cell. What is read ahead is
  *  as `ahead` permits. */
 function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead, around: string | null): string | null {
-  const reader = passingReader(context, ahead);
+  const reader = passingReader(context, ahead, holdsWrittenValues(context));
   const answer = passedThrough(text, reader, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
@@ -116,6 +117,14 @@ function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext,
     around !== null && reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
   return settled ? decidedValueEnd(text, chosen, reader) : null;
 }
+
+/** Whether the plain reference `reference`, naming no sheet, covers a box `holdsOnlyValues` admits. */
+const holdsWrittenValues =
+  (context: EvaluatorContext) =>
+  (reference: string): boolean => {
+    const box = reference.includes("!") ? null : rangeOrCellArea(reference);
+    return box !== null && holdsOnlyValues(context)(box);
+  };
 
 /** The reference a TAKE or DROP of a written reference at literal positions answers (`TAKE(A1:A2,1)` → `A1`), as a
  *  union member or a range end written so reads it; null for any other text, and for one on a missing sheet. */
