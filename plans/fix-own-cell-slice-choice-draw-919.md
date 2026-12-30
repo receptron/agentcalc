@@ -1,4 +1,4 @@
-# fix: a drawn choice beside ':' passing a slice that holds its own cell draws as LET does (#919)
+# fix: a drawn choice beside ':' passing a slice that holds its own cell draws as LET does (part of #919)
 
 ## Problem
 
@@ -20,18 +20,25 @@ both rules read one shape; `isLiteralMemberCall` is unchanged (old and new compa
 
 ## Answers
 
-Every formula this reaches answers as the slice written in the choice's place and as the LET form, with iterative
-calculation on or off. Readers that look for the reference in their own handler (`COUNTBLANK`, `COUNTIF` and the other
-criteria functions, `OFFSET`, `XLOOKUP`) answered something else on main (`0`, `#VALUE!`, `#N/A`); they now answer the
-written slice's and the LET form's answer, the loop's.
+Every formula this reaches answers as the slice written in the choice's place, with iterative calculation on or off;
+that is the answer oracle. The LET form is the oracle for draws only: its answer differs in a few shapes on main and here
+alike (a catcher whose choice has a third argument, `IF(…,TAKE(…),A4)`, and a formula also naming a missing sheet, with
+iteration on). Readers that look for the reference in their own handler (`COUNTBLANK`, `COUNTIF` and the other criteria
+functions, `OFFSET`, `XLOOKUP`, `XMATCH`) answered something else on main (`0`, `#VALUE!`, `#N/A`); they now answer the
+written slice's answer, the loop's.
 
 ## Left out
 
-A chosen argument the range end cannot read as a reference and that holds no own cell (a calculated position, an
-array, another call) is still decided more than once without a loop; that is #606's shape.
+- One draw in total, as #919 expects: the sheet meets a loop and is calculated again, and each calculation draws once,
+  as the LET form and a chosen written reference holding the own cell do. So this is part of #919.
+- A catcher over the range (`IFERROR(IF(RAND()<2,TAKE(A1:C2,1,1)):A3,99)`) decides the choice twice per calculation, as
+  it does a choice passing an INDEX with no own cell at all; filed as #961.
+- A chosen argument the range end cannot read as a reference and that holds no own cell (a calculated position, an
+  array, another call) is still decided more than once without a loop; that is #606's shape.
 
 ## Tests
 
 `tests/engine/test_ownCellSlice.ts`: the issue's rows against their LET form; own-cell slices under drawn IF, CHOOSE and
 IFS at either end, under plain, reference and criteria readers, iterating or not, against the written slice's answer
-and the LET form's answer and draws; slices left out; `isOwnCellSlice` both ways.
+and the LET form's answer and draws (the fixtures where both agree); direct catchers against the own-cell INDEX form's
+draws; slices left out; `isOwnCellSlice` both ways.

@@ -45,7 +45,7 @@ const DRAWN_CHOICES: readonly (readonly [string, string])[] = [
   ["CHOOSE(RANDBETWEEN(1,1),x,A4)", "CHOOSE(INT(r)+1,x,A4)"],
   ["IFS(RAND()<2,x)", "IFS(r<2,x)"],
 ];
-const READERS = ["SUM(%)", "ROWS(%)", "ISREF(%)", "COUNTBLANK(%)", 'COUNTIF(%,">0")', "OFFSET(%,0,0)", "MATCH(5,%,0)", "IFERROR(SUM(%),99)"];
+const READERS = ["SUM(%)", "ROWS(%)", "ISREF(%)", "COUNTBLANK(%)", 'COUNTIF(%,">0")', "OFFSET(%,0,0)", "MATCH(5,%,0)", "XMATCH(5,%)", "IFERROR(SUM(%),99)"];
 const RANGES = ["x:A3", "A1:x"];
 
 /** Each reader around each range with `passed` in place of `x`. */
@@ -74,6 +74,17 @@ describe("a drawn choice beside ':' passing a slice that holds its own cell", ()
           });
         }),
       ),
+    );
+  });
+
+  it("under a catcher, draws as the same choice passing an INDEX of its own cell does", () => {
+    ["IFERROR(%,99)", "IFNA(%,99)", "SUM(IFERROR(%,A2):A3)"].forEach((catcher) =>
+      RANGES.forEach((range) => {
+        const formula = (passed: string): string => `=${catcher.replace("%", range.replace("x", `IF(RAND()<2,${passed})`))}`;
+        const drawn = drawnAnswer(formula("TAKE(A1:C2,1,1)"));
+        assert.deepEqual(drawn.answer, answerOf(formula("TAKE(A1:C2,1,1)").replace("IF(RAND()<2,TAKE(A1:C2,1,1))", "TAKE(A1:C2,1,1)")), catcher);
+        assert.equal(drawn.draws, drawnAnswer(formula("INDEX(A1:C2,1,3)")).draws, catcher);
+      }),
     );
   });
 
