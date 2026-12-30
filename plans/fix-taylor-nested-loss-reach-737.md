@@ -25,7 +25,9 @@ x² coefficient is (a₁·c₁ + 2a₂·c₀)/2, and c₁ = a₁·s₀ is exactl
     (`vetoesOnlyAtNestedCalls`): its carried widths of coefficients no loss reaches refuse right answers at later rational
     steps (the SIN cancellation), but they also put an outer call on the nested route, whose own check catches its own
     partner underflow (#852): `SIN(1E-170*x^2+1E100*x^3+(COS(1E-200*1E-200*x^5+x^3)-1))` to order 7 stays `#NUM!`.
-  - A new reading (generation eleven, route names `reachedRouteName`) carries a coefficient through its bound only where
+  - A new reading (generation eleven, route names `reachedRouteName`) reads each nested call's argument through
+    generation ten's view (`routedViewOf`, Codex round 4), so the calls it routes and where their checks start never
+    narrow, and carries a coefficient through its bound only where
     the loss reaches it or its check failed (`2^40*SIN(1E-170*x^2+1E100*x^3+1E-200*1E-200*x^5)` to order 7 stays
     `#NUM!`); every other takes the call's own bound, its exact plain value, and this reading vetoes everywhere.
   - So a later rational step's refusal is the new reading's; a nested call's check refusal is either reading's.

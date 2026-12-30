@@ -202,8 +202,8 @@ function rangeGuard(evaluate: (node: Expr) => Outcome, steady: Predicate, settle
   const readings = [[], ...ROUTE_GENERATIONS].map((routes) => viewReading(evaluate, steady, routes));
   const [refused, strictlyRefused] = [new Set<number>(), new Set<number>()];
   const kept = (node: Expr, plain: Series): Outcome => {
-    const ranges = readings.map(({ views, viewOf, routes }) => {
-      const range = keptOf(node, plain, { viewOf, routes, evaluate, settled });
+    const ranges = readings.map(({ views, viewOf, routes }, index) => {
+      const range = keptOf(node, plain, { viewOf, routes, evaluate, settled, routedViewOf: readings[index - 1]?.viewOf ?? viewOf });
       if (range !== null) views.set(node.id, range.view);
       return vetoesOnlyAtNestedCalls(routes) && !isNestedCall(node) ? null : range;
     });
@@ -296,6 +296,8 @@ function strictChildren(node: Expr): Expr[] {
 
 interface KeptReading {
   viewOf: (node: Expr) => SeriesView;
+  /** The reading before this one's view; a reading carrying only reached coefficients reads nested arguments through it. */
+  routedViewOf: (node: Expr) => SeriesView;
   routes: readonly string[];
   evaluate: (node: Expr) => Outcome;
   settled: Predicate;
@@ -312,11 +314,13 @@ function keptOf(node: Expr, plain: Series, reading: KeptReading): RangeKept | nu
 }
 
 /** A call of one argument read on that argument's bounds where the reading routes it (nestedCallKept); null otherwise. */
-function nestedKeptOf(node: Expr, plain: Series, { viewOf, routes, evaluate }: KeptReading): RangeKept | null {
+function nestedKeptOf(node: Expr, plain: Series, { viewOf, routedViewOf, routes, evaluate }: KeptReading): RangeKept | null {
   const argument = node.kind === "call" && node.args.length === 1 ? node.args[0] : undefined;
-  const reachedOnly = node.kind === "call" && routes.includes(reachedRouteName(node.name));
-  if (node.kind !== "call" || argument === undefined || !(reachedOnly || routes.includes(nestedRouteName(node.name)))) return null;
-  const argumentView = viewOf(argument);
+  if (node.kind !== "call" || argument === undefined) return null;
+  const reachedOnly = routes.includes(reachedRouteName(node.name));
+  if (!reachedOnly && !routes.includes(nestedRouteName(node.name))) return null;
+  // The argument is read as the reading before reads it, so narrowing what is carried never drops a check that one makes.
+  const argumentView = reachedOnly ? routedViewOf(argument) : viewOf(argument);
   // Checked first, so a call with nothing lost does not work its own bounded view in this reading too.
   if (!readsLostArgument(argumentView)) return null;
   return nestedCallKept(node.name, plain, argumentView, calledView(node, plain, evaluate, routes) ?? plainView(plain), reachedOnly);
