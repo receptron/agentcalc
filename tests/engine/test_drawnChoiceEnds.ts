@@ -7,6 +7,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { liftedOnce, readsChoiceEndsItself } from "../../src/engine/liftedOnce.ts";
 import { endsRangeBesideCell, isDrawnChoice, readsDrawnChoiceEnds, standsAsWholeFormula, type ChoiceEndReading } from "../../src/engine/drawnChoiceEnds.ts";
 
 // A1:A5 hold 2, 5, 7, 11, 13; the formula sits in C1 of sheet S, beside a sheet T.
@@ -100,6 +101,18 @@ describe("a catcher or a choosing call over a range ending at a drawn choice", (
   });
 });
 
+describe("a drawn slice whose source reaches a cell that reads the formula", () => {
+  it("answers as the slice written alone and as the same choice under SUM, reading the picked cell only", () => {
+    const sheet = (formula: string): Shown => {
+      const data = VALUES.map((v, row) => [{ v: row === 1 ? "=C1" : v }, { v: null }, { v: row === 0 ? formula : null }]);
+      return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2] ?? null;
+    };
+    const drawn = withScriptedDraws([], () => sheet("=IFERROR(IF(RAND()<2,TAKE(A1:A2,1)):A1,99)"));
+    assert.deepEqual(drawn, { answer: sheet("=IFERROR(TAKE(A1:A2,1):A1,99)"), draws: 1 });
+    assert.equal(drawn.answer, withScriptedDraws([], () => sheet("=SUM(IF(RAND()<2,TAKE(A1:A2,1)):A1)")).answer);
+  });
+});
+
 describe("two drawn choices ending ranges in one call", () => {
   it("reads two drawn ends in one call as the same choices passing the cells they pick written, spilling or blocked", () => {
     const pairs: readonly (readonly [string, string])[] = [
@@ -152,6 +165,7 @@ describe("a drawn choice ending a range, decided one way or the other, or answer
       ["=IFERROR(SWITCH(RAND()<2,A1:A2,A1,A2):A3,99)", [99, 99, null], 2],
       ["=IFERROR(IF(RAND()<2,TAKE((A1:A5),1),A2):A3,99)", [99, null, null], 4],
       ["=IFERROR(IF(RAND()<2,DROP((A1:A5),-4),A2):A3,99)", [99, null, null], 4],
+      ["=IFERROR(CHOOSE(RAND()+2,INDEX(A1:A5,1),TAKE(A1:A5,2)):A3,99)", [99, 99, null], 1],
     ];
     pinned.forEach(([formula, spill, draws]) => {
       assert.deepEqual(
@@ -205,7 +219,7 @@ describe("isDrawnChoice", () => {
       CHOICE,
       "if(rand()<A1,A2,A3)",
       "IFS(RAND()<2,A1,TRUE,A2)",
-      "CHOOSE(RANDBETWEEN(1,2),A1,A2)",
+      "CHOOSE(RANDBETWEEN(1,2),A1,TAKE(A1:A2,-1))",
       "SWITCH(RAND()<2,TRUE,TAKE(A1:A5,-1),DROP(A1:A2,1))",
       'SWITCH(RAND()<2,TRUE,A1,"x",A2,-1.5,A3,A4)',
       "IFS(RAND()<2,A1,B1,A2,FALSE,A3)",
@@ -298,6 +312,18 @@ describe("readsDrawnChoiceEnds", () => {
     const range = { kind: "range", start: call.indexOf("B1:B2"), end: call.indexOf("B1:B2") + "B1:B2".length, text: "B1:B2" };
     assert.equal(readsDrawnChoiceEnds(call, [operand(call), range], READING), false);
     assert.equal(readsDrawnChoiceEnds(call, [], READING), false);
+  });
+});
+
+describe("readsChoiceEndsItself", () => {
+  const readsItself = (call: string): boolean => readsChoiceEndsItself(call, liftedOnce(call.slice(0, call.indexOf("(")), call), `=${call}`);
+
+  it("reads a whole formula the registry counts as given, over the operands the lift finds", () => {
+    ["IFS(IF(RAND()<2,TAKE(A1:A2,1)):A1,1)", "IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99)"].forEach((call) => assert.equal(readsItself(call), true, call));
+  });
+
+  it("lifts IFS given an odd count, a count the registry's bounds alone allow", () => {
+    assert.equal(readsItself("IFS(IF(RAND()<2,TAKE(A1:A2,1)):A1,1,TRUE)"), false);
   });
 });
 
