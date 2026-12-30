@@ -224,6 +224,9 @@ describe("directlyPassed with a fallback of several cells", () => {
     read.length = 0;
     assert.equal(directlyPassed("IFERROR(RAND()/0,C3:C4)", recording), "C3:C4");
     assert.deepEqual(read, ["C3:C4", "RAND()/0"]);
+    read.length = 0;
+    assert.equal(directlyPassed("IFERROR(RAND(),C3:C4)", recording), "#VALUE!");
+    assert.deepEqual(read, ["C3:C4", "RAND()"]);
   });
 
   it("reads nothing for a fallback of several cells not admitted as written values, or where the first may not be read ahead", () => {
@@ -236,6 +239,8 @@ describe("directlyPassed with a fallback of several cells", () => {
     assert.equal(directlyPassed("IFERROR(RAND()/0,C3:C4)", heldBack), null);
     assert.equal(directlyPassed("IFERROR(1/0,C3:C4)", lifted), null);
     assert.equal(directlyPassed("IFERROR(IF(TRUE,F8),C3:C4)", recording), null);
+    assert.equal(directlyPassed("IFERROR(IF(RAND()>=0,B2,C3),C3:C4)", recording), null);
+    assert.equal(directlyPassed("IFNA(CHOOSE(RAND(),B2),C3:C4)", recording), null);
     assert.equal(directlyPassed("IFERROR(B2,C3:C4,1)", recording), null);
     assert.deepEqual(read, []);
   });

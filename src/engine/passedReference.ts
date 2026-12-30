@@ -11,8 +11,9 @@
  *   first is calculated once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches its one value,
  *   the second when it holds no error; else the error the range end then answers (the call's own error, #NUM! past the
  *   doubles, else #VALUE!), so the first is never calculated again.
- * - The same with a second that is a plain reference of several cells `holdsWrittenValues` admits and that holds no
- *   error, both told before the first is calculated: where the call catches the first's one value, the second.
+ * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
+ *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told before the first is
+ *   calculated: where the call catches the first's one value, the second.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
  *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
  *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does.
@@ -114,11 +115,13 @@ function calculatedFallbackPassed(name: string, first: string, second: string, r
   return holdsNoError(fallback) ? second.trim() : endErrorCode(fallback);
 }
 
-/** As `calculatedFallbackPassed`, for a second of several written values (`holdsWrittenValues`): null unless its cells
- *  hold no error, read before the first, so no read of the first is ever discarded; else the second where the call
- *  catches the first's one value, and the error code the range end answers where it does not. */
+/** As `calculatedFallbackPassed`, for a second that is a range of written values (`holdsWrittenValues`) and a first
+ *  answering a value by its grammar, a draw included (one answering a reference would lose it): null unless the
+ *  second's cells hold no error, read before the first, so no read of the first is ever discarded; else the second
+ *  where the call catches the first's one value, and the error code the range end answers where it does not. */
 function calculatedRangeFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  if (!readsFirstAhead(name, first, second, reader) || !holdsNoError(reader.evaluateKeepingTables(second))) return null;
+  if (!reader.answersValue(first) || !readsFirstAhead(name, first, second, reader)) return null;
+  if (!holdsNoError(reader.evaluateKeepingTables(second))) return null;
   const value = reader.evaluateKeepingTables(first);
   return value === null || isCellArray(value) || !catches(name, value) ? endErrorCode(value) : second.trim();
 }

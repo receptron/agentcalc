@@ -12,16 +12,17 @@ read the levels inside it again.
 
 ## Rule (what is permitted)
 
-A third fallback shape for the calculated first argument, beside the one plain cell: a plain reference of several cells
-that
+A third fallback shape for the calculated first argument, beside the one plain cell: a plain range reference (`A1:A1`
+included, which the LET form also passes as a range) that
 
 - names no sheet and covers a box on the formula's own sheet, away from the formula's own cell, small enough to check,
   holding only values written as such or blanks no table could spill into, told without calculating anything
   (`choiceRanges.ts` `holdsOnlyValues`, the check #689's catcher chain box passes), and
 - holds no error (a number past the doubles counts as one), read before the first argument.
 
-Only then, and only where the first argument may be read ahead as for one plain cell (`readsAnewAhead` or
-`readsValueAhead` with a value grammar, no lift over a table), is the first argument calculated once: where the call
+Only then, only where the first argument answers a value by its grammar (`answersValue`, a draw included: one that may
+answer a reference, such as `IF(RAND()>=0,A1,A2)`, would lose it when read as a value), and only where it may be read
+ahead as for one plain cell (`readsAnewAhead` or `readsValueAhead`, no lift over a table), is the first argument calculated once: where the call
 catches its one value the fallback reference is passed; where it does not, the error the range end answers. Every
 decision that could refuse is taken before the first argument is calculated, so no read is discarded and a nest still
 draws once at each depth. Anything else reads as on main.
@@ -30,7 +31,8 @@ draws once at each depth. Anything else reads as on main.
 
 - A fallback holding a formula, an error, a number past the doubles, the formula's own cell, or on another sheet: as
   on main (the plain-cell first argument also refuses a fallback holding an error; #841).
-- A first argument that may answer a reference (`IFERROR(IFERROR(1/0,1/0),A1:A2)`) or is lifted over a table
+- A first argument that may answer a reference, drawing or not (`IFERROR(IFERROR(1/0,1/0),A1:A2)`,
+  `IFERROR(IF(RAND()>=0,A1,A2),A1:A2)`), or is lifted over a table
   (`RANDARRAY(1)/0`): as on main, as with a one-cell fallback.
 - An intersection beside such a range end answers `#ERROR!`, as every catcher range end does (#842).
 

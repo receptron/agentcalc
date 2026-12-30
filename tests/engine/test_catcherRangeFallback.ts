@@ -65,11 +65,26 @@ describe("a catcher beside `:` with a calculated first argument and a fallback o
     });
   });
 
-  it("answers the range end's error where the call does not catch its first argument", () => {
-    [
-      ["=SUM(IFERROR(ABS(-1),A1:A2):A4)", "#VALUE!"],
-      ["=SUM(IFNA(1/0,A1:A2):A4)", "#DIV/0!"],
-    ].forEach(([formula = "", answer]) => assert.equal(countedBelow(formula).answer, answer, formula));
+  it("answers the range end's error where the call does not catch its first argument, calculated once", () => {
+    assert.deepEqual(countedBelow("=SUM(IFERROR(ABS(-1),A1:A2):A4)"), { answer: "#VALUE!", calls: { ABS: 1 } });
+    assert.deepEqual(countedBelow("=SUM(IFNA(1/0,A1:A2):A4)"), { answer: "#DIV/0!", calls: {} });
+  });
+
+  it("passes a one-cell range written as a range, as the LET form does", () => {
+    assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A1):A4)").answer, countedBelow("=LET(d,IFERROR(1/0,A1:A1),SUM(d:A4))").answer);
+    assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A1):A4)").answer, 6);
+  });
+
+  it("leaves a drawn first argument that may answer a reference to the call's own reading, as on main", () => {
+    const pickingB3: StoredCellValue[][] = [
+      [1, ""],
+      ["", ""],
+      ["", "=IF(RAND()>=0,A1,A2)"],
+      [5, ""],
+    ];
+    ["=COUNTIF(IFERROR(IF(RAND()>=0,A1,A2),A1:A2):A4,1)", "=COUNTIF(IFNA(CHOOSE(1+RAND()*0,A1,A2),A1:A2):A4,1)"].forEach((formula) =>
+      assert.equal(countedBelow(formula, pickingB3).answer, 0, formula),
+    );
   });
 
   it("draws once however deep such catchers nest", () => {
