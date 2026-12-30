@@ -14,7 +14,7 @@ argument's shape before that, from the text of the chosen answer or of the choic
 - a handed argument (`chosenReferenceBy`, answeredReferences.ts) looks for the reference a choice answers only where an
   argument is a written reference (`mayNameReference`), so SUMIF and COUNTIF read the choice as a value;
 - the registry's `answersTable` reads a range with a call end as no table (`isRangeWithNonReferenceText`), so a lifted
-  call (`ABS`) reads the choice as one value.
+  call (`ABS`) reads the choice as one value. This one is left as on main (below).
 
 This blocks #841 (PR #981): passing an error-holding reference there turns answers correct by accident into wrong ones.
 
@@ -33,12 +33,7 @@ Then:
    `chosenOf` (aggregates, `writtenInPlace`, `referenceNamedBy`, `argumentReading`) reads that reference.
 2. `chosenReferenceBy` also looks for the reference of a choice with a passing chain among its arguments; what it finds
    is decided as before (`alikeReferenceOf`, which never decides a drawn call ahead).
-3. The registry reads a choosing call as possibly answering a table where an argument in a place not deciding is a
-   passing chain of plain catchers naming no sheet and no other argument writes a call at all, so nothing in the call
-   draws or calculates beyond plain reads. LET chains need no such reading: a LET call already reads as possibly
-   answering a table.
-
-Anything else reads as on main.
+   Anything else reads as on main, the registry's `answersTable` included.
 
 ## Left out
 
@@ -47,9 +42,9 @@ Anything else reads as on main.
   as on main, filed separately.
 - A chain of three operands or more (`A1:IFERROR(A3,A3):A2`): resolved here to no one reference, and read as a table it
   loses its blank cells.
-- For lifted calls only, a choice that writes any other call (`IF(RAND()<2,…)`, `IF(ISNUMBER(A1),…)`) or a chain naming
-  a sheet (`S!A1:IFERROR(S!A3,S!A3)`): the registry cannot tell a missing sheet or a draw there, so these read as on
-  main; aggregates, SUMIF and COUNTIF read them through rules 1 and 2.
+- A call lifted over the choice (`ABS(IF(TRUE,A1:IFERROR(A3,A3),1))`): the registry reads a formula's shape from its
+  text alone, so claiming a table there cannot tell a catcher whose cell holds an error, which passes nothing; claimed,
+  `IFERROR(IF(TRUE,A1:IFERROR(A3,A3),1)+RAND(),RAND())` drew its sibling before the fallback. It reads as on main.
 - A catcher range in the deciding argument (`SUM(IFERROR(A1:IFERROR(A3,A3),1))`): #983.
 - A passing catcher whose cell holds an error passes nothing, as on main (#841, PR #981).
 
@@ -57,9 +52,8 @@ Anything else reads as on main.
 
 - `tests/engine/test_passingRangeChain.ts`: the pure rule in both directions.
 - `tests/engine/test_choiceAnswerRangeChain.ts`: the issue's formulas, each reader against the written range, the
-  blank cell kept, a lifted spill, a drawn decider's draw count, and the left-out forms as on main.
+  blank cell kept (also where the written range under a choice writing a drawing call loses it, #613), a drawn
+  decider's draw count, an error-holding catcher's sibling draw, and the left-out forms as on main.
 - A generated comparison of main, the written form and this branch over passing and non-passing ends, choosing calls,
   readers and A3 values (a number, `#N/A`, text, blank, `#DIV/0!`), answers and draw counts compared whole: no formula
   that answered as its written form on main answers otherwise here.
-- `isPlainReference` moved to plainReference.ts so the registry does not import unionCalls.ts; old and new
-  `isPlainReference` and `plainLetReference` compared over generated texts agree.

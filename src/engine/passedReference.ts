@@ -27,8 +27,7 @@
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { answersAgree, holdsNoError } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
-import { plainLetReference, type TakesLetArguments } from "./plainLetReference";
-import { isPlainReference } from "./plainReference";
+import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";

@@ -1,17 +1,19 @@
 // A range ending at a reference-passing IFERROR, IFNA or LET in a choosing call's answer answers as the range written
-// there, for aggregates, SUMIF and COUNTIF, and calls lifted over it (#992); any other such answer reads as on main.
+// there, for aggregates, SUMIF and COUNTIF (#992); a call lifted over it, and any other such answer, reads as on main.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
+import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // A1 = 1, A2 = 2, A3 = 7: the issue's sheet. The formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [2], [7]];
-// A3 blank: a passed range keeps its blank cell, as the range written there does.
-const BLANK_ROWS: StoredCellValue[][] = [[1], [2], [""]];
+// A2 blank: a passed range keeps its blank cell, as the range written there does.
+const BLANK_ROWS: StoredCellValue[][] = [[1], [""], [7]];
+// A3 holds an error: the catcher passes nothing (#841).
+const ERROR_ROWS: StoredCellValue[][] = [[1], [2], ["=1/0"]];
 
 /** The answer's error code, or the answer itself. */
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
@@ -49,9 +51,9 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
     ]);
   });
 
-  it("spills the range through a call lifted over the choice", () => {
-    assert.deepEqual(spilledColumnBeside("=ABS(IF(TRUE,A1:IFERROR(A3,A3),1))", ROWS), [1, 2, 7]);
-    assert.deepEqual(spilledColumnBeside("=IF(A1=1,IFNA(A3,A3):A1,1)*2", ROWS), [2, 4, 14]);
+  // #613: the written range under a choice that writes a drawing call loses its blank at COUNTIF; the chain keeps it, as A1:A3 alone does.
+  it("keeps the blank where the choice writes a drawing call left untaken", () => {
+    expectWritten(BLANK_ROWS, [['=COUNTIF(IF(TRUE,A1:IFERROR(A3,A3),RAND()),"")', '=COUNTIF(A1:A3,"")']]);
   });
 
   it("draws a drawn decision once, as the written range does", () => {
@@ -61,14 +63,20 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
   });
 
   // Each answer is origin/main's for the same formula; this change leaves them.
-  it("reads as on main for any other chain, a calculated or drawn catcher included", () => {
+  it("reads as on main for any other chain, a calculated catcher and a call lifted over the choice included", () => {
     expectAnswers(ROWS, [
       ["=SUM(IF(TRUE,A1:IFERROR(1/0,A3),1))", "#VALUE!"],
       ["=SUM(IF(TRUE,A1:IFERROR(A3,A3):A2,1))", "#VALUE!"],
       ["=SUM(IF(TRUE,A1:LET(x,A3,x+0),1))", "#VALUE!"],
       ["=SUM(IF(TRUE,A1:IFERROR (A3,A3),1))", "#VALUE!"],
-      ["=ABS(IF(RAND()<2,A1:IFERROR(A3,A3),1))", "#VALUE!"],
-      ["=ABS(IF(TRUE,S!A1:IFERROR(S!A3,S!A3),1))", "#VALUE!"],
+      ["=ABS(IF(TRUE,A1:IFERROR(A3,A3),1))", "#VALUE!"],
+      ["=IF(A1=1,IFNA(A3,A3):A1,1)*2", "#VALUE!"],
     ]);
+  });
+
+  it("leaves a catcher whose cell holds an error passing nothing, its sibling draw untaken, as on main", () => {
+    const counted = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws([0.2, 0.8], () => shown(valueBelow(ERROR_ROWS, formula)));
+    assert.deepEqual(counted("=IFERROR(IF(TRUE,A1:IFERROR(A3,A3),1)+RAND(),RAND())"), { answer: 0.2, draws: 1 });
+    assert.deepEqual(counted("=IFERROR(IF(TRUE,A1:IFNA(A3,A3),1)+RAND(),RAND())"), { answer: 0.2, draws: 1 });
   });
 });

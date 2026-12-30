@@ -4,12 +4,12 @@
  * Permitted: the whole answer, outer brackets allowed, is one range chain of two operands, each a plain
  * reference or an unbracketed call written against its bracket that the injected test passes (passingCall.ts: IFERROR
  * or IFNA of a plain cell and a plain reference, or a LET plainLetReference.ts reads). Anything else is read as on
- * main. Pure, and light enough for the registry to read: nothing is evaluated here.
+ * main. Pure: nothing is evaluated here.
  */
 
-import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, type FormulaToken } from "./formulaTokens";
 import { stripOuterParens } from "./outerParens";
-import { isPlainReference } from "./plainReference";
+import { isPlainReference } from "./plainLetReference";
 import { wholeChainAwaitingCall, type RangeOperand } from "./rangeOperands";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
@@ -61,31 +61,6 @@ function passingOperands(answer: string, passes: PassesByText): readonly RangeOp
 
 /** Whether `answer` is such a range chain, with a passing call among its operands. */
 export const isPassingRangeChain = (answer: string, passes: PassesByText): boolean => passingOperands(answer, passes) !== null;
-
-/** Whether `answer` is such a chain of plain references and plain catchers naming no sheet, which the registry can tell
- *  without the workbook's sheets. */
-const isLocalCatcherChain = (answer: string): boolean => passingOperands(answer, isPlainCatcher)?.every(({ namesSheet }) => !namesSheet) === true;
-
-/** Whether `text` writes a call: a name followed by its bracket, outside texts. */
-function writesCall(text: string): boolean {
-  const tokens = tokensOf(text);
-  return tokens.some(
-    (token, at) =>
-      token.kind === "word" &&
-      isOther(
-        tokens.slice(at + 1).find((next) => next.text.trim() !== ""),
-        "(",
-      ),
-  );
-}
-
-/** Whether a choosing call's arguments `args`, `deciding` its deciding places, answer a chain of plain references and
- *  plain catchers naming no sheet in a place not deciding (`isLocalCatcherChain`), and write no other call anywhere, so
- *  nothing in the call draws or calculates beyond its plain reads. */
-export function answersCatcherChain(args: readonly string[], deciding: readonly number[]): boolean {
-  const chained = args.map((arg, place) => !deciding.includes(place) && isLocalCatcherChain(arg));
-  return chained.includes(true) && args.every((arg, place) => chained[place] === true || !writesCall(arg));
-}
 
 /** The reference `answer` passes when it is such a chain and `resolve`, reading it as the evaluator reads it on its own
  *  (choiceRanges.ts), writes it as one plain reference; null for anything else, read as on main. */

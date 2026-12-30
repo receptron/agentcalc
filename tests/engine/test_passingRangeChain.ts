@@ -1,16 +1,14 @@
 // A chosen answer that is a range chain passing references by its text alone (passingRangeChain.ts): which chains are
-// permitted, which choosing calls the registry reads as answering a table for one, and the reference a chain passes.
+// permitted, and the reference a chain passes.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answersCatcherChain, isPassingRangeChain, isPlainCatcher, passedRange } from "../../src/engine/passingRangeChain.ts";
+import { isPassingRangeChain, isPlainCatcher, passedRange } from "../../src/engine/passingRangeChain.ts";
 import { passesByText } from "../../src/engine/passingCall.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 
 const LET_MOST_ARGUMENTS = functionRegistry.get("LET")?.maxArgs ?? 0;
 const passes = passesByText((count) => count <= LET_MOST_ARGUMENTS);
-// IF's deciding place, as the registry has it.
-const IF_DECIDING = [0];
 
 describe("isPlainCatcher", () => {
   it("permits IFERROR or IFNA of a plain cell and a plain reference", () => {
@@ -78,36 +76,6 @@ describe("isPassingRangeChain", () => {
       isPassingRangeChain("A1:LET(x,A3,x)", () => false),
       false,
     );
-  });
-});
-
-describe("answersCatcherChain", () => {
-  it("holds for a chain of plain catchers in an answering place, no other call written", () => {
-    [
-      ["TRUE", "A1:IFERROR(A3,A3)", "1"],
-      ["A1=1", "1", "IFNA(A3,A3):A1"],
-      ["FALSE", "A1:IFERROR(A3,A3)"],
-      ['"x"="x"', "A1:IFERROR(A3,A3)", "A1:IFNA(A3,A4)"],
-    ].forEach((args) => assert.equal(answersCatcherChain(args, IF_DECIDING), true, args.join(",")));
-  });
-
-  it("fails for a chain in the deciding place, a LET chain, a chain naming a sheet, a drawn or calculated decider, and any other call", () => {
-    [
-      ["A1:IFERROR(A3,A3)", "1", "2"],
-      ["TRUE", "A1:LET(x,A3,x)", "1"],
-      ["RAND()<2", "A1:IFERROR(A3,A3)", "1"],
-      ["ISNUMBER(A1)", "A1:IFERROR(A3,A3)", "1"],
-      ["TRUE", "A1:IFERROR(A3,A3)", "SUM(A1)"],
-      ["TRUE (", "A1:IFERROR(A3,A3)", "1"],
-      ["TRUE", "A1:A3", "1"],
-      ["TRUE", "A1:IFERROR(1/0,A3)", "1"],
-      ["TRUE", "S!A1:IFERROR(A3,A3)", "1"],
-      ["TRUE", "A1:IFERROR(A3,XX!A1)", "1"],
-    ].forEach((args) => assert.equal(answersCatcherChain(args, IF_DECIDING), false, args.join(",")));
-  });
-
-  it("does not count a call written in a text", () => {
-    assert.equal(answersCatcherChain(['"RAND()"="x"', "A1:IFERROR(A3,A3)"], IF_DECIDING), true);
   });
 });
 

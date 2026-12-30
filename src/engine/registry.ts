@@ -39,7 +39,6 @@ import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { isOneValueHold } from "./oneValueHolds";
-import { answersCatcherChain } from "./passingRangeChain";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -352,17 +351,8 @@ export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
   argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call)).filter((operand) => !(isOneCellRange(operand) && isWholeArgument(call, operand)));
 
 /** Whether a choosing function's `call` may answer a table: an array operand stands in an argument, other than a held
- *  value marked as answering one value, which answers no table as its text written in place would not, or it answers a
- *  chain of plain catchers (`answersPassingRangeChain`). */
-const choiceMayAnswerTable = (name: string, call: string): boolean =>
-  argumentArrayOperands(call, CALL_NAMES).some(({ text }) => !isOneValueHold(text)) || answersPassingRangeChain(name, call);
-
-/** Whether a choosing function's `call` answers, in a place not deciding, a range chain of plain references and plain
- *  catchers, writing no other call (passingRangeChain.ts): chosen, it answers the range the chain bounds. */
-function answersPassingRangeChain(name: string, call: string): boolean {
-  const args = parseFunctionArgs(call.slice(call.indexOf("(") + 1, call.lastIndexOf(")")));
-  return answersCatcherChain(args, decidingArgumentPlaces(name, args.length));
-}
+ *  value marked as answering one value, which answers no table as its text written in place would not. */
+const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(({ text }) => !isOneValueHold(text));
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
@@ -477,7 +467,7 @@ export const CALL_NAMES: CallNames = {
     if (definition?.answersTableFor) return definition.answersTableFor(call);
     if (definition?.spills === true) return true;
     // A choosing function may answer a table it was given in any argument.
-    return answersChosenArgument(name) ? choiceMayAnswerTable(name, call) : liftedOperands(name, call).length > 0;
+    return answersChosenArgument(name) ? choiceMayAnswerTable(call) : liftedOperands(name, call).length > 0;
   },
 };
 
