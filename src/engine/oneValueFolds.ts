@@ -80,6 +80,21 @@ export function withoutOneValueFolds(text: string, standIn = "0"): string {
   return [text.slice(0, folds[0]?.start ?? text.length), ...kept.map((rest) => `${standIn}${rest}`)].join("");
 }
 
+// What may stand beside a lone fold once literals are blanked: digits, operators, brackets, blanked text, a whole logical
+// written alone and an exponent. Anything else (a letter of a name, a reference sign, a call) is refused.
+const LITERALS_AND_OPERATORS = /^(?:[\s\d.+\-*/^&=<>%(){},;]|"_*"|(?<![\p{L}\p{N}_.\\])(?:TRUE|FALSE)(?![\p{L}\p{N}_.\\]|\s*\()|(?<=\d)E[-+]?(?=\d))*$/iu;
+// A call written in a fold: REDUCE itself is one, so a second is a call (another fold included) within its arguments.
+// A name is matched only from its first character, so a long run of blanked text is scanned once.
+const CALL_OPEN = /(?<![\p{L}\p{N}_.\\])[\p{L}_\\][\p{L}\p{N}_.]*\s*\(/gu;
+
+/** Whether `text` is one one-value fold calling nothing in its arguments, with only literals and operators beside it
+ *  (`LITERALS_AND_OPERATORS`): calculating it draws the fold once and nothing else. */
+export function isLoneFoldExpression(text: string): boolean {
+  const [fold, ...more] = oneValueFoldSpans(text);
+  if (fold === undefined || more.length > 0) return false;
+  const callsInFold = blankedLiterals(text.slice(fold.start, fold.end)).match(CALL_OPEN)?.length ?? 0;
+  return callsInFold === 1 && LITERALS_AND_OPERATORS.test(blankedLiterals(withoutOneValueFolds(text)));
+}
 /** Whether every one-value fold in `text` steps through a literal or an array constant of literals, reading no cell. */
 export const foldsReadNoCell = (text: string): boolean => oneValueFoldSpans(text).every(({ readsCell }) => !readsCell);
 
