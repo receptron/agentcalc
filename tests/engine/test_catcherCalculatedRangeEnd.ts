@@ -62,14 +62,22 @@ describe("an aggregate over a range ending at a catcher with a calculated first 
   });
 
   it("leaves a drawing first argument as before, so no choice written after it takes its draw", () => {
-    const later = "=COUNT(IFERROR(1/(RAND()>0.5),A3):IF(RAND()<0.5,A1,A2))";
-    const laterLet = "=LET(d,IFERROR(1/(RAND()>0.5),A3),COUNT(d:IF(RAND()<0.5,A1,A2)))";
-    const caughtFirst = withScriptedDraws([0.7, 0.2, 0.7], () => [later, laterLet].map((f) => shown(valueBelow(rowsHolding("=NA()"), f))));
-    assert.equal(caughtFirst[0], caughtFirst[1]);
-    const earlier = "=SUM(RAND()*10,A1:IFERROR(1/(RAND()>0.5),A3),A1:IF(RAND()<0.5,A2,A4))";
-    const earlierLet = "=LET(v,RAND()*10,d,IFERROR(1/(RAND()>0.5),A3),SUM(v,A1:d,A1:IF(RAND()<0.5,A2,A4)))";
-    const drawnBefore = withScriptedDraws([0.2, 0.7, 0.4], () => [earlier, earlierLet].map((f) => shown(valueBelow(rowsHolding(7), f))));
-    assert.equal(drawnBefore[0], drawnBefore[1]);
+    const sameAs = (script: number[], rows: StoredCellValue[][], formula: string, letForm: string): void => {
+      const read = (text: string) => withScriptedDraws(script, () => shown(valueBelow(rows, text)));
+      assert.deepEqual(read(formula), read(letForm), formula);
+    };
+    sameAs(
+      [0.7, 0.2, 0.7],
+      rowsHolding("=NA()"),
+      "=COUNT(IFERROR(1/(RAND()>0.5),A3):IF(RAND()<0.5,A1,A2))",
+      "=LET(d,IFERROR(1/(RAND()>0.5),A3),COUNT(d:IF(RAND()<0.5,A1,A2)))",
+    );
+    sameAs(
+      [0.2, 0.7, 0.4],
+      rowsHolding(7),
+      "=SUM(RAND()*10,A1:IFERROR(1/(RAND()>0.5),A3),A1:IF(RAND()<0.5,A2,A4))",
+      "=LET(v,RAND()*10,d,IFERROR(1/(RAND()>0.5),A3),SUM(v,A1:d,A1:IF(RAND()<0.5,A2,A4)))",
+    );
   });
 
   it("answers the range end's error where the call does not catch the first argument", () => {
