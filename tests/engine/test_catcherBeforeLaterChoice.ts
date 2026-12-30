@@ -49,6 +49,11 @@ const READS_AS_BEFORE: readonly (readonly [string, readonly number[], CellValue,
   ["=SUM(IFERROR(1/(RAND()>0.5),A1):IF(RAND()<0.5,A3,A4))+SUM(OFFSET(INDEX(A1:A4,1),0,0))", [HIGH, LOW, HIGH], 11, 2],
   // No later choice drawing: a LET written beside one cell still reads its names in place.
   ["=SUM(IFERROR(1/(RAND()>0.5),A1):A2)+SUM(A1:LET(x,A3,x))", [LOW, HIGH, LOW], 9, 1],
+  // No later drawing choice, or a catcher that does not draw, with a draw after that keeps the usual pass from it.
+  ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A1):A3)+RAND()", [LOW, HIGH, LOW], "#N/A", 0],
+  ["=NA()+SUM(IFERROR(A5+1,A1):IF(RAND()<0.5,A3,A4))+RAND()", [LOW, HIGH, LOW], "#N/A", 1],
+  // A catcher the pass does not permit is left for the usual pass, which settles the value arm after it.
+  ["=SUM(IFERROR(A1,A2):A3)+SUM(IF(RAND()<0.5,2,A1):A3)", [LOW, HIGH, LOW], "#VALUE!", 1],
   // A fallback that may read the formula's own cell.
   ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [LOW, HIGH, LOW], "#N/A", 2],
   ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [HIGH, LOW, HIGH], "#REF!", 6],
