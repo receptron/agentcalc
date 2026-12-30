@@ -11,7 +11,9 @@ handler each decided it again.
 ## Change
 
 Permitted, and nothing else: a chosen `TAKE` or `DROP`, given a count of arguments it takes, of one written reference
-holding the formula's own cell, at literal positions (`ownCellSlice.ts` `isOwnCellSlice`, pure). `chosenCell` writes such
+holding the formula's own cell, at literal positions (`ownCellSlice.ts` `isOwnCellSlice`, pure), chosen by a
+call every call of which touches its bracket and takes its count, IFS in pairs (`writesOwnCellSlice`), so a miscounted
+or spaced choice keeps its own error. `chosenCell` writes such
 a slice in the choice's place once decided, as it writes a chosen reference, so the decision is drawn once per
 calculation and the slice meets its loop as the slice written there does.
 
@@ -41,4 +43,4 @@ written slice's answer, the loop's.
 `tests/engine/test_ownCellSlice.ts`: the issue's rows against their LET form; own-cell slices under drawn IF, CHOOSE and
 IFS at either end, under plain, reference and criteria readers, iterating or not, against the written slice's answer
 and the LET form's answer and draws (the fixtures where both agree); direct catchers against the own-cell INDEX form's
-draws; slices left out; `isOwnCellSlice` both ways.
+draws; miscounted and spaced choices keep their error; slices left out; `isOwnCellSlice` both ways.

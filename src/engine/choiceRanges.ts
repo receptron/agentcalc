@@ -26,7 +26,7 @@ import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 import { isCellArray } from "./cellArray";
 import { isWrittenValue } from "./writtenValue";
-import { wholeCall } from "./heldDecisions";
+import { takesOwnCount, wholeCall } from "./heldDecisions";
 import { mentionsMissingSheet } from "./sheetMentions";
 import { callsTakeTheirCounts, endsBesideOneCell, isPlainDecision } from "./plainDecision";
 import { functionRegistry } from "./registry";
@@ -38,7 +38,7 @@ import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredRe
 import { reachesOwnCell } from "./ownCellReach";
 import { namesMissingSheet } from "./rangeArguments";
 import { isLiteralMemberCall } from "./unionSliceMembers";
-import { isOwnCellSlice, type SliceReading } from "./ownCellSlice";
+import { writesOwnCellSlice, type SliceReading } from "./ownCellSlice";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
@@ -81,7 +81,7 @@ function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext,
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
   const cell = indexCallReference(chosen, context, "area") ?? called ?? sliceReference(chosen, context) ?? chosen;
-  if (isSpreadsheetError(cell) || isSoleReference(cell) || isOwnCellSlice(cell, sliceReading(context))) return cell;
+  if (isSpreadsheetError(cell) || isSoleReference(cell) || writesOwnCellSlice(text, cell, sliceReading(context))) return cell;
   const settled =
     around !== null && reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
   return settled ? decidedValueEnd(text, chosen, reader) : null;
@@ -96,10 +96,10 @@ function sliceReference(chosen: string, context: EvaluatorContext): string | nul
   return reference === null || namesMissingSheet(reference, context.sheetNames) ? null : reference;
 }
 
-/** How `isOwnCellSlice` tells the formula's own cell and the counts a function takes. */
+/** How `writesOwnCellSlice` tells the formula's own cell and the counts a function takes. */
 const sliceReading = (context: EvaluatorContext): SliceReading => ({
   reachesOwnCell: (reference) => reachesOwnCell(reference, { cell: context.currentCell, sheet: context.currentSheet }),
-  takesArguments: takesArgumentCount,
+  takesArguments: (name, count) => takesArgumentCount(name, count) && takesOwnCount(name, count),
 });
 
 /** For a plain decision (`isPlainDecision`) already decided, whose chosen argument is one value: the error the range

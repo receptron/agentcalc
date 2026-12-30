@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
-import { isOwnCellSlice, type SliceReading } from "../../src/engine/ownCellSlice.ts";
+import { isOwnCellSlice, writesOwnCellSlice, type SliceReading } from "../../src/engine/ownCellSlice.ts";
 
 // A1:A5 hold 2, 5, 7, 11, 13; the formula sits in C1 of sheet S, beside a sheet T.
 const VALUES = [2, 5, 7, 11, 13];
@@ -88,6 +88,19 @@ describe("a drawn choice beside ':' passing a slice that holds its own cell", ()
     );
   });
 
+  it("keeps the error of a choosing call miscounted or parted from its bracket", () => {
+    const pinned: readonly (readonly [string, CellValue])[] = [
+      ["=SUM(IF(RAND()<2,TAKE(A1:C2,1,1),A4,A5):A3)", "#ERROR!"],
+      ["=SUM(IFS(RAND()<2,TAKE(A1:C2,1,1),TRUE):A3)", "#ERROR!"],
+      ["=SUM(IF(RAND()<2,IF(TRUE,TAKE(A1:C2,1,1),1,2)):A3)", "#ERROR!"],
+      ["=IFERROR(SUM(IF(RAND()<2,TAKE(A1:C2,1,1),A4,A5):A3),99)", 99],
+    ];
+    pinned.forEach(([formula, answer]) => assert.equal(answerOf(formula), answer, formula));
+    ["=SUM(A1:IF (RAND()<2,TAKE(A1:C2,1,1),A4))", "=SUM(A1:IF(RAND()<2,IF (TRUE,TAKE(A1:C2,1,1)),A4))"].forEach((formula) =>
+      assert.equal(answerOf(formula, true), "#NAME?", formula),
+    );
+  });
+
   it("reads a slice not holding its own cell, a calculated position or another call as before", () => {
     assert.deepEqual(drawnAnswer("=SUM(IF(RAND()<2,TAKE(A1:B2,1,1)):A3)"), { answer: 14, draws: 1 });
     assert.deepEqual(drawnAnswer("=SUM(IF(RAND()<2,INDEX(A1:C2,1,3)):A3)"), { answer: "#REF!", draws: 3 });
@@ -125,5 +138,33 @@ describe("isOwnCellSlice", () => {
       "",
       "C1",
     ].forEach((text) => assert.equal(isOwnCellSlice(text, READING), false, text));
+  });
+});
+
+describe("writesOwnCellSlice", () => {
+  // Each function's argument counts, as a registry and IFS's pairs would give them.
+  const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
+    RAND: (count) => count === 0,
+    IF: (count) => count >= 2 && count <= 3,
+    IFS: (count) => count >= 2 && count % 2 === 0,
+    TAKE: (count) => count >= 2 && count <= 3,
+  };
+  const READING: SliceReading = {
+    reachesOwnCell: (reference) => reference === "A1:C2",
+    takesArguments: (name, count) => COUNTS[name]?.(count) ?? false,
+  };
+  const SLICE = "TAKE(A1:C2,1,1)";
+
+  it("writes an own-cell slice chosen by a call written whole", () => {
+    ["IF(RAND()<2,%)", "IF(RAND()<2,A4,%)", "IFS(RAND()<2,%)", "IF(RAND()<2,IF(TRUE,%))"].forEach((call) =>
+      assert.equal(writesOwnCellSlice(call.replace("%", SLICE), SLICE, READING), true, call),
+    );
+  });
+
+  it("refuses a miscounted call, one parted from its bracket, and a slice that is not an own-cell one", () => {
+    ["IF(RAND()<2,%,A4,A5)", "IFS(RAND()<2,%,TRUE)", "IF (RAND()<2,%)", "IF(RAND()<2,IF (TRUE,%))", "IF(RAND()<2,IF(TRUE,%,1,2))"].forEach((call) =>
+      assert.equal(writesOwnCellSlice(call.replace("%", SLICE), SLICE, READING), false, call),
+    );
+    assert.equal(writesOwnCellSlice("IF(RAND()<2,TAKE(A1:B2,1,1))", "TAKE(A1:B2,1,1)", READING), false);
   });
 });
