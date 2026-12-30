@@ -248,7 +248,8 @@ const writesReferenceForm = (text: string | undefined): boolean =>
 // does. The holdings live in this frame, released in `finally`: each frame a cell's AGGREGATE holds while the next
 // cell calculates shortens a cell chain.
 const aggregateHandler: FunctionHandler = (written, context) => {
-  const writtenPlan = writesReferenceForm(written[0]) ? drawnPlan(written, LEADING_ARGS) : null;
+  const cellCall = context.isCellFormula === true ? context.evaluatorContext?.rootFormula : undefined;
+  const writtenPlan = writesReferenceForm(written[0]) ? drawnPlan(written, LEADING_ARGS, cellCall) : null;
   const holdings: Holdings = [];
   try {
     const args = writtenPlan === null ? written : heldArguments(written, writtenPlan, context, holderIn(holdings));
@@ -259,7 +260,7 @@ const aggregateHandler: FunctionHandler = (written, context) => {
     if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
     const call = { functionNumber, optionsNumber, context };
     if (takesArrayAndK(functionNumber)) return aggregateOver(call, withReaderK(args));
-    return aggregateOver(call, writtenPlan === null ? heldArguments(args, drawnPlan(args, LEADING_ARGS), context, holderIn(holdings)) : args);
+    return aggregateOver(call, writtenPlan === null ? heldArguments(args, drawnPlan(args, LEADING_ARGS, cellCall), context, holderIn(holdings)) : args);
   } finally {
     releaseHoldings(holdings);
   }

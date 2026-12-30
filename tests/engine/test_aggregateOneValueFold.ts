@@ -30,26 +30,40 @@ describe("AGGREGATE over an argument holding a one-value fold (#879)", () => {
     ].forEach(([inline = "", bound = ""]) => assert.deepEqual(measured(inline), measured(bound), inline));
   });
 
-  // RANDBETWEEN draws from the same stream as the fold (RAND answers its own script), so a swapped order changes the answer.
-  it("draws it in written order beside another drawing argument and before drawing options", () => {
+  // The two folds share one stream, so a swapped order changes the answer.
+  it("draws folds in written order", () => {
     [
-      [`AGGREGATE(9,6,IF(${FOLD}>50,1,4),${DRAW}*10)`, `LET(a,IF(${FOLD}>50,1,4),b,${DRAW}*10,AGGREGATE(9,6,a,b))`],
-      [`AGGREGATE(9,6,${DRAW}*10,IF(${FOLD}>50,1,4))`, `LET(a,${DRAW}*10,b,IF(${FOLD}>50,1,4),AGGREGATE(9,6,a,b))`],
-      [`AGGREGATE(9,6,${DRAW}*10,${BRACKETED})`, `LET(a,${DRAW}*10,b,${BRACKETED},AGGREGATE(9,6,a,b))`],
-      [`AGGREGATE(9,6,${BRACKETED},${DRAW}*10)`, `LET(a,${BRACKETED},b,${DRAW}*10,AGGREGATE(9,6,a,b))`],
-      [`AGGREGATE(9,6+0*${DRAW},${FOLD})`, `LET(b,${FOLD},AGGREGATE(9,6+0*${DRAW},b))`],
-      [`AGGREGATE(9,6+0*RAND(),A1:A2,IF(${FOLD}>50,1,4))`, `LET(b,IF(${FOLD}>50,1,4),AGGREGATE(9,6+0*RAND(),A1:A2,b))`],
+      [`AGGREGATE(9,6,${BRACKETED},IF(${FOLD}>50,1,4))`, `LET(a,${BRACKETED},b,IF(${FOLD}>50,1,4),AGGREGATE(9,6,a,b))`],
+      [`AGGREGATE(9,6,IF(${FOLD}>50,1,4),${BRACKETED})`, `LET(a,IF(${FOLD}>50,1,4),b,${BRACKETED},AGGREGATE(9,6,a,b))`],
+      [`AGGREGATE(4,6,${FOLD}+1,${BRACKETED}*2)`, `LET(a,${FOLD}+1,b,${BRACKETED}*2,AGGREGATE(4,6,a,b))`],
     ].forEach(([inline = "", bound = ""]) => assert.deepEqual(measured(inline), measured(bound), inline));
   });
 
-  // Main's readings: binding the fold there would draw it ahead of a draw written before it that is not bound, or after
-  // a choice the evaluator decided ahead of the call.
-  it("binds no fold where a draw it would pass is left unbound", () => {
+  // Main's readings: the evaluator may decide a drawing choice ahead and hand the call what it reached, so a fold is
+  // bound only where the call is the cell's whole formula and, as written, draws nothing outside its folds.
+  it("binds no fold beside another draw, outside a whole-cell call, or where a draw it would pass is left unbound", () => {
     [
+      [`AGGREGATE(9,6,IF(${FOLD}>50,1,4),${DRAW}*10)`, 374, 3],
+      [`AGGREGATE(9,6,${DRAW}*10,IF(${FOLD}>50,1,4))`, 494, 4],
+      [`AGGREGATE(9,6,${DRAW}*10,${BRACKETED})`, 878, 4],
+      [`AGGREGATE(9,6,${BRACKETED},${DRAW}*10)`, 419, 3],
+      [`AGGREGATE(9,6+0*${DRAW},${FOLD})`, 49, 3],
+      [`AGGREGATE(9+0,6+0*${DRAW},${FOLD})`, 49, 3],
+      [`AGGREGATE(9,6+0*RAND(),A1:A2,IF(${FOLD}>50,1,4))`, 16, 4],
       [`AGGREGATE(9,6,${DRAW}*10,${FOLD},ISNUMBER(${FOLD}))`, 846, 6],
       [`AGGREGATE(9,6,${DRAW}*10,${FOLD},REDUCE(1,A2,RANDBETWEEN))`, 855, 6],
-      [`AGGREGATE(9+0,6+0*${DRAW},${FOLD})`, 49, 3],
       [`AGGREGATE(9,6,${BRACKETED},IF(${FOLD}>50,A1,4))`, 53, 3],
+      [`AGGREGATE(9,6,${FOLD},IF(${DRAW}>50,A1,A2))`, 60, 3],
+      [`AGGREGATE(9,6,${FOLD},CHOOSE(1+(${DRAW}>50),A1,A2))`, 50, 3],
+      [`AGGREGATE(9,IF(${DRAW}>50,A1,B1),${FOLD})`, 49, 3],
+      [`AGGREGATE(9+0,IF(${DRAW}>50,A1,B1),${FOLD})`, 49, 3],
+      [`AGGREGATE(IF(${DRAW}>50,A1,A2),6,${FOLD})`, 0, 3],
+      [`AGGREGATE(9,6,IF(${FOLD}>50,1,4))+0`, 1, 2],
+      [`AGGREGATE(9,IF(${FOLD}>50,6,4),${BRACKETED})`, 83, 2],
+      [`AGGREGATE(9+0*${FOLD},6,${BRACKETED})`, 49, 3],
+      [`AGGREGATE(9,6,${BRACKETED},ISNUMBER(${FOLD}))`, 48, 5],
+      [`AGGREGATE(9,6,ISNUMBER(${FOLD}),${BRACKETED})`, 16, 5],
+      [`AGGREGATE(9,6,REDUCE(1,A2,RANDBETWEEN),${BRACKETED})`, 22, 5],
     ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), { answer: expected, draws }, String(formula)));
   });
 

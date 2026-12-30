@@ -19,11 +19,14 @@ there:
   argument is a bound value (`isBoundValue`): it answers alike, reads no cell, calls only value-category built-ins and
   is written in permitted tokens.
 
+- the call is the cell's whole formula (`isCellFormula`) and, as written there, draws nothing outside its one-value folds
+  (`drawsOnlyInFolds`). The evaluator may decide a drawing choice ahead and hand the call the reference it reached
+  (`IF(R>50,A1,A2)` arrives as `A2`), so the arguments alone cannot show a draw; the call as written can. Any other draw
+  in the call, or anything around the call, keeps main's plan;
 - every draw keeps its written order (`foldsKeepOrder`): no argument holds a value the evaluator calculated ahead of
-  the call (`holdsValue`, a choice decided ahead), the plan is bound before the options (a function number
-  written as digits) or neither leading argument may draw, and every other argument that may draw (`answersAlikeOnce`
-  fails, or it hands a callback) is planned too. Otherwise no fold is bound and the plan is main's, since a fold bound
-  ahead would be drawn before a draw written ahead of it.
+  the call (`holdsValue`), neither leading argument may draw (a fold there is read on one side of the plan or the
+  other), and every other argument that may draw (`answersAlikeOnce` fails, or it hands a callback, such as
+  `ISNUMBER(F)`) is planned too. Otherwise no fold is bound and the plan is main's.
 
 A fold-bound argument is not also a drawing candidate, so a fold whose callback is bracketed (`(RANDBETWEEN)`), which
 the draw scan reads as a draw, does not veto the rest of the plan.
@@ -38,8 +41,10 @@ argument, so a second fold in a branch (`IF(F>50,F,0)`) is drawn only where that
   (`ISNUMBER(F)`), as #945 leaves them;
 - functions 14–19, untouched by the plan.
 
-The other shapes of #879 (ROWS/COLUMNS, a cell start, scalar draws beside the fold, a fold beside a table, a fold beside
-another drawing argument) are separate.
+- a call holding any draw outside its folds (`AGGREGATE(9,6,F,R*10)`, drawing options, a drawing choice), and a call with
+  anything around it (`AGGREGATE(9,6,F)+0`).
+
+The other shapes of #879 (ROWS/COLUMNS, a cell start, scalar draws beside the fold, a fold beside a table) are separate.
 
 ## Proof
 
@@ -47,6 +52,6 @@ another drawing argument) are separate.
   main's answers, the pure predicates both ways.
 - A differential over generated `AGGREGATE` calls (literal and calculated function numbers, plain and drawing options,
   a fold-holding argument in each place, alone, twice and beside a range, a `RAND` or `RANDBETWEEN` draw, a bound value,
-  a plain value, a bracketed fold and arguments that veto the plan) run on main and on this branch, each beside the LET
+  a plain value, a bracketed fold and arguments that veto the plan), each the cell's whole formula, run on main and on this branch, each beside the LET
   form binding every drawing argument in written order: every answer that changed equals its LET form, and no LET form
   changed. `RANDBETWEEN` shares the fold's stream, so a swapped order shows; RAND answers its own script.
