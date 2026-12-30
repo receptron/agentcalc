@@ -49,6 +49,7 @@ describe("a catcher beside `:` with a calculated first argument and a fallback o
       ["=SUM(IFERROR(SQRT(-1),A2:A3):A4)", 5],
       ["=SUM(A4:IFERROR(1/0,A1:A2))", 6],
       ["=ROWS(IFERROR(1/0,A1:A2):A4)", 4],
+      ["=COLUMNS(IFERROR(1/0,A1:B1):A2)", 2],
     ].forEach(([formula = "", answer]) => assert.equal(countedBelow(String(formula)).answer, answer, String(formula)));
   });
 
