@@ -112,6 +112,12 @@ describe("an aggregate over a failing call naming a sheet", () => {
     });
   });
 
+  it("keeps a #REF! failure failing the whole call where the formula names only known sheets", () => {
+    // A13 reads a missing sheet, so SORT(A13+1) fails #REF! in a cell whose own formula names none.
+    const read = withScriptedDraws(DRAWN, () => engineValues(["ZZ!A1", "SUM(NA(),SORT(A13+1),RAND())"]));
+    assert.deepEqual([read.answer.get("SUM(NA(),SORT(A13+1),RAND())"), read.draws], [spreadsheetError("#REF!"), 0]);
+  });
+
   it("keeps a call naming a sheet failing the whole call in a formula that may name a missing sheet", () => {
     assert.equal(answer('=SUM(NA(),SORT(INDIRECT("ZZ!A1")))'), "#REF!");
     assert.deepEqual(drawn('=IFERROR(SUM(NA(),SORT(INDIRECT("ZZ!A1")),RAND()),RAND())'), { answer: DRAWN[0], draws: 1 });

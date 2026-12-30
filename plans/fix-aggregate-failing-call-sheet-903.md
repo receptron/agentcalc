@@ -32,7 +32,8 @@ aside, as on main; that includes a call whose only `!` ends an error, written (`
 form's.
 
 The test is on the cell's written formula because the argument reaches the aggregate rewritten (`@XX!A1:A2` as
-`#VALUE!`, `INDIRECT("Sheet2!A1")` as `Sheet2!A1`). No thrown `#REF!` was found in a formula naming only known sheets.
+`#VALUE!`, `INDIRECT("Sheet2!A1")` as `Sheet2!A1`). A `#REF!` failure still reaches such a cell from a cell it reads that names a missing
+sheet (`SORT(A13+1)`, A13 holding `=ZZ!A1`), and keeps failing whole there, as on main.
 
 ## Left out (pre-existing, Codex round 1 notes)
 
@@ -45,7 +46,8 @@ The test is on the cell's written formula because the argument reaches the aggre
 
 - `tests/engine/test_aggregateFailedCallOrder.ts`: the generated matrix gains sheet-naming bases and calls, each
   against its LET form; row 1 and its variants read in place; row 2, a formula naming a missing sheet beside the call,
-  and `@XX!` keep failing whole; a call whose only `!` ends an error reads as its LET form. Removing the cell test or the sheet test each turns a test red.
+  and `@XX!` keep failing whole; a call whose only `!` ends an error reads as its LET form; a
+  `#REF!` read from a cell naming a missing sheet keeps failing whole. Removing the `#REF!` clause turns that case red. Removing the cell test or the sheet test each turns a test red.
 - A differential run of main against this branch over generated aggregate formulas (an argument beside × failing calls
   over known, missing and INDIRECT sheets × a missing-sheet tail): every changed answer is its LET form's, and none
   names a missing sheet or INDIRECT.
