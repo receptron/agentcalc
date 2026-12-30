@@ -326,7 +326,6 @@ describe("any other formula", () => {
       ["=ROWS(IFERROR(1/0,A1):IFERROR(RANDARRAY(1)/0,A4))", "#VALUE!", 0],
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR (RAND()/0,A4))", "#VALUE!", 1],
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR(IF(RAND()<1,1/0,1),A4))", "#VALUE!", 1],
-      ["=COUNT(IFERROR(RAND()/0,A1):IFERROR(1/0,A4),IFERROR(RAND()/0,A1):IFERROR(1/0,A2))", 1, 2],
       ["=SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4),RAND())", "#VALUE!", 2],
       ["=ABS(1,IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4))", "#ERROR!", 0],
       ["=SUM(Bad!A1,IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A4))", "#REF!", 0],

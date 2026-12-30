@@ -18,9 +18,10 @@ On origin/main, with A1 = 1, A2 = 2:
 - `passingRangeEnd.ts` `endsAtPassingCall`: an aggregate argument that is one range chain whose every end is a written
   cell or an `IFERROR`, `IFNA` or `LET` call, at least one a call. Anything else (a bracketed chain, a chain inside a
   calculation, a choice end, a spaced call) reads as before.
-- For such an argument `argumentValues` resolves its calls once, in the argument's turn (`resolveChoiceRanges` on the
-  piece, as evaluating it did), and reads a sole reference it resolves to as that reference's cells; any other
-  resolution is evaluated as before, so nothing is calculated twice.
+- For such an argument `argumentValues` resolves its calls in the argument's turn (`resolveChoiceRanges` on the piece,
+  as evaluating it did), again on the rewritten text while a call is still written in (a catcher kept beside a drawing
+  one is resolved once that one is its cell), and reads a sole reference it ends at as that reference's cells; any
+  other resolution is evaluated as before, so nothing is calculated twice.
 - `passedReference.ts`: a caught calculated first argument passes its fallback unread, whatever it holds. The range
   fallback keeps #957's `holdsWrittenValues` admission.
 

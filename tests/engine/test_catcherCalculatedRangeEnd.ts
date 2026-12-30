@@ -80,7 +80,16 @@ describe("an aggregate over a range ending at a catcher with a calculated first 
     expectWritten([
       ["=SUM(IFERROR(1/0,A1):IFNA(NA(),A3),RAND())", "=SUM(A1:A3,RAND())"],
       ["=SUM(A1:IFERROR(1/0,A3):A2,RAND())", "=SUM(A1:A3:A2,RAND())"],
+      ["=SUM(IFERROR(RAND()/0,A1):IFERROR(1/0,A3),RAND()*10)", "=SUM(RAND()*0,A1:A3,RAND()*10)"],
     ]);
+  });
+
+  it("reads each of two chains whose drawn end keeps a catcher beside it, a draw each in turn", () => {
+    const rows: StoredCellValue[][] = [[1], [""], [""], [5]];
+    ["COUNT", "SUM"].forEach((name) => {
+      const formula = `=${name}(IFERROR(RAND()/0,A1):IFERROR(1/0,A4),IFERROR(RAND()/0,A1):IFERROR(1/0,A2))`;
+      assert.deepEqual(drawn(formula, rows), { answer: drawn(`=${name}(A1:A4,A1:A2)`, rows).answer, draws: 2 }, formula);
+    });
   });
 
   it("reads the cell a choice before the catcher picks, and a first argument written with a sign, as the range written", () => {

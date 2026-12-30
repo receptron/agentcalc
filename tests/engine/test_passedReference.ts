@@ -147,13 +147,6 @@ describe("directlyPassed with a calculated first argument", () => {
     assert.equal(directlyPassed("IFERROR(SQRT(-1),B2)", reader), "B2");
   });
 
-  it("passes a caught first argument's fallback cell holding an error, as the range written with that cell reads it", () => {
-    assert.equal(directlyPassed("IFERROR(1/0,F8)", reader), "F8");
-    assert.equal(directlyPassed("IFNA(NA(),E8)", reader), "E8");
-    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", reader), "E8");
-    assert.equal(directlyPassed("IFERROR(RAND()/0,F8)", reader), "F8");
-  });
-
   it("passes the error a range end answers for a first argument answering a value it does not pass on", () => {
     assert.equal(directlyPassed("IFERROR(B2*2,C3)", reader), "#VALUE!");
     assert.equal(directlyPassed("IFNA(1/0,B2)", reader), "#DIV/0!");
@@ -201,6 +194,17 @@ describe("directlyPassed with a calculated first argument", () => {
     const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
     assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", recording), "E8");
     assert.deepEqual(read, ["RAND()/0"]);
+  });
+});
+
+describe("directlyPassed with a fallback holding an error", () => {
+  const reader = STUB_READER;
+
+  it("passes a caught first argument's fallback cell holding an error, as the range written with that cell reads it", () => {
+    assert.equal(directlyPassed("IFERROR(1/0,F8)", reader), "F8");
+    assert.equal(directlyPassed("IFNA(NA(),E8)", reader), "E8");
+    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", reader), "E8");
+    assert.equal(directlyPassed("IFERROR(RAND()/0,F8)", reader), "F8");
   });
 });
 

@@ -90,12 +90,15 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
 }
 
 /** `arg`, a range chain ending at an IFERROR, IFNA or LET (`endsAtPassingCall`), with each such call written as what it
- *  passes, read now in the argument's turn; null for any other argument or where nothing is written in. */
+ *  passes, read now in the argument's turn, until none is left that may be; null where nothing is written in. A call
+ *  kept beside a drawing one is resolved once that one is written as its cell. */
 function passedChainText(arg: string, context: FunctionContext): string | null {
   const evaluatorContext = context.evaluatorContext;
   if (evaluatorContext === undefined || !endsAtPassingCall(arg)) return null;
   const resolved = resolveChoiceRanges(arg, evaluatorContext);
-  return resolved === arg ? null : withRangeChainsBoundedInEvaluatorForm(resolved);
+  if (resolved === arg) return null;
+  const bounded = withRangeChainsBoundedInEvaluatorForm(resolved);
+  return passedChainText(bounded, context) ?? bounded;
 }
 
 /** The cells read for `arg`, as a range's; a failure read in their place as a value written there. */

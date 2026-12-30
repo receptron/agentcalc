@@ -55,7 +55,7 @@ describe("a LET the union reading probes and that answers no union", () => {
       ["SUM(LET(x,RAND()*1,IF(x<0.5,(A1,B1),(A2,B2))),LET(v,RAND(),IF(v<0.5,(A1,B1),(A3,B3))))", 46, 2],
       ["SUM(LET(t,RAND(),x,RAND()*1,IF(x<0.5,(A1,B1),(A2,B2))),LET(v,RAND(),IF(v<0.5,(A1,B1),(A3,B3))))", 26, 3],
       ["SUM(LET(v,RAND(),IF(TRUE,(A1,B1),A1)),A1:IF(RAND()<0.5,A2,A3))", 15, 2],
-      ["SUM(LET(v,RAND(),IF(TRUE,(A1,B1),A1)),A1:IFERROR(NA(),A3))", "#VALUE!", 1],
+      ["SUM(LET(v,RAND(),IF(TRUE,(A1,B1),A1)),A1:IFERROR(NA(),A3))", 36, 1],
       // Too many arguments: read as OFFSET reads the value held, as `OFFSET(A1,0,0,1,1,1)` is.
       ["SUM(OFFSET(A1,0,0,1,1,LET(v,RAND(),IF(TRUE,1,(A1,B1)))))", "#VALUE!", 1],
     ]);

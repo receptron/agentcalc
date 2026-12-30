@@ -9,9 +9,8 @@ import { isCellReferenceArgument } from "./cellReferenceArgument";
 import { passesDirectly } from "./passedReference";
 import { isRangeWithNonReferenceText } from "./registry";
 
-/** Whether `arg` is one range chain whose ends are written cells or IFERROR, IFNA or LET calls, at least one a call. */
+/** Whether `arg` is one range chain with an end that is no reference, each end a written cell or an IFERROR, IFNA or LET call. */
 export function endsAtPassingCall(arg: string): boolean {
   if (!isRangeWithNonReferenceText(arg)) return false;
-  const ends = referenceEnds(arg);
-  return ends.some(passesDirectly) && ends.every((end) => passesDirectly(end) || isCellReferenceArgument(end));
+  return referenceEnds(arg).every((end) => passesDirectly(end) || isCellReferenceArgument(end));
 }
