@@ -13,16 +13,21 @@ which asks the same question.
 `answersWrittenValueDrawingNothing` (writtenValueChoice.ts, pure, built-ins injected): a number, logical, string or
 error literal, or a well-formed IF, CHOOSE, IFS or SWITCH whose every answer is one, nested choices included, brackets
 aside; and the whole text answers alike (`evaluatesAlike`) and writes no name but references, logical words and calls to
-built-ins other than LET and LAMBDA. A probe for a reference calculates the deciders, so a decider that draws, a function
+built-ins other than LET and LAMBDA, names no sheet, and calls each choice with an argument count its built-in is
+registered to take (`registeredBuiltIns.ts` injects the registry). A probe for a reference calculates the deciders, so a decider that draws, a function
 handed on by name (`REDUCE(A1,{100},RANDBETWEEN)`), a bound name or a sheet's name keeps the probe, as on main.
 Anything else (a reference, a calculation, an array, an IF without its third argument, a malformed choice, an empty
 answer, IFERROR, LET, a spaced call) reads as on main.
 
-Such a text can name no reference, so `referenceOf` can answer only null or an error code:
+Such a text can name no reference, so `referenceOf` can answer only null or an error code, or fail with an engine
+failure while deciding:
 
 - `computedRangeError` ignores an error code it names except, for an argument decided ahead, to compare it with the
   value's error, which deciding the same choice alike gives; so it is not asked.
 - `chosenReferenceBy` keeps only a sole reference; so it is not asked.
+- A decider failing with an engine failure (`ABS()`, `AVERAGE.WEIGHTED(1,1,1)`) made main's probe fail the call with
+  `#ERROR!` before it read its other arguments. It now answers and draws as the same value written with `+0`, the
+  issue's stated expectation (`=XMATCH(NA(),IF(ABS(),1,2))` is `#N/A`). This is the one answer change.
 
 `choiceAnswerTexts` is lifted out of `answersWrittenReference` (writtenReferenceChoice.ts) so both rules share the answer
 places of each choice.

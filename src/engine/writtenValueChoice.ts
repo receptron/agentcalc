@@ -7,15 +7,20 @@ import { evaluatesAlike } from "./answersAlike";
 import { writtenNames, type WrittenName } from "./calledText";
 import { loneWrittenError } from "./errorLiterals";
 import { stripOuterParens } from "./outerParens";
-import { isLoneLiteral } from "./stringLiterals";
+import { blankedWords } from "./drawnChoiceText";
+import { endOfStringLiteral } from "./expressionText";
 import { adjacentCallParts, choiceAnswerTexts } from "./writtenReferenceChoice";
 
 const NUMBER_OR_LOGICAL = /^(?:[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE)$/i;
-const SHORTEST_STRING = 2;
+const QUOTE = '"';
+// Written after a text, so a literal left open runs past it rather than ending where the text does.
+const PAST_END = " ";
 
-/** Whether `text` is one number, logical, string or error literal and nothing else; a lone quote is no string. */
-const isValueLiteral = (text: string): boolean =>
-  NUMBER_OR_LOGICAL.test(text) || (text.length >= SHORTEST_STRING && isLoneLiteral(text)) || loneWrittenError(text) !== undefined;
+/** Whether `text` is one string literal in double quotes, closed by a quote no backslash escapes. */
+const isClosedString = (text: string): boolean => text.startsWith(QUOTE) && endOfStringLiteral(`${text}${PAST_END}`, 0) === text.length;
+
+/** Whether `text` is one number, logical, string or error literal and nothing else. */
+const isValueLiteral = (text: string): boolean => NUMBER_OR_LOGICAL.test(text) || isClosedString(text) || loneWrittenError(text) !== undefined;
 
 // The argument counts a choice is called with when it is not refused as malformed.
 const WELL_FORMED: Readonly<Record<string, (argCount: number) => boolean>> = {
@@ -25,32 +30,46 @@ const WELL_FORMED: Readonly<Record<string, (argCount: number) => boolean>> = {
   SWITCH: (argCount) => argCount >= 3,
 };
 
-/** Whether `text` is an IF, CHOOSE, IFS or SWITCH called with an argument count it accepts. */
-function isWellFormedChoice(text: string): boolean {
+/** Whether the function `name` is registered to take `argCount` arguments. */
+type AcceptsArgCount = (name: string, argCount: number) => boolean;
+
+/** Whether `text` is an IF, CHOOSE, IFS or SWITCH called with an argument count it accepts (`accepts` too). */
+function isWellFormedChoice(text: string, accepts: AcceptsArgCount): boolean {
   const call = adjacentCallParts(text);
-  return call !== null && WELL_FORMED[call.name]?.(call.args.length) === true;
+  return call !== null && WELL_FORMED[call.name]?.(call.args.length) === true && accepts(call.name, call.args.length);
 }
 
 /** Whether `text` answers only values written in it: a literal, or a well-formed IF, CHOOSE, IFS or SWITCH whose every
  *  answer does. A decider's value is never the answer, and its error is no reference. */
-export function answersWrittenValue(text: string): boolean {
+export function answersWrittenValue(text: string, accepts: AcceptsArgCount = () => true): boolean {
   const written = stripOuterParens(text.trim()).trim();
   if (isValueLiteral(written)) return true;
-  const answers = isWellFormedChoice(written) ? choiceAnswerTexts(written) : null;
-  return answers !== null && answers.length > 0 && answers.every(answersWrittenValue);
+  const answers = isWellFormedChoice(written, accepts) ? choiceAnswerTexts(written) : null;
+  return answers !== null && answers.length > 0 && answers.every((answer) => answersWrittenValue(answer, accepts));
 }
 
 // A LET or LAMBDA binds names that may stand for a drawing function.
 const BINDING_CALL = /^(?:LET|LAMBDA)$/i;
 
+/** The built-ins a text may call, as the registry tells them. */
+export interface BuiltIns {
+  readonly isBuiltIn: (name: string) => boolean;
+  readonly acceptsArgCount: AcceptsArgCount;
+}
+
+// A sheet's qualifier, quoted or not: a sheet's name is no name this rule permits, whatever it is spelled like.
+const SHEET_QUALIFIER = /[!']/;
+
 /** Whether a written name can hand on no draw: a reference, a logical word, or a call to a built-in that binds nothing. */
 const handsOnNoDraw = (written: WrittenName, isBuiltIn: (name: string) => boolean): boolean =>
   written.isReference || (written.callOpen === -1 ? isLogicalName(written.name) : isBuiltIn(written.name.toUpperCase()) && !BINDING_CALL.test(written.name));
 
-/** Whether `text` answers only values written in it (`answersWrittenValue`) and draws nothing however often it is
- *  calculated: it answers alike (`evaluatesAlike`) and writes no name but references, logical words and calls to
- *  built-ins, so no callback is handed on by name. Only then may a probe for its reference be left out. */
-export function answersWrittenValueDrawingNothing(text: string, isBuiltIn: (name: string) => boolean): boolean {
-  if (!answersWrittenValue(text) || !evaluatesAlike(text, isBuiltIn)) return false;
-  return writtenNames(text).every((written) => handsOnNoDraw(written, isBuiltIn));
+/** Whether `text` answers only values written in it (`answersWrittenValue`, each choice called with an argument count
+ *  its built-in takes) and draws nothing however often it is calculated: it answers alike (`evaluatesAlike`), names no
+ *  sheet, and writes no name but references, logical words and calls to built-ins, so no callback is handed on by name.
+ *  Only then may a probe for its reference be left out. */
+export function answersWrittenValueDrawingNothing(text: string, builtIns: BuiltIns): boolean {
+  if (!answersWrittenValue(text, builtIns.acceptsArgCount) || SHEET_QUALIFIER.test(blankedWords(text))) return false;
+  if (!evaluatesAlike(text, builtIns.isBuiltIn)) return false;
+  return writtenNames(text).every((written) => handsOnNoDraw(written, builtIns.isBuiltIn));
 }

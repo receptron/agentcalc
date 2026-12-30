@@ -114,3 +114,18 @@ describe("a choice whose decider hands a draw on by name", () => {
     );
   });
 });
+
+describe("a choice whose decider fails with an engine failure", () => {
+  // On main the probe failed first and the call answered #ERROR!; now the call reads its arguments as the +0 form does.
+  it("answers and draws as the same value written with +0", () => {
+    [
+      ["=XMATCH(NA(),IF(ABS(),1,2))", "=XMATCH(NA(),IF(ABS(),1,2)+0)"],
+      ["=LEFT(NA(),IF(ABS(),IF(TRUE,1,2),22))", "=LEFT(NA(),IF(ABS(),IF(TRUE,1,2),22)+0)"],
+      ["=IFERROR(XMATCH(RAND(),IF(ABS(),1,2)),RAND())", "=IFERROR(XMATCH(RAND(),IF(ABS(),1,2)+0),RAND())"],
+      ["=IFERROR(LEFT(RAND(),IF(ABS(),IF(TRUE,1,2),22)),RAND())", "=IFERROR(LEFT(RAND(),IF(ABS(),IF(TRUE,1,2),22)+0),RAND())"],
+      ["=XMATCH(NA(),IF(AVERAGE.WEIGHTED(1,1,1),1,2))", "=XMATCH(NA(),IF(AVERAGE.WEIGHTED(1,1,1),1,2)+0)"],
+    ].forEach(([bare, plusZero]) =>
+      assert.deepEqual(calculatedCounting(bare ?? "", ["RAND"], DRAWING_ROWS), calculatedCounting(plusZero ?? "", ["RAND"], DRAWING_ROWS), bare),
+    );
+  });
+});
