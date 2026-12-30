@@ -36,7 +36,8 @@ describe("ROWS and COLUMNS of an argument holding a one-value fold (#879)", () =
       [`ROWS(${FOLD}+${FOLD}>110)`, 1, 4],
       [`ROWS(SEQUENCE(1+(${FOLD}+${FOLD}>110)))`, 1, 8],
       [`COLUMNS(SEQUENCE(1,1+(${FOLD}+${FOLD}>110)))`, 1, 8],
-      [`ROWS(SEQUENCE(ABS(${FOLD}+SEQUENCE(1))))`, 35, 4],
+      // ABS over a one-cell array answers one, so SEQUENCE is lifted over it and answers one row (#979); draws are main's.
+      [`ROWS(SEQUENCE(ABS(${FOLD}+SEQUENCE(1))))`, 1, 4],
       [`ROWS(SEQUENCE(${FOLD}))&"|"&${FOLD}&"|"&${DRAW}`, "87|85|34", 4],
       [`ROWS(SEQUENCE(1+(${FOLD}>50)))+0*${FOLD}+0*${DRAW}`, 2, 4],
       [`ROWS(${FOLD}>A1)`, 1, 2],

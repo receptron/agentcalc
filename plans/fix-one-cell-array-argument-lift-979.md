@@ -27,14 +27,18 @@ Where the read keeps a one-cell table's shape (`keepsOneCellTable`, a LET body) 
 before. Elsewhere the call still reads its arguments as it always has, so draws, errors and read-ahead are unchanged,
 and `evaluateCallOverArrays` reports that it saw a one-cell array; `calledAnswer` then keeps the handler's first cell.
 
-`callValue` reads a call operand with the shape kept outside a shape-keeping read only where it is PERMITTED to
-answer a one-cell array (`mayAnswerOneCellArray`): a call `keepsOneCellAnswer` names; an `IFERROR` / `IFNA` whose first
-argument is, or calculates over, a one-cell array constant or such a call; any other call one whole argument of which
-is such a constant or call (`INDEX(A1:A3,{0})`, itself lifted). Any other call is read as before: reading every call
-so takes calls inside it element by element and changes draws away from the LET form. A one-cell error read so is no
-array, as `answerKeepingOneCell` never keeps one.
+Outside a shape-keeping read, a call operand is read as a value, as before, and is an array where its text is one
+`oneCellArrayOperands.ts` PERMITS: a call `answersArray` names (or a slice of an array constant or held table); an
+`IFERROR` / `IFNA` whose first argument is, or calculates over, a one-cell array constant or such a call; any other
+call lifted (`liftedOperands`) over such a constant or call (`INDEX(A1:A3,{0}+0)`). Only LET and a held value, which
+answer what was bound, are read with their shape kept to tell. Reading operands with their shape kept, instead of
+deciding from the text, took a lookup's lift over a one-cell column index and skipped its table's draw. A one-cell
+error is no array, as `answerKeepingOneCell` never keeps one.
 
 ## Left out
+
+- A LET binding a catcher over a lifted call's error (`LET(h,IFERROR(VLOOKUP(1,{1;2},SORT(…)/0,FALSE),9),SEQUENCE(h))`)
+  holds a value where Excel holds a one-cell array; the direct form now answers Excel's one cell.
 
 - `IF`, `CHOOSE` and `INDEX` answering a one-cell array (`=SEQUENCE(IF(TRUE,{2}))`) spill in the direct and the LET form
   alike; Excel lifts there too, but both forms agree and the LET form's binding is its own matter.

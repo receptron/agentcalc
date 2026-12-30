@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 const FORMULA_ROW = 0;
@@ -36,6 +38,7 @@ function rowOne(formula: string): CellValue[] {
 }
 
 const BELOW = 99;
+const DRAWS = [0.4, 0.7, 0.2, 0.9];
 
 describe("a one-cell array argument", () => {
   it("answers the issue's table alike written directly and bound by LET", () => {
@@ -69,10 +72,33 @@ describe("a one-cell array argument", () => {
   });
 
   it("is lifted over a call that was itself lifted over a one-cell array, as its LET form", () => {
-    assert.deepEqual(columnC("=SEQUENCE(INDEX(A1:A3,{0}))"), [1, null, null]);
-    assert.deepEqual(columnC("=SEQUENCE(INDEX(A1:A3,{0}))"), columnC("=LET(h,{0},SEQUENCE(INDEX(A1:A3,h)))"));
-    assert.deepEqual(columnC("=SEQUENCE(IFERROR(INDEX(A1:A3,{0})+0,0))"), [1, null, null]);
+    ["=SEQUENCE(INDEX(A3:A3,{0}))", "=SEQUENCE(INDEX(A3:A3,{0}+0))", "=SEQUENCE(INDEX(A3:A3,SORT(2)-2))", "=SEQUENCE(IFERROR(INDEX(A3:A3,{0})+0,0))"].forEach(
+      (formula) => assert.deepEqual(columnC(formula), [1, null, null], formula),
+    );
+    assert.deepEqual(columnC("=SEQUENCE(INDEX(A3:A3,0))"), [1, 2, 3]);
     assert.deepEqual(columnC("=SEQUENCE(ABS({2}))"), [1, null, null]);
+  });
+});
+
+describe("a one-cell array argument beside other arguments and directions", () => {
+  it("reads a lookup's table and its other arguments as its LET form does", () => {
+    const pairs: readonly (readonly [string, string])[] = [
+      [
+        '=IFERROR(VLOOKUP(1,SORT(IF(RAND()<0.5,{1;2},{3;4})),SORT(RAND())/0,FALSE),99)&"|"&RAND()',
+        '=LET(t,SORT(IF(RAND()<0.5,{1;2},{3;4})),h,SORT(RAND()),IFERROR(VLOOKUP(1,t,h/0,FALSE),99)&"|"&RAND())',
+      ],
+      [
+        '=IFERROR(HLOOKUP(1,SORT(IF(RAND()<0.5,{1,2},{3,4})),SORT(RAND())/0,FALSE),99)&"|"&RAND()',
+        '=LET(t,SORT(IF(RAND()<0.5,{1,2},{3,4})),h,SORT(RAND()),IFERROR(HLOOKUP(1,t,h/0,FALSE),99)&"|"&RAND())',
+      ],
+    ];
+    pairs.forEach(([direct, bound]) =>
+      assert.deepEqual(
+        withScriptedDraws(DRAWS, () => valueBelow([], direct)),
+        withScriptedDraws(DRAWS, () => valueBelow([], bound)),
+        direct,
+      ),
+    );
   });
 
   it("answers one cell across as well as down", () => {
