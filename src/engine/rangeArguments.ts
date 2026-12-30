@@ -14,6 +14,7 @@ import { sheetNameMatching } from "./sheetNames";
 import { splitSheetReference } from "./sheetReference";
 import { isSoleReference } from "./spillCandidate";
 import { namesOnlyKnownSheets } from "./valueCallRangeEnd";
+import { answersWrittenValue } from "./writtenValueChoice";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -133,7 +134,8 @@ export function computedRangeError(arg: string, reading: RangeReading, readsFirs
   if (written !== undefined || inner === "") return written;
   if (isSoleReference(inner)) return missingSheetError(inner, reading.sheetNames);
   if (isUnion(arg.trim())) return missingSheetError(arg.trim(), reading.sheetNames);
-  const named = reading.referenceOf(inner);
+  // A choice answering only written values names no reference: asking would decide it once more than the call does.
+  const named = answersWrittenValue(inner) ? null : reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
   if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
   if (!reading.decidedAhead(inner)) return drawsToItsError(inner, reading, readsFirst) ? valueRangeError(reading.evaluate(inner)) : undefined;
