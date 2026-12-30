@@ -44,7 +44,7 @@ the lift never finds. Anything else is probed as on main.
 
 ## Answers
 
-The rows the rule reaches keep main's answer and spill: an arm that may answer a table, a value or a calculated slice is
+Where every draw goes the same way, the rows the rule reaches keep main's answer and spill. Where main's second draw went the other way, main answered from that second decision; the call now answers from its first, as the written cell does (scripted 0.1 then 0.9, `IFERROR(IF(RAND()<0.5,INDEX(A1:A2,1),A2):A1,99)` answered 99 on main and answers 2 now, as with A1 written). Otherwise: an arm that may answer a table, a value or a calculated slice is
 refused, and so is a later condition or case value that may be a table, so its spill, its blocked `#SPILL!` and its
 draws stay as on main.
 

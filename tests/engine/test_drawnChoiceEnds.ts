@@ -376,6 +376,7 @@ describe("readsDrawnChoiceEnds over what the sheet holds", () => {
       ["IFERROR(IF(RAND()<2,INDEX(A1:C2,1,3)):A3,99)", "IF(RAND()<2,INDEX(A1:C2,1,3))"],
       ["IFERROR(IF(RAND()<2,A1):C1,99)", "IF(RAND()<2,A1)"],
       ["IFERROR(IF(RAND()<B9,A1):A3,99)", "IF(RAND()<B9,A1)"],
+      ["IFERROR(IF(RAND()<A1+$B$9,A1):A3,99)", "IF(RAND()<A1+$B$9,A1)"],
       ["IFERROR(IFS(RAND()<2,A1,B9,A2):A3,99)", "IFS(RAND()<2,A1,B9,A2)"],
       ["IFERROR(IFS(RAND()<2,A1,TRUE,B9):A3,99)", "IFS(RAND()<2,A1,TRUE,B9)"],
       ["IFERROR(SWITCH(RAND()<2,B9,A1,A2):A3,99)", "SWITCH(RAND()<2,B9,A1,A2)"],
@@ -384,6 +385,19 @@ describe("readsDrawnChoiceEnds over what the sheet holds", () => {
       ["IFERROR(IF(RAND()<2,A1):A3,C1)", "IF(RAND()<2,A1)"],
     ];
     rows.forEach(([call, choice]) => assert.equal(reads(call, choice), false, call));
+  });
+
+  it("lifts two drawn ends where only the second reaches a formula", () => {
+    const first = "IF(RAND()<2,INDEX(A1:A2,1))";
+    const second = "IF(RAND()<2,INDEX(B9:B10,1))";
+    const call = `IFERROR(${first}:A3,${second}:A1)`;
+    const at = (choice: string): { kind: string; start: number; end: number; text: string } => ({
+      kind: "call",
+      start: call.indexOf(choice),
+      end: call.indexOf(choice) + choice.length,
+      text: choice,
+    });
+    assert.equal(readsDrawnChoiceEnds(call, [at(first), at(second)], READING), false);
   });
 
   it("does not read a cell name inside a string as a cell", () => {
