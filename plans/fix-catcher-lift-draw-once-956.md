@@ -20,8 +20,8 @@ Stated as what is permitted (liftDrawHold.ts `heldLiftDraws`, pure); anything el
 - The call is IFERROR or IFNA with its two arguments.
 - The lift read every call operand of the call one cell, with no failure, and no operand's value was handed by a
   decision; at least one read drew.
-- Neither argument writes a range operator `:` outside its calls (tokens, so a colon in a string or inside a call does
-  not count).
+- Neither argument writes a range operator `:` outside the call operands the lift read (tokens, so a colon in a string
+  or inside such an operand does not count; a scalar call such as `SUM(A1:A3)` is no operand, so its colon counts).
 - Every operand read stands between an opening bracket, a comma or an operator and a closing bracket, a comma or an
   operator, spaces aside: a value followed by a bracket (`RANDARRAY(1) (A1,A3)`) is read as a call, beside a space as
   an intersection, otherwise than beside LET's bound name.

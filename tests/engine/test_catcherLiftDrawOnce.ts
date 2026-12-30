@@ -49,12 +49,14 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
       assert.deepEqual(lifted.answer, bound.answer, formula);
     }));
 
-  it("reads as before a catcher either of whose arguments writes a range", () => {
+  it("reads as before a catcher either of whose arguments writes a range outside the call operands the lift read", () => {
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1):A3,5)"), { answer: 5, draws: 2 });
     assert.deepEqual(drawn("=IFNA({#N/A}:RANDARRAY(1),RANDBETWEEN(1,9))"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawn("=IFNA(RANDARRAY(1):A1,0)"), { answer: "#VALUE!", draws: 2 });
     assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,{#N/A}:A1)"), { answer: "#VALUE!", draws: 2 });
     assert.deepEqual(drawn("=IFNA(RANDARRAY(1)*NA(),A1:{#N/A})"), { answer: "#VALUE!", draws: 2 });
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SUM(A1:A3))"), { answer: 4, draws: 2 });
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,SEQUENCE(1,1,SUM(A1:A3)))"), { answer: 4, draws: 1 });
   });
 
   it("reads as before a catcher writing a held call's value as a call", () => {
@@ -144,6 +146,12 @@ describe("a catcher lifted over several calls", () => {
     assert.deepEqual(drawn(lifted), drawn(bound));
   });
 
+  it("holds an undrawn call beside the draw, reading each once", () => {
+    const formula = "=IFERROR(RANDARRAY(1)/0,SEQUENCE(1,1,7))";
+    assert.deepEqual(callOrder(formula, ["RANDARRAY", "SEQUENCE"]), ["RANDARRAY", "SEQUENCE"]);
+    assert.deepEqual(drawn(formula), { answer: 7, draws: 1 });
+  });
+
   it("adds no draw to what one reading of the operand takes", () => {
     assert.deepEqual(drawn("=IFERROR(SEQUENCE(1,1,RANDARRAY(1)+0)+0,5)"), drawn("=SEQUENCE(1,1,RANDARRAY(1)+0)+0"));
   });
@@ -182,11 +190,12 @@ describe("heldLiftDraws holding", () => {
     assert.equal(heldFor("IFERROR(1/0,RANDARRAY(1)*2)", "RANDARRAY(1)").length, 1);
   });
 
-  it("holds beside a range written only in a string or inside another held call", () => {
+  it("holds beside a range written only in a string or inside another call operand the lift read", () => {
     assert.equal(heldFor('IFERROR(RANDARRAY(1)&"a:b",A1)', "RANDARRAY(1)").length, 1);
-    const call = "IFERROR(RANDARRAY(1)/ABS(SUM(A1:A2)),5)";
-    const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, "ABS(SUM(A1:A2))")];
-    assert.equal(heldLiftDraws("IFERROR", call, operands, [readOf("RANDARRAY(1)"), readOf("ABS(SUM(A1:A2))", 1, false)]).length, 2);
+    const sequence = "SEQUENCE(1,1,SUM(A1:A3))";
+    const call = `IFERROR(RANDARRAY(1)/0,${sequence})`;
+    const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, sequence)];
+    assert.equal(heldLiftDraws("IFERROR", call, operands, [readOf("RANDARRAY(1)"), readOf(sequence, 1, false)]).length, 2);
   });
 
   it("holds every drawing operand, a whole argument too, once one stands short of its argument", () => {

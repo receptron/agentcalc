@@ -4,11 +4,13 @@
  * value, so the catcher reads those calls as the same calls bound by LET do (`LET(h,RANDARRAY(1),IFERROR(h/0,A1))`): a
  * drawing one drawn once, and none read again by the rewritten call's own lift.
  * PERMITTED only where the catcher has its two arguments, the lift read every call operand of the call, no value was
- * handed by a decision, at least one read drew, neither argument writes a range operator outside its calls (a range
- * beside a held value reads otherwise than beside LET's bound name), and every operand read is a call standing within one
- * of the two arguments, between brackets, commas or operators (a value followed by a bracket is read as a call), that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its grammar
- * (valueGrammar.ts), is one `keepsOperand` permits and hands no function by name (`handsNoFunction`: a workbook function
- * may count its calls); at least one drawing one stands short of its whole argument (kept alone by computedRangeReads.ts).
+ * handed by a decision, at least one read drew, neither argument writes a range operator outside the call operands the
+ * lift read (a scalar call such as `SUM(A1:A3)` is none, so its colon counts; a range beside a held value reads otherwise
+ * than beside LET's bound name), and every operand read is a call standing within one of the two arguments, between
+ * brackets, commas or operators (a value followed by a bracket is read as a call), that is a value LET already holds
+ * (`LET.VALUE(n)`), or answers a value by its grammar (valueGrammar.ts), is one `keepsOperand` permits and hands no
+ * function by name (`handsNoFunction`: a workbook function may count its calls); at least one drawing one stands short
+ * of its whole argument (kept alone by computedRangeReads.ts).
  * Anything else is read as before. Pure: the registry is read for which names are built in.
  */
 
@@ -77,7 +79,7 @@ const AFTER_HELD: ReadonlySet<string> = new Set([")", ",", "+", "-", "*", "/", "
 const standsAlone = (call: string, { start, end }: ArrayOperand): boolean =>
   BEFORE_HELD.has(call.slice(0, start).trimEnd().at(-1) ?? "") && AFTER_HELD.has(call.slice(end).trimStart().at(0) ?? "");
 
-/** Whether `span` writes a range operator outside the call operands standing in it. */
+/** Whether `span` writes a range operator outside the call operands, those the lift read, standing in it. */
 function writesRange(span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean {
   const inside = operands.filter(({ kind, start, end }) => kind === "call" && start >= span.start && end <= span.end);
   const blanked = [...inside]
