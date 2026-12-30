@@ -1,6 +1,7 @@
 // Judges a QUADPROG answer against the program's exact optimum (quadraticProgramExact.ts): each row met within the
 // rounding of the whole answer, and Q·x and the objective at x within what that rounding moves them of an exact
-// optimum's: residuals, not a distance to the optimal set. Residuals and allowances are both exact fractions.
+// optimum's, that of the program x's own row misses move it to where they are within rounding (rowRoundedOptimum):
+// residuals, not a distance to the optimal set. Residuals and allowances are both exact fractions.
 
 import assert from "node:assert/strict";
 import { CLOSE_SHARE } from "./quadraticProgramChecks.ts";
