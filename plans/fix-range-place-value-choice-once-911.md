@@ -10,10 +10,13 @@ which asks the same question.
 
 ## Rule (stated as what is permitted)
 
-`answersWrittenValue` (writtenValueChoice.ts, pure): a number, logical, string or error literal, or an IF, CHOOSE, IFS or
-SWITCH whose every answer is one, nested choices included, brackets aside. Its deciders may be anything, as their value
-is never the answer and their error is no reference. Anything else (a reference, a calculation, an array, an IF without
-its third argument, an empty answer, IFERROR, LET, a spaced call) reads as on main.
+`answersWrittenValueDrawingNothing` (writtenValueChoice.ts, pure, built-ins injected): a number, logical, string or
+error literal, or a well-formed IF, CHOOSE, IFS or SWITCH whose every answer is one, nested choices included, brackets
+aside; and the whole text answers alike (`evaluatesAlike`) and writes no name but references, logical words and calls to
+built-ins other than LET and LAMBDA. A probe for a reference calculates the deciders, so a decider that draws, a function
+handed on by name (`REDUCE(A1,{100},RANDBETWEEN)`), a bound name or a sheet's name keeps the probe, as on main.
+Anything else (a reference, a calculation, an array, an IF without its third argument, a malformed choice, an empty
+answer, IFERROR, LET, a spaced call) reads as on main.
 
 Such a text can name no reference, so `referenceOf` can answer only null or an error code:
 
@@ -36,5 +39,7 @@ places of each choice.
 - `tests/engine/test_rangePlaceValueChoice.ts`: the issue's rows read once; criteria and lookup functions × generated
   choices of each kind read no more often than the `+0` form and answer alike. Removing either guard turns it red.
 - `tests/engine/test_writtenValueChoice.ts`: the rule both ways.
-- Old beside new over generated formulas (range-place functions × generated choices of literals, references, arrays and
-  calls): answers identical, no formula calculating more often.
+- Old beside new over generated formulas (range-place functions × generated choices of literals, references, arrays,
+  calls and drawing deciders, callbacks handed by name included): answers identical, no formula calculating more often,
+  and every formula holding a draw drawing exactly as often.
+- Formulas whose decider hands a draw on by name keep main's answers and draw counts (pinned in the engine test).

@@ -2,66 +2,106 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answersWrittenValue } from "../../src/engine/writtenValueChoice.ts";
+import { answersWrittenValue, answersWrittenValueDrawingNothing } from "../../src/engine/writtenValueChoice.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import "../../src/engine/index.ts";
 import { choiceAnswerTexts } from "../../src/engine/writtenReferenceChoice.ts";
+
+const VALUE_ANSWERING = [
+  "1",
+  " -2.5 ",
+  "1E3",
+  ".5",
+  "TRUE",
+  "false",
+  '"a"',
+  '""',
+  "#N/A",
+  "#DIV/0!",
+  "(1)",
+  "IF(LEN(SPARKLINE({1,2}))=0,1,2)",
+  'IF(A1,"a",#N/A)',
+  "IF(Missing!A1,1,2)",
+  "CHOOSE(RAND()*2+1,1,2)",
+  "IFS(A1,1,TRUE,2)",
+  "SWITCH(A1,0,1,2)",
+  "SWITCH(A1,0,1)",
+  'IF(c,IF(d,TRUE,"b"),-2.5)',
+  "(IF((c),(1),2))",
+];
+
+const REFUSED = [
+  "",
+  "A1",
+  "S!A1",
+  "A1:A2",
+  "1+0",
+  "-A1",
+  "{1,2}",
+  "SPARKLINE({1,2})",
+  "IF(c,1)",
+  "IF(c,1,)",
+  "IF(c,1,A1)",
+  "IF(c,A1,2)",
+  "IF(c,1,{1,2})",
+  "IF(c,1,2)+0",
+  "IF(c,1,IF(d,1,A1))",
+  "IF(c,1,LEN(A1))",
+  "CHOOSE(1)",
+  "CHOOSE(1,1,A1)",
+  "IFS(c,1,d,A1)",
+  "SWITCH(n,1,A1,2)",
+  "SWITCH(n,1,1,A1)",
+  "IFERROR(1,2)",
+  "IFNA(1,2)",
+  "LET(x,1,x)",
+  "IF (c,1,2)",
+  "(1,2)",
+  "1 2",
+  '"a',
+  '"',
+  "IFS(TRUE,1,A1)",
+  "IFS(TRUE,1,FALSE)",
+  "SWITCH(A1,1)",
+  "CHOOSE(1)",
+  "IF(c,1,2,3)",
+];
 
 describe("answersWrittenValue", () => {
   it("holds for a literal and for choices whose every answer is one, whatever decides them", () => {
-    [
-      "1",
-      " -2.5 ",
-      "1E3",
-      ".5",
-      "TRUE",
-      "false",
-      '"a"',
-      '""',
-      "#N/A",
-      "#DIV/0!",
-      "(1)",
-      "IF(LEN(SPARKLINE({1,2}))=0,1,2)",
-      'IF(A1,"a",#N/A)',
-      "IF(Missing!A1,1,2)",
-      "CHOOSE(RAND()*2+1,1,2)",
-      "IFS(A1,1,TRUE,2)",
-      "SWITCH(A1,0,1,2)",
-      "SWITCH(A1,0,1)",
-      'IF(c,IF(d,TRUE,"b"),-2.5)',
-      "(IF((c),(1),2))",
-    ].forEach((text) => assert.equal(answersWrittenValue(text), true, text));
+    VALUE_ANSWERING.forEach((text) => assert.equal(answersWrittenValue(text), true, text));
   });
 
-  it("fails for a reference, a calculation, an array, an empty answer or any other choice or call", () => {
+  it("fails for a reference, a calculation, an array, an empty answer, a malformed choice or any other call", () => {
+    REFUSED.forEach((text) => assert.equal(answersWrittenValue(text), false, text));
+  });
+});
+
+describe("answersWrittenValueDrawingNothing", () => {
+  const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
+  it("holds where every decider names only references, logical words and calls to built-ins that answer alike", () => {
+    ["IF(LEN(SPARKLINE({1,2}))=0,1,2)", 'IF(A1=1,"a",#N/A)', "CHOOSE(MOD(A1,2)+1,1,2)", "IF(TRUE,1,2)", "1"].forEach((text) =>
+      assert.equal(answersWrittenValueDrawingNothing(text, isBuiltIn), true, text),
+    );
+  });
+
+  it("fails where a decider draws, hands a function on by name, binds a name or calls what is not built in", () => {
     [
-      "",
-      "A1",
-      "S!A1",
-      "A1:A2",
-      "1+0",
-      "-A1",
-      "{1,2}",
-      "SPARKLINE({1,2})",
-      "IF(c,1)",
-      "IF(c,1,)",
+      "IF(RAND()<0.5,1,2)",
+      "IF(REDUCE(A1,{100},RANDBETWEEN)<50,1,2)",
+      "IF(SUM(MAP(A1,B1,RANDBETWEEN))<20,1,2)",
+      "IF(MAP(A1,ABS)>0,1,2)",
+      "IF(LET(f,RANDBETWEEN,f(1,2))=1,1,2)",
+      "IF(LAMBDA(x,x)(1),1,2)",
+      "IF(x,1,2)",
+      "IF(MYFUNC(1),1,2)",
       "IF(c,1,A1)",
-      "IF(c,A1,2)",
-      "IF(c,1,{1,2})",
-      "IF(c,1,2)+0",
-      "IF(c,1,IF(d,1,A1))",
-      "IF(c,1,LEN(A1))",
-      "CHOOSE(1)",
-      "CHOOSE(1,1,A1)",
-      "IFS(c,1,d,A1)",
-      "SWITCH(n,1,A1,2)",
-      "SWITCH(n,1,1,A1)",
-      "IFERROR(1,2)",
-      "IFNA(1,2)",
-      "LET(x,1,x)",
-      "IF (c,1,2)",
-      "(1,2)",
-      "1 2",
-      '"a',
-    ].forEach((text) => assert.equal(answersWrittenValue(text), false, text));
+    ].forEach((text) => assert.equal(answersWrittenValueDrawingNothing(text, isBuiltIn), false, text));
+  });
+
+  it("refuses a sheet's name too, though it draws nothing, on purpose: only the names listed are permitted", () => {
+    assert.equal(answersWrittenValueDrawingNothing("IF(S!A1>0,1,2)", isBuiltIn), false);
   });
 });
 

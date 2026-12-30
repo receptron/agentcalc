@@ -13,19 +13,26 @@ const STORED_ROWS = [
   [{ v: 2 }, { v: 20 }],
 ];
 
-/** What `formula` answers below the stored rows, and how many times SPARKLINE is called while it is calculated. */
-function calculated(formula: string): { answer: CellValue; calls: number } {
-  const definition = functionRegistry.get("SPARKLINE");
-  assert.ok(definition);
+type StoredRows = { v: number }[][];
+
+/** What `formula` answers below `rows`, and how many times the functions `counted` are called while it is calculated. */
+function calculatedCounting(formula: string, counted: readonly string[], rows: StoredRows): { answer: CellValue; calls: number } {
+  const definitions = counted.map((name) => functionRegistry.get(name));
   const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  definitions.forEach((definition) => {
+    assert.ok(definition);
+    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  });
   try {
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }]);
-    return { answer: sheet?.data[STORED_ROWS.length]?.[0] ?? null, calls: calls.length };
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...rows, [{ v: formula }]] }]);
+    return { answer: sheet?.data[rows.length]?.[0] ?? null, calls: calls.length };
   } finally {
-    functionRegistry.register(definition);
+    definitions.forEach((definition) => definition && functionRegistry.register(definition));
   }
 }
+
+/** What `formula` answers below the stored rows, and how many times SPARKLINE is called while it is calculated. */
+const calculated = (formula: string): { answer: CellValue; calls: number } => calculatedCounting(formula, ["SPARKLINE"], STORED_ROWS);
 
 // A condition the evaluator decides only by calculating it; SPARKLINE's text is "", so LEN of it is 0.
 const COUNTED_LENGTH = "LEN(SPARKLINE({1,2}))";
@@ -85,6 +92,25 @@ describe("a choice answering only written numbers or errors at a criteria or loo
         assert.ok(bare.calls <= plusZero.calls, `${call} over ${choice}: ${bare.calls} against ${plusZero.calls}`);
         assert.deepEqual(bare.answer, plusZero.answer, `${call} over ${choice}`);
       }),
+    );
+  });
+});
+
+// A1:A2 hold 1 and 2, B1 the 100 a callback draws up to.
+const DRAWING_ROWS = [[{ v: 1 }, { v: 100 }], [{ v: 2 }]];
+
+describe("a choice whose decider hands a draw on by name", () => {
+  // Each answer and draw count is main's: the reference probe draws too, so it is kept.
+  it("is still probed for a reference, its draws and answer as before", () => {
+    const pinned: readonly (readonly [string, CellValue, number])[] = [
+      ["=XMATCH(1,IF(REDUCE(A1,{100},RANDBETWEEN)<50,1,2))", "#N/A", 5],
+      ["=XMATCH(1,IF(REDUCE(A1,{100},RANDBETWEEN)+0*OFFSET(IF(TRUE,A1,A2),0,0)<50,1,2))", "#N/A", 3],
+      ["=XMATCH(1,IF(SUM(MAP(A1,B1,RANDBETWEEN))<20,IF(REDUCE(A1,{100,100,100},RANDBETWEEN)>0,1,2),22))", "#N/A", 7],
+      ["=XMATCH(1,IF(SUM(MAP(A1,B1,RANDBETWEEN))<20,#DIV/0!,22))", "#DIV/0!", 2],
+      ["=LEN(IF(REDUCE(A1,{100},RANDBETWEEN)<50,IF(TRUE,1,2),22))", 2, 4],
+    ];
+    pinned.forEach(([formula, answer, draws]) =>
+      assert.deepEqual(calculatedCounting(formula, ["RAND", "RANDBETWEEN"], DRAWING_ROWS), { answer, calls: draws }, formula),
     );
   });
 });

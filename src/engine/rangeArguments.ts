@@ -14,7 +14,8 @@ import { sheetNameMatching } from "./sheetNames";
 import { splitSheetReference } from "./sheetReference";
 import { isSoleReference } from "./spillCandidate";
 import { namesOnlyKnownSheets } from "./valueCallRangeEnd";
-import { answersWrittenValue } from "./writtenValueChoice";
+import { answersWrittenValueDrawingNothing } from "./writtenValueChoice";
+import { functionRegistry } from "./registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -118,6 +119,8 @@ export function namesMissingSheet(arg: string, sheetNames: readonly string[] | u
   return isSoleReference(inner) && missingSheetError(inner, sheetNames) !== undefined;
 }
 
+const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
 /** The error code `text` is, when it is one. */
 const errorCodeOf = (text: string): SpreadsheetErrorCode | undefined => loneWrittenError(text);
 
@@ -135,7 +138,7 @@ export function computedRangeError(arg: string, reading: RangeReading, readsFirs
   if (isSoleReference(inner)) return missingSheetError(inner, reading.sheetNames);
   if (isUnion(arg.trim())) return missingSheetError(arg.trim(), reading.sheetNames);
   // A choice answering only written values names no reference: asking would decide it once more than the call does.
-  const named = answersWrittenValue(inner) ? null : reading.referenceOf(inner);
+  const named = answersWrittenValueDrawingNothing(inner, isBuiltIn) ? null : reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
   if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
   if (!reading.decidedAhead(inner)) return drawsToItsError(inner, reading, readsFirst) ? valueRangeError(reading.evaluate(inner)) : undefined;
