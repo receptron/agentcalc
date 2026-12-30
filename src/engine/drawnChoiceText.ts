@@ -35,7 +35,7 @@ const CALL_IN_ARRAY = /\{[^}]*[({]/;
 
 /** Whether `blanked` is written in PLAIN_TEXT only, each word run a number or a name (`1B1` reads B1 after a number
  *  and `1REDUCE(…)` is no call), every call next to its bracket and none inside an array constant. */
-function isWrittenPlainly(blanked: string): boolean {
+export function isWrittenPlainly(blanked: string): boolean {
   const runs = blanked.match(WORD_RUN) ?? [];
   const wordsPlain = runs.every((run) => NUMBER_RUN.test(run) || /^[A-Za-z_]/.test(run));
   return PLAIN_TEXT.test(blanked) && wordsPlain && !SPACED_CALL.test(blanked) && !CALL_IN_ARRAY.test(blanked);

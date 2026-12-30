@@ -14,6 +14,8 @@ import { sheetNameMatching } from "./sheetNames";
 import { splitSheetReference } from "./sheetReference";
 import { isSoleReference } from "./spillCandidate";
 import { namesOnlyKnownSheets } from "./valueCallRangeEnd";
+import { answersWrittenValueDrawingNothing, type BuiltIns } from "./writtenValueChoice";
+import { REGISTERED_BUILT_INS } from "./registeredBuiltIns";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -62,6 +64,12 @@ const RANGE_PLACES: Readonly<Record<string, (argCount: number) => readonly numbe
   COLUMN: fixed(0),
   COUNTBLANK: fixed(0),
 };
+
+/** Whether the function named `name` reads any argument as a range. */
+export const readsRangeArguments = (name: string): boolean => RANGE_PLACES[name.toUpperCase()] !== undefined;
+
+// A decider calling such a function is refused: its own range reading would be repeated with every read of the choice.
+const VALUE_CHOICE_BUILT_INS: BuiltIns = { ...REGISTERED_BUILT_INS, readsRanges: readsRangeArguments };
 
 /** The places the function named `name` reads as a range, in a call with `argCount` arguments. */
 export const rangeArgumentPlaces = (name: string, argCount: number): readonly number[] =>
@@ -133,12 +141,21 @@ export function computedRangeError(arg: string, reading: RangeReading, readsFirs
   if (written !== undefined || inner === "") return written;
   if (isSoleReference(inner)) return missingSheetError(inner, reading.sheetNames);
   if (isUnion(arg.trim())) return missingSheetError(arg.trim(), reading.sheetNames);
+  // A choice answering only written values names no reference: it is asked for the error it names only once its value
+  // is one, as asking decides it once more than the call does.
+  if (answersWrittenValueDrawingNothing(inner, VALUE_CHOICE_BUILT_INS) && reading.decidedAhead(inner))
+    return decidedAheadError(reading.evaluate(inner), () => errorCodeOf(reading.referenceOf(inner) ?? ""));
   const named = reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
   if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
   if (!reading.decidedAhead(inner)) return drawsToItsError(inner, reading, readsFirst) ? valueRangeError(reading.evaluate(inner)) : undefined;
-  const value = reading.evaluate(inner);
+  return decidedAheadError(reading.evaluate(inner), () => namedError);
+}
+
+/** The error an argument decided ahead is: its value's, when the error it names ahead (`namedErrorOf`) is none or the same. */
+function decidedAheadError(value: FormulaValue, namedErrorOf: () => SpreadsheetErrorCode | undefined): SpreadsheetErrorCode | undefined {
   if (!isSpreadsheetErrorValue(value)) return undefined;
+  const namedError = namedErrorOf();
   return namedError === undefined || namedError === value.code ? value.code : undefined;
 }
 
