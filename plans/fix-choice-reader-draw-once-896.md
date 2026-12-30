@@ -46,6 +46,9 @@ as before. `hasLiteralArgumentsOnly` keeps its meaning and stays a permitted for
   (`ROWS(IFERROR(SORT(RAND())/0,4))`): the reference probe decides the catcher, then the whole catcher is read again.
 - A choice holding the call inside a larger argument (`SUM(IF(SORT(RAND())>0.5,1,2))`), beside a sibling that may hand
   a callback, or written twice (`IFERROR(X,X)`): read as on main (the choice's own fallback reads it again; #968).
+- A choice the evaluator rewrites before taking it element by element (`IFERROR(SORT(RAND()),INDEX(A1,1))`): the
+  `CHOICE` key is not renamed across the rewrite, so the kept value is missed, as main already misses a kept multi-cell
+  table there (#985).
 
 ## Verification
 
