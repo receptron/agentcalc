@@ -14,14 +14,15 @@ SWITCH (argument count both well-formed and registered) whose every answer is on
 nested no deeper than the limit `computedOffsetTree.ts` keeps; and the whole text answers alike (`evaluatesAlike`), is
 written plainly (`isWrittenPlainly` from drawnChoiceText.ts: no sheet, range, spill, `$`, `@`, bracketed name, name run
 on from a number, spaced call or call inside an array constant), and writes no name but references, logical words and
-calls to built-ins other than LET and LAMBDA. A decider that draws or hands a function on
+calls to built-ins other than LET and LAMBDA that read no argument as a range (`readsRangeArguments`): such a call
+would be read again with each read of the choice, so a retry would compound through a chain of them. A decider that draws or hands a function on
 by name (`REDUCE(A1,{100},RANDBETWEEN)`) is refused: the probe calculates the deciders too.
 
 For such a text decided ahead, `computedRangeError` reads its value first. A value that is no error is no range error
 whatever the probe would name, so the probe is not asked. A value that is an error is checked against the error the
 probe names, as before, so an engine failure in a decider (`IF(ABS(),1,2)`) and a missing sheet behind the chosen error
 (`IFS(TRUE,#DIV/0!,INDIRECT(A1),1)`) answer as on main. A decider failing with an engine failure is calculated once
-more than on main (its value is read, then the probe fails on it): the answer (`#ERROR!`) and the recorded diagnostic
+more than on main, however many range calls are chained around it, as none may stand in a decider (its value is read, then the probe fails on it): the answer (`#ERROR!`) and the recorded diagnostic
 are main's, and nothing in it draws. Avoiding it would mean probing first for every formula, or knowing ahead which
 built-in calls fail inside their handler.
 

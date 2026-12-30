@@ -2,11 +2,13 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answersWrittenValue, answersWrittenValueDrawingNothing } from "../../src/engine/writtenValueChoice.ts";
+import { answersWrittenValue, answersWrittenValueDrawingNothing, type BuiltIns } from "../../src/engine/writtenValueChoice.ts";
 import { REGISTERED_BUILT_INS } from "../../src/engine/registeredBuiltIns.ts";
 import "../../src/engine/index.ts";
 import { choiceAnswerTexts } from "../../src/engine/writtenReferenceChoice.ts";
-import { computedRangeError } from "../../src/engine/rangeArguments.ts";
+import { computedRangeError, readsRangeArguments } from "../../src/engine/rangeArguments.ts";
+
+const BUILT_INS: BuiltIns = { ...REGISTERED_BUILT_INS, readsRanges: readsRangeArguments };
 
 const VALUE_ANSWERING = [
   "1",
@@ -83,7 +85,7 @@ describe("answersWrittenValue", () => {
 describe("answersWrittenValueDrawingNothing", () => {
   it("holds where every decider names only references, logical words and calls to built-ins that answer alike", () => {
     ["IF(LEN(SPARKLINE({1,2}))=0,1,2)", 'IF(A1=1,"a",#N/A)', "CHOOSE(MOD(A1,2)+1,1,2)", "IF(TRUE,1,2)", "1"].forEach((text) =>
-      assert.equal(answersWrittenValueDrawingNothing(text, REGISTERED_BUILT_INS), true, text),
+      assert.equal(answersWrittenValueDrawingNothing(text, BUILT_INS), true, text),
     );
   });
 
@@ -113,22 +115,25 @@ describe("answersWrittenValueDrawingNothing", () => {
       "IF(1LET(1,2,3),1,2)",
       "IF(ABS (1),1,2)",
       "IF({ABS(1)},1,2)",
-    ].forEach((text) => assert.equal(answersWrittenValueDrawingNothing(text, REGISTERED_BUILT_INS), false, text));
+      "IF(XMATCH(1,IF(A1,1,2)),1,2)",
+      "IF(COUNTIF(A1,1),1,2)",
+      "IF(ROWS(A1),1,2)",
+    ].forEach((text) => assert.equal(answersWrittenValueDrawingNothing(text, BUILT_INS), false, text));
   });
 
   it("refuses a sheet's name however it is spelled, though it draws nothing, on purpose: only the names listed are permitted", () => {
     ["IF(S!A1>0,1,2)", "IF('S'!A1,1,2)", "IF(TRUE!A1,1,2)", "IF(A1!A1,1,2)"].forEach((text) =>
-      assert.equal(answersWrittenValueDrawingNothing(text, REGISTERED_BUILT_INS), false, text),
+      assert.equal(answersWrittenValueDrawingNothing(text, BUILT_INS), false, text),
     );
-    assert.equal(answersWrittenValueDrawingNothing("IF(A1,#DIV/0!,#REF!)", REGISTERED_BUILT_INS), true);
+    assert.equal(answersWrittenValueDrawingNothing("IF(A1,#DIV/0!,#REF!)", BUILT_INS), true);
   });
 
   it("refuses a choice called with more arguments than its built-in takes", () => {
     const ones = (count: number): string => Array.from({ length: count }, () => "1").join(",");
-    assert.equal(answersWrittenValueDrawingNothing(`CHOOSE(${ones(255)})`, REGISTERED_BUILT_INS), true);
-    assert.equal(answersWrittenValueDrawingNothing(`CHOOSE(${ones(256)})`, REGISTERED_BUILT_INS), false);
-    assert.equal(answersWrittenValueDrawingNothing(`SWITCH(${ones(253)})`, REGISTERED_BUILT_INS), true);
-    assert.equal(answersWrittenValueDrawingNothing(`SWITCH(${ones(255)})`, REGISTERED_BUILT_INS), false);
+    assert.equal(answersWrittenValueDrawingNothing(`CHOOSE(${ones(255)})`, BUILT_INS), true);
+    assert.equal(answersWrittenValueDrawingNothing(`CHOOSE(${ones(256)})`, BUILT_INS), false);
+    assert.equal(answersWrittenValueDrawingNothing(`SWITCH(${ones(253)})`, BUILT_INS), true);
+    assert.equal(answersWrittenValueDrawingNothing(`SWITCH(${ones(255)})`, BUILT_INS), false);
   });
 });
 

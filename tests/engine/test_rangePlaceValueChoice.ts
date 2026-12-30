@@ -154,3 +154,28 @@ describe("a decider failing with an engine failure", () => {
     });
   });
 });
+
+// Deep enough that a doubling at each range call would show many times over.
+const CHAIN_DEPTH = 8;
+
+/** `decider` wrapped `depth` times as the decider of a choice read by `call`, `%` standing for the choice. */
+const chainedThrough = (call: string, decider: string, depth: number): string =>
+  Array.from({ length: depth }).reduce<string>((inner) => call.replace("%", `IF(${inner},1,2)`), decider);
+
+// Main calculates a failing innermost decider once, and an answering one twice for each range call around it, each
+// call probing its choice; a failing decider is calculated once more here (its value, then the probe).
+const MAIN_FAILING_CALLS = 1;
+const mainAnsweringCalls = (depth: number): number => 2 ** depth;
+
+describe("range calls chained through the deciders of choices", () => {
+  it("calculate a failing innermost decider once more than main, however deep, and an answering one no more often", () => {
+    ["XMATCH(1,%)", "COUNTIF(%,1)"].forEach((call) => {
+      [1, CHAIN_DEPTH].forEach((depth) => {
+        const failing = calculatedCounting(`=${chainedThrough(call, "LEN(SPARKLINE({1,2}))+ABS()", depth)}`, ["SPARKLINE"], DRAWING_ROWS);
+        assert.deepEqual(failing, { answer: "#ERROR!", calls: MAIN_FAILING_CALLS + 1 }, `${call} ${depth}`);
+        const answering = calculatedCounting(`=${chainedThrough(call, "LEN(SPARKLINE({1,2}))", depth)}`, ["SPARKLINE"], DRAWING_ROWS);
+        assert.ok(answering.calls < mainAnsweringCalls(depth), `${call} ${depth}: ${answering.calls}`);
+      });
+    });
+  });
+});

@@ -58,18 +58,26 @@ const BINDING_CALL = /^(?:LET|LAMBDA)$/i;
 export interface BuiltIns {
   readonly isBuiltIn: (name: string) => boolean;
   readonly acceptsArgCount: AcceptsArgCount;
+  /** Whether the built-in reads an argument as a range, a reading repeated with each read of the choice around it. */
+  readonly readsRanges: (name: string) => boolean;
 }
 
-/** Whether a written name can hand on no draw: a reference, a logical word, or a call to a built-in that binds nothing. */
-const handsOnNoDraw = (written: WrittenName, isBuiltIn: (name: string) => boolean): boolean =>
-  written.isReference || (written.callOpen === -1 ? isLogicalName(written.name) : isBuiltIn(written.name.toUpperCase()) && !BINDING_CALL.test(written.name));
+/** Whether a written name can hand on no draw and reads no range: a reference, a logical word, or a call to a built-in
+ *  that binds nothing and reads no argument as a range. */
+const isPermittedName = (written: WrittenName, builtIns: BuiltIns): boolean => {
+  if (written.isReference) return true;
+  if (written.callOpen === -1) return isLogicalName(written.name);
+  const name = written.name.toUpperCase();
+  return builtIns.isBuiltIn(name) && !BINDING_CALL.test(name) && !builtIns.readsRanges(name);
+};
 
 /** Whether `text` answers only values written in it (`answersWrittenValue`, each choice called with an argument count
  *  its built-in takes) and draws nothing however often it is calculated: it answers alike (`evaluatesAlike`), is
  *  written plainly (`isWrittenPlainly`: no sheet, range or mark beyond names, numbers, operators and brackets), and
- *  writes no name but references, logical words and calls to built-ins, so no callback is handed on by name. */
+ *  writes no name but references, logical words and calls to built-ins reading no range, so no callback is handed on
+ *  by name and no range reading is repeated. */
 export function answersWrittenValueDrawingNothing(text: string, builtIns: BuiltIns): boolean {
   const words = blankedWords(text);
   if (!answersWrittenValue(text, builtIns.acceptsArgCount) || !isWrittenPlainly(words)) return false;
-  return evaluatesAlike(text, builtIns.isBuiltIn) && writtenNames(words).every((written) => handsOnNoDraw(written, builtIns.isBuiltIn));
+  return evaluatesAlike(text, builtIns.isBuiltIn) && writtenNames(words).every((written) => isPermittedName(written, builtIns));
 }
