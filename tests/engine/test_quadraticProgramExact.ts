@@ -558,6 +558,15 @@ describe("the generated checks' moved reference (#1001)", () => {
     assert.deepEqual(answerFaults(freeDiagonal, x, GENERATED_CHECKS), []);
   });
 
+  it("takes a move that leaves a direction free where the plain checks fail", () => {
+    const x = [2723 / 1481 + 160 * 2 ** -52, 2857 / 1481];
+    assert.deepEqual(
+      answerFaults(freeDiagonal, x).map((fault) => fault.split(" ")[0]),
+      ["(Q·x)0"],
+    );
+    assert.deepEqual(answerFaults(freeDiagonal, x, GENERATED_CHECKS), []);
+  });
+
   it("still holds Q·x to the moved optimum", () => {
     const square: QuadraticProgramSpec = {
       q: [
