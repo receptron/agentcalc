@@ -55,7 +55,10 @@ describe("a call lifted over a drawing call inside one of its arguments", () => 
       ),
     ));
 
-  it("reads as before where a range stands beside the held call", () => assert.deepEqual(drawn("=ABS((RANDARRAY(1)+0):A3)"), { answer: "#VALUE!", draws: 2 }));
+  it("reads as before where a range stands beside a held call, a drawing one or not", () => {
+    assert.deepEqual(drawn("=ABS((RANDARRAY(1)+0):A3)"), { answer: "#VALUE!", draws: 2 });
+    assert.deepEqual(drawn("=ROUND(RANDARRAY(1)+1,(SEQUENCE(1)+0):A3)"), { answer: "#VALUE!", draws: 2 });
+  });
 
   it("reads as before where a quote inside a literal stands before a callback or a range beside the held call", () => {
     assert.equal(drawn('=ABS(RANDARRAY(1)+LEN("a""b")+#N/A/MYADD)').draws, 2);

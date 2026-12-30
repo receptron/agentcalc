@@ -55,6 +55,7 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
     assert.deepEqual(drawn("=IFNA({#N/A}:RANDARRAY(1),RANDBETWEEN(1,9))"), { answer: "#VALUE!", draws: 1 });
     assert.deepEqual(drawn("=IFNA(RANDARRAY(1):A1,0)"), { answer: "#VALUE!", draws: 2 });
     assert.deepEqual(drawn("=IFERROR((RANDARRAY(1)/0):A3,5)"), { answer: 5, draws: 2 });
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1)/0,(SEQUENCE(1)+0):A3)"), { answer: "#VALUE!", draws: 2 });
   });
 
   it("draws once beside a range in the other argument or inside a call holding no draw, answering as before", () => {
