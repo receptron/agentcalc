@@ -1,11 +1,12 @@
 // Which cell formulas permit writing the intersections a passed range end makes (endIntersections.ts), and what is
 // then written: permitted only for a formula written of letters, digits, `$`, brackets, commas, `:`, spaces and
-// comparisons, whose every call is a choosing, logical or plain reader function and every name a cell, a logical or a
-// LET's own name, with no whole row or column, no grouping bracket beside `:` and no error the load pass wrote.
+// comparisons, whose every call is a choosing, logical or plain reader function touching its bracket and every name an
+// A1-style cell, a logical or a LET name where its LET makes it visible, with no whole row or column and no grouping
+// bracket beside `:`; the write is kept only where it leaves no intersection unwritten.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mayWriteEndIntersections, withEndIntersectionsWritten, type CellFormulas } from "../../src/engine/endIntersections.ts";
+import { mayWriteEndIntersections, withEndIntersectionsWritten } from "../../src/engine/endIntersections.ts";
 
 const FUNCTIONS = new Set([
   "SUM",
@@ -38,7 +39,8 @@ describe("mayWriteEndIntersections", () => {
       "SUM(A1:B2 (A3:CHOOSE(1,A2,A1)))",
       "SUM(A1:B2 IFS(AND(A1<>1),A2):A5)",
       "ROWS(A1:B2 SWITCH(1,1,A2):A5)",
-      "SUM (A1:B2 IFNA(A2,FALSE):A5)",
+      "SUM(A1:B2 IFNA(A2,FALSE):A5)",
+      "ROWS(A1:B2 LET(v,A2,w,v,w):A5)",
       "ROWS(A1:B2 IF(TRUE,(A2)):A5)",
       "",
     ].forEach((formula) => assert.equal(permits(formula), true, formula));
@@ -54,6 +56,8 @@ describe("mayWriteEndIntersections", () => {
       "ROWS(A1:B2 A2(A3):A5)",
       "ROWS(IF(TRUE,A2):A5)=SUM(A1 A1:LOG10 (B1))",
       "ROWS(A1:B2 CHOOSE(A1,A2,A3):A5)",
+      "ROWS(A1:B2 IF (TRUE,A2):A5)",
+      "SUM (A1:B2 IFNA(A2,FALSE):A5)",
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });
 
@@ -72,12 +76,22 @@ describe("mayWriteEndIntersections", () => {
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });
 
-  it("refuses a defined name, a LET name spelled as a function's, a whole column or row and a grouped range end", () => {
+  it("refuses a defined name, a LET name spelled as a function's or read outside its scope and an R1C1 cell", () => {
     [
       "ROWS(A1:B2 IF(TRUE,nm):A5)",
       "ROWS(A1:B2 LET(x,A2,y):A5)",
       "ROWS(A1:B2 LET(X,A2,X):A5)",
       "ROWS(A1:B2 X (A2:A5))",
+      "SUM(ROWS(A1:B2 IF(TRUE,A2):A5),IF(FALSE,foo,0),LET(foo,1,foo))",
+      "ROWS(A1:B2 LET(v,v,v):A5)",
+      "ROWS(A1:B2 IF(TRUE,R1C1):A5)",
+    ].forEach((formula) => assert.equal(permits(formula), false, formula));
+  });
+});
+
+describe("mayWriteEndIntersections over whole lines and grouping", () => {
+  it("refuses a whole column or row, whatever its letters name, and a grouped range end", () => {
+    [
       "ROWS(A:A IF(TRUE,A2):A9)",
       "ROWS($A:$B IF(TRUE,A2):A9)",
       "COLUMNS(2:2 IF(TRUE,A2):Z2)",
@@ -85,25 +99,27 @@ describe("mayWriteEndIntersections", () => {
       "ROWS(A1:B2 (IF(TRUE,A2):A5 A1:B3):A4)",
       "ROWS(A1:B2 A4: (IF(TRUE,A2):A5 A1:B3))",
       "ROWS(A1:B2 (IF(TRUE,A2)):A4)",
+      "ROWS(RC:RC IF(TRUE,A2):RC20)",
+      "SUM(ROWS(A:A IF(TRUE,A2):A9),LET(a,1,a))",
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });
 });
 
 describe("withEndIntersectionsWritten", () => {
-  const cell = (written: string, evaluated = written): CellFormulas => ({ written, evaluated });
-
   it("writes the resolved intersections where the cell formula permits it", () => {
-    assert.equal(withEndIntersectionsWritten("ROWS(A1:B2 A2:A5)", cell("=ROWS(A1:B2 IF(TRUE,A2):A5)"), "S", isFunctionName), "ROWS(A2)");
-    assert.equal(withEndIntersectionsWritten("ROWS(A1:B2 (A3:A2))", cell("ROWS(A1:B2 (A3:CHOOSE(1,A2,A1)))"), "S", isFunctionName), "ROWS(A2)");
-    assert.equal(withEndIntersectionsWritten("SUM(C1:D2 A2:A5)", cell("SUM(C1:D2 IF(TRUE,A2):A5)"), "S", isFunctionName), "SUM(#NULL!)");
+    assert.equal(withEndIntersectionsWritten("ROWS(A1:B2 A2:A5)", "=ROWS(A1:B2 IF(TRUE,A2):A5)", "S", isFunctionName), "ROWS(A2)");
+    assert.equal(withEndIntersectionsWritten("ROWS(A1:B2 (A3:A2))", "ROWS(A1:B2 (A3:CHOOSE(1,A2,A1)))", "S", isFunctionName), "ROWS(A2)");
+    assert.equal(withEndIntersectionsWritten("SUM(C1:D2 A2:A5)", "SUM(C1:D2 IF(TRUE,A2):A5)", "S", isFunctionName), "SUM(#NULL!)");
   });
 
-  it("leaves the resolved text where the formula refuses, the load pass wrote an error, or the cell or sheet is unknown", () => {
+  it("leaves the resolved text where the formula refuses, an intersection is left unwritten, or the cell or sheet is unknown", () => {
     const resolved = "ROWS(A1:B2 A2:A5)";
-    assert.equal(withEndIntersectionsWritten(resolved, cell("ROWS(A1:B2 IF(RAND()<2,A2):A5)"), "S", isFunctionName), resolved);
-    const loadError = cell("ROWS(A1:B2 A3:B5 IF(TRUE,A2):A5)", "ROWS(#NULL! IF(TRUE,A2):A5)");
-    assert.equal(withEndIntersectionsWritten(resolved, loadError, "S", isFunctionName), resolved);
+    assert.equal(withEndIntersectionsWritten(resolved, "ROWS(A1:B2 IF(RAND()<2,A2):A5)", "S", isFunctionName), resolved);
+    const besideCall = "ROWS(IF(TRUE,A1:A2) A2:A5 A3:A4)";
+    assert.equal(withEndIntersectionsWritten(besideCall, "ROWS(IF(TRUE,A1:A2) IF(TRUE,A2):A5 A3:A4)", "S", isFunctionName), besideCall);
+    const besideError = "ROWS(#NULL! A2:A5)";
+    assert.equal(withEndIntersectionsWritten(besideError, "ROWS(A1:B2 A3:B5 IF(TRUE,A2):A5)", "S", isFunctionName), besideError);
     assert.equal(withEndIntersectionsWritten(resolved, undefined, "S", isFunctionName), resolved);
-    assert.equal(withEndIntersectionsWritten(resolved, cell("ROWS(A1:B2 IF(TRUE,A2):A5)"), undefined, isFunctionName), resolved);
+    assert.equal(withEndIntersectionsWritten(resolved, "ROWS(A1:B2 IF(TRUE,A2):A5)", undefined, isFunctionName), resolved);
   });
 });

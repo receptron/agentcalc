@@ -3,38 +3,77 @@
  * it passes (`A1:B2 IF(TRUE,A2):A5` read as `A1:B2 A2:A5`): the load pass wrote only intersections of written
  * references, so these are written here, as Excel reads them. Permitted only for a cell formula, as written in the
  * sheet (before whole columns and rows are bounded to the data), written only of letters, digits, `$`, brackets,
- * commas, `:`, spaces and comparisons; calling only choosing, logical and plain reader functions, a CHOOSE indexed by
- * a written number; naming only cells, logicals and the names its LETs bind; with no whole row or column and no
- * grouping bracket beside `:`; and only where the load pass wrote no error into it. So nothing draws, reads the clock
- * (no arithmetic coerces a cell's text to a date) or calls back, and every space left between references is one a
- * call's replacement made. Anything else reads as before.
+ * commas, `:`, spaces and comparisons; calling only choosing, logical and plain reader functions, each name touching
+ * its bracket and a CHOOSE indexed by a written number; naming only A1-style cells, logicals and LET names where their
+ * LET makes them visible; with no whole row or column and no grouping bracket beside `:`. So nothing draws, reads the
+ * clock (no arithmetic coerces a cell's text to a date) or calls back. The write is kept only where it leaves no
+ * intersection unwritten, so a chain holding an operand that is no written reference reads as before.
  * Pure: whether a name is a function's is injected.
  */
 
-import { isCellReferenceName, isLogicalName } from "./boundNames";
+import { isOnExcelGrid } from "./excelGrid";
+import { isLogicalName } from "./boundNames";
+import { closingBracket } from "./referenceCalls";
 import { withIntersectionsWritten } from "./referenceIntersections";
-import { choosesByNumbers, namesBoundIn, PERMITTED_AROUND, WRITTEN_NAME } from "./writtenLetEnd";
+import { choosesByNumbers, PERMITTED_AROUND, WRITTEN_NAME } from "./writtenLetEnd";
 
 const PERMITTED_CHARACTERS = /^[A-Za-z0-9$(),: =<>]*$/;
 const FORMULA_MARK = /^=/;
-// A whole row (`1:3`); a whole column's letters are refused as names no cell has.
-const WHOLE_ROWS = /(?<![\w$])\$?\d+\s*:\s*\$?\d+/;
+// A whole row (`1:3`) or column (`A:B`, `RC:RC`), whatever its letters may name.
+const WHOLE_LINES = /(?<![\w$])(?:\$?\d+\s*:\s*\$?\d+|\$?[A-Za-z]+\s*:\s*\$?[A-Za-z]+)(?![\w$])/;
+const A1_CELL = /^[A-Z]{1,3}\d+$/;
 const OPENS_AFTER_RANGE = /:\s*\($/;
 const RANGE_AFTER = /^\s*:/;
 const NAME_BEFORE = /[\w$]$/;
 const ANCHOR = /\$/g;
 const OPENS_CALL = /^\(/;
-// The evaluator reads a function's name before a spaced bracket as a call (`SUM (A1)`); any other name there is an operand.
-const OPENS_SPACED = /^\s+\(/;
-const WRITTEN_ERROR = "#";
+const LET_OPENING = /(?<![\w.$])LET\(/gi;
+// A space left between two operands once the write is done: an intersection the writer could not write.
+const UNWRITTEN_INTERSECTION = /[\w$)!]\s+[\w$(]/;
+const ARGUMENTS_PER_BINDING = 2;
 
 type IsFunctionName = (name: string) => boolean;
 
-/** What `withEndIntersectionsWritten` reads of the cell: its formula as written in the sheet, and as the evaluator was
- *  handed it. */
-export interface CellFormulas {
-  written: string;
-  evaluated: string;
+/** A name one LET binds: the name, where it is written, and from where it may be read (after its value). */
+interface Binding {
+  name: string;
+  at: number;
+  visibleFrom: number;
+}
+
+/** Where each top-level argument of the call whose bracket opens at `open` and closes at `close` starts. */
+function argumentStarts(body: string, open: number, close: number): number[] {
+  const starts = [open + 1];
+  const depth = { value: 0 };
+  [...body.slice(open + 1, close)].forEach((char, offset) => {
+    depth.value += char === "(" ? 1 : char === ")" ? -1 : 0;
+    if (char === "," && depth.value === 0) starts.push(open + offset + 2);
+  });
+  return starts;
+}
+
+/** The names the LET whose bracket opens at `open` binds, and where it closes. */
+function letBindings(body: string, open: number): { bindings: Binding[]; close: number } {
+  const close = closingBracket(body, open);
+  const starts = argumentStarts(body, open, close);
+  const count = Math.floor((starts.length - 1) / ARGUMENTS_PER_BINDING);
+  const bindings = Array.from({ length: count }, (_, pair): Binding => {
+    const [nameStart = 0, valueStart = 0, visibleFrom = close] = starts.slice(pair * ARGUMENTS_PER_BINDING, pair * ARGUMENTS_PER_BINDING + 3);
+    const written = body.slice(nameStart, valueStart - 1);
+    return { name: written.trim().toUpperCase(), at: nameStart + written.length - written.trimStart().length, visibleFrom };
+  });
+  return { bindings, close };
+}
+
+type ReadsBound = (name: string, at: number) => boolean;
+
+/** Whether the name at `at` of `body` is one a LET binds there: where it is bound, or read after its value inside the LET. */
+function boundNameReader(body: string): ReadsBound {
+  const scopes = [...body.matchAll(LET_OPENING)].map((match) => letBindings(body, match.index + match[0].length - 1));
+  return (name, at) =>
+    scopes.some(({ bindings, close }) =>
+      bindings.some((binding) => binding.name === name && (binding.at === at || (binding.visibleFrom <= at && at <= close))),
+    );
 }
 
 /** Whether a bracket that only groups (no name right before its `(`) stands beside `:` in `body`: the writer does not
@@ -50,32 +89,36 @@ function groupsBesideRange(body: string): boolean {
   });
 }
 
-/** Whether the name `written` standing before `after` is permitted: a permitted call, or a cell, a logical or a name a
- *  LET binds that is no function's. */
-function isPermittedName(written: string, after: string, bound: ReadonlySet<string>, isFunctionName: IsFunctionName): boolean {
+/** Whether the name written at `at` of `body` is permitted: a permitted call touching its bracket, or an A1-style cell,
+ *  a logical or a name a LET binds there; any other function's name, before a spaced bracket (`IF (`) or alone, is refused. */
+function isPermittedName(body: string, written: string, at: number, readsBound: ReadsBound, isFunctionName: IsFunctionName): boolean {
   const name = written.replace(ANCHOR, "").toUpperCase();
-  if (OPENS_CALL.test(after) || (OPENS_SPACED.test(after) && isFunctionName(name))) return PERMITTED_AROUND.has(name);
-  return isCellReferenceName(name) || isLogicalName(name) || (bound.has(name) && !isFunctionName(name));
+  const after = body.slice(at + written.length);
+  if (OPENS_CALL.test(after)) return PERMITTED_AROUND.has(name);
+  if (isLogicalName(name)) return true;
+  if (isFunctionName(name)) return false;
+  return (A1_CELL.test(name) && isOnExcelGrid(name)) || readsBound(name, at);
 }
 
 /** Whether the cell formula `written`, as written in the sheet, permits writing the intersections its range ends make,
  *  as the header says. */
 export function mayWriteEndIntersections(written: string, isFunctionName: IsFunctionName): boolean {
   const body = written.replace(FORMULA_MARK, "");
-  if (!PERMITTED_CHARACTERS.test(body) || WHOLE_ROWS.test(body) || groupsBesideRange(body) || !choosesByNumbers(body)) return false;
-  const bound = namesBoundIn(body);
-  return [...body.matchAll(WRITTEN_NAME)].every((match) => isPermittedName(match[0], body.slice(match.index + match[0].length), bound, isFunctionName));
+  if (!PERMITTED_CHARACTERS.test(body) || WHOLE_LINES.test(body) || groupsBesideRange(body) || !choosesByNumbers(body)) return false;
+  const readsBound = boundNameReader(body);
+  return [...body.matchAll(WRITTEN_NAME)].every((match) => isPermittedName(body, match[0], match.index, readsBound, isFunctionName));
 }
 
 /** `resolved` with the intersections of written references in it written as their overlaps on `formulaSheet`, where
- *  the cell's formulas permit it (`mayWriteEndIntersections`, and no error the load pass wrote); else as it is. */
+ *  the cell's written formula permits it (`mayWriteEndIntersections`) and the write leaves no intersection unwritten;
+ *  else as it is. */
 export function withEndIntersectionsWritten(
   resolved: string,
-  cell: CellFormulas | undefined,
+  written: string | undefined,
   formulaSheet: string | undefined,
   isFunctionName: IsFunctionName,
 ): string {
-  if (cell === undefined || formulaSheet === undefined || cell.evaluated.includes(WRITTEN_ERROR)) return resolved;
-  if (!mayWriteEndIntersections(cell.written, isFunctionName)) return resolved;
-  return withIntersectionsWritten(resolved, formulaSheet, undefined, isFunctionName);
+  if (written === undefined || formulaSheet === undefined || !mayWriteEndIntersections(written, isFunctionName)) return resolved;
+  const intersected = withIntersectionsWritten(resolved, formulaSheet, undefined, isFunctionName);
+  return UNWRITTEN_INTERSECTION.test(intersected) ? resolved : intersected;
 }

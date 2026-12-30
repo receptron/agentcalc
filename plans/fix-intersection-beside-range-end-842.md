@@ -24,24 +24,30 @@ and rows are bounded to the data and before unions or `SINGLE` are rewritten), p
 - it is written only of letters, digits, `$`, brackets, commas, `:`, spaces and comparisons, so no arithmetic or
   joining coerces a cell's text to a date against the clock's year, and no text, sheet, array, `@`, `#` or trim range;
 - every call is a choosing call (`IF`, `IFS`, `CHOOSE` indexed by a written number, `SWITCH`, `IFERROR`, `IFNA`, `LET`),
-  `AND`, `OR`, `NOT` or a plain reader (`SUM`, `ROWS`, `COLUMNS`, `COUNT`, `COUNTA`, `AVERAGE`, `MIN`, `MAX`, `PRODUCT`),
-  so nothing draws, reads the clock or calls back; a name before a spaced bracket is a call only where it is a
-  function's (the evaluator reads `SUM (A1)` as a call), so `A1:B2 (A3:CHOOSE(1,A2,A1))` is permitted;
-- every other name is a cell, a logical or a name one of its `LET`s binds that is no function's;
-- it holds no whole row or column (the evaluator sees those bounded to the data, which an intersection must not), and
-  no bracket that only groups beside `:` (the writer does not reduce a grouped range end before the intersection
-  around it, for written references too);
-- the text the evaluator was handed holds no error the load pass wrote (an earlier intersection that missed), so the
-  only spaces left between references are ones a call's replacement made.
+  `AND`, `OR`, `NOT` or a plain reader (`SUM`, `ROWS`, `COLUMNS`, `COUNT`, `COUNTA`, `AVERAGE`, `MIN`, `MAX`, `PRODUCT`)
+  with its name touching its bracket, so nothing draws, reads the clock or calls back; any other function's name, alone
+  or before a spaced bracket (`IF (TRUE,A2)`, which `choiceRanges.ts` also resolves), refuses;
+- every other name is an A1-style cell, a logical, or a name a `LET` binds, written where it is bound or read after its
+  value inside that `LET` (so a name read before its binding, outside its `LET`, or as an R1C1 cell refuses);
+- it holds no whole row or column, checked on the written text whatever its letters may name (the evaluator sees those
+  bounded to the data, which an intersection must not), and no bracket that only groups beside `:` (the writer does not
+  reduce a grouped range end before the intersection around it, for written references too: #1007).
+
+The write is then kept only where it leaves no intersection unwritten (no space left between two operands): an
+operand that is no written reference — a union, a call that is no range end, an error an earlier intersection wrote —
+leaves the chain partly reduced, which reads as before rather than as a wrong partial answer.
 
 This rule was narrowed in review round 1 from an enumeration of refused characters to the permitted alphabet above,
-after the third finding on it (whole lines, calls rewritten away before the check, clock-dependent coercion).
+after the third finding on it (whole lines, calls rewritten away before the check, clock-dependent coercion). Round 2
+tightened names to A1-style cells and scoped LET names, whole lines to the written text, calls to touching brackets,
+and replaced the load-error check by the unwritten-intersection check.
 
 ## Left out (reads as on main)
 
 - Anything outside the rule above, among it `+`/`-`/`&` anywhere in the formula, `@`, defined names, `LAMBDA`,
-  helpers, `INDEX`, `TAKE`, `OFFSET`, `SINGLE`, `SUMPRODUCT`, draws and the clock, whole columns and rows, a grouped
-  range end, and a formula whose other intersection misses (`A1:B2 A3:B5 IF(TRUE,A2):A5` stays 4 rather than `#NULL!`).
+  helpers, `INDEX`, `TAKE`, `OFFSET`, `SINGLE`, `SUMPRODUCT`, draws and the clock, R1C1 cells, whole columns and rows,
+  spaced calls, a grouped range end, and a chain the write leaves partly reduced (`A1:B2 A3:B5 IF(TRUE,A2):A5` and
+  `(A1,A2) IF(TRUE,A2):A5 A3:A4` stay 4 rather than `#NULL!`).
 - A range end in a piece read on its own (inside a choosing or `LET` call), which carries no cell formula.
 - A range end the evaluator does not pass on main (a bracketed catcher with a calculated first argument, a name), and
   an intersection whose operand is a call that is no range end (`A1:B2 IF(TRUE,A2:A5)`, `A1:B2 OFFSET(...)`).
