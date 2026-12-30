@@ -2,7 +2,7 @@
  * A catcher or a choosing call lifted only over drawn choices that end ranges
  * (`IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,99)`) is not probed for its shape: it reads that argument itself, as it
  * does the same choice passing a written reference, so the decision is drawn once, as a LET binding it is. What is
- * permitted is listed and anything else is probed as before. Pure: argument counts and what answers alike are injected.
+ * permitted is listed and anything else is probed as before. Pure: argument counts are injected.
  */
 
 import { wholeCall } from "./heldDecisions";
@@ -11,7 +11,7 @@ import { blankedLiterals } from "./percentOperator";
 import { isBareName, writtenNames } from "./calledText";
 import { argumentHolding } from "./arrayExpression";
 import { stripOuterParens } from "./outerParens";
-import { picksOneCell } from "./oneCellArm";
+import { isCellOnSheet, picksOneCell } from "./oneCellArm";
 
 const READERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "IF", "IFS", "CHOOSE", "SWITCH"]);
 const CHOICES: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
@@ -21,6 +21,7 @@ const UNPLAIN_DECIDER = /[{:!%#]/;
 // A name parted from its bracket by spaces is no call (`IF (`), which the evaluator answers with an error of its own.
 const SPACED_CALL = /[\p{L}_][\p{L}\p{N}_.]*\s+\(/u;
 const PAIR = 2;
+const SCALAR_LITERAL = /^(?:-?\d+(?:\.\d+)?|TRUE|FALSE|"[^"]*")$/i;
 const CHOICE_BEFORE_CELL = /^(?<end>.+):(?<cell>\$?[A-Z]{1,3}\$?\d+)$/i;
 const CHOICE_AFTER_CELL = /^(?<cell>\$?[A-Z]{1,3}\$?\d+):(?<end>.+)$/i;
 
@@ -36,8 +37,6 @@ export interface LiftedOperand {
 export interface ChoiceEndReading {
   /** Whether a function takes a count of arguments, by its handler's rules too (IFS in pairs). */
   readonly takesArguments: (name: string, count: number) => boolean;
-  /** Whether a text answers alike each time it is calculated. */
-  readonly answersAlike: (text: string) => boolean;
 }
 
 /** Whether `call` reads its arguments itself in place of a lift over `operands`: it is a catcher or a choosing call
@@ -59,14 +58,14 @@ export function standsAsWholeFormula(call: string, rootFormula: string | undefin
 
 /** Whether `text` is an IF, IFS, CHOOSE or SWITCH, every call in it touching its bracket and given a count it takes,
  *  whose first argument draws by RAND or RANDBETWEEN alone, whose arguments it may answer each pick one cell
- *  (`picksOneCell`) and whose other arguments (later conditions, case values) answer alike. */
+ *  (`picksOneCell`) and whose other arguments (later conditions, case values) are each one value (`isOneValue`). */
 export function isDrawnChoice(text: string, reading: ChoiceEndReading): boolean {
   const parts = wholeCall(text);
   if (parts === null || !CHOICES.has(parts.name) || SPACED_CALL.test(blankedLiterals(text))) return false;
   if (!callsTakeTheirCounts(text, reading.takesArguments)) return false;
   const [decider = "", ...rest] = parts.args;
   const answered = (place: number): boolean => answersArgument(parts.name, place, rest.length);
-  return drawsPlainly(decider) && rest.every((arg, place) => (answered(place) ? picksOneCell(arg) : reading.answersAlike(arg)));
+  return drawsPlainly(decider) && rest.every((arg, place) => (answered(place) ? picksOneCell(arg) : isOneValue(arg)));
 }
 
 /** Whether the argument at `place` after the first of a choice `name` with `count` such arguments is one it may answer:
@@ -75,6 +74,12 @@ function answersArgument(name: string, place: number, count: number): boolean {
   if (name === "IFS") return place % PAIR === 0;
   if (name === "SWITCH") return place % PAIR === 1 || place === count - 1;
   return true;
+}
+
+/** Whether `text` is a number, a logical or a string written as such, or one cell written plainly on the sheet. */
+function isOneValue(text: string): boolean {
+  const written = text.trim();
+  return SCALAR_LITERAL.test(written) || isCellOnSheet(written);
 }
 
 /** Whether `decider` calls RAND or RANDBETWEEN and nothing else, naming only cells, numbers and logicals beside. */
