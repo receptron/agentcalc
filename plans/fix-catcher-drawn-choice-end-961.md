@@ -27,14 +27,14 @@ beside one cell:
   first argument calls RAND or RANDBETWEEN and nothing else (cells, numbers and logicals beside; no range, sheet, spill,
   percent or array constant);
 - every argument the choice may answer (IF's and CHOOSE's arms, IFS's values, SWITCH's results and default) picks one
-  cell by its text (`oneCellArm.ts` `picksOneCell`, pure): a cell on the sheet, or an INDEX, TAKE or DROP of one
-  written reference, unbracketed, at whole-number positions written as such answering one cell of it;
+  cell by its text (`oneCellArm.ts` `picksOneCell`, pure): a cell on the sheet, or an INDEX of one written reference,
+  unbracketed, at whole-number positions written as such answering one cell of it;
 - each of its other arguments (later conditions, case values) is one value written as such: a number, a logical, a
   string, or one cell on the sheet, unbracketed;
 - each of the reader's own other arguments is one value written as such too;
 - every area the call reads directly holds only written values, away from the formula's own cell, small enough to be
   told without calculating (`choiceRanges.ts` `holdsOnlyValues`, the check a catcher chain's box already passes): the
-  box from each picked cell to the range's other end, each TAKE or DROP source, and each cell written in the decider,
+  box from each picked cell to the range's other end, and each cell written in the decider,
   the conditions and case values, and the reader's other arguments. So no formula the call reaches can read the
   formula back. An INDEX's source is not read, as the engine reads only the cell it picks.
 
@@ -64,9 +64,11 @@ draws nothing for it, as the written cell does, where the LET form draws its bin
 - A chosen argument that draws, a decider reading anything but RAND, RANDBETWEEN, cells and literals, a range whose
   other end is no plain cell, and a formula naming a sheet: probed as before.
 - A call reaching a formula or the formula's own cell through any area it reads directly (a pick holding `=C1`, a range
-  ending at the own cell, a decider, condition, case or fallback naming a formula cell, a TAKE or DROP over the own
-  cell): a loop through it is read more often by the catcher's own reading than by the written cell, so it keeps
+  ending at the own cell, a decider, condition, case or fallback naming a formula cell): a loop through it is read more often by the catcher's own reading than by the written cell, so it keeps
   main's probe.
+- A TAKE or DROP arm, even one slicing one cell: after a decision that answers no cell, the engine decides the choice
+  anew and then reads the slice through the choice once more, a third draw the written cell does not take, so it keeps
+  main's probe. An INDEX pick is read as a reference there and draws as the written cell does.
 - A choice that answers no cell (IF without an else taking it, an IFS or SWITCH matching nothing, CHOOSE out of range)
   now draws as the same choice passing written cells does, which still decides it again: that is #606.
 - Shapes the probe was not alone in deciding again draw less than on main but more than their LET form, as the same
@@ -75,8 +77,9 @@ draws nothing for it, as the written cell does, where the LET form draws its bin
 ## Tests
 
 `tests/engine/test_drawnChoiceEnds.ts`: the issue's rows against their LET form; generated readers × range shapes ×
-drawn choices × passed INDEX and TAKE, iterating or not, drawing as the LET form and answering as the same choice
+drawn choices × passed INDEX, iterating or not, drawing as the LET form and answering as the same choice
 passing the cell it picks written; scripted decisions both ways, with C2 empty and blocked, against the written cell;
+choices that may answer no cell under changing scripts against the written cell; slices pinned at main;
 table, value and calculated arms pinned with their spill and blocked spill; `readsDrawnChoiceEnds`, `isDrawnChoice`,
 `endsRangeBesideCell` and `standsAsWholeFormula` both ways. `tests/engine/test_oneCellArm.ts`: `picksOneCell` both
 ways.

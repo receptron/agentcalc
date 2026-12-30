@@ -1,7 +1,7 @@
 /**
- * Whether a written argument picks one cell by its text alone: a cell, or an INDEX, TAKE or DROP of one written
- * reference, unbracketed, at whole-number positions written as such whose answer is one cell of it. Anything else (a
- * value, a calculated position, a table, a reference past the sheet) is not. Pure.
+ * Whether a written argument picks one cell by its text alone: a cell, or an INDEX of one written reference,
+ * unbracketed, at whole-number positions written as such whose answer is one cell of it. Anything else (a value, a
+ * calculated position, a table, a TAKE or DROP slice, a reference past the sheet) is not. Pure.
  */
 
 import { stripOuterParens } from "./outerParens";
@@ -25,17 +25,10 @@ export function pickedCell(text: string): CellCoordinates | null {
   const [source = "", ...positions] = wholeCall(written)?.args ?? [];
   const area = member !== null && REFERENCE.test(source.trim()) ? areaOnSheet(source.trim()) : null;
   const counts = positions.map((position) => position.trim());
-  const countable = counts.every((count) => WHOLE_NUMBER.test(count) && Number.isSafeInteger(Number(count)));
-  const slices = member !== null && area !== null && countable && slicesOneCell(member.name, counts.map(Number), area);
-  return slices ? cellSliced(member.name, counts.map(Number), area) : null;
-}
-
-/** The source a TAKE or DROP written as `text` reads, brackets aside; none for a cell, an INDEX or anything else. */
-export function takenSource(text: string): CellArea[] {
-  const written = stripOuterParens(text.trim()).trim();
-  const parts = wholeCall(written);
-  const source = parts !== null && (parts.name === "TAKE" || parts.name === "DROP") ? areaOnSheet((parts.args[0] ?? "").trim()) : null;
-  return source === null ? [] : [source];
+  const countable = counts.every((count) => WHOLE_NUMBER.test(count));
+  const [rows = 0, columns] = counts.map(Number);
+  const indexes = member?.name === "INDEX" && area !== null && countable && counts.length <= 2 && indexesOneCell(rows, columns, area);
+  return indexes ? indexedCell(rows, columns, area) : null;
 }
 
 /** Whether `text`, brackets aside, picks one cell (`pickedCell`). */
@@ -51,37 +44,15 @@ function areaOnSheet(reference: string): CellArea | null {
   return onSheet ? area : null;
 }
 
-/** Whether `name` at `positions` answers one cell of `area`. */
-function slicesOneCell(name: string, positions: readonly number[], area: CellArea): boolean {
-  const [height, width] = [area.lastRow - area.firstRow + 1, area.lastCol - area.firstCol + 1];
-  const [rows = 0, columns] = positions;
-  if (positions.length > 2 || rows === 0 || columns === 0) return false;
-  if (name === "INDEX") return indexesOneCell(rows, columns, height, width);
-  const kept =
-    name === "TAKE"
-      ? (size: number, count: number): number => Math.min(Math.abs(count), size)
-      : (size: number, count: number): number => size - Math.abs(count);
-  return kept(height, rows) === 1 && (columns === undefined ? width : kept(width, columns)) === 1;
-}
-
-/** The cell `name` at `positions` answers of `area`, where `slicesOneCell` holds: TAKE keeps the end its count's sign
- *  names, DROP the other. */
-function cellSliced(name: string, positions: readonly number[], area: CellArea): CellCoordinates {
-  const [rows = 0, columns] = positions;
-  if (name === "INDEX") return indexedCell(rows, columns, area);
-  const atLastEnd = (count: number): boolean => (name === "TAKE") === count < 0;
-  const col = columns !== undefined && atLastEnd(columns) ? area.lastCol : area.firstCol;
-  return { row: atLastEnd(rows) ? area.lastRow : area.firstRow, col };
-}
-
 /** The cell INDEX at `rows` (and `columns`) answers of `area`, the positions inside it. */
 function indexedCell(rows: number, columns: number | undefined, area: CellArea): CellCoordinates {
   if (columns !== undefined) return { row: area.firstRow + rows - 1, col: area.firstCol + columns - 1 };
   return area.firstRow === area.lastRow ? { row: area.firstRow, col: area.firstCol + rows - 1 } : { row: area.firstRow + rows - 1, col: area.firstCol };
 }
 
-/** Whether INDEX at `rows` (and `columns`) answers one cell inside an area `height` by `width`. */
-function indexesOneCell(rows: number, columns: number | undefined, height: number, width: number): boolean {
+/** Whether INDEX at `rows` (and `columns`) answers one cell inside `area`. */
+function indexesOneCell(rows: number, columns: number | undefined, area: CellArea): boolean {
+  const [height, width] = [area.lastRow - area.firstRow + 1, area.lastCol - area.firstCol + 1];
   if (columns === undefined) return (height === 1 || width === 1) && rows >= 1 && rows <= height * width;
   return rows >= 1 && columns >= 1 && rows <= height && columns <= width;
 }

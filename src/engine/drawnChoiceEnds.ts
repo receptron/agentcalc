@@ -11,7 +11,7 @@ import { blankedLiterals } from "./percentOperator";
 import { isBareName, writtenNames } from "./calledText";
 import { argumentHolding } from "./arrayExpression";
 import { stripOuterParens } from "./outerParens";
-import { isCellOnSheet, pickedCell, picksOneCell, takenSource } from "./oneCellArm";
+import { isCellOnSheet, pickedCell, picksOneCell } from "./oneCellArm";
 import { rangeOrCellArea } from "./formulaRefs";
 import type { CellArea } from "./cellArea";
 import type { CellCoordinates } from "./cellCoordinates";
@@ -70,7 +70,7 @@ function readAreas(others: readonly string[], held: readonly string[], operands:
 }
 
 /** The areas the range `argument` ending at `choice` reads: from each cell the choice may answer to the range's other
- *  end, each TAKE or DROP source, and each cell written in its decider, later conditions and case values. */
+ *  end, and each cell written in its decider, later conditions and case values. */
 function rangeAreas(argument: string, choice: string): CellArea[] | null {
   const end = otherEnd(argument);
   const parts = wholeCall(choice);
@@ -80,7 +80,7 @@ function rangeAreas(argument: string, choice: string): CellArea[] | null {
   const unanswered = [decider, ...rest.filter((_, place) => !answersArgument(parts.name, place, rest.length))];
   const picks = answered.map(pickedCell);
   const boxes = picks.flatMap((pick) => (pick === null ? [] : [spanning(pick, end)]));
-  return boxes.length === picks.length ? [...boxes, ...answered.flatMap(takenSource), ...unanswered.flatMap(writtenCells)] : null;
+  return boxes.length === picks.length ? [...boxes, ...unanswered.flatMap(writtenCells)] : null;
 }
 
 /** The smallest area holding both `pick` and `end`. */
