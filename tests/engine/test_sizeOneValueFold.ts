@@ -78,6 +78,11 @@ describe("isLoneFoldExpression", () => {
       `${FOLD}=FALSE ()`,
       `${FOLD}=TRUEFALSE`,
       `${FOLD}>é`,
+      `${FOLD}>TRUE.FALSE`,
+      `${FOLD}>FALSE.1`,
+      `${FOLD}>TRUE.1()`,
+      `${FOLD}>1.TRUE`,
+      `${FOLD}>_TRUE`,
     ].forEach((text) => assert.equal(isLoneFoldExpression(text), false, text));
   });
 });

@@ -69,7 +69,7 @@ export function withoutOneValueFolds(text: string): string {
 
 // What may stand beside a lone fold once literals are blanked: digits, operators, brackets, blanked text, a whole logical
 // written alone and an exponent. Anything else (a letter of a name, a reference sign, a call) is refused.
-const LITERALS_AND_OPERATORS = /^(?:[\s\d.+\-*/^&=<>%(){},;]|"_*"|\b(?:TRUE|FALSE)\b(?!\s*\()|(?<=\d)E[-+]?(?=\d))*$/i;
+const LITERALS_AND_OPERATORS = /^(?:[\s\d.+\-*/^&=<>%(){},;]|"_*"|(?<![\p{L}\p{N}_.\\])(?:TRUE|FALSE)(?![\p{L}\p{N}_.\\]|\s*\()|(?<=\d)E[-+]?(?=\d))*$/iu;
 // A call written in a fold: REDUCE itself is one, so a second is a call (another fold included) within its arguments.
 // A name is matched only from its first character, so a long run of blanked text is scanned once.
 const CALL_OPEN = /(?<![\p{L}\p{N}_.\\])[\p{L}_\\][\p{L}\p{N}_.]*\s*\(/gu;
