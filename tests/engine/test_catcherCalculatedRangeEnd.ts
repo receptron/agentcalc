@@ -1,19 +1,19 @@
-// An aggregate beside a draw reads a range ending at an IFERROR or IFNA whose first argument is calculated and answers
-// alike as the range written with the cell it passes (#VALUE! before, #991). A drawing first is read as before, its
-// draw kept in its turn.
+// An aggregate beside a draw reads a range ending at an IFERROR or IFNA whose first argument is calculated from
+// numbers alone as the range written with the cell it passes (#VALUE! before, #991), in the forms passingRangeEnd.ts
+// permits; anything else, a drawing first included, is read as before.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { endsAtAlikeCatcher } from "../../src/engine/passingRangeEnd.ts";
+import { readsCatcherChain, type ChainReading } from "../../src/engine/passingRangeEnd.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // Draws told apart, so a draw taken out of its turn changes the answer.
 const SCRIPT = [0.1, 0.7, 0.3];
-// A1 = 1 and A2 = 2 above A3, A4 = 4; the formula is written in A5. A fallback holding an error passes its error as before.
-const A3_HOLDINGS: readonly StoredCellValue[] = [7, "=7", "", "x"];
+// A1 = 1 and A2 = 2 above A3, A4 = 4; the formula is written in A5. A fallback holding a formula is read as before.
+const A3_HOLDINGS: readonly StoredCellValue[] = [7, "", "x"];
 const rowsHolding = (a3: StoredCellValue): StoredCellValue[][] => [[1], [2], [a3], [4]];
 
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
@@ -35,10 +35,9 @@ function expectLetForm(script: number[], rows: StoredCellValue[][], formula: str
 }
 
 const AGGREGATES = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "COUNTA"];
-// Calculated first arguments each catcher catches, answering alike.
+// Calculated first arguments each catcher catches, reading no cell.
 const CAUGHT_FIRSTS: readonly (readonly [string, string])[] = [
   ["IFERROR", "1/0"],
-  ["IFERROR", "A2/0"],
   ["IFERROR", "SQRT(-1)"],
   ["IFERROR", "NA()"],
   ["IFNA", "NA()"],
@@ -88,11 +87,6 @@ describe("an aggregate over a range ending at a catcher with a calculated first 
       assert.deepEqual(drawn(formula, rows), drawn(`=${name}(A1:A4,A1:A2,RAND())`, rows), formula);
     });
   });
-
-  it("reads a first argument written with a sign as the range written", () => {
-    const signed: StoredCellValue[][] = [[1], [""], [""]];
-    assert.equal(shown(valueBelow(signed, "=SUM(A1:IFERROR(+A2,A3))")), shown(valueBelow(signed, "=SUM(A1:A2)")));
-  });
 });
 
 describe("an aggregate over a range ending at a catcher whose first argument draws", () => {
@@ -112,31 +106,75 @@ describe("an aggregate over a range ending at a catcher whose first argument dra
   });
 });
 
-describe("endsAtAlikeCatcher", () => {
-  it("tells a range chain of written cells and at least one IFERROR or IFNA end whose first answers alike", () => {
-    ["A1:IFERROR(1/0,A3)", "IFNA(NA(),A1):A3", "IFERROR(1/0,A1):IFNA(NA(),A3)", "A1:IFERROR(+A2,A3)", "A1:IFERROR(1/0,A3):A2", "S!A1:IFERROR(1/0,A3)"].forEach(
-      (arg) => assert.equal(endsAtAlikeCatcher(arg), true, arg),
-    );
+// Every reference holds written values but the one named `B3`, standing for a cell holding a formula.
+const readingOf = (ownFormula: string): ChainReading => ({ ownFormula: () => ownFormula, holdsWrittenValues: (reference) => !reference.includes("B3") });
+const tells = (arg: string, ownFormula = `=SUM(${arg},RAND())`): boolean => readsCatcherChain(arg, readingOf(ownFormula));
+
+describe("an aggregate over a range ending at a catcher beside a reference call", () => {
+  it("leaves the argument as before, so the sibling's range is read as the formula's rewrite reads it", () => {
+    const rows: StoredCellValue[][] = [[""], [""], [7], [4]];
+    const formula = "=COUNTA(A1:IFERROR(1/0,A2),RAND(),INDEX(A1:A4,3):A4)";
+    assert.deepEqual(drawn(formula, rows), drawn("=COUNTA(A1:A2,RAND(),INDEX(A1:A4,3):A4)", rows));
+  });
+});
+
+describe("readsCatcherChain", () => {
+  it("permits a range chain of written cells and catchers whose first reads no cell and whose second holds values", () => {
+    [
+      "A1:IFERROR(1/0,A3)",
+      "IFNA(NA(),A1):A3",
+      "IFERROR(1/0,A1):IFNA(NA(),A3)",
+      "A1:IFERROR(SQRT(-1),A3:A4)",
+      "A1:IFERROR(1/0,A3):A2",
+      "A1:IFERROR( 5 ,A3)",
+    ].forEach((arg) => assert.equal(tells(arg), true, arg));
+    assert.equal(tells("A1:IFERROR(1/0,A3)", "=IFNA(MAX(A1:IFERROR(1/0,A3),RAND()*10,$C$1),99)"), true);
   });
 
-  it("refuses anything else", () => {
+  it("refuses an argument of any other shape", () => {
     [
       "",
       "A1",
       "A1:A3",
       "IFERROR(1/0,A3)",
       "A1:IF(TRUE,A3)",
-      "IF(TRUE,A1):IFERROR(1/0,A3)",
       "A1:IFERROR(1/0,A3)*1",
       "(A1:IFERROR(1/0,A3))",
-      "A1:IFERROR(1/0,A3)+A2",
       "SUM(A1:IFERROR(1/0,A3))",
       "A1:A3:IFERROR",
+    ].forEach((arg) => assert.equal(tells(arg), false, arg));
+  });
+
+  it("refuses a catcher whose first reads a cell, a name or a draw, or whose second holds a formula", () => {
+    [
       "A1:LET(x,A3,x)",
+      "A1:IFERROR(A2/0,A3)",
+      "A1:IFERROR(+A2,A3)",
+      "A1:IFERROR(B3/0,A4)",
+      "A1:IFERROR(x/0,A3)",
+      "A1:IFERROR(TRUE/0,A3)",
       "A1:IFERROR(RAND()/0,A3)",
       "IFNA(RAND()*NA(),A1):A3",
-      "A1:IFERROR(1/0,A3,A2)",
       "A1:IFERROR(NOW(),A3)",
-    ].forEach((arg) => assert.equal(endsAtAlikeCatcher(arg), false, arg));
+      "A1:IFERROR(1/0,A3,A2)",
+      "A1:IFERROR(1/0,B3)",
+      "A1:IFERROR(1/0,A3*1)",
+      "A1:IFERROR(1/0,S!A3)",
+    ].forEach((arg) => assert.equal(tells(arg), false, arg));
+  });
+
+  it("refuses where the cell's formula does not hold the argument, or calls or names anything else", () => {
+    const arg = "A1:IFERROR(1/0,A3)";
+    [
+      "",
+      "=SUM(A1:A3,RAND())",
+      `=SUM(${arg},INDEX(A1:A4,3):A4)`,
+      `=SUM(${arg},OFFSET(A1,1,0))`,
+      `=SUM(${arg},IF(RAND()<0.5,A1,A2))`,
+      `=SUM(${arg},LET(v,1,v))`,
+      `=SUM(${arg},myName)`,
+      `=SUM(${arg},S!A1)`,
+      `=SUMPRODUCT(${arg})`,
+    ].forEach((ownFormula) => assert.equal(tells(arg, ownFormula), false, ownFormula));
   });
 });

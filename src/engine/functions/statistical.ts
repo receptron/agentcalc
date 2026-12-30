@@ -50,8 +50,9 @@ import { blankReferenceAnswer } from "../blankReferenceArgument";
 import { isCellReferenceArgument } from "../cellReferenceArgument";
 import { withOneValueHoldsWritten } from "../oneValueHolds";
 import { isHeldValueCall } from "./let-lambda";
-import { endsAtAlikeCatcher } from "../passingRangeEnd";
-import { resolveChoiceRanges } from "../choiceRanges";
+import { readsCatcherChain } from "../passingRangeEnd";
+import { holdsWrittenValues, resolveChoiceRanges } from "../choiceRanges";
+import { ownFormula } from "../referenceCalls";
 import { withRangeChainsBoundedInEvaluatorForm } from "../evaluatorFormReading";
 import { isSoleReference } from "../spillCandidate";
 
@@ -89,11 +90,13 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   return [{ value: context.evaluateFormula(passed ?? arg), isScalar: true }];
 }
 
-/** `arg`, a range chain ending at an alike catcher (`endsAtAlikeCatcher`), with each catcher written as the cell it
- *  passes, read now in the argument's turn; null where nothing is written in. */
+/** `arg`, a range chain `readsCatcherChain` permits, with each catcher written as the cell it passes, read now in the
+ *  argument's turn; null where nothing is written in. */
 function passedChainText(arg: string, context: FunctionContext): string | null {
   const evaluatorContext = context.evaluatorContext;
-  if (evaluatorContext === undefined || !endsAtAlikeCatcher(arg)) return null;
+  if (evaluatorContext === undefined) return null;
+  const reading = { ownFormula: () => ownFormula(evaluatorContext), holdsWrittenValues: holdsWrittenValues(evaluatorContext) };
+  if (!readsCatcherChain(arg, reading)) return null;
   const resolved = resolveChoiceRanges(arg, evaluatorContext);
   return resolved === arg ? null : withRangeChainsBoundedInEvaluatorForm(resolved);
 }

@@ -10,12 +10,15 @@ evaluates it as one value: the piece resolves to `A1:A3`, read as one value, `#V
 
 ## Rule (what is permitted)
 
-- `passingRangeEnd.ts` `endsAtAlikeCatcher`: an aggregate argument that is one range chain whose every end is a written
-  cell or an `IFERROR` / `IFNA` of two arguments whose first answers alike (`answersAlikeAhead`). Calculating such a
-  first draws nothing, so reading it in the argument's turn moves no draw.
+- `passingRangeEnd.ts` `readsCatcherChain`: an aggregate argument that is one range chain whose ends are written cells
+  or IFERROR / IFNA of two arguments, where each first is numbers and operators with perhaps `NA` and `SQRT` (it reads
+  no cell and draws nothing), each second a plain reference whose cells hold written values (no formula is read), and
+  the cell's own formula holds the argument and calls only `SUM`, `MAX`, `MIN`, `AVERAGE`, `COUNT`, `COUNTA`, the
+  catchers, `NA`, `SQRT` and `RAND`, its other words all cells (no choice or reference call is scheduled around it).
+  Resolving such a catcher in or out of its turn calculates nothing that could answer differently.
 - For such an argument `argumentValues` resolves its catchers (`resolveChoiceRanges` on the piece, as evaluating it
-  did) and reads a sole reference it resolves to as that reference's cells; any other resolution is evaluated as
-  before, so nothing is calculated twice. Whether a catcher passes nothing is decided before its first is calculated.
+  did) and reads a sole reference it resolves to as that reference's cells; any other resolution is evaluated as the
+  rewritten text, so nothing is calculated twice.
 
 ## Verification
 
@@ -28,9 +31,9 @@ evaluates it as one value: the piece resolves to `A1:A3`, read as one value, `#V
 
 ## Out of scope (rest of #991)
 
-- A drawing first argument: the formula-level rewrite decides choices written after the catcher first, so reading the
-  catcher in its turn would take their draws (`choiceRanges.ts` ordering).
-- A fallback holding an error, which still passes the error: passing it unread is right where the reference is written
-  into the formula or read as cells, but a piece read as one value (`(A1:IFERROR(1/0,A3))`, a spill) would lose the
-  error main answers there.
-- A `LET` end, and a bracketed chain or a chain inside a calculation beside a draw.
+- A first argument that draws or reads a cell: the formula-level rewrite decides choices written after the catcher
+  first, and a cell read can calculate a volatile formula out of the order the written range reads it.
+- A fallback holding a formula or an error (an error still passes the error): a piece read as one value
+  (`(A1:IFERROR(1/0,A3))`, a spill) would lose the error main answers there.
+- A `LET` end, a bracketed chain or a chain inside a calculation, and any formula calling a choice, a reference call
+  or another function beside the catcher.
