@@ -1,0 +1,52 @@
+/**
+ * P(pB > pA) for two beta arms by the finite sum over B's whole α (Evan Miller's formula). The first term is
+ * B(αA, βA + βB)/B(αA, βA), from `logBetaShiftRatio`, and each next is the last times
+ * (αA + i)(βB + i)/((αA + βA + βB + i)(1 + i)), so no term differences two large ln B values. The terms are carried as a
+ * mantissa times a power of 2, which rescales exactly, so a first term below the smallest double still starts the walk. Pure.
+ */
+
+import type { BetaShape } from "./beta-quadrature-math";
+import { logBetaShiftRatio } from "./beta-shift-ratio-math";
+
+/** mantissa · 2^exponent. */
+interface ScaledTerm {
+  mantissa: number;
+  exponent: number;
+}
+
+/** x · 2^k, the power taken in two halves so neither overflows nor underflows before the product does. */
+const timesPowerOfTwo = (x: number, k: number): number => x * 2 ** Math.ceil(k / 2) * 2 ** Math.floor(k / 2);
+
+/** The term with its mantissa moved near 1 by a power of 2; a zero or non-finite mantissa is left as it is. */
+function normalized({ mantissa, exponent }: ScaledTerm): ScaledTerm {
+  if (mantissa === 0 || !Number.isFinite(mantissa)) return { mantissa, exponent };
+  const shift = Math.floor(Math.log2(mantissa));
+  return { mantissa: timesPowerOfTwo(mantissa, -shift), exponent: exponent + shift };
+}
+
+/** e^logTerm as a scaled term, the exponent split off before the exponential so it neither underflows nor overflows. */
+function fromLog(logTerm: number): ScaledTerm {
+  if (!Number.isFinite(logTerm)) return { mantissa: Math.exp(logTerm), exponent: 0 };
+  const exponent = Math.floor(logTerm / Math.LN2);
+  return normalized({ mantissa: Math.exp(logTerm - exponent * Math.LN2), exponent });
+}
+
+/** The ratio of term i + 1 to term i as its two factors, the first as 1/(1 + (βA + βB)/(αA + i)) so no sum of shapes
+ *  overflows, each applied to the mantissa in turn so the product stays finite. */
+function nextTerm(term: ScaledTerm, a: BetaShape, b: BetaShape, i: number): ScaledTerm {
+  const shrink = 1 / (1 + (a.beta + b.beta) / (a.alpha + i));
+  return normalized({ mantissa: ((term.mantissa * shrink) / (1 + i)) * (b.beta + i), exponent: term.exponent });
+}
+
+/** P(pB > pA) by the exact sum, kept within [0, 1]. */
+export function exactBBeatsA(a: BetaShape, b: BetaShape): number {
+  const start = fromLog(logBetaShiftRatio(a.alpha, a.beta, b.beta));
+  const { sum } = Array.from({ length: b.alpha }, (_, i) => i).reduce(
+    (walk, i) => {
+      const term = i === 0 ? start : nextTerm(walk.term, a, b, i - 1);
+      return { term, sum: walk.sum + timesPowerOfTwo(term.mantissa, term.exponent) };
+    },
+    { term: start, sum: 0 },
+  );
+  return Math.min(1, sum);
+}

@@ -1,0 +1,31 @@
+/**
+ * ln[B(q, p + r) / B(q, p)] without differencing two large ln B values: past Stirling's reach each logarithm of a
+ * ratio is taken through log1p, so the answer keeps a few ulps of itself where ln B(q, p) is of order the shapes. Pure.
+ */
+
+import { logBeta, stirlingCorrection, STIRLING_FROM } from "./special-functions";
+
+/** x / (y + z) for positive y and z, formed as a ratio to the larger where y + z passes the largest double. */
+function quotientOverSum(x: number, y: number, z: number): number {
+  if (Number.isFinite(y + z)) return x / (y + z);
+  const larger = Math.max(y, z);
+  return x / larger / (1 + Math.min(y, z) / larger);
+}
+
+/** δ(p + r) + δ(q + p) − δ(p) − δ(q + p + r), each δ the Stirling remainder of ln Γ; 0 where its argument overflows. */
+const stirlingRemainders = (q: number, p: number, r: number): number =>
+  stirlingCorrection(p + r) + stirlingCorrection(q + p) - stirlingCorrection(p) - stirlingCorrection(q + p + r);
+
+/** Stirling's main terms of ln Γ(p + r) + ln Γ(q + p) − ln Γ(p) − ln Γ(q + p + r), regrouped as
+ *  (p − ½)·ln(1 + qr/(p(q + p + r))) − r·ln(1 + q/(p + r)) − q·ln(1 + r/(q + p)); the −x and ln √2π terms cancel exactly. */
+function stirlingMainTerms(q: number, p: number, r: number): number {
+  const cross = (r / p) * quotientOverSum(1, 1, (p + r) / q);
+  return (p - 0.5) * Math.log1p(cross) - r * Math.log1p(quotientOverSum(q, p, r)) - q * Math.log1p(quotientOverSum(r, q, p));
+}
+
+/** ln[B(q, p + r) / B(q, p)] for positive shapes. Below Stirling's reach in p, ln B(q, p) is no larger than about
+ *  p·ln q, so the plain difference keeps its digits. */
+export function logBetaShiftRatio(q: number, p: number, r: number): number {
+  if (p < STIRLING_FROM) return logBeta(q, p + r) - logBeta(q, p);
+  return stirlingMainTerms(q, p, r) + stirlingRemainders(q, p, r);
+}
