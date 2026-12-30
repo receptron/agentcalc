@@ -1,0 +1,85 @@
+// A LET, IFNA or IFERROR beside `:` that answers a reference holding an error answers that reference, as an IF in its
+// place does: the error is read only where the range's cells are (#841). The generated check: such a call around a
+// cell holding an error, or a cell holding none, beside `:`, answers as the cell written directly. Rerun with
+// ERROR_RANGE_END_SEED=<seed>.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { StoredCellValue } from "../../src/engine/types.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+import { engineValues } from "./passedReferenceSheet.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+// The issue's sheet: A1:A5 = 1..5, B3 = 1/0; the formula is written in A6.
+const ISSUE_ROWS: StoredCellValue[][] = [[1], [2], [3, "=1/0"], [4], [5]];
+
+const shownBelow = (formula: string): unknown => {
+  const answer = valueBelow(ISSUE_ROWS, formula);
+  return isSpreadsheetErrorValue(answer) ? answer.code : answer;
+};
+
+describe("a LET or catcher beside `:` answering a cell that holds an error", () => {
+  it("answers the issue's formulas as the reference written", () => {
+    [
+      ["=ROWS(LET(x,B3,x):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(A1:LET(x,B3,x))", "=ROWS(A1:B3)"],
+      ["=COUNT(LET(x,B3,x):A5)", "=COUNT(B3:A5)"],
+      ["=ROWS(IFNA(B3,A1):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(IF(TRUE,B3):A5)", "=ROWS(B3:A5)"],
+    ].forEach(([formula = "", written = ""]) => {
+      assert.equal(shownBelow(formula), 3, formula);
+      assert.equal(shownBelow(formula), shownBelow(written), formula);
+    });
+  });
+
+  it("answers a caught first argument's fallback holding an error as the fallback written", () => {
+    [
+      ["=ROWS(IFNA(NA(),B3):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(IFERROR(1/0,B3):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(IFERROR(RAND()/0,B3):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(IFERROR(A1/0,B3):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(LET(x,IFNA(B3,A1),x):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(IFNA(B3,A1):IFNA(NA(),A2))", "=ROWS(B3:A2)"],
+      ["=ISREF(LET(x,B3,x):A5)", "=ISREF(B3:A5)"],
+    ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
+  });
+
+  it("still reads the error where the range's cells are read", () => {
+    assert.equal(shownBelow("=SUM(LET(x,B3,x):A5)"), "#DIV/0!");
+    assert.equal(shownBelow("=SUM(IFNA(B3,A1):A5)"), "#DIV/0!");
+    assert.equal(shownBelow("=SUM(IFERROR(1/0,B3):A5)"), "#DIV/0!");
+  });
+});
+
+const baseSeed = Number(process.env["ERROR_RANGE_END_SEED"] ?? Date.now() % 1_000_000);
+// On engineValues' grid E8 holds #N/A, F8 #DIV/0!, B2 and C3 numbers, A11 is blank.
+const NOT_AVAILABLE = ["E8"];
+const OTHER_ERRORS = ["F8"];
+const NO_ERRORS = ["B2", "C3", "A11"];
+const CAUGHT_FIRSTS = ["F8", "E8", "1/0", "NA()", "RAND()/0", "B2/0"];
+const DECOYS = ["B1", "D5", "1"];
+const READERS = ["ROWS(A1:#)", "ROWS(#:A1)", "COLUMNS(#:F1)", "COUNT(B3:#)", "COUNTBLANK(#:A12)", "SUM(A1:#)", "ISREF(#:A1)"];
+const SAMPLES = 120;
+
+/** A call that passes `target`, as Excel reads it, written in one of the permitted forms. */
+function passing(target: string, random: Random): string {
+  const forms = [`LET(x,${target},x)`, `LET(x,${pick(random, NO_ERRORS)},y,${target},y)`, `IFERROR(${pick(random, CAUGHT_FIRSTS)},${target})`];
+  if (!NOT_AVAILABLE.includes(target)) forms.push(`IFNA(${target},${pick(random, DECOYS)})`, `IFNA(NA(),${target})`);
+  if (NO_ERRORS.includes(target)) forms.push(`IFERROR(${target},${pick(random, DECOYS)})`);
+  return pick(random, forms);
+}
+
+describe(`a generated call passing a cell beside the range operator, the cell holding an error or not (seed ${baseSeed})`, () => {
+  it("answers as the cell written directly", () => {
+    const random = seededRandom(baseSeed);
+    const targets = [...NOT_AVAILABLE, ...OTHER_ERRORS, ...NO_ERRORS];
+    const pairs = Array.from({ length: SAMPLES }, (): [string, string] => {
+      const [target, reader] = [pick(random, targets), pick(random, READERS)];
+      return [reader.replace("#", passing(target, random)), reader.replace("#", target)];
+    });
+    const values = engineValues([...new Set(pairs.flat())]);
+    pairs.forEach(([through, direct]) => assert.deepEqual(values.get(through), values.get(direct), `seed ${baseSeed}: ${through}`));
+  });
+});
