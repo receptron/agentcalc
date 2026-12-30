@@ -6,6 +6,7 @@ import { answersWrittenValue, answersWrittenValueDrawingNothing } from "../../sr
 import { REGISTERED_BUILT_INS } from "../../src/engine/registeredBuiltIns.ts";
 import "../../src/engine/index.ts";
 import { choiceAnswerTexts } from "../../src/engine/writtenReferenceChoice.ts";
+import { computedRangeError } from "../../src/engine/rangeArguments.ts";
 
 const VALUE_ANSWERING = [
   "1",
@@ -106,6 +107,12 @@ describe("answersWrittenValueDrawingNothing", () => {
       "IF($x,1,2)",
       "IF($A$1,1,2)",
       "IF(@A1,1,2)",
+      "IF(1RANDBETWEEN,1,2)",
+      "IF(.x,1,2)",
+      "IF(1E+1x,1,2)",
+      "IF(1LET(1,2,3),1,2)",
+      "IF(ABS (1),1,2)",
+      "IF({ABS(1)},1,2)",
     ].forEach((text) => assert.equal(answersWrittenValueDrawingNothing(text, REGISTERED_BUILT_INS), false, text));
   });
 
@@ -122,6 +129,25 @@ describe("answersWrittenValueDrawingNothing", () => {
     assert.equal(answersWrittenValueDrawingNothing(`CHOOSE(${ones(256)})`, REGISTERED_BUILT_INS), false);
     assert.equal(answersWrittenValueDrawingNothing(`SWITCH(${ones(253)})`, REGISTERED_BUILT_INS), true);
     assert.equal(answersWrittenValueDrawingNothing(`SWITCH(${ones(255)})`, REGISTERED_BUILT_INS), false);
+  });
+});
+
+/** `depth` IFs, each nested in the answer of the one around it. */
+const nestedIfs = (depth: number): string => `${"IF(1,1,".repeat(depth)}2${")".repeat(depth)}`;
+// The deepest nesting the rule takes; past it a text is turned away rather than scanned.
+const DEEPEST_TAKEN = 64;
+// Deep enough to exhaust the stack of a scan without a limit.
+const PAST_THE_STACK = 4000;
+
+describe("a choice nested past the limit", () => {
+  it("is turned away at the first level past it", () => {
+    assert.equal(answersWrittenValue(nestedIfs(DEEPEST_TAKEN)), true);
+    assert.equal(answersWrittenValue(nestedIfs(DEEPEST_TAKEN + 1)), false);
+  });
+
+  it("is read as before at a range place, however deep, rather than overflowing the stack", () => {
+    const reading = { sheetNames: [], referenceOf: () => null, decidedAhead: () => true, evaluate: () => 1 };
+    assert.equal(computedRangeError(nestedIfs(PAST_THE_STACK), reading), undefined);
   });
 });
 

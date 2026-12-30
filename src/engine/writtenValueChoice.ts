@@ -7,7 +7,7 @@ import { evaluatesAlike } from "./answersAlike";
 import { writtenNames, type WrittenName } from "./calledText";
 import { loneWrittenError } from "./errorLiterals";
 import { stripOuterParens } from "./outerParens";
-import { blankedWords } from "./drawnChoiceText";
+import { blankedWords, isWrittenPlainly } from "./drawnChoiceText";
 import { endOfStringLiteral } from "./expressionText";
 import { adjacentCallParts, choiceAnswerTexts } from "./writtenReferenceChoice";
 
@@ -39,13 +39,16 @@ function isWellFormedChoice(text: string, accepts: AcceptsArgCount): boolean {
   return call !== null && WELL_FORMED[call.name]?.(call.args.length) === true && accepts(call.name, call.args.length);
 }
 
+// How deep choices may nest before the text is turned away, so a scan of any formula stays within the stack.
+const NESTING_LIMIT = 64;
+
 /** Whether `text` answers only values written in it: a literal, or a well-formed IF, CHOOSE, IFS or SWITCH whose every
- *  answer does. A decider's value is never the answer, and its error is no reference. */
-export function answersWrittenValue(text: string, accepts: AcceptsArgCount = () => true): boolean {
+ *  answer does, nested no deeper than NESTING_LIMIT. A decider's value is never the answer, and its error is no reference. */
+export function answersWrittenValue(text: string, accepts: AcceptsArgCount = () => true, depthLeft = NESTING_LIMIT): boolean {
   const written = stripOuterParens(text.trim()).trim();
   if (isValueLiteral(written)) return true;
-  const answers = isWellFormedChoice(written, accepts) ? choiceAnswerTexts(written) : null;
-  return answers !== null && answers.length > 0 && answers.every((answer) => answersWrittenValue(answer, accepts));
+  const answers = depthLeft > 0 && isWellFormedChoice(written, accepts) ? choiceAnswerTexts(written) : null;
+  return answers !== null && answers.length > 0 && answers.every((answer) => answersWrittenValue(answer, accepts, depthLeft - 1));
 }
 
 // A LET or LAMBDA binds names that may stand for a drawing function.
@@ -57,20 +60,16 @@ export interface BuiltIns {
   readonly acceptsArgCount: AcceptsArgCount;
 }
 
-// The characters a permitted text is written in once its strings and errors are blanked: ASCII names, numbers,
-// operators and brackets. A sheet (`!`, `'`), range (`:`), `$`, `#`, `@`, `[` or non-ASCII letter is refused.
-const PLAIN_TEXT = /^[A-Za-z0-9_.(),{};+\-*/^&<>=%\s]*$/;
-
 /** Whether a written name can hand on no draw: a reference, a logical word, or a call to a built-in that binds nothing. */
 const handsOnNoDraw = (written: WrittenName, isBuiltIn: (name: string) => boolean): boolean =>
   written.isReference || (written.callOpen === -1 ? isLogicalName(written.name) : isBuiltIn(written.name.toUpperCase()) && !BINDING_CALL.test(written.name));
 
 /** Whether `text` answers only values written in it (`answersWrittenValue`, each choice called with an argument count
- *  its built-in takes) and draws nothing however often it is calculated: it answers alike (`evaluatesAlike`), names no
- *  sheet, range or other mark beyond names, numbers, operators and brackets, and writes no name but references, logical words and calls to built-ins, so no callback is handed on by name.
- *  Only then may a probe for its reference be left out. */
+ *  its built-in takes) and draws nothing however often it is calculated: it answers alike (`evaluatesAlike`), is
+ *  written plainly (`isWrittenPlainly`: no sheet, range or mark beyond names, numbers, operators and brackets), and
+ *  writes no name but references, logical words and calls to built-ins, so no callback is handed on by name. */
 export function answersWrittenValueDrawingNothing(text: string, builtIns: BuiltIns): boolean {
   const words = blankedWords(text);
-  if (!answersWrittenValue(text, builtIns.acceptsArgCount) || !PLAIN_TEXT.test(words)) return false;
+  if (!answersWrittenValue(text, builtIns.acceptsArgCount) || !isWrittenPlainly(words)) return false;
   return evaluatesAlike(text, builtIns.isBuiltIn) && writtenNames(words).every((written) => handsOnNoDraw(written, builtIns.isBuiltIn));
 }
