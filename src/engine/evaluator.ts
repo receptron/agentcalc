@@ -23,7 +23,6 @@ import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { answersAlikeOnce, liftedOnce } from "./liftedOnce";
 import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
-import { enterHandedEvaluation, leaveHandedEvaluation, type Handings } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
@@ -70,8 +69,9 @@ import { readsArguments, spreadScan } from "./callSpreadScan";
 import { overArrayCall } from "./overArrayCalls";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
-import { calledAnswer, missingSheetAhead, type HandedCall } from "./handedCall";
-import { enterEvaluationDepth, leaveEvaluationDepth, notedIf, relayedToSameCall } from "./oneCellLiftNotes";
+import { calledAnswer, missingSheetAhead, readsArgumentsAsValue, type HandedCall } from "./handedCall";
+import { beginOperandRead, endOperandRead, notedIf, relayedToSameCall } from "./oneCellLiftNotes";
+import { evaluationClosed, evaluationOpened } from "./evaluationOpening";
 import { advancedScan, callFoundAt, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
 import {
@@ -99,7 +99,7 @@ import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
 import { isDrawingOffsetCall } from "./drawingOffsetBase";
-import { releaseHoldings, shapedValueOf, withHoldingScope, withReferenceHoldings, type Holdings } from "./functions/let-lambda";
+import { shapedValueOf, withHoldingScope, withReferenceHoldings } from "./functions/let-lambda";
 import { heldOccurrences, writtenAs } from "./filterOccurrences";
 import { drawnEndReference, withRangeChainsRead } from "./rangeChainReference";
 import { withOccurrencesHeld } from "./occurrencesHeld";
@@ -127,7 +127,7 @@ import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { evaluatedWithDecisionsHeld, letProbesHolding } from "./decisionsHeld";
+import { evaluatedWithDecisionsHeld } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
@@ -343,38 +343,19 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
     if ("answer" in read) return read.answer;
     if ("expr" in read) return referencesEvaluated(read.expr, reading.context);
     let answer: FormulaValue;
+    const argumentsRead = beginOperandRead(readsArgumentsAsValue(read.call));
     try {
       answer = finiteAnswer(read.call.func.handler(read.call.args, read.call.handed));
     } catch (failure) {
       throw missingSheetAhead(read.call, failure);
+    } finally {
+      endOperandRead(argumentsRead);
     }
     return calledAnswer(read.call, answer);
   } finally {
     if (readerOpened) leaveUndecidingReader();
     evaluationClosed(opened);
   }
-}
-
-/** An evaluation `evaluationOpened` opened: the union reading's answer for its calls, and what `evaluationClosed` closes. */
-interface OpenedEvaluation {
-  answer: UnionAnswer;
-  evaluation: Handings;
-  holdings?: Holdings;
-}
-
-/** Opens the evaluation of `reading`'s formula, its LET probes' holdings with it; its calls are read in the caller's frame,
- *  as the union reading's probes may read further cells. */
-function evaluationOpened(reading: Exclude<NamedReading, { answer: FormulaValue }>): OpenedEvaluation {
-  enterEvaluationDepth();
-  const { answer, holdings } = letProbesHolding(reading.resolved, reading.context, reading.probe);
-  return { answer, evaluation: enterHandedEvaluation(), holdings };
-}
-
-/** Releases what the evaluation held and closes it. */
-function evaluationClosed(opened: OpenedEvaluation): void {
-  if (opened.holdings !== undefined) releaseHoldings(opened.holdings);
-  leaveHandedEvaluation(opened.evaluation);
-  leaveEvaluationDepth();
 }
 
 /** `writtenFormula` read as `evaluateNamed` reads it ahead of the formula's calls. */

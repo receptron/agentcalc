@@ -11,7 +11,7 @@ import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { holdsTable } from "./functions/let-lambda";
 import { noteOneCellLift, notedIf } from "./oneCellLiftNotes";
-import { permitsOneCellLift } from "./oneCellLiftPermitted";
+import { firstCellHeld, permitsOneCellLift } from "./oneCellLiftPermitted";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
@@ -32,10 +32,14 @@ export function missingSheetAhead(call: Pick<HandedCall, "name" | "args" | "fail
   return failure;
 }
 
+/** Whether `call`'s handler takes a one-cell lift in its arguments as an array: it answers one value whatever they are,
+ *  so their first cell is its answer too. One that spills or answers a chosen argument passes it on, and gets it whole. */
+export const readsArgumentsAsValue = (call: Pick<HandedCall, "name" | "func">): boolean => call.func.spills !== true && !answersChosenArgument(call.name);
+
 /** The call's answer for the handler's `answer`, or the #REF! of a missing sheet among its arguments when it is an error. */
 export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {
   const { name, func, args, context } = call;
-  if (call.firstCellOnly === true && !isSpreadsheetErrorValue(firstCellOf(handlerAnswer))) return firstCellKept(call, handlerAnswer);
+  if (call.firstCellOnly === true && firstCellHeld() && !isSpreadsheetErrorValue(firstCellOf(handlerAnswer))) return firstCellKept(call, handlerAnswer);
   const answer = handlerAnswer;
   refuseMissingSheetBehind(name, args, answer, call.failsWhole);
   if (func.spills !== true && !answersChosenArgument(name)) return scalarOf(answer);

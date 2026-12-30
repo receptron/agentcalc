@@ -3,6 +3,8 @@
 export interface OperandRead {
   depth: number;
   liftedOverOneCell: boolean;
+  /** Whether the reader takes a one-cell lift as an array: a call lifted over it, or a choice's deciding operand. */
+  holds: boolean;
 }
 
 const evaluation = { depth: 0 };
@@ -26,9 +28,9 @@ export interface OperandReadOpen {
 }
 
 /** Begins reading an operand formula one depth deeper; end it with `endOperandRead` in a finally. */
-export function beginOperandRead(): OperandReadOpen {
+export function beginOperandRead(holds: boolean): OperandReadOpen {
   const depth = evaluation.depth;
-  const operand: OperandRead = { depth: depth + 1, liftedOverOneCell: false };
+  const operand: OperandRead = { depth: depth + 1, liftedOverOneCell: false, holds };
   operandReads.push(operand);
   return { operand, depth };
 }
@@ -38,6 +40,15 @@ export function endOperandRead(open: OperandReadOpen): void {
   operandReads.pop();
   // An evaluation that failed while opening never closed; the depth only rises by it, so a note is missed, never misplaced.
   evaluation.depth = open.depth;
+}
+
+/** The depth of the formula under evaluation now. */
+export const currentEvaluationDepth = (): number => evaluation.depth;
+
+/** Whether an operand read holding a one-cell lift is open for the formula being evaluated now. */
+export function liftHeldByReader(): boolean {
+  const operand = operandReads[operandReads.length - 1];
+  return operand !== undefined && operand.depth === evaluation.depth && operand.holds;
 }
 
 /** Notes that the call being answered at the current depth was lifted over a one-cell array. */

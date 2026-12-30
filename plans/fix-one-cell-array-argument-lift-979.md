@@ -34,6 +34,14 @@ in, or any formula outside a cell, reads exactly as on main, spill and draws inc
 spilled on main from a one-cell table a call answers takes the draws a second reading would take, so that case fails
 closed (#1003).
 
+Only a permitted reader receives the first cell (`firstCellHeld`): the cell's own formula, an operand reader that takes
+the lift as an array (a call lifted over it, or a choice's deciding operand), and a handler that answers one value
+whatever its arguments are (`readsArgumentsAsValue`: neither spilling nor answering a chosen argument, such as `SUM` or
+`MAX`). Any other reader (a slice such as `TAKE`, a choice's chosen argument, `INDEX` with a zero index, a handler
+reading its argument's shape) gets the call's whole answer, as on main. The owner observed in Excel that
+`=MAX(SEQUENCE(TAKE(SEQUENCE({2},1,2),2)))` is 1, as main answers (`fixtures/one-cell-lift-owner-excel.json`, an
+owner observation, not a formulon recording).
+
 Where the read keeps a one-cell table's shape (`keepsOneCellTable`, a LET body) the call is lifted element by element as
 before. Elsewhere the call still reads its arguments as it always has, so draws, errors and read-ahead are unchanged,
 and `evaluateCallOverArrays` reports that it saw a one-cell array; `calledAnswer` then keeps the handler's first cell.
@@ -56,6 +64,8 @@ refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 
 - A call holding a draw, sample or clock read answers its whole answer over a one-cell array, as on main, where Excel
   and its LET form answer one cell (`ABS(SEQUENCE({2},1,RAND())+0)`, `SEQUENCE(ABS(RANDARRAY(1,1,2,2,TRUE)+0))`): #1003.
+- A lift read by any other reader answers whole, as on main, where Excel would pass a one-cell array on:
+  `=IF(TRUE,SEQUENCE({2}))` spills 1, 2 and `=ROWS(SEQUENCE({3}))` is 3.
 - A lift whose first cell is an error answers as before (`MAX(SEQUENCE(IFERROR(INDEX({#N/A;3},{0}),2)))` 1, as on
   main): whether a reader takes that error as a one-cell array is not settled.
 - A database criterion replayed per record never lifts, so a criterion cell lifted on its own (`=SUM(SEQUENCE({2}))=1`,

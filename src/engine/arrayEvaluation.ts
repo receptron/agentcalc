@@ -62,7 +62,7 @@ function rangeTable(range: string): OperandTable {
  *  was lifted over a one-cell array (oneCellLiftNotes.ts). Read for its shape where the whole formula's shape is asked
  *  for, else as it always was. A one-cell error is no array, as a function handed an error answers it. A value its
  *  choice's decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
-function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue): CallOperandValue {
+function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue, holdsLift = true): CallOperandValue {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
   if (evaluateTable && context.keepsOneCellTable === true) {
     const read = handed ?? evaluateTable(text);
@@ -70,7 +70,7 @@ function callValue(text: string, context: EvaluatorContext, handed?: FormulaValu
   }
   if (handed !== undefined) return { value: normalizedValue(handed), isArray: false, lifted: false };
   const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
-  const open = beginOperandRead();
+  const open = beginOperandRead(holdsLift);
   let read: FormulaValue;
   try {
     read = evaluate(text);
@@ -111,16 +111,16 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
 }
 
 /** An operand of a call taken element by element, with the value its choice's decision calculated for it, if any. */
-type HandedOperand = ArrayOperand & { handed?: FormulaValue };
+type HandedOperand = ArrayOperand & { handed?: FormulaValue; holdsLift?: boolean };
 
-function operandTable({ kind, text, spreadDraw, handed }: HandedOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
+function operandTable({ kind, text, spreadDraw, handed, holdsLift }: HandedOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
-  const { value, isArray, lifted } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed);
+  const { value, isArray, lifted } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed, holdsLift !== false);
   return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value, lifted };
 }
 
@@ -301,7 +301,7 @@ export function evaluateCallOverArrays(
 ): CallOverArrays {
   if (readsChoiceEndsItself(call, operands, context)) return READ_AS_ALWAYS;
   const handed = eitherHanded(takeHandedOperands(context.currentCell, call, operands), caughtOperands(context.currentCell, call, operands));
-  const tables = tablesOrNull(withHanded(operands, handed), context, errors, keep);
+  const tables = tablesOrNull(holdingLifts(call, withHanded(operands, handed)), context, errors, keep);
   if (tables === null) return READ_AS_ALWAYS;
   noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
@@ -358,6 +358,14 @@ function eitherHanded(
 }
 
 /** `operands`, each with the value handed to it, where any is. */
+/** `operands`, each marked whether it takes a one-cell lift as an array: for a choosing function only a deciding one. */
+function holdingLifts(call: string, operands: HandedOperand[]): HandedOperand[] {
+  const name = call.slice(0, call.indexOf("(")).trim();
+  if (!answersChosenArgument(name)) return operands;
+  const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));
+  return operands.map((operand) => ({ ...operand, holdsLift: deciding.has(operand.start) }));
+}
+
 const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
   handed === undefined ? operands : operands.map((operand, index) => ({ ...operand, handed: handed[index] }));
 

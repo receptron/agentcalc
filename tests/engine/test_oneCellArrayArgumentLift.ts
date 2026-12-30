@@ -10,6 +10,7 @@ import { cellFormulaDepth, enterCellFormula, leaveCellFormulas } from "../../src
 import { beginReplayedFormula, endReplayedFormula, enterOneCellLiftFormula, permitsOneCellLift } from "../../src/engine/oneCellLiftPermitted.ts";
 import type { CellValue, DefinedNameSpec } from "../../src/engine/types.ts";
 import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
+import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -57,13 +58,12 @@ describe("a one-cell array argument", () => {
     });
   });
 
-  it("lifts a call in the cell's own formula, under an aggregate and under a choice", () => {
-    ["=SEQUENCE({2})", "=SEQUENCE({2},2)", "=SEQUENCE(LET(h,{2},h))", "=IF(TRUE,SEQUENCE({2}))", "=SUM(SEQUENCE({2}))"].forEach((formula) =>
+  it("lifts a call in the cell's own formula and under an aggregate", () => {
+    ["=SEQUENCE({2})", "=SEQUENCE({2},2)", "=SEQUENCE(LET(h,{2},h))", "=SUM(SEQUENCE({2}))"].forEach((formula) =>
       assert.deepEqual(columnC(formula), [1, null, null], formula),
     );
     assert.deepEqual(columnC("=SUM(IFERROR(SEQUENCE({2}),0))"), [1, null, null]);
     assert.deepEqual(columnC("=AVERAGE(SEQUENCE(5,1,2+{5}))"), [7, null, null]);
-    assert.deepEqual(columnC("=ROWS(SEQUENCE({3}))"), [1, null, null]);
   });
 
   it("is lifted over a catcher answering its one-cell array argument, as its LET form", () => {
@@ -358,5 +358,30 @@ describe("a one-cell lift beside what reads as it always did (#979)", () => {
     } finally {
       leaveCellFormulas(depth);
     }
+  });
+});
+
+describe("a call lifted over a one-cell array, read by a slice or a choice (#979)", () => {
+  recordedCases("one-cell-lift-owner-excel.json").forEach((recorded) => {
+    it(`${recorded.id}: ${recorded.formula} (owner-observed in Excel)`, () => assertRecordedCase(recorded));
+  });
+
+  it("answers its whole answer to a reader that passes it on, as on main", () => {
+    [
+      "=MAX(SEQUENCE(TAKE(SEQUENCE({2},1,2),2)))",
+      "=MAX(SEQUENCE(DROP(SEQUENCE({2},1,2),0)))",
+      "=MAX(SEQUENCE(CHOOSECOLS(SEQUENCE({2},1,2),1)))",
+      "=MAX(SEQUENCE(CHOOSEROWS(SEQUENCE(1,{2},2),1)))",
+      "=MAX(SEQUENCE(IF(TRUE,SEQUENCE({2},1,2))))",
+      "=MAX(SEQUENCE(CHOOSE(1,SEQUENCE({2},1,2))))",
+      "=MAX(SEQUENCE(IFS(TRUE,SEQUENCE({2},1,2))))",
+      "=MAX(SEQUENCE(SWITCH(1,1,SEQUENCE({2},1,2))))",
+      "=MAX(SEQUENCE(IFERROR(1/0,SEQUENCE({2},1,2))))",
+      "=MAX(SEQUENCE(IFNA(NA(),SEQUENCE({2},1,2))))",
+      "=MAX(SEQUENCE(INDEX(SEQUENCE({2},1,2),0)))",
+    ].forEach((formula) => assert.equal(valueBelow([], formula), 1, formula));
+    ["=TYPE(TAKE(SEQUENCE({2},1,2),2))", "=TYPE(IF(TRUE,SEQUENCE({2})))"].forEach((formula) => assert.equal(valueBelow([], formula), 64, formula));
+    assert.deepEqual(columnC("=IF(TRUE,SEQUENCE({2}))"), [1, 2, null]);
+    assert.deepEqual(columnC("=ROWS(SEQUENCE({3}))"), [3, null, null]);
   });
 });

@@ -1,0 +1,13 @@
+{
+  "source": "Observed by the repository owner in Microsoft Excel and reported in the #979 review (PR #999); not a formulon recording. A slice of a call lifted over a one-cell array, read by SEQUENCE and MAX.",
+  "cases": [
+    {
+      "id": "max_sequence_take_lifted_sequence",
+      "file": "owner-observed",
+      "formula": "=MAX(SEQUENCE(TAKE(SEQUENCE({2},1,2),2)))",
+      "cell": "Z1",
+      "setup": {},
+      "expect": 1
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { evaluatesAlike } from "./answersAlike";
 import { cellFormulaDepth } from "./drawingOffsetBase";
+import { currentEvaluationDepth, liftHeldByReader } from "./oneCellLiftNotes";
 import { blankedLiterals } from "./percentOperator";
 import { functionRegistry } from "./registry";
 
@@ -11,6 +12,8 @@ const DRAWING_NAME =
 interface CellFormulas {
   written: readonly (string | null)[];
   permits?: boolean;
+  /** The evaluation depth of the cell's own formula (oneCellLiftNotes.ts). */
+  rootDepth?: number;
 }
 
 // Per cell formula under evaluation, at its depth (drawingOffsetBase.ts), the texts it was written and evaluated as. An
@@ -20,7 +23,7 @@ const cellsByDepth: CellFormulas[] = [];
 /** Begins a cell formula `enterCellFormula` began, written as and standing as `written` (null where a defined name or a
  *  table was written into it, which a call it names may hide a draw behind). */
 export function enterOneCellLiftFormula(written: readonly (string | null)[]): void {
-  cellsByDepth[cellFormulaDepth() - 1] = { written };
+  cellsByDepth[cellFormulaDepth() - 1] = { written, rootDepth: currentEvaluationDepth() + 1 };
 }
 
 /** Whether a call may answer only its first cell over a one-cell array here: in a cell formula that, as written and as
@@ -38,6 +41,14 @@ const WRITTEN_NAME = /[\p{L}_\\][\p{L}\p{N}_.]*/gu;
 
 const namesWorkbookFunction = (text: string): boolean =>
   (blankedLiterals(text).match(WRITTEN_NAME) ?? []).some((name) => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name));
+
+/** Whether a call lifted over a one-cell array may answer its first cell: its formula is the cell's own, or an operand
+ *  read that takes the lift as an array is open for it. Any other reader (a slice, a choice's unused arm, a handler
+ *  reading its own argument) gets the whole answer, as it always did. */
+export function firstCellHeld(): boolean {
+  if (liftHeldByReader()) return true;
+  return cellsByDepth[cellFormulaDepth() - 1]?.rootDepth === currentEvaluationDepth();
+}
 
 const answersAlikeThroughout = (text: string): boolean =>
   !DRAWING_NAME.test(blankedLiterals(text)) && !namesWorkbookFunction(text) && evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name));
