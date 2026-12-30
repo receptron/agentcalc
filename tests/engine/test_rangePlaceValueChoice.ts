@@ -204,3 +204,25 @@ describe("a failing choice whose failure is caught and read again", () => {
     );
   });
 });
+
+// A database over A1:B4 whose criteria C1:C2 hold a draw: n, v, c, then records (1,10), (2,20), (3,30).
+const DATABASE_ROWS = [
+  [{ v: "n" }, { v: "v" }, { v: "c" }],
+  [{ v: 1 }, { v: 10 }, { v: "=RAND()<0.7" }],
+  [{ v: 2 }, { v: 20 }],
+  [{ v: 3 }, { v: 30 }],
+];
+const DATABASE_SUM = 'DSUM(INDIRECT("A1:B4"),2,INDIRECT("C1:C2"))';
+
+describe("a choice deciding by a database function", () => {
+  // Each answer and draw count is main's: the criteria cells' draw is in the decider, so the choice is probed as before.
+  it("answers and draws as before", () => {
+    [
+      [`=XMATCH(1,IF(${DATABASE_SUM}>30,1,#DIV/0!))`, 1, 7],
+      [`=XMATCH(1,IF(${DATABASE_SUM}+ABS(),1,#DIV/0!))`, "#ERROR!", 4],
+      [`=XMATCH(1,CHOOSE((${DATABASE_SUM}>30)+1,1,#DIV/0!))`, "#DIV/0!", 7],
+    ].forEach(([formula, answer, draws]) =>
+      assert.deepEqual(calculatedCounting(String(formula), ["RAND"], DATABASE_ROWS), { answer, calls: draws }, String(formula)),
+    );
+  });
+});

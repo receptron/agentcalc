@@ -13,8 +13,9 @@ choice names, which decides it, then read it for its value (decided ahead, kept 
 (argument count both well-formed and registered) whose every answer is one, bracketed or not. The choice decides by one
 decider; the whole text answers alike (`evaluatesAlike`), is written plainly (`isWrittenPlainly` from
 drawnChoiceText.ts: no sheet, range, spill, `$`, `@`, bracketed name, name run on from a number, spaced call or call
-inside an array constant), and writes no name but references, logical words and calls to built-ins other than LET and
-LAMBDA that read no argument as a range (`readsRangeArguments`). A decider that draws or hands a function on by name
+inside an array constant), and writes no name but references, logical words and calls to built-ins other than LET,
+LAMBDA, database functions (their criteria cells' formulas may draw, as `keptCall` in computedRangeReads.ts
+holds) and functions that read an argument as a range (`readsRangeArguments`). A decider that draws or hands a function on by name
 (`REDUCE(A1,{100},RANDBETWEEN)`) is refused: the probe calculates the decider too.
 
 For such a text decided ahead, `computedRangeError` reads its value first. A value that is no error is no range error
