@@ -69,7 +69,9 @@ describe("a catcher beside `:` with a calculated first argument and a fallback o
     assert.deepEqual(countedBelow("=SUM(IFERROR(ABS(-1),A1:A2):A4)"), { answer: "#VALUE!", calls: { ABS: 1 } });
     assert.deepEqual(countedBelow("=SUM(IFNA(1/0,A1:A2):A4)"), { answer: "#DIV/0!", calls: {} });
   });
+});
 
+describe("the edges of a catcher's range fallback beside `:`", () => {
   it("passes a one-cell range written as a range, as the LET form does", () => {
     assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A1):A4)").answer, countedBelow("=LET(d,IFERROR(1/0,A1:A1),SUM(d:A4))").answer);
     assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A1):A4)").answer, 6);
