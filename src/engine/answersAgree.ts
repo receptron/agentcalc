@@ -42,6 +42,9 @@ function agreeBy(callAnswer: FormulaValue | null, passedAnswer: FormulaValue | n
   );
 }
 
+/** Whether `answer` is one value or a table with no error in it. */
+export const holdsNoError = (answer: FormulaValue | null): boolean => answersAgree(answer, answer);
+
 /** Whether `callAnswer`, a call's own answer, and `passedAnswer`, its passed reference's, agree, no cell an error: an
  *  error the call answers could have come from elsewhere in it. */
 export const answersAgree = (callAnswer: FormulaValue | null, passedAnswer: FormulaValue | null): boolean => agreeBy(callAnswer, passedAnswer, sameValue);

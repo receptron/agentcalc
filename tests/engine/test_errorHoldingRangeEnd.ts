@@ -33,15 +33,24 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     });
   });
 
-  it("answers a caught first argument's fallback holding an error as the fallback written", () => {
+  it("answers a plain first cell's caught fallback holding an error as the fallback written", () => {
     [
-      ["=ROWS(IFNA(NA(),B3):A5)", "=ROWS(B3:A5)"],
-      ["=ROWS(IFERROR(1/0,B3):A5)", "=ROWS(B3:A5)"],
-      ["=ROWS(IFERROR(RAND()/0,B3):A5)", "=ROWS(B3:A5)"],
-      ["=ROWS(IFERROR(A1/0,B3):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(IFERROR(B3,B3):A5)", "=ROWS(B3:A5)"],
       ["=ROWS(IFNA(B3,A1):IFNA(NA(),A2))", "=ROWS(B3:A2)"],
       ["=ISREF(LET(x,B3,x):A5)", "=ISREF(B3:A5)"],
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
+  });
+
+  it("reads a calculated first argument's caught fallback holding an error as before, beside a drawing argument too", () => {
+    // Passed, the fallback met an aggregate already reading the argument as one value, beside a draw: #VALUE!.
+    ["=ROWS(IFNA(NA(),B3):A5)", "=ROWS(IFERROR(1/0,B3):A5)", "=ROWS(IFERROR(RAND()/0,B3):A5)"].forEach((formula) =>
+      assert.equal(shownBelow(formula), "#DIV/0!", formula),
+    );
+    const naAtA3: StoredCellValue[][] = [[1], [2], ["=NA()"]];
+    assert.equal(valueBelow(naAtA3, "=IFNA(SUM(A1:IFERROR(1/0,A3),RAND()),99)"), 99);
+    ["=SUM(A1:IFERROR(1/0,A3),RAND())", "=SUM(A1:IFNA(NA(),A3),RAND())", "=SUM(A1:IFERROR(1/0,A3:A3),RAND())"].forEach((formula) =>
+      assert.deepEqual(valueBelow(naAtA3, formula), valueBelow(naAtA3, "=SUM(A1:A3,RAND())"), formula),
+    );
   });
 
   it("reads a name spaced from its bracket as no call, as the evaluator does, though its cells hold one error", () => {
@@ -105,16 +114,18 @@ const baseSeed = Number(process.env["ERROR_RANGE_END_SEED"] ?? Date.now() % 1_00
 const NOT_AVAILABLE = ["E8"];
 const OTHER_ERRORS = ["F8"];
 const NO_ERRORS = ["B2", "C3", "A11"];
-const CAUGHT_FIRSTS = ["F8", "E8", "1/0", "NA()", "RAND()/0", "B2/0"];
+const CAUGHT_CELLS = ["F8", "E8"];
+const CAUGHT_CALCULATIONS = ["1/0", "NA()", "RAND()/0", "B2/0"];
 const DECOYS = ["B1", "D5", "1"];
 const READERS = ["ROWS(A1:#)", "ROWS(#:A1)", "COLUMNS(#:F1)", "COUNT(B3:#)", "COUNTBLANK(#:A12)", "SUM(A1:#)", "ISREF(#:A1)"];
 const SAMPLES = 120;
 
 /** A call that passes `target`, as Excel reads it, written in one of the permitted forms. */
 function passing(target: string, random: Random): string {
-  const forms = [`LET(x,${target},x)`, `LET(x,${pick(random, NO_ERRORS)},y,${target},y)`, `IFERROR(${pick(random, CAUGHT_FIRSTS)},${target})`];
-  if (!NOT_AVAILABLE.includes(target)) forms.push(`IFNA(${target},${pick(random, DECOYS)})`, `IFNA(NA(),${target})`);
-  if (NO_ERRORS.includes(target)) forms.push(`IFERROR(${target},${pick(random, DECOYS)})`);
+  const forms = [`LET(x,${target},x)`, `LET(x,${pick(random, NO_ERRORS)},y,${target},y)`, `IFERROR(${pick(random, CAUGHT_CELLS)},${target})`];
+  if (!NOT_AVAILABLE.includes(target)) forms.push(`IFNA(${target},${pick(random, DECOYS)})`);
+  if (NO_ERRORS.includes(target))
+    forms.push(`IFERROR(${target},${pick(random, DECOYS)})`, `IFERROR(${pick(random, CAUGHT_CALCULATIONS)},${target})`, `IFNA(NA(),${target})`);
   return pick(random, forms);
 }
 

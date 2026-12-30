@@ -19,8 +19,10 @@ What is permitted, unchanged in shape: the forms `passedReference.ts` already li
 is now the call's answer whatever its cells hold:
 - IFERROR or IFNA with a plain-cell first argument: that cell where the call does not catch its value; the second,
   a plain reference, where it does. Neither is read for errors any more.
-- A calculated first argument with a one-cell or written-values range fallback: the fallback where the call catches
-  the first's one value, without reading the fallback.
+- A calculated first argument (`IFERROR(1/0,B3)`) keeps main's refusal of a fallback holding an error. Review round 11
+  found that passing it there meets an aggregate that has already chosen to read the argument as one value beside a
+  draw (`SUM(A1:IFERROR(1/0,A3),RAND())`, #VALUE! on main for a number in A3), turning a caught #N/A into #VALUE!.
+  That aggregate fault and this remainder are #991.
 - LET with plain references only (`plainLetReference`): kept where the LET answers what its reference does, now by
   `answersAgreeErrorsIncluded`, which reads each cell as IFERROR reads it (a number that is not finite as #NUM!) and
   lets errors of one code agree. Such a LET answers its reference by its writing alone, so an equal error is the
@@ -42,6 +44,8 @@ Anything outside the permitted forms reads as before.
 
 - #982: the LET agreement check and the catch decision read the cell, so a cell depending on the formula loops
   where the written reference does not (as on main, error or not).
+- #991: a catcher with a calculated first argument over a fallback holding an error, and the aggregate fault it
+  would expose beside a draw.
 - #984: a LET deciding a choice whose decided cell holds an error still answers the error.
 - #987: a whole column or row passed beside `:` loses its whole-line extent (on main with error-free cells).
 - #983: a catcher range end inside an outer call's deciding argument loses the range's spill (as on main for an
