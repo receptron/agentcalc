@@ -12,7 +12,9 @@ calculating it again through `lookupTable`.
 
 `sizedTable` (`src/engine/functions/lookup.ts`) sizes an argument by the table noted for it ahead (`readAheadTableOf`)
 only where the call is the cell's whole formula (`isCellFormula`) and the argument is one one-value fold (oneValueFolds.ts) beside nothing but literals and operators
-(`isLoneFoldExpression`: no call, name or reference outside the fold, and exactly one fold). Calculating such an
+(`isLoneFoldExpression`: exactly one fold, calling nothing in its own arguments, so no fold nested in its array; beside it
+only digits, operators, brackets, text, a whole `TRUE`/`FALSE` written without brackets and an exponent, which refuses
+any call, name or reference). Calculating such an
 argument draws the fold once and nothing else, so the reading stands for it as `LET` binding the fold does, and reading it
 again would draw again. `readAheadTableOf` answers only where the argument was read once and is written once among the
 call's arguments. Every other argument, and one not read ahead, is read through `lookupTable` as before: a call, a second

@@ -67,15 +67,19 @@ export function withoutOneValueFolds(text: string): string {
   return [text.slice(0, folds[0]?.start ?? text.length), ...kept.map((rest) => `0${rest}`)].join("");
 }
 
-// What a lone fold's text may write beside it once literals are blanked: numbers (an exponent's E), logicals, operators.
-const LOGICAL_OR_EXPONENT = /TRUE|FALSE|(?<=\d)E[-+]?(?=\d)/gi;
-const NAME_OR_REFERENCE_SIGN = /[A-Za-z_\\$!:#@[\]]/;
+// What may stand beside a lone fold once literals are blanked: digits, operators, brackets, blanked text, a whole logical
+// written alone and an exponent. Anything else (a letter of a name, a reference sign, a call) is refused.
+const LITERALS_AND_OPERATORS = /^(?:[\s\d.+\-*/^&=<>%(){},;]|"_*"|\b(?:TRUE|FALSE)\b(?!\s*\()|(?<=\d)E[-+]?(?=\d))*$/i;
+// A call written in a fold: REDUCE itself is one, so a second is a call (another fold included) within its arguments.
+const CALL_OPEN = /[\p{L}_\\][\p{L}\p{N}_.]*\s*\(/gu;
 
-/** Whether `text` holds exactly one one-value fold and beside it only literals and operators: no call, name or
- *  reference, so calculating it draws the fold once and nothing else. */
+/** Whether `text` is one one-value fold calling nothing in its arguments, with only literals and operators beside it
+ *  (`LITERALS_AND_OPERATORS`): calculating it draws the fold once and nothing else. */
 export function isLoneFoldExpression(text: string): boolean {
-  const beside = blankedLiterals(withoutOneValueFolds(text)).replace(/"_*"/g, "0").replace(LOGICAL_OR_EXPONENT, " ");
-  return oneValueFoldSpans(text).length === 1 && !NAME_OR_REFERENCE_SIGN.test(beside);
+  const [fold, ...more] = oneValueFoldSpans(text);
+  if (fold === undefined || more.length > 0) return false;
+  const callsInFold = blankedLiterals(text.slice(fold.start, fold.end)).match(CALL_OPEN)?.length ?? 0;
+  return callsInFold === 1 && LITERALS_AND_OPERATORS.test(blankedLiterals(withoutOneValueFolds(text)));
 }
 
 /** Whether `text` is one REDUCE call folding a one-value draw from a literal, written whole. */

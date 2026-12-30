@@ -43,6 +43,9 @@ describe("ROWS and COLUMNS of an argument holding a one-value fold (#879)", () =
       [`${DRAW}&"|"&ROWS(${FOLD}>50)&"|"&${DRAW}`, "85|1|34", 4],
       [`ROWS(${FOLD}>50)&"|"&${FOLD}&"|"&${DRAW}`, "1|85|34", 4],
       [`ROWS(${FOLD})+0`, 1, 2],
+      [`ROWS(REDUCE(1,${FOLD},RANDBETWEEN)>50)`, 1, 4],
+      [`COLUMNS(REDUCE(1,${FOLD},RANDBETWEEN)>50)`, 1, 4],
+      [`ROWS(${FOLD}=TRUE())`, 1, 2],
       ["ROWS(RAND()>0.5)", 1, 1],
       ["COLUMNS(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50)", 1, 1],
     ].forEach(([formula, expected, draws]) => assert.deepEqual(measured(String(formula)), { answer: expected, draws }, String(formula)));
@@ -50,13 +53,13 @@ describe("ROWS and COLUMNS of an argument holding a one-value fold (#879)", () =
 });
 
 describe("isLoneFoldExpression", () => {
-  it("accepts one fold beside only literals and operators", () => {
-    [FOLD, `${FOLD}>50`, `-${FOLD}^2>=1E+2`, `${FOLD}&"A1"`, `${FOLD}>{1,2}`, `${FOLD}=TRUE`].forEach((text) =>
+  it("accepts one fold calling nothing in its arguments beside only literals and operators", () => {
+    [FOLD, `${FOLD}>50`, `-${FOLD}^2>=1E+2`, `${FOLD}&"A1"`, `${FOLD}>{1,2}`, `${FOLD}=TRUE`, "REDUCE(1,A1:A2,RANDBETWEEN)", `${FOLD}%`].forEach((text) =>
       assert.equal(isLoneFoldExpression(text), true, text),
     );
   });
 
-  it("refuses a second fold, a call, a name, a reference or no fold", () => {
+  it("refuses a second or nested fold, a call, a name, a reference or no fold", () => {
     [
       `${FOLD}+${FOLD}`,
       `ABS(${FOLD})`,
@@ -69,6 +72,12 @@ describe("isLoneFoldExpression", () => {
       `${FOLD}>@A1`,
       "1+2",
       "",
+      `REDUCE(1,${FOLD},RANDBETWEEN)`,
+      "REDUCE(1,SEQUENCE(2),RANDBETWEEN)",
+      `${FOLD}=TRUE()`,
+      `${FOLD}=FALSE ()`,
+      `${FOLD}=TRUEFALSE`,
+      `${FOLD}>é`,
     ].forEach((text) => assert.equal(isLoneFoldExpression(text), false, text));
   });
 });
