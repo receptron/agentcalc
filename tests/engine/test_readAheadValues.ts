@@ -252,20 +252,20 @@ describe("a kept key renamed for its call rewritten", () => {
 describe("a decision's kept operand renamed for its choice rewritten", () => {
   const [before, after] = ["IFERROR(SORT(RAND()),INDEX(A1,1))", "IFERROR(SORT(RAND()),A1)"];
   const rekey = rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", after);
-  it("follows an operand in an argument the rewrite left as written", () => {
+  it("follows an operand that is the whole of an argument the rewrite left as written", () => {
     assert.equal(rekey(choiceKey(before, 8, "SORT(RAND())")), choiceKey(after, 8, "SORT(RAND())"));
-    assert.equal(rekey(choiceKey(before, 13, "RAND()")), choiceKey(after, 13, "RAND()"));
     const moved = rekeyedCall("IF", "INDEX(A1:A3,1),SORT(RAND()),2", "IF(A1,SORT(RAND()),2)");
     assert.equal(moved(choiceKey("IF(INDEX(A1:A3,1),SORT(RAND()),2)", 18, "SORT(RAND())")), choiceKey("IF(A1,SORT(RAND()),2)", 6, "SORT(RAND())"));
     assert.equal(rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", ` ${after} `)(choiceKey(before, 8, "SORT(RAND())")), choiceKey(after, 8, "SORT(RAND())"));
   });
-  it("leaves the key of a rewritten argument, another choice, another place, or a rewrite that is not the same call", () => {
+  it("leaves the key of a rewritten argument, a part of an argument, another choice, another place, or a rewrite that is not the same call", () => {
     const kept = [
       choiceKey(before, 21, "INDEX(A1,1)"),
       choiceKey("IFERROR(SORT(RAND()),INDEX(A1,2))", 8, "SORT(RAND())"),
       choiceKey("IFNA(SORT(RAND()),INDEX(A1,1))", 5, "SORT(RAND())"),
       choiceKey(before, 9, "SORT(RAND())"),
       choiceKey(before, 8, "RAND()"),
+      choiceKey(before, 13, "RAND()"),
     ];
     kept.forEach((key) => assert.equal(rekey(key), key, JSON.stringify(key)));
     const operand = choiceKey(before, 8, "SORT(RAND())");

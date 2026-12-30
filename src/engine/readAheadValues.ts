@@ -104,10 +104,10 @@ export function readsAheadFor(cell: CellCoordinates | undefined, call: string): 
   return keepsReadAhead(cell) && scopes.at(-1)?.argument === comparable(call);
 }
 
-/** Whether the innermost scope, the reading of `call` itself, keeps a queued value under a key `accepts` accepts. */
-export function readsAheadUnder(cell: CellCoordinates | undefined, call: string, accepts: (key: string) => boolean): boolean {
+/** The keys the innermost scope, the reading of `call` itself, keeps a queued value under; none for another scope. */
+export function keysReadAheadFor(cell: CellCoordinates | undefined, call: string): string[] {
   const kept = readsAheadFor(cell, call) ? scopes.at(-1)?.kept : undefined;
-  return kept !== undefined && [...kept].some(([key, queue]) => queue.length > 0 && accepts(key));
+  return kept === undefined ? [] : [...kept].flatMap(([key, queue]) => (queue.length > 0 ? [key] : []));
 }
 
 /** The earliest value kept under `key` in the innermost scope, the cell being calculated's, taken now; else undefined. */

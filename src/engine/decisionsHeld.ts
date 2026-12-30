@@ -3,7 +3,7 @@
  * value is evaluated once, in the order the decisions are written, as an outer LET binds its values.
  */
 
-import { decisionSpans, isDirectDraw, namesSampler, withDecisionsHeld } from "./heldDecisions";
+import { decisionSpans, drawnDecision, isDirectDraw, namesSampler, withDecisionsHeld, type DecisionReader, type Span } from "./heldDecisions";
 import { askedCalls, type UnionAnswer } from "./unionArguments";
 import { isCellArray } from "./cellArray";
 import { bindsDrawFirst, letWithLeadingDrawsHeld, type DrawHolding } from "./letDrawsHeld";
@@ -17,7 +17,10 @@ import { mayHoldDecisions } from "./heldDecisionVeto";
 import { alikeReferenceOf } from "./functions/chosenArgument";
 import { handingArguments } from "./answeredReferences";
 import { isSoleReference } from "./spillCandidate";
-import { keepsHandedOperands } from "./decidingOperands";
+import { handedOperandsOf } from "./decidingOperands";
+import { argumentStarts } from "./argumentStarts";
+import { isDecidedByKept } from "./operandAlone";
+import type { CellCoordinates } from "./cellCoordinates";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
@@ -25,13 +28,30 @@ const DECIDING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH)\s*\(/i;
 
 /** `formula` evaluated by `evaluate` with its drawn decisions held, or null when it has none it may hold. */
 export function evaluatedWithDecisionsHeld(formula: string, context: EvaluatorContext, evaluate: (formula: string) => FormulaValue): FormulaValue | null {
-  if (!mayHoldDecisions() || !DECIDING_CALL.test(formula) || keepsHandedOperands(context.currentCell, formula)) return null;
+  if (!mayHoldDecisions() || !DECIDING_CALL.test(formula)) return null;
   const reader = decisionReader(context.sheetNames);
   const spans = decisionSpans(formula, reader);
-  if (spans.length === 0) return null;
+  if (spans.length === 0 || isDecidedAlready(formula, spans, reader, context.currentCell)) return null;
   const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);
   const reference = pickedReferenceOf(context);
   return withHoldingScope((hold) => evaluate(withDecisionsHeld(formula, spans, reader, { evaluate: evaluateShaped, hold, reference })));
+}
+
+/** Whether every decision `spans` holds in `formula` is decided by one operand a decision of `formula` itself kept for
+ *  its calculation element by element (decidingOperands.ts), with nothing beside it that draws (operandAlone.ts):
+ *  PERMITTED to go unheld only then, as holding would calculate that operand again; anything else is held as before. */
+function isDecidedAlready(formula: string, spans: readonly Span[], reader: DecisionReader, cell: CellCoordinates | undefined): boolean {
+  const kept = handedOperandsOf(cell, formula);
+  const lead = formula.length - formula.trimStart().length;
+  return (
+    kept.length > 0 &&
+    spans.every(({ start, end }) => {
+      const text = formula.slice(start, end);
+      const decider = drawnDecision(text, reader)?.decider.trim();
+      const [first] = argumentStarts(text) ?? [];
+      return decider !== undefined && first !== undefined && isDecidedByKept(decider, start - lead + first, kept);
+    })
+  );
 }
 
 /** The one reference a decider picks without drawing, as LET binds it (`boundReference` in let-lambda.ts). */

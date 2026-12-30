@@ -60,7 +60,7 @@ const headOf = (name: string): string => readAheadKey(name, [], 0).split("\u0000
 const tailOf = (args: readonly string[]): string => readAheadKey("", args, 0).split("\u0000").slice(2).join("\u0000");
 
 /** A key a decision kept for the call as written (choiceKey.ts) renamed for it rewritten as `rewritten`: only where the
- *  key's choice is this call, argument for argument, and its operand moves with an argument the rewrite left as written. */
+ *  key's choice is this call, argument for argument, and its operand stands alone in an argument the rewrite left as written. */
 function choiceKeyRenaming(name: string, args: readonly string[], rewritten: string, after: readonly string[]): (key: string) => string {
   const placedAfter = placed(rewritten, after);
   const before = new Map<string, PlacedArguments | null>();

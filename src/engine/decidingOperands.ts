@@ -10,8 +10,9 @@ import type { ArrayOperand } from "./arrayExpression";
 import { isCellArray } from "./cellArray";
 import { hasLiteralArgumentsOnly, isLiftedOverNothing, type ScalarCalls } from "./literalArgumentsCall";
 import { CALL_NAMES, isPublicBuiltIn } from "./registry";
-import { keepReadAhead, readsAheadFor, readsAheadUnder, takeReadAhead } from "./readAheadValues";
+import { keepReadAhead, readsAheadFor, keysReadAheadFor, takeReadAhead } from "./readAheadValues";
 import { choiceKey, choiceKeyParts } from "./choiceKey";
+import type { KeptOperand } from "./operandAlone";
 import { lastUnreadPlace } from "./readsNothingBefore";
 import { callParts } from "./unionCalls";
 import { keepsDrawnArgument, keepsOperand, keptKey } from "./computedRangeReads";
@@ -142,9 +143,12 @@ export function takeHandedOperands(
   return operands.map(({ kind, start, text }) => (kind === "call" ? takeReadAhead(cell, choiceKey(call.trim(), start - lead, text))?.value : undefined));
 }
 
-/** Whether a decision of `call`, this calculation's own choice, kept an operand its calculation element by element has
- *  yet to take: the choice is decided, so deciding it again would calculate that operand again. */
-export function keepsHandedOperands(cell: CellCoordinates | undefined, call: string): boolean {
+/** The operands a decision of `call`, this calculation's own choice, kept for its calculation element by element and
+ *  not yet taken; none where the scope reads another call. */
+export function handedOperandsOf(cell: CellCoordinates | undefined, call: string): KeptOperand[] {
   const written = call.trim();
-  return readsAheadUnder(cell, call, (key) => choiceKeyParts(key)?.choice === written);
+  return keysReadAheadFor(cell, call).flatMap((key) => {
+    const parts = choiceKeyParts(key);
+    return parts?.choice === written ? [{ place: parts.place, text: parts.text }] : [];
+  });
 }

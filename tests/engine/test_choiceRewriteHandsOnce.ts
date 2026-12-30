@@ -22,21 +22,20 @@ const drawn = (formula: string): { answer: CellValue; draws: number } => {
 const DRAWING = ["SORT(RAND())", "SORT(SEQUENCE(2,1,RAND()))", "RANDARRAY(2,1)", "RANDARRAY(1,1)"];
 const REWRITTEN = ["INDEX(A1,1)", "INDEX(A1:A3,3)", "TAKE(A1:A3,1)", "OFFSET(A1,2,0)", "XLOOKUP(3,A1:A3,A1:A3)"];
 const CHOICES = [
-  "IFERROR(X,S)",
-  "IFNA(X,S)",
-  "IF(X,S,2)",
-  "IF(X,1,S)",
-  "CHOOSE(X,S,6)",
-  "IFS(X,S)",
-  "SWITCH(X,1,S,3)",
-  "IF(ISNUMBER(X),S,A3)",
-  "IFERROR( X , S )",
-  "IF(X,S,S)",
+  "IFERROR(«X»,«S»)",
+  "IFNA(«X»,«S»)",
+  "IF(«X»,«S»,2)",
+  "IF(«X»,1,«S»)",
+  "CHOOSE(«X»,«S»,6)",
+  "IFS(«X»,«S»)",
+  "SWITCH(«X»,1,«S»,3)",
+  "IF(ISNUMBER(«X»),«S»,A3)",
+  "IFERROR( «X» , «S» )",
+  "IF(«X»,«S»,«S»)",
 ];
 const READERS = ["SUM(@)", "COUNT(@)", "ROWS(@)", "ISREF(@)", "MAX(@)", "@"];
 
-const written = (choice: string, operand: string, sibling: string): string =>
-  choice.replaceAll("X", "\u0001").replaceAll("S", sibling).replaceAll("\u0001", operand);
+const written = (choice: string, operand: string, sibling: string): string => choice.replaceAll("«X»", operand).replaceAll("«S»", sibling);
 
 describe("a choice rewritten before it is taken element by element", () => {
   it("draws once and answers as LET, as the issue's sheet shows", () => {
@@ -58,10 +57,22 @@ describe("a choice rewritten before it is taken element by element", () => {
         CHOICES.forEach((choice) =>
           READERS.forEach((reader) => {
             const choiceText = written(choice, operand, sibling);
+            assert.ok(!choiceText.includes("«") && choiceText.startsWith(choice.slice(0, choice.indexOf("("))), choiceText);
             const formula = `=${reader.replace("@", choiceText)}`;
             assert.deepEqual(drawn(formula), drawn(`=LET(b,${choiceText},${reader.replace("@", "b")})`), formula);
           }),
         ),
       ),
     ));
+
+  it("draws as before where another draw stands beside the drawing call in its argument", () => {
+    // Pinned at main's counts: a handed value would turn away the hold of the draw beside it, or leave that draw unheld.
+    const cases: readonly (readonly [string, number])[] = [
+      ["=SUM(IF(SEQUENCE(2)*RAND()<0.8,TAKE(A1:A3,1),2))", 2],
+      ["=SINGLE(IF(TRUE,IF(SEQUENCE(2)*RAND()<0.3,A1,A3),0))", 2],
+      ["=SUM(IFERROR(SEQUENCE(1)+RANDARRAY(1,A1),TAKE(A1:A3,1)))", 2],
+      ["=SUM(IFNA(RANDARRAY(1)+SORT(RAND()),TAKE(A1:A3,1)))", 4],
+    ];
+    cases.forEach(([formula, draws]) => assert.equal(drawn(formula).draws, draws, formula));
+  });
 });
