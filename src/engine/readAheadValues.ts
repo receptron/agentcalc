@@ -68,13 +68,18 @@ export function enterReadAheadArgumentOf(cell: CellCoordinates | undefined, argu
 
 /** Carries the innermost scope, the same cell's, over to `to` when it is the reading of `from` and a reading rewrote
  *  the call (an operand written as the reference it answers): the same occurrence, so what was kept for `from` is
- *  kept for `to`, each key renamed by `rekey`. */
-export function carryReadAheadThroughRewrite(cell: CellCoordinates | undefined, from: string, to: string, rekey: (key: string) => string): void {
+ *  kept for `to`, each key renamed by `rekey`, given what is kept under it. */
+export function carryReadAheadThroughRewrite(
+  cell: CellCoordinates | undefined,
+  from: string,
+  to: string,
+  rekey: (key: string, values: readonly FormulaValue[]) => string,
+): void {
   const scope = scopes.at(-1);
   if (!cell || scope?.cell !== cell || scope.argument !== comparable(from)) return;
   scope.argument = comparable(to);
-  if (scope.kept) scope.kept = new Map([...scope.kept].map(([key, queue]) => [rekey(key), queue]));
-  if (scope.single) scope.single = new Map([...scope.single].map(([key, value]) => [rekey(key), value]));
+  if (scope.kept) scope.kept = new Map([...scope.kept].map(([key, queue]) => [rekey(key, queue), queue]));
+  if (scope.single) scope.single = new Map([...scope.single].map(([key, value]) => [rekey(key, [value]), value]));
 }
 
 /** The key an argument is kept under: the call's name, the argument's place and every argument as written. */
@@ -104,10 +109,11 @@ export function readsAheadFor(cell: CellCoordinates | undefined, call: string): 
   return keepsReadAhead(cell) && scopes.at(-1)?.argument === comparable(call);
 }
 
-/** The keys the innermost scope, the reading of `call` itself, keeps a queued value under; none for another scope. */
-export function keysReadAheadFor(cell: CellCoordinates | undefined, call: string): string[] {
+/** Each key the innermost scope, the reading of `call` itself, keeps a queued value under, with those values; none
+ *  for another scope. */
+export function keptReadAheadFor(cell: CellCoordinates | undefined, call: string): (readonly [string, readonly FormulaValue[]])[] {
   const kept = readsAheadFor(cell, call) ? scopes.at(-1)?.kept : undefined;
-  return kept === undefined ? [] : [...kept].flatMap(([key, queue]) => (queue.length > 0 ? [key] : []));
+  return kept === undefined ? [] : [...kept].filter(([, queue]) => queue.length > 0);
 }
 
 /** The earliest value kept under `key` in the innermost scope, the cell being calculated's, taken now; else undefined. */

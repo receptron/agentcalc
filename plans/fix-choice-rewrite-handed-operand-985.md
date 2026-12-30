@@ -1,4 +1,4 @@
-# fix: a choice rewritten before it is taken element by element keeps its decision's operand (#985)
+# fix: a choice rewritten before it is taken element by element keeps its decision's operand (part of #985)
 
 ## Problem
 
@@ -25,6 +25,13 @@ operand's place in it and its text. The evaluator then rewrites the choice befor
 
 Both in the existing hand-off, no second mechanism.
 
+- Only a table of more than one cell is handed on through either change (operandAlone.ts `isManyCellsEach`, every
+  value queued under the key): a one-cell table is read again by the choice's own reading when its lift falls back, and
+  a one-cell value handed on turns away the hold of a draw beside it (liftDrawHold.ts). Review rounds 1 and 2 each found
+  a one-cell or mixed case on the rename and on the hold skip; the scope was narrowed rather than patched again.
+- And only where nothing is read before the operand in its choice (readsNothingBefore.ts `lastUnreadPlace`, the bound
+  the one-cell keep already has): what is read before may draw again and shift the draws the kept table was decided
+  by. Both bounds are one predicate, operandAlone.ts `isHandedAcross`.
 - One rule for both changes, stated as what is PERMITTED (operandAlone.ts `standsAlone`, pure): a kept operand stands
   alone in its argument when it is written at its place there and everything else in that argument is a number literal,
   an arithmetic or comparison operator, a bracket or a space. Nothing beside it draws or reads, so handing its value
@@ -44,6 +51,8 @@ Both in the existing hand-off, no second mechanism.
 
 ## Scope
 
+- Left for #985: a one-cell table (`=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)))`, `=SUM(IF(SORT(RAND()),TAKE(A1:A3,1),2))`)
+  reads as on main, as does a table its choice reads anything before.
 - Left as before: a choice whose deciding operand's own argument is rewritten (`IF(SORT(RAND())>INDEX(A1,1),1,2)`); an
   operand beside a draw, a reference or a name in its argument (`SEQUENCE(1)+RANDARRAY(1,A1)`,
   `RANDARRAY(1)+SORT(RAND())`: these overdraw on main with a plain sibling too); a decider drawing beside its kept operand;

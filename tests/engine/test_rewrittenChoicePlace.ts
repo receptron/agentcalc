@@ -5,7 +5,8 @@ import { describe, it } from "node:test";
 import { placeAfterRewrite, type PlacedArguments } from "../../src/engine/rewrittenChoicePlace.ts";
 import { choiceKey, choiceKeyParts } from "../../src/engine/choiceKey.ts";
 import { argumentStarts } from "../../src/engine/argumentStarts.ts";
-import { isDecidedByKept, standsAlone } from "../../src/engine/operandAlone.ts";
+import type { FormulaValue } from "../../src/engine/types.ts";
+import { isDecidedByKept, isHandedAcross, isManyCellsEach, standsAlone } from "../../src/engine/operandAlone.ts";
 import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
 
 /** A call's arguments as written and where each starts, as the evaluator finds them. */
@@ -134,5 +135,19 @@ describe("an operand standing alone in its argument", () => {
     assert.equal(isDecidedByKept(decider, 3, [OPERAND_AT, { place: 8, text: "RAND()" }]), false);
     assert.equal(isDecidedByKept(decider, 3, [{ place: 8, text: "RAND()" }]), false);
     assert.equal(isDecidedByKept(decider, 4, [OPERAND_AT]), false);
+  });
+  it("crosses a rewrite only as tables of more than one cell, each", () => {
+    [[[[1], [2]]], [[[1, 2]]], [[[1, 2]], [[3], [4]]]].forEach((values) => assert.equal(isManyCellsEach(values), true, JSON.stringify(values)));
+    [[], [[[1]]], [1], ["a"], [[[1, 2]], [[3]]], [[[1, 2]], 3], [[]], [[[]]]].forEach((values) =>
+      assert.equal(isManyCellsEach(values), false, JSON.stringify(values)),
+    );
+  });
+  it("hands a table across only where nothing is read before it in its choice", () => {
+    const table: readonly (readonly FormulaValue[])[] = [[[[1], [2]]]];
+    assert.equal(isHandedAcross("IFERROR(SEQUENCE(2,1,RAND()),INDEX(A1,1))", 8, table[0]), true);
+    assert.equal(isHandedAcross("IF(TRUE,SEQUENCE(2,1,RAND()),INDEX(A1,1))", 8, table[0]), true);
+    assert.equal(isHandedAcross("IFS(RAND()<0.3,9,SEQUENCE(2,1,RAND()),A1)", 17, table[0]), false);
+    assert.equal(isHandedAcross("IF(A1,SEQUENCE(2,1,RAND()),A1)", 6, table[0]), false);
+    assert.equal(isHandedAcross("IFERROR(SEQUENCE(2,1,RAND()),A1)", 8, [[[1]]]), false);
   });
 });

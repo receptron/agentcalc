@@ -18,6 +18,7 @@ import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { rekeyedCall } from "../../src/engine/rewrittenCallKeys.ts";
 import { caughtKeyName } from "../../src/engine/caughtArgument.ts";
 import { choiceKey } from "../../src/engine/choiceKey.ts";
+import type { FormulaValue } from "../../src/engine/types.ts";
 
 const CALL = "INDEX((A1,A2),{1,2},1,IF(RAND()<0.5,1,2))";
 /** `read` inside the scope of a reader's argument, closed however `read` ends. */
@@ -251,12 +252,26 @@ describe("a kept key renamed for its call rewritten", () => {
 
 describe("a decision's kept operand renamed for its choice rewritten", () => {
   const [before, after] = ["IFERROR(SORT(RAND()),INDEX(A1,1))", "IFERROR(SORT(RAND()),A1)"];
-  const rekey = rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", after);
-  it("follows an operand that is the whole of an argument the rewrite left as written", () => {
+  const MANY = [[[0.1], [0.2]]];
+  const call = rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", after);
+  const rekey = (key: string): string => call(key, MANY);
+  it("follows a table of more than one cell standing alone in an argument the rewrite left as written", () => {
     assert.equal(rekey(choiceKey(before, 8, "SORT(RAND())")), choiceKey(after, 8, "SORT(RAND())"));
+    assert.equal(
+      rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", ` ${after} `)(choiceKey(before, 8, "SORT(RAND())"), MANY),
+      choiceKey(after, 8, "SORT(RAND())"),
+    );
+  });
+  it("leaves a one-cell table, a value, or nothing kept, which the choice's own reading may read again", () => {
+    const operand = choiceKey(before, 8, "SORT(RAND())");
+    const kept: readonly (readonly FormulaValue[])[] = [[], [[[0.1]]], [0.1], [[[0.1], [0.2]], [[0.3]]], [[[0.1], [0.2]], 0.3], [[]], [[[]]]];
+    kept.forEach((values) => assert.equal(call(operand, values), operand, JSON.stringify(values)));
+    assert.equal(call(operand), operand);
+  });
+  it("leaves a table its choice reads anything before, as a rewritten argument before it is", () => {
     const moved = rekeyedCall("IF", "INDEX(A1:A3,1),SORT(RAND()),2", "IF(A1,SORT(RAND()),2)");
-    assert.equal(moved(choiceKey("IF(INDEX(A1:A3,1),SORT(RAND()),2)", 18, "SORT(RAND())")), choiceKey("IF(A1,SORT(RAND()),2)", 6, "SORT(RAND())"));
-    assert.equal(rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", ` ${after} `)(choiceKey(before, 8, "SORT(RAND())")), choiceKey(after, 8, "SORT(RAND())"));
+    const key = choiceKey("IF(INDEX(A1:A3,1),SORT(RAND()),2)", 18, "SORT(RAND())");
+    assert.equal(moved(key, MANY), key);
   });
   it("leaves the key of a rewritten argument, a part of an argument, another choice, another place, or a rewrite that is not the same call", () => {
     const kept = [
@@ -270,7 +285,7 @@ describe("a decision's kept operand renamed for its choice rewritten", () => {
     kept.forEach((key) => assert.equal(rekey(key), key, JSON.stringify(key)));
     const operand = choiceKey(before, 8, "SORT(RAND())");
     ["IFNA(SORT(RAND()),A1)", "IFERROR(SORT(RAND()))", "IFERROR(SORT(RAND()),A1)+1", ""].forEach((rewritten) =>
-      assert.equal(rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", rewritten)(operand), operand, rewritten),
+      assert.equal(rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", rewritten)(operand, MANY), operand, rewritten),
     );
   });
 });
