@@ -33,6 +33,9 @@ const REFUSED = [
   "IF(TRUE,A1)",
   "INDEX(A1:B2,3,1)",
   "INDEX((A1:A5),1)",
+  "(A1)",
+  "(INDEX(A1:A5,1))",
+  " ( INDEX(A1:A5,1) ) ",
   "INDEX(A1:A2,-1)",
   "INDEX(A1:B2,-1,1)",
   "INDEX(A1:B2,1,-1)",
@@ -47,12 +50,12 @@ const REFUSED = [
 
 describe("picksOneCell", () => {
   it("accepts a cell on the sheet, and an INDEX of one reference at literal positions answering one cell", () => {
-    ["A1", "$B$2", " (A1) ", "XFD1048576", "INDEX(A1:C2,1,1)", "INDEX(A1:C2,2,3)", "INDEX(A1:A5,5)", "INDEX(A1:E1,3)", "index(a1:a5,1)", "INDEX(A1,1)"].forEach(
+    ["A1", "$B$2", " A1 ", "XFD1048576", "INDEX(A1:C2,1,1)", "INDEX(A1:C2,2,3)", "INDEX(A1:A5,5)", "INDEX(A1:E1,3)", "index(a1:a5,1)", "INDEX(A1,1)"].forEach(
       (text) => assert.equal(picksOneCell(text), true, text),
     );
   });
 
-  it("refuses a value, a table, a position past the reference, a calculated position, another sheet, a cell past the grid and a slice", () => {
+  it("refuses a value, a table, a position past the reference, a calculated position, another sheet, a cell past the grid, a slice and a bracketed argument", () => {
     REFUSED.forEach((text) => assert.equal(picksOneCell(text), false, text));
   });
 });

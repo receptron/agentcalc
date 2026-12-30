@@ -27,8 +27,8 @@ beside one cell:
   first argument calls RAND or RANDBETWEEN and nothing else (cells, numbers and logicals beside; no range, sheet, spill,
   percent or array constant);
 - every argument the choice may answer (IF's and CHOOSE's arms, IFS's values, SWITCH's results and default) picks one
-  cell by its text (`oneCellArm.ts` `picksOneCell`, pure): a cell on the sheet, or an INDEX of one written reference,
-  unbracketed, at whole-number positions written as such answering one cell of it;
+  cell by its text (`oneCellArm.ts` `picksOneCell`, pure), written with no brackets around it or its source: a cell on
+  the sheet, or an INDEX of one written reference at whole-number positions written as such answering one cell of it;
 - each of its other arguments (later conditions, case values) is one value written as such: a number, a logical, a
   string, or one cell on the sheet, unbracketed;
 - each of the reader's own other arguments is one value written as such too;
@@ -68,7 +68,9 @@ draws nothing for it, as the written cell does, where the LET form draws its bin
   main's probe.
 - A TAKE or DROP arm, even one slicing one cell: after a decision that answers no cell, the engine decides the choice
   anew and then reads the slice through the choice once more, a third draw the written cell does not take, so it keeps
-  main's probe. An INDEX pick is read as a reference there and draws as the written cell does.
+  main's probe. An INDEX pick is read as a reference there and draws as the written cell does. A bracketed arm
+  (`(INDEX(A1:A2,1))`, `(A1)`) is retried by the engine with its brackets and draws that third time too, so it keeps
+  main's probe as well.
 - A choice that answers no cell (IF without an else taking it, an IFS or SWITCH matching nothing, CHOOSE out of range)
   now draws as the same choice passing written cells does, which still decides it again: that is #606.
 - Shapes the probe was not alone in deciding again draw less than on main but more than their LET form, as the same

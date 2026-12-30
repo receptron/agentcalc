@@ -177,10 +177,13 @@ describe("a drawn choice ending a range decided anew after answering no cell, or
     );
   });
 
-  it("leaves a slice to the lift, which draws it again", () => {
-    ["=IFERROR(IF(RAND()<0.5,TAKE(A1:A2,1)):A1,99)", "=IFERROR(IF(RAND()<0.5,DROP(A1:A2,-1)):A1,99)"].forEach((formula) =>
-      assert.deepEqual(read(formula, [0.9, 0.1, 0.9]), { answer: [2, null, null], draws: 2 }, formula),
-    );
+  it("leaves a slice or a bracketed arm to the lift, which draws it again", () => {
+    [
+      "=IFERROR(IF(RAND()<0.5,TAKE(A1:A2,1)):A1,99)",
+      "=IFERROR(IF(RAND()<0.5,DROP(A1:A2,-1)):A1,99)",
+      "=IFERROR(IF(RAND()<0.5,(INDEX(A1:A2,1))):A1,99)",
+      "=IFERROR(IF(1/(RAND()<0.5),(A1),INDEX(A2:A3,1)):A1,99)",
+    ].forEach((formula) => assert.deepEqual(read(formula, [0.9, 0.1, 0.9]), { answer: [2, null, null], draws: 2 }, formula));
   });
 
   it("draws nothing for a range a reader never reaches, as the written cell does", () => {
@@ -321,7 +324,11 @@ describe("isDrawnChoice", () => {
       "SWITCH(RAND()<2,TRUE,A1:A2,A1)",
       "IF(RAND()<2,TAKE((A1:A5),1))",
       "IFERROR(RAND(),INDEX(A1:A2,1))",
-      "IFNA(RAND(),TAKE(A1:A2,1))",
+      "IFNA(RAND(),INDEX(A1:A2,1))",
+      "IF(RAND(1)<2,A1)",
+      "IF(RANDBETWEEN(1)<2,A1)",
+      "IF(RAND()<2,(INDEX(A1:A2,1)))",
+      "IF(1/(RAND()<0.5),(A1),INDEX(A2:A3,1))",
       "IF(RAND()<2,A1,A2,A3)",
       "IFS(RAND()<2,A1,TRUE)",
       "IF (RAND()<2,A1)",

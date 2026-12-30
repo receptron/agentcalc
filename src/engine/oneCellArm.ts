@@ -1,7 +1,7 @@
 /**
- * Whether a written argument picks one cell by its text alone: a cell, or an INDEX of one written reference,
- * unbracketed, at whole-number positions written as such whose answer is one cell of it. Anything else (a value, a
- * calculated position, a table, a TAKE or DROP slice, a reference past the sheet) is not. Pure.
+ * Whether a written argument picks one cell by its text alone: a cell, or an INDEX of one written reference, at
+ * whole-number positions written as such whose answer is one cell of it, nothing bracketed. Anything else (a value, a
+ * calculated position, a table, a TAKE or DROP slice, a bracketed argument, a reference past the sheet) is not. Pure.
  */
 
 import { stripOuterParens } from "./outerParens";
@@ -16,9 +16,10 @@ const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const REFERENCE = /^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$/i;
 const WHOLE_NUMBER = /^-?\d+$/;
 
-/** The one cell `text`, brackets aside, picks (see the file's note), or null where it picks none or several. */
+/** The one cell `text`, spaces around it aside, picks (see the file's note), or null where it picks none or several. */
 export function pickedCell(text: string): CellCoordinates | null {
-  const written = stripOuterParens(text.trim()).trim();
+  const written = text.trim();
+  if (stripOuterParens(written) !== written) return null;
   const cellArea = CELL.test(written) ? areaOnSheet(written) : null;
   if (cellArea !== null) return { row: cellArea.firstRow, col: cellArea.firstCol };
   const member = literalMember(written);
@@ -31,7 +32,7 @@ export function pickedCell(text: string): CellCoordinates | null {
   return indexes ? indexedCell(rows, columns, area) : null;
 }
 
-/** Whether `text`, brackets aside, picks one cell (`pickedCell`). */
+/** Whether `text` picks one cell (`pickedCell`). */
 export const picksOneCell = (text: string): boolean => pickedCell(text) !== null;
 
 /** Whether `text` is one cell written plainly, no brackets, inside the sheet's grid. */
