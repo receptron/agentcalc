@@ -30,7 +30,9 @@ Where permitted, liftDrawReading.ts writes each value read in its operand's plac
 Every operand read is held, drawing or not: an operand left as written would be read again by the rewritten call's own
 lift, so a drawing one would draw again and a sibling whose reading changes state (a chart, a workbook function) would
 be read a third time; where such a sibling cannot be held the catcher reads as before. The result answers and draws as
-the same calls bound by LET in written order.
+the same calls bound by LET in written order. The parity is local to the catcher: a drawn decision the evaluator holds
+ahead of the call (decisionsHeld.ts) is still taken first, and an operand whose own reading draws twice
+(`SEQUENCE(1,1,RANDARRAY(1)+0)`) still does; the catcher adds no draw to one reading of each operand (#968).
 
 `OperandRead` (arrayEvaluation.ts) gains `oneCell`, set only on the one-cell fallback: the value as its call answered
 it (a one-cell array kept as one where shape is asked for), the operand's place, and whether its value was handed.

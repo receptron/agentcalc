@@ -102,6 +102,15 @@ describe("a catcher lifted over several calls", () => {
     assert.deepEqual(drawn(lifted), drawn(bound));
   });
 
+  it("takes a drawn decision first, as the engine binds one ahead of the call, then the call's draw once", () => {
+    const lifted = "=IFERROR(RANDARRAY(1)+IF(RAND()<0.5,A1,A2),5)";
+    assert.deepEqual(drawn(lifted), drawn("=LET(c,RAND()<0.5,h,RANDARRAY(1),IFERROR(h+IF(c,A1,A2),5))"));
+  });
+
+  it("adds no draw to what one reading of the operand takes", () => {
+    assert.deepEqual(drawn("=IFERROR(SEQUENCE(1,1,RANDARRAY(1)+0)+0,5)"), drawn("=SEQUENCE(1,1,RANDARRAY(1)+0)+0"));
+  });
+
   it("is read as before where a call beside the draw cannot be held, a workbook function or a chart", () => {
     assert.deepEqual(besideCounter("=IFERROR(RANDARRAY(1)*0+SEQUENCE(1,1,IF(MYADD(1,1)>2,RAND(),7)),5)"), [7, 3]);
     const charted = callOrder("=IFERROR(RANDARRAY(1)+SORT(SPARKLINE({1,2})),5)", ["RANDARRAY", "SPARKLINE"]);
@@ -177,25 +186,32 @@ describe("heldLiftDraws refusing", () => {
     refused.forEach(([call, text, name]) => assert.deepEqual(heldFor(call, text, name), [], call));
   });
 
-  it("refuses where no read drew, a read was handed, a drawing one is refused, or a read names no operand there", () => {
-    const call = "IFERROR(RANDARRAY(1)/SEQUENCE(1)/OFFSET(A1,RANDBETWEEN(0,1),0),A1)";
-    const offset = "OFFSET(A1,RANDBETWEEN(0,1),0)";
-    const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, "SEQUENCE(1)"), operandIn(call, offset)];
+  it("refuses where a single field of an otherwise held pair of reads is refused", () => {
+    const call = "IFERROR(RANDARRAY(1)/SEQUENCE(1),A1)";
+    const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, "SEQUENCE(1)")];
+    const drawnRead = readOf("RANDARRAY(1)");
     const undrawn = readOf("SEQUENCE(1)", 1, false);
+    assert.equal(heldLiftDraws("IFERROR", call, operands, [drawnRead, undrawn]).length, 2);
     const refusedReads: readonly (readonly LiftRead[])[] = [
       [],
-      [undrawn],
-      [readOf("RANDARRAY(1)"), { ...undrawn, handed: true }],
-      [readOf("RANDARRAY(1)"), readOf(offset, 2)],
-      [readOf("RANDARRAY(2)")],
-      [readOf("RANDARRAY(1)", 1)],
-      [readOf("RANDARRAY(1)", 3)],
+      [drawnRead],
+      [{ ...drawnRead, drew: false }, undrawn],
+      [drawnRead, { ...undrawn, handed: true }],
+      [{ ...drawnRead, handed: true }, undrawn],
+      [{ ...drawnRead, text: "RANDARRAY(2)" }, undrawn],
+      [{ ...drawnRead, place: 1 }, undrawn],
+      [{ ...drawnRead, place: 2 }, undrawn],
     ];
     refusedReads.forEach((reads) => assert.deepEqual(heldLiftDraws("IFERROR", call, operands, reads), [], JSON.stringify(reads)));
-    assert.equal(heldLiftDraws("IFERROR", call, [{ ...operandIn(call, "RANDARRAY(1)"), kind: "range" }], [readOf("RANDARRAY(1)")]).length, 0);
-    const holdable = operands.slice(0, 2);
-    assert.equal(heldLiftDraws("IFERROR", call, holdable, [readOf("RANDARRAY(1)")]).length, 0);
-    assert.equal(heldLiftDraws("IFERROR", call, holdable, [readOf("RANDARRAY(1)"), undrawn]).length, 2);
+    const asRange: ArrayOperand = { ...operandIn(call, "RANDARRAY(1)"), kind: "range" };
+    assert.deepEqual(heldLiftDraws("IFERROR", call, [asRange, operands[1] ?? asRange], [drawnRead, undrawn]), []);
+  });
+
+  it("refuses a drawing read beside an operand it cannot hold, and holds a value LET already holds", () => {
+    const offset = "OFFSET(A1,RANDBETWEEN(0,1),0)";
+    const call = `IFERROR(RANDARRAY(1)/${offset},A1)`;
+    const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, offset)];
+    assert.deepEqual(heldLiftDraws("IFERROR", call, operands, [readOf("RANDARRAY(1)"), readOf(offset, 1, false)]), []);
     const heldValue = "IFERROR(LET.VALUE(3)/0,RANDARRAY(1)*2)";
     const heldOperands = [operandIn(heldValue, "LET.VALUE(3)"), operandIn(heldValue, "RANDARRAY(1)")];
     assert.equal(heldLiftDraws("IFERROR", heldValue, heldOperands, [readOf("LET.VALUE(3)", 0, false), readOf("RANDARRAY(1)", 1)]).length, 2);
