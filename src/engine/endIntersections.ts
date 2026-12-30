@@ -5,9 +5,10 @@
  * sheet (before whole columns and rows are bounded to the data), written only of letters, digits, `$`, brackets,
  * commas, `:`, spaces and comparisons; calling only choosing, logical and plain reader functions, each name touching
  * its bracket and a CHOOSE indexed by a written number; naming only A1-style cells, logicals and LET names where their
- * LET makes them visible; with no whole row or column and no grouping bracket beside `:`. So nothing draws, reads the
- * clock (no arithmetic coerces a cell's text to a date) or calls back. The write is kept only where it leaves no
- * intersection unwritten, so a chain holding an operand that is no written reference reads as before.
+ * LET makes them visible; with no whole row or column and no grouping bracket beside `:`. So the write adds no draw,
+ * callback or second read; a cell's text coerced to a date reads the year as it does written in place. The write is
+ * kept only where it leaves no intersection unwritten, so a chain holding an operand that is no written reference
+ * reads as before.
  * Pure: whether a name is a function's is injected.
  */
 
@@ -29,7 +30,7 @@ const ANCHOR = /\$/g;
 const OPENS_CALL = /^\(/;
 const LET_OPENING = /(?<![\w.$])LET\(/gi;
 // A space left between two operands once the write is done: an intersection the writer could not write.
-const UNWRITTEN_INTERSECTION = /[\w$)!]\s+[\w$(]/;
+const UNWRITTEN_INTERSECTION = /[\w$)!]\s+[\w$(#]/;
 const ARGUMENTS_PER_BINDING = 2;
 
 type IsFunctionName = (name: string) => boolean;

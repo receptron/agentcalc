@@ -118,6 +118,7 @@ describe("a range end beside an intersection, in a formula the rule does not per
       ["=SUM(ROWS(A1:B2 IF(TRUE,A2):A5),SINGLE(A1))", 5],
       ["=SUM(ROWS(A1:B2 IF(TRUE,A2):A5),TAKE(A1:A3,2))", 7],
       ["=SUM(ROWS(A1:B2 IF(TRUE,A2):A5),(A1,INDEX(A1:A3,2)))", 7],
+      ["=SUM(ROWS(A1:B2 IF(TRUE,A2):A5),ROWS(A5:IF(TRUE,A2) A1 B2))", 8],
     ];
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
   });

@@ -21,11 +21,12 @@ written (`endIntersections.ts` `withEndIntersectionsWritten`, the load pass's wr
 formula is evaluated, and only where that formula, as written in the sheet (decided once on it, before whole columns
 and rows are bounded to the data and before unions or `SINGLE` are rewritten), permits it (`mayWriteEndIntersections`):
 
-- it is written only of letters, digits, `$`, brackets, commas, `:`, spaces and comparisons, so no arithmetic or
-  joining coerces a cell's text to a date against the clock's year, and no text, sheet, array, `@`, `#` or trim range;
+- it is written only of letters, digits, `$`, brackets, commas, `:`, spaces and comparisons: no arithmetic, joining,
+  text, sheet, array, `@`, `#` or trim range;
 - every call is a choosing call (`IF`, `IFS`, `CHOOSE` indexed by a written number, `SWITCH`, `IFERROR`, `IFNA`, `LET`),
   `AND`, `OR`, `NOT` or a plain reader (`SUM`, `ROWS`, `COLUMNS`, `COUNT`, `COUNTA`, `AVERAGE`, `MIN`, `MAX`, `PRODUCT`)
-  with its name touching its bracket, so nothing draws, reads the clock or calls back; any other function's name, alone
+  with its name touching its bracket, so the write adds no draw, callback or second read (a cell's text coerced to a
+  date reads the year once, as it does written in place); any other function's name, alone
   or before a spaced bracket (`IF (TRUE,A2)`, which `choiceRanges.ts` also resolves), refuses;
 - every other name is an A1-style cell, a logical, or a name a `LET` binds, written where it is bound or read after its
   value inside that `LET` (so a name read before its binding, outside its `LET`, or as an R1C1 cell refuses);
@@ -34,7 +35,8 @@ and rows are bounded to the data and before unions or `SINGLE` are rewritten), p
   reduce a grouped range end before the intersection around it, for written references too: #1007).
 
 The write is then kept only where it leaves no intersection unwritten (no space left between two operands): an
-operand that is no written reference — a union, a call that is no range end, an error an earlier intersection wrote —
+operand that is no written reference — a union, a call that is no range end, an error an earlier intersection wrote
+on either side —
 leaves the chain partly reduced, which reads as before rather than as a wrong partial answer.
 
 This rule was narrowed in review round 1 from an enumeration of refused characters to the permitted alphabet above,

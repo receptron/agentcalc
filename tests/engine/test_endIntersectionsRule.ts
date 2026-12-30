@@ -117,6 +117,9 @@ describe("withEndIntersectionsWritten", () => {
     assert.equal(withEndIntersectionsWritten(resolved, "ROWS(A1:B2 IF(RAND()<2,A2):A5)", "S", isFunctionName), resolved);
     const besideCall = "ROWS(IF(TRUE,A1:A2) A2:A5 A3:A4)";
     assert.equal(withEndIntersectionsWritten(besideCall, "ROWS(IF(TRUE,A1:A2) IF(TRUE,A2):A5 A3:A4)", "S", isFunctionName), besideCall);
+    const besideRightError = "SUM(ROWS(A1:B2 A2:A5),ROWS(A5:A2 #NULL!))";
+    const rightErrorWritten = "SUM(ROWS(A1:B2 IF(TRUE,A2):A5),ROWS(A5:IF(TRUE,A2) A1 B2))";
+    assert.equal(withEndIntersectionsWritten(besideRightError, rightErrorWritten, "S", isFunctionName), besideRightError);
     const besideError = "ROWS(#NULL! A2:A5)";
     assert.equal(withEndIntersectionsWritten(besideError, "ROWS(A1:B2 A3:B5 IF(TRUE,A2):A5)", "S", isFunctionName), besideError);
     assert.equal(withEndIntersectionsWritten(resolved, undefined, "S", isFunctionName), resolved);
