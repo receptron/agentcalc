@@ -1,8 +1,9 @@
 // Whether a formula text, its literals blanked (`blankedLiterals`), is written only in tokens a value-only scan accounts
 // for. Stated as what is permitted, so a fragment the name scan skips (`1B2`, `.B2`, `$B2`, `[B2]`) is turned away.
 
-// Spaces, a blanked string, a number ending where no name or cell could run on, a name, or an operator.
-const TOKEN = /\s+|"_*"|\d+(?:\.\d+)?(?![A-Za-z0-9_.$])|[A-Za-z_][A-Za-z0-9_.]*|[-+*/^&=<>%,();{}]/y;
+// Spaces, a blanked string, a number (an exponent too: a settled draw is written so) ending where no name or cell could
+// run on, a name, or an operator.
+const TOKEN = /\s+|"_*"|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?(?![A-Za-z0-9_.$])|[A-Za-z_][A-Za-z0-9_.]*|[-+*/^&=<>%,();{}]/y;
 const NAME_START = /^[A-Za-z_]/;
 const LOGICAL_WORD = /^(?:TRUE|FALSE)$/i;
 // A name of letters alone, and none R1C1 notation could read as a row or column.

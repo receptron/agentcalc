@@ -9,7 +9,10 @@ import type { ValueOnlyRange } from "../valueOnlyRange";
 import type { CriteriaIndex } from "../criteriaIndex";
 import type { CriteriaOrderIndex, OrderedMatch } from "../criteriaOrderIndex";
 import type { CellValue } from "../types";
-import { denseCells, type SparseCells } from "../sparseCells";
+import { denseCells, type CriteriaCells, type SparseCells } from "../sparseCells";
+import { calledCriteriaCells } from "../lookupBlankCells";
+import { cellsOf } from "../cellArray";
+import { isCalculatedValue } from "../criteriaRangeValue";
 
 /** A criteria range's cells with blanks kept, their indexes when the range holds stored values only, and
  *  the rows whose "" is a formula's empty text rather than a blank cell. */
@@ -28,9 +31,16 @@ const storedRange = ({ values, criteria, order }: ValueOnlyRange): CriteriaRange
   isEmptyText: (row) => values[row] === "",
 });
 
+/** The cells of a calculated value (`isCalculatedValue`) as the table its value is, one value as one cell: the reading
+ *  the evaluator kept for it, where it read it ahead, so it is calculated once. */
+function calculatedCells(context: FunctionContext, range: string): CriteriaCells | undefined {
+  const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue;
+  return evaluate ? calledCriteriaCells(cellsOf(evaluate(range))) : undefined;
+}
+
 /** The cells of `range` read whole, a blank one as "", without the index of a range of stored values. */
 function wholeCells(context: FunctionContext, range: string): CriteriaRange {
-  const cells = context.getCriteriaRangeCells?.(range);
+  const cells = isCalculatedValue(range) ? calculatedCells(context, range) : context.getCriteriaRangeCells?.(range);
   return cells ? { values: cells.values, isEmptyText: (row) => cells.emptyText.has(row) } : { values: blankAwareRangeReader(context)(range) };
 }
 
