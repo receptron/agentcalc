@@ -35,11 +35,12 @@ const READER = /^\s*=?\s*(?:SUM|COUNT|COUNTA|ROWS|COLUMNS|AVERAGE|MIN|MAX)\(/i;
 const CELL_WORD = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const PERMITTED_CALL = /^(?:RAND|RANDBETWEEN|NOW|TODAY|NA)$/i;
 const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%", "(", ")", ","]);
-const DRAW_CALL = /RAND\(\)|RANDBETWEEN\(\d+,\d+\)/gi;
-const DRAW_NAME = /^RAND(?:BETWEEN)?$/i;
+// A clock read answers anew as a draw does, so it is placed and counted with the draws.
+const DRAW_CALL = /RAND\(\)|RANDBETWEEN\(\d+,\d+\)|NOW\(\)|TODAY\(\)/gi;
+const DRAW_NAME = /^(?:RAND(?:BETWEEN)?|NOW|TODAY)$/i;
 // RANDBETWEEN's two numbers are checked with the draws; every other permitted call takes no argument.
 const BETWEEN_NAME = /^RANDBETWEEN$/i;
-// Before the last draw only what cannot fail may stand: a failing operand ends the sum before the draw is taken.
+// Before the last draw or clock read only what cannot fail may stand: a failing operand ends the sum before it is taken.
 const UNFAILING_LEAD = /^(?:[\s(+-]|RAND\(\))*(?:NUMBER\s*[-+*/^](?:[\s(+-]|RAND\(\))*)?$/i;
 
 /** What sticky `pattern` matches at `at` of `text`, or null. */

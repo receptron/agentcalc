@@ -22,6 +22,8 @@ import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import type { CellArea } from "../../src/engine/cellArea.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { cellAt } from "./cellAccess.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // A1 = 1, A2:A3 blank, A4 = 5. The formula is written in A5.
@@ -109,6 +111,8 @@ const REFUSED = [
   "=SUM(IFERROR(RANDBETWEEN(1,2)+RAND(),A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(1E999*RAND(),A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(NOW(1),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(RAND()+NA()*NOW(),A1):IFERROR(1/0,A2))",
+  "=SUM(IFERROR(NA()*TODAY(),A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(TODAY(1),A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(NA(NOW()),A1):IFERROR(1/0,A2))",
   "=SUM(IFERROR(RAND(1)/0,A1):IFERROR(1/0,A2))",
@@ -293,6 +297,12 @@ describe("the order a permitted chain draws and reads the clock in", () => {
     assert.deepEqual(drawn(formula, [[1], [""], [""], [5]]), { answer: "#VALUE!", draws: 2 });
   });
 
+  it("reads as before where a call that fails stands before a clock read", () => {
+    const formula = "=SUM(IFERROR(RAND()+NA()*NOW(),A1):IFERROR(1/(NOW()-46000),A4))";
+    const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
+    assert.deepEqual(seen, { answer: { answer: "#VALUE!", calls: ["RAND"] }, draws: 1 });
+  });
+
   it("takes a RANDBETWEEN draw in its turn", () => {
     const formula = "=SUM(IFERROR(1/(RANDBETWEEN(2,2)-2),A1):IFERROR(RAND()/0,A4))";
     const seen = withScriptedDraws(SCRIPT, () => tracedCalls(formula));
@@ -346,6 +356,23 @@ describe("a chain whose box may hold more than written values", () => {
     ];
     assert.deepEqual(drawn("=SUM(IFERROR(RAND()/0,B1):IFERROR(RAND()/0,B1024))", rows), { answer: 8, draws: 2 });
     assert.deepEqual(drawn("=SUM(IFERROR(RAND()/0,B1):IFERROR(RAND()/0,B1025))", rows), { answer: "#VALUE!", draws: 1 });
+  });
+
+  it("checks a box without calculating a drawing table that could spill into it", () => {
+    // The chain in A1 is checked before A3's table is calculated: a probe would hand A3 the first draw.
+    const sheet = [
+      ["=SUM(IFERROR(1/(RAND()-0.7),B2):IFERROR(RAND()/0,B5))", ""],
+      ["", 1],
+      ["=SEQUENCE(2)+RAND()", ""],
+      ["", 5],
+      ["", "=5"],
+    ];
+    const data = sheet.map((row) => row.map((v) => ({ v })));
+    const seen = withScriptedDraws(SCRIPT, () => {
+      const cells = new SpreadsheetEngine().calculate({ name: "S", data }).data;
+      return [shown(cellAt(cells, 0, 0)), shown(cellAt(cells, 2, 0))];
+    });
+    assert.deepEqual(seen, { answer: ["#VALUE!", 1.7], draws: 2 });
   });
 
   it("reads as before where a table could spill into the chain's box, without calculating it to find out", () => {

@@ -24,9 +24,9 @@ Stated as what is permitted (catcherRangePartner.ts `isCatcherChainFormula`, pur
   and written only of cells, numbers, operators and calls to RAND, RANDBETWEEN (of two numbers), NOW, TODAY and NA (the others of no argument),
   read as tokens, with no space inside it (two operands side by side are no value). So no first argument may answer a reference, read a reference call, lift over a table or hand a
   function on.
-- Before a first argument's last draw stand only earlier RAND() calls, signs, brackets and one finite number with its
+- Before a first argument's last draw or clock read (NOW and TODAY answer anew as a draw does) stand only earlier RAND() calls, signs, brackets and one finite number with its
   operator. Anything that may fail there (NA, a cell, a division) ends the expression before the draw is taken, so the
-  next catcher would take that draw and the order would no longer be the written one.
+  next catcher would take that draw or clock read and the order would no longer be the written one.
 - The box spanning the cells the chain writes is small, does not hold the formula's own cell, holds no formula, and
   no table above and to the left of its far corner could ever spill into it (resolveChoiceRanges `holdsOnlyValues`,
   through `writtenValuesOnly.ts`, which reads the sheet as written and calculates nothing): a formula or spill there
@@ -43,7 +43,8 @@ one) reaching formulas whose other arguments, unread arguments, repeated readers
 draw unlike both main and the formula drawing nothing; the rule was narrowed to the shape above. Round 2 added the
 unfailing lead before a draw, token-based reading of numbers such as `1E5`, and iterative walks of the chain.
 Round 3 refused spaces inside a first argument and an empty end, and made the follow-up reads a loop. Round 4
-widened the own-cell check to any formula or spill in the box; round 5 made that check calculate nothing.
+widened the own-cell check to any formula or spill in the box; round 5 made that check calculate nothing. Round 9 placed
+clock reads with the draws.
 
 ## Left out (filed separately)
 
