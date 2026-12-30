@@ -12,10 +12,13 @@ const LITERAL_ARGUMENT = /\s*(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALS
 // A name in one pair of brackets is that function, as LAMBDA's argument reading takes it.
 const ONE_VALUE_DRAW_ARGUMENT = /\s*(?:RANDBETWEEN|RAND|\(\s*(?:RANDBETWEEN|RAND)\s*\))\s*/iy;
 const ARGUMENTS_OF_A_FOLD = 3;
+// An array constant of literals only (strings blanked), which a fold steps through reading no cell.
+const CONSTANT_ARGUMENT = /\s*\{(?:[\s\d.,;+\-E]|TRUE|FALSE|"_*")*\}\s*/iy;
 
 interface Span {
   readonly start: number;
   readonly end: number;
+  readonly readsCell: boolean;
 }
 
 /** The commas separating each bracket's own arguments, by the offset of its opening bracket, in one pass. */
@@ -45,6 +48,12 @@ const foldsOneValue = (blanked: string, open: number, close: number, commas: rea
   spans(LITERAL_ARGUMENT, blanked, open + 1, commas[0] ?? -1) &&
   spans(ONE_VALUE_DRAW_ARGUMENT, blanked, (commas[1] ?? -1) + 1, close);
 
+/** Whether a fold whose argument `commas` are given steps through anything but a literal or an array constant of them. */
+function stepsThroughCells(blanked: string, commas: readonly number[]): boolean {
+  const [start, end] = [(commas[0] ?? -1) + 1, commas[1] ?? -1];
+  return !spans(LITERAL_ARGUMENT, blanked, start, end) && !spans(CONSTANT_ARGUMENT, blanked, start, end);
+}
+
 /** The spans of the REDUCE calls in `text` folding a one-value draw from a literal, outermost only, in order. */
 function oneValueFoldSpans(text: string): Span[] {
   const blanked = blankedLiterals(text);
@@ -55,17 +64,21 @@ function oneValueFoldSpans(text: string): Span[] {
     const open = match.index + match[0].length - 1;
     const close = closes[open] ?? -1;
     if (match.index < (found.at(-1)?.end ?? 0) || close < 0 || !foldsOneValue(blanked, open, close, commas.get(open) ?? [])) return;
-    found.push({ start: match.index, end: close + 1 });
+    found.push({ start: match.index, end: close + 1, readsCell: stepsThroughCells(blanked, commas.get(open) ?? []) });
   });
   return found;
 }
 
-/** `text` with each REDUCE call folding a one-value draw from a literal written as `0`, standing for its one value. */
-export function withoutOneValueFolds(text: string): string {
+/** `text` with each REDUCE call folding a one-value draw from a literal written as `standIn` (`0`), standing for its one
+ *  value. */
+export function withoutOneValueFolds(text: string, standIn = "0"): string {
   const folds = oneValueFoldSpans(text);
   const kept = folds.map(({ end }, at) => text.slice(end, folds[at + 1]?.start ?? text.length));
-  return [text.slice(0, folds[0]?.start ?? text.length), ...kept.map((rest) => `0${rest}`)].join("");
+  return [text.slice(0, folds[0]?.start ?? text.length), ...kept.map((rest) => `${standIn}${rest}`)].join("");
 }
+
+/** Whether every one-value fold in `text` steps through a literal or an array constant of literals, reading no cell. */
+export const foldsReadNoCell = (text: string): boolean => oneValueFoldSpans(text).every(({ readsCell }) => !readsCell);
 
 /** Whether `text` is one REDUCE call folding a one-value draw from a literal, written whole. */
 export function isOneValueFold(text: string): boolean {

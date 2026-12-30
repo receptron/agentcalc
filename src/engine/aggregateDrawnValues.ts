@@ -25,6 +25,7 @@ import { mayAnswerReference } from "./aggregateArguments";
 import { isSoleReference } from "./spillCandidate";
 import { writesOnlyPermittedTokens } from "./permittedTokens";
 import { isValueCategoryCall } from "./valueCategories";
+import { foldsReadNoCell, withoutOneValueFolds } from "./oneValueFolds";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -269,11 +270,21 @@ const namesValueOnly = (written: WrittenName): boolean => namesNoReference(writt
  *  so calculating it ahead of the call's other readings decides no spill and no other cell's answer. */
 const readsNoCell = (text: string): boolean => valueNames(text)?.every(namesValueOnly) === true;
 
+// A call answering one value alike, which a one-value fold stands as in `isBoundFold`.
+const ONE_VALUE_CALL = "ABS(0)";
+
+/** Whether `arg` holds a one-value fold from a literal (oneValueFolds.ts) reading no cell and, each fold written as a call
+ *  answering one value alike, is a bound value (`isBoundValue`): LET binds it as that value, its fold drawn once. */
+const isBoundFold = (arg: string): boolean => {
+  const standing = withoutOneValueFolds(arg, ONE_VALUE_CALL);
+  return standing !== arg && foldsReadNoCell(arg) && isBoundValue(standing);
+};
+
 /** The places of AGGREGATE's arguments (from `first`) that LET would bind ahead of the call, in written order: those
- *  `drawingPlaces` plans, and each other argument that is a bound value (`isBoundValue`), whose calculation has no
- *  effect but its value, so binding it ahead of any other changes only how its value is read. */
+ *  `drawingPlaces` plans, and each other argument that is a bound value (`isBoundValue`, `isBoundFold`), whose calculation
+ *  has no effect but its value, so binding it ahead of any other changes only how its value is read. */
 export function drawnPlan(args: readonly string[], first: number): DrawnPlace[] {
-  const bound = new Set(args.flatMap((arg, index) => (index >= first && isBoundValue(arg) ? [index] : [])));
+  const bound = new Set(args.flatMap((arg, index) => (index >= first && (isBoundValue(arg) || isBoundFold(arg)) ? [index] : [])));
   const drawing = new Map(drawingPlaces(args, first, bound).map((place) => [place.index, place]));
   return args.flatMap((_, index) => drawing.get(index) ?? (bound.has(index) ? [{ index, choice: null }] : []));
 }
