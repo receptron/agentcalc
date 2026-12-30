@@ -6,7 +6,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { directlyPassed, type PassingReader } from "../../src/engine/passedReference.ts";
-import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
+import { plainLetReference } from "../../src/engine/plainLetReference.ts";
+import { isPlainReference } from "../../src/engine/plainReference.ts";
 import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";

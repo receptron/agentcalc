@@ -37,6 +37,9 @@ import { isDrawnTableExpression } from "../drawnTableExpression";
 import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
 import { keepCaughtArgument } from "../caughtArgument";
 import { argumentStarts, wholeCallIn } from "../argumentStarts";
+import { passedRange } from "../passingRangeChain";
+import { passesByText } from "../passingCall";
+import { resolveChoiceRanges } from "../choiceRanges";
 
 type Remembered = Attempted;
 
@@ -100,6 +103,8 @@ const takesArgumentCount = (name: string, count: number): boolean => {
   const definition = functionRegistry.get(name);
   return definition !== undefined && takesCount(definition, count);
 };
+
+const takesLetArguments = (count: number): boolean => takesArgumentCount("LET", count);
 
 /** `evaluate` with a failure answered as its error value, as LET holds a failed value. */
 const caught =
@@ -208,9 +213,19 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   if (picked !== null) return { kind: "argument", text: picked };
   // A deciding call answering a one-cell array (`SEQUENCE(1)`) is an array, as a written `{1}` is.
   const evaluateDeciding = context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? evaluate;
-  if (handsDecidingOperands(arg)) return handingChosenOf(arg.trim(), context, evaluateDeciding);
+  if (handsDecidingOperands(arg)) return withPassedRange(handingChosenOf(arg.trim(), context, evaluateDeciding), context);
   const placed = (args: string[]): PlacedArguments => placedArguments(args, evaluateDeciding);
-  return chosenReading(arg, { placed, ...READING_SOURCES });
+  return withPassedRange(chosenReading(arg, { placed, ...READING_SOURCES }), context);
+}
+
+/** `reading` with a chosen range chain passing references written as the range it bounds (passingRangeChain.ts), as
+ *  the evaluator reads that answer on its own, so the reader reads that range as written there. */
+function withPassedRange(reading: ChosenReading | null, context: FunctionContext): ChosenReading | null {
+  if (reading?.kind !== "argument") return reading;
+  // A context built from an evaluator's (a LET probe's, a handed argument's) is that evaluator's own.
+  const evaluator = context.evaluatorContext ?? context;
+  const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));
+  return passed === null ? reading : { ...reading, text: passed };
 }
 
 const READING_SOURCES = { decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression };
