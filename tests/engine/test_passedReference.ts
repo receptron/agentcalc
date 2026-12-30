@@ -297,6 +297,9 @@ describe("plainLetReference", () => {
     assert.equal(plainLetReference("LET(x,B2,x:x)", takes), null);
     assert.equal(plainLetReference("LET(x,B2,y,x:x,y)", takes), null);
     assert.equal(plainLetReference("LET(x,B2,y,Sheet2!$x:B9,y)", takes), null);
+    assert.equal(plainLetReference("LET(\u01311,A3,I1:I1)", takes), null);
+    assert.equal(plainLetReference("LET(\u01311,A3,y,I1:I1,y)", takes), null);
+    assert.equal(plainLetReference("LET(\u017f1,A3,S1)", takes), null);
     assert.equal(plainLetReference("LET(x,B2,X1:X13)", takes), null);
     assert.equal(plainLetReference("LET(b,B5,B1:B13)", takes), null);
     assert.equal(plainLetReference("LET(x,B2,B:B)", takes), "B:B");

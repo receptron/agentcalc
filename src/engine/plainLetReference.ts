@@ -1,7 +1,7 @@
 /**
  * The reference a LET passes beside a range operator, read from its text alone. Permitted: every bound value is
  * a plain reference or a name bound before it, and the calculation is a bound name or a plain reference naming
- * no bound name (`LET(x,B2,y,x,y)` is B2). Any other LET is declined: one binding a value or calling anything,
+ * no bound name (`LET(x,B2,y,x,y)` is B2), every name valid upper-cased too. Any other LET is declined: one binding a value or calling anything,
  * one nesting a LET, and one outside LET's registered argument count. Pure: the argument count check is injected.
  */
 
@@ -51,6 +51,9 @@ function referenceIn(written: string, scope: Scope): string | null {
   return isPlainReference(text) && !endNamesBound(text, scope) ? text : null;
 }
 
+/** Whether `name` is a valid name read either as written or upper-cased, as LET matches it: `ı1` upper-cases to the cell `I1`. */
+const isBindableName = (name: string): boolean => isValidName(name) && isValidName(name.toUpperCase());
+
 /** LET's name/value pairs bound in order, each seeing those before it; null for an invalid name or a value that is
  *  no plain reference. */
 function letScope(pairs: string[]): Scope | null {
@@ -58,7 +61,7 @@ function letScope(pairs: string[]): Scope | null {
   const bindings = Array.from({ length: pairs.length / ARGUMENTS_PER_BINDING }, (_, at) => pairs.slice(ARGUMENTS_PER_BINDING * at));
   const bindsAll = bindings.every(([name = "", value = ""]) => {
     const reference = referenceIn(value, scope);
-    if (!isValidName(name.trim()) || reference === null) return false;
+    if (!isBindableName(name.trim()) || reference === null) return false;
     scope.set(name.trim().toUpperCase(), reference);
     return true;
   });
