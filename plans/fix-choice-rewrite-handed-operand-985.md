@@ -51,6 +51,7 @@ Both in the existing hand-off, no second mechanism.
   fails both tests.
 - `tests/engine/test_rewrittenChoicePlace.ts`: `placeAfterRewrite` and `choiceKeyParts` in both directions.
 - `tests/engine/test_readAheadValues.ts`: `rekeyedCall` renames a decision's key and leaves every other.
+- `tests/engine/test_decidingOperandsReadOnce.ts`: two cases pinned main's double draw (`AGGREGATE(14,4,A1:A4,IF(RANDARRAY(1,A2)<0.2,INDEX(A1:A4,A1),2))`, `SINGLE(IF(TRUE,IF(RANDARRAY(1,A2)<0.2,A1,A2:A3),0))`); each now asserts the LET form's answer and one draw.
 - Differential against origin/main over a generated corpus (operands × siblings × choices × readers, each beside its LET
   form): every formula whose answer or draws changed now equals its LET form and draws strictly fewer; no LET form
   changed.
