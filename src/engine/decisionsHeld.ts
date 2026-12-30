@@ -17,6 +17,7 @@ import { mayHoldDecisions } from "./heldDecisionVeto";
 import { alikeReferenceOf } from "./functions/chosenArgument";
 import { handingArguments } from "./answeredReferences";
 import { isSoleReference } from "./spillCandidate";
+import { keepsHandedOperands } from "./decidingOperands";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
@@ -24,7 +25,7 @@ const DECIDING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH)\s*\(/i;
 
 /** `formula` evaluated by `evaluate` with its drawn decisions held, or null when it has none it may hold. */
 export function evaluatedWithDecisionsHeld(formula: string, context: EvaluatorContext, evaluate: (formula: string) => FormulaValue): FormulaValue | null {
-  if (!mayHoldDecisions() || !DECIDING_CALL.test(formula)) return null;
+  if (!mayHoldDecisions() || !DECIDING_CALL.test(formula) || keepsHandedOperands(context.currentCell, formula)) return null;
   const reader = decisionReader(context.sheetNames);
   const spans = decisionSpans(formula, reader);
   if (spans.length === 0) return null;

@@ -17,6 +17,7 @@ import {
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { rekeyedCall } from "../../src/engine/rewrittenCallKeys.ts";
 import { caughtKeyName } from "../../src/engine/caughtArgument.ts";
+import { choiceKey } from "../../src/engine/choiceKey.ts";
 
 const CALL = "INDEX((A1,A2),{1,2},1,IF(RAND()<0.5,1,2))";
 /** `read` inside the scope of a reader's argument, closed however `read` ends. */
@@ -244,6 +245,32 @@ describe("a kept key renamed for its call rewritten", () => {
     const key0 = readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1);
     ["MAX(A1,B1)", "SUM(A1)", "SUM(A1,B1)+1", "SUM(A1,B1)*SUM(C1)", "SUM(A1)+SUM(B1)", "", "A1"].forEach((rewritten) =>
       assert.equal(rekeyedCall("SUM", "A1, INDEX(B1,1)", rewritten)(key0), key0, rewritten),
+    );
+  });
+});
+
+describe("a decision's kept operand renamed for its choice rewritten", () => {
+  const [before, after] = ["IFERROR(SORT(RAND()),INDEX(A1,1))", "IFERROR(SORT(RAND()),A1)"];
+  const rekey = rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", after);
+  it("follows an operand in an argument the rewrite left as written", () => {
+    assert.equal(rekey(choiceKey(before, 8, "SORT(RAND())")), choiceKey(after, 8, "SORT(RAND())"));
+    assert.equal(rekey(choiceKey(before, 13, "RAND()")), choiceKey(after, 13, "RAND()"));
+    const moved = rekeyedCall("IF", "INDEX(A1:A3,1),SORT(RAND()),2", "IF(A1,SORT(RAND()),2)");
+    assert.equal(moved(choiceKey("IF(INDEX(A1:A3,1),SORT(RAND()),2)", 18, "SORT(RAND())")), choiceKey("IF(A1,SORT(RAND()),2)", 6, "SORT(RAND())"));
+    assert.equal(rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", ` ${after} `)(choiceKey(before, 8, "SORT(RAND())")), choiceKey(after, 8, "SORT(RAND())"));
+  });
+  it("leaves the key of a rewritten argument, another choice, another place, or a rewrite that is not the same call", () => {
+    const kept = [
+      choiceKey(before, 21, "INDEX(A1,1)"),
+      choiceKey("IFERROR(SORT(RAND()),INDEX(A1,2))", 8, "SORT(RAND())"),
+      choiceKey("IFNA(SORT(RAND()),INDEX(A1,1))", 5, "SORT(RAND())"),
+      choiceKey(before, 9, "SORT(RAND())"),
+      choiceKey(before, 8, "RAND()"),
+    ];
+    kept.forEach((key) => assert.equal(rekey(key), key, JSON.stringify(key)));
+    const operand = choiceKey(before, 8, "SORT(RAND())");
+    ["IFNA(SORT(RAND()),A1)", "IFERROR(SORT(RAND()))", "IFERROR(SORT(RAND()),A1)+1", ""].forEach((rewritten) =>
+      assert.equal(rekeyedCall("IFERROR", "SORT(RAND()),INDEX(A1,1)", rewritten)(operand), operand, rewritten),
     );
   });
 });

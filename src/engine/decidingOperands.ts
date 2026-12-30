@@ -10,7 +10,8 @@ import type { ArrayOperand } from "./arrayExpression";
 import { isCellArray } from "./cellArray";
 import { hasLiteralArgumentsOnly, isLiftedOverNothing, type ScalarCalls } from "./literalArgumentsCall";
 import { CALL_NAMES, isPublicBuiltIn } from "./registry";
-import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
+import { keepReadAhead, readsAheadFor, readsAheadUnder, takeReadAhead } from "./readAheadValues";
+import { choiceKey, choiceKeyParts } from "./choiceKey";
 import { lastUnreadPlace } from "./readsNothingBefore";
 import { callParts } from "./unionCalls";
 import { keepsDrawnArgument, keepsOperand, keptKey } from "./computedRangeReads";
@@ -98,8 +99,6 @@ export function noteDirectOperands(
   });
 }
 
-const keyOf = (choice: string, place: number, text: string): string => readAheadKey("CHOICE", [choice, String(place), text], 0);
-
 /** Keeps the operands a decision of `choice` noted, for its own calculation element by element to take. A one-cell table
  *  of a call written with more than literals falls back to the choice's own reading, so it is kept only where that
  *  reading takes it as the lift did (`readsOneCellAlike`). */
@@ -107,7 +106,7 @@ export function keepDecidingOperands(cell: CellCoordinates | undefined, noted: r
   const written = choice.trim();
   const readsAlike = oneCellReading(written);
   const permitted = noted.filter(({ place, text, value }) => !isOneCellOfCalls(value, text) || readsAlike(place, text));
-  permitted.forEach(({ place, text, value }) => keepReadAhead(cell, keyOf(written, place, text), value, choice));
+  permitted.forEach(({ place, text, value }) => keepReadAhead(cell, choiceKey(written, place, text), value, choice));
 }
 
 /** Whether `choice`'s own reading reads a one-cell call at a place in it as its decision did. PERMITTED only where
@@ -140,5 +139,12 @@ export function takeHandedOperands(
 ): (FormulaValue | undefined)[] | undefined {
   if (!readsAheadFor(cell, call)) return undefined;
   const lead = call.length - call.trimStart().length;
-  return operands.map(({ kind, start, text }) => (kind === "call" ? takeReadAhead(cell, keyOf(call.trim(), start - lead, text))?.value : undefined));
+  return operands.map(({ kind, start, text }) => (kind === "call" ? takeReadAhead(cell, choiceKey(call.trim(), start - lead, text))?.value : undefined));
+}
+
+/** Whether a decision of `call`, this calculation's own choice, kept an operand its calculation element by element has
+ *  yet to take: the choice is decided, so deciding it again would calculate that operand again. */
+export function keepsHandedOperands(cell: CellCoordinates | undefined, call: string): boolean {
+  const written = call.trim();
+  return readsAheadUnder(cell, call, (key) => choiceKeyParts(key)?.choice === written);
 }
