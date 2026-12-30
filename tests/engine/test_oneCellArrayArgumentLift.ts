@@ -12,15 +12,27 @@ const FORMULA_ROW = 0;
 const FORMULA_COLUMN = 2;
 const READ_ROWS = 3;
 
-/** Column C from row 1 down with `formula` in C1, A1 = 1, A3 = 3, and C2 holding `below` (blank when null). */
-function columnC(formula: string, below: number | null = null): CellValue[] {
+/** The sheet's rows with `formula` in C1, A1 = 1, A3 = 3, and C2 holding `below` (blank when null). */
+function calculated(formula: string, below: number | null): CellValue[][] {
   const data = [
     [{ v: 1 }, null, { v: formula }],
     [null, null, below === null ? null : { v: below }],
     [{ v: 3 }, null, null],
   ];
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return Array.from({ length: READ_ROWS }, (_, row) => sheet?.data[FORMULA_ROW + row]?.[FORMULA_COLUMN] ?? null);
+  return sheet?.data ?? [];
+}
+
+/** Column C from row 1 down (`calculated`). */
+function columnC(formula: string, below: number | null = null): CellValue[] {
+  const rows = calculated(formula, below);
+  return Array.from({ length: READ_ROWS }, (_, row) => rows[FORMULA_ROW + row]?.[FORMULA_COLUMN] ?? null);
+}
+
+/** Row 1 from C across (`calculated`). */
+function rowOne(formula: string): CellValue[] {
+  const rows = calculated(formula, null);
+  return Array.from({ length: READ_ROWS }, (_, column) => rows[FORMULA_ROW]?.[FORMULA_COLUMN + column] ?? null);
 }
 
 const BELOW = 99;
@@ -50,7 +62,16 @@ describe("a one-cell array argument", () => {
   it("is lifted over a catcher answering its one-cell array argument, as its LET form", () => {
     assert.deepEqual(columnC("=SEQUENCE(IFERROR({2},0))"), [1, null, null]);
     assert.deepEqual(columnC("=SEQUENCE(IFNA(SORT(2),0))"), [1, null, null]);
+    assert.deepEqual(columnC("=SEQUENCE(IFERROR({2}+0,0))"), [1, null, null]);
+    assert.deepEqual(columnC("=SEQUENCE(IFNA(SORT(2)+0,0))", BELOW), [1, BELOW, null]);
     assert.deepEqual(columnC("=SEQUENCE(IFERROR(2,{3}))"), columnC("=LET(h,IFERROR(2,{3}),SEQUENCE(h))"));
+    assert.deepEqual(columnC("=SEQUENCE(IFERROR(2+0,0))"), [1, 2, null]);
+  });
+
+  it("answers one cell across as well as down", () => {
+    assert.deepEqual(rowOne("=SEQUENCE({2},2)"), [1, null, null]);
+    assert.deepEqual(rowOne("=SEQUENCE(1,{2})"), [1, null, null]);
+    assert.deepEqual(rowOne("=SEQUENCE(1,2)"), [1, 2, null]);
   });
 
   it("reads a value, a reference and a call answering one value as before", () => {
@@ -70,7 +91,19 @@ describe("a one-cell array argument", () => {
 
 const SEED = Number(process.env["ONE_CELL_LIFT_SEED"] ?? Date.now());
 const CASES = 60;
-const ARRAYS = ["{2}", "SORT(2)", "{0.8}*2+1", "SORT(0.8)*2+1", "{TRUE}", "SORT(3)-1", "{3}", "TOCOL(2)", "IFERROR({2},0)", "IFNA(SORT(0.8),0)*2+1"];
+const ARRAYS = [
+  "{2}",
+  "SORT(2)",
+  "{0.8}*2+1",
+  "SORT(0.8)*2+1",
+  "{TRUE}",
+  "SORT(3)-1",
+  "{3}",
+  "TOCOL(2)",
+  "IFERROR({2},0)",
+  "IFNA(SORT(0.8),0)*2+1",
+  "IFERROR({0.8}*2+1,0)",
+];
 const CALLS = ["SEQUENCE(_)", "SEQUENCE(_,2)", "SEQUENCE(2,_)", "INDEX(A1:A3,_)", "INDEX(A1:A3,_-1)", "MAKEARRAY(_,1,LAMBDA(r,c,r))", "RANDARRAY(_)*0+5"];
 const READERS = ["=_", "=SUM(_)", "=IF(TRUE,_)", "=ROWS(_)", "=IFERROR(_,0)", "=_+0"];
 

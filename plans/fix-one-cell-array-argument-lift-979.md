@@ -28,7 +28,7 @@ before. Elsewhere the call still reads its arguments as it always has, so draws,
 and `evaluateCallOverArrays` reports that it saw a one-cell array; `calledAnswer` then keeps the handler's first cell.
 
 `callValue` reads a call operand with the shape kept outside a shape-keeping read only where the call is one
-`keepsOneCellAnswer` names, or an `IFERROR` / `IFNA` whose first argument is one or an array constant (a LET binding
+`keepsOneCellAnswer` names, or an `IFERROR` / `IFNA` whose first argument is one, an array constant, or a calculation over either (a LET binding
 such a catcher keeps the array). Any other call is read as before: reading every call so takes calls inside it element
 by element and changes draws away from the LET form (`=ROUND({2}/0,0)&"|"&RAND()`).
 

@@ -11,7 +11,8 @@ import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { wholeCall } from "./heldDecisions";
 import { holdsTable } from "./functions/let-lambda";
 import { stripOuterParens } from "./outerParens";
-import { alignedIndex, combinedShape, isWrittenArrayConstant, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
+import { CALL_NAMES } from "./registry";
+import { alignedIndex, arrayOperands, combinedShape, isWrittenArrayConstant, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
@@ -72,14 +73,19 @@ function callValue(text: string, context: EvaluatorContext, handed?: FormulaValu
 const SHAPE_KEEPING_CATCHERS = new Set(["IFERROR", "IFNA"]);
 
 /** Whether a call operand is a call whose one-cell answer may be an array (oneCellTables.ts), or a catcher whose first
- *  argument is one or an array constant; read with its shape kept to tell. Any other is read as it always was: reading
+ *  argument is one, an array constant, or a calculation over either; read with its shape kept to tell. Any other is read as it always was: reading
  *  it so may take its calls element by element, drawing otherwise. */
 function mayAnswerOneCellArray(text: string): boolean {
   const call = wholeCall(text);
   if (call === null) return false;
   if (!SHAPE_KEEPING_CATCHERS.has(call.name)) return keepsOneCellAnswer(call.name, call.args, holdsTable);
-  const first = stripOuterParens((call.args[0] ?? "").trim());
-  return isWrittenArrayConstant(first) || mayAnswerOneCellArray(first);
+  return holdsOneCellArrayOperand(stripOuterParens((call.args[0] ?? "").trim()));
+}
+
+/** Whether `text` is, or is a calculation over, an array constant or a call `mayAnswerOneCellArray` permits. */
+function holdsOneCellArrayOperand(text: string): boolean {
+  if (isWrittenArrayConstant(text) || mayAnswerOneCellArray(text)) return true;
+  return arrayOperands(text, CALL_NAMES).some(({ kind, text: operand }) => kind === "constant" || (kind === "call" && mayAnswerOneCellArray(operand)));
 }
 
 /** Whether one element's formula answers a reference to a blank cell (`XLOOKUP((2),D1:D3,E1:E3)` with E2
