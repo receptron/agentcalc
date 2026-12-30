@@ -44,7 +44,8 @@ const POSITION_CALLS: ReadonlySet<string> = new Set([
 const LOGICALS: ReadonlySet<string> = new Set(["TRUE", "FALSE"]);
 // An array position lifts INDEX over its elements, drawing once per element.
 const ARRAY_BRACES: ReadonlySet<string> = new Set(["{", "}"]);
-const REFERENCE_CALL = /(?<![\w.$])(?:INDEX|OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
+const REFERENCE_CALL = /(?<![\w.$])(?:INDEX|OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
+const REFERENCE_CALLS = new RegExp(REFERENCE_CALL.source, "gi");
 // A call on a call's answer, such as `LAMBDA(x,x)(1)`, is evaluated apart from the formula's reading.
 const CALLED_ANSWER = /\)\s*\(/;
 // The ends whose first argument is the reference they pick from, checked as written (`referenceCallName`).
@@ -162,29 +163,28 @@ function closeOf(blanked: string, open: number): number {
   return close === -1 ? blanked.length : open + close;
 }
 
-/** Whether the call spanning `start` to its `)` at `close` of `blanked` is an operand of a range operator. */
-const besideRangeOperator = (blanked: string, start: number, close: number): boolean =>
-  blanked.slice(0, start).trimEnd().endsWith(":") ||
-  blanked
-    .slice(close + 1)
-    .trimStart()
-    .startsWith(":");
+/** `text` with each reference call written as spaces, its name through its `)`. */
+function withReferenceCallsBlank(text: string): string {
+  return Array.from(text.matchAll(REFERENCE_CALLS)).reduceRight((blank, match) => {
+    const close = closeOf(blank, match.index + match[0].length - 1);
+    return blank.slice(0, match.index) + " ".repeat(close + 1 - match.index) + blank.slice(close + 1);
+  }, text);
+}
 
-/** Whether every reference call outside `chains` sits in an argument of the aggregate at `open` that the resolver reads
- *  alike, as a range chain it takes (`rangeChainCallEnds`) where the call is a range operand, and no call is made on a
- *  call's answer. */
+/** Whether the argument `blanked` spells (literal-blanked), `written` as written, reads its reference calls alike: it
+ *  holds none, or none beside a range operator, or it is a range chain the resolver takes (`rangeChainCallEnds`). */
+function readsArgumentAlike(blanked: string, written: string): boolean {
+  if (!REFERENCE_CALL.test(blanked)) return true;
+  return !withReferenceCallsBlank(blanked).includes(":") || rangeChainCallEnds(written.trim()) !== null;
+}
+
+/** Whether no reference call stands outside the aggregate at `open` but in `chains` or an argument read alike
+ *  (`readsArgumentAlike`), and no call is made on a call's answer. */
 function readsOthersAlike(formula: string, blanked: string, chains: readonly DrawnChain[], open: number): boolean {
   const rest = withChainsBlank(blanked, chains);
-  if (CALLED_ANSWER.test(rest)) return false;
-  const spans = argumentSpans(rest, open, closeOf(rest, open));
-  return Array.from(rest.matchAll(REFERENCE_CALL)).every((match) => {
-    const span = spans.find(({ first, end }) => first <= match.index && match.index < end);
-    if (span === undefined) return false;
-    return (
-      !besideRangeOperator(rest, match.index, closeOf(rest, match.index + match[0].length - 1)) ||
-      rangeChainCallEnds(formula.slice(span.first, span.end).trim()) !== null
-    );
-  });
+  const close = closeOf(rest, open);
+  if (CALLED_ANSWER.test(rest) || REFERENCE_CALL.test(rest.slice(0, open) + rest.slice(close))) return false;
+  return argumentSpans(rest, open, close).every(({ first, end }) => readsArgumentAlike(rest.slice(first, end), formula.slice(first, end)));
 }
 
 /** The start of each call ending one of `chains`. */
