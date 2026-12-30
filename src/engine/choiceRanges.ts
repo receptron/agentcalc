@@ -60,6 +60,7 @@ import {
 import type { CellArea } from "./cellArea";
 import { answersValueByGrammar } from "./valueGrammar";
 import { rangeOrCellArea } from "./formulaRefs";
+import { withEndIntersectionsWritten } from "./endIntersections";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -355,5 +356,8 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
       resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain, written: cellFormula ?? undefined }, isBracketed, context, cellFormula),
     ahead,
   );
-  return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
+  if (resolved === formula) return formula;
+  return withEndIntersectionsWritten(withSheetNamedOnceInEvaluatorForm(resolved), context.rootFormula, context.currentSheet, (name) =>
+    functionRegistry.hasFunction(name),
+  );
 }
