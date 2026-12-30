@@ -9,7 +9,8 @@ Writes tests/engine/fixtures/bayes-exact-sum-reference.json, which tests/engine/
 Each arm's shape is the double the engine forms, prior + successes and prior + (trials - successes); P(pB > pA) is then
 Evan Miller's sum over B's whole α, sum_i B(αA + i, βA + βB) / ((βB + i) B(1 + i, βB) B(αA, βA)), or 1 minus the
 same sum over A's where only A's α is summable, taken with digits past the largest shape's magnitude so no term
-loses any. Answers below the smallest normal double are left out: a double holds them only to its subnormal grid.
+loses any, and on that route with digits past the smallest double's as well, so 1 minus the sum keeps a tail that small.
+The seeded batch keeps only answers strictly between 0 and 1, so each says more than the clamp to [0, 1] does.
 Regenerate with:  uv run tests/tools/generate_bayes_exact_sum_reference.py  (then `yarn format` for the committed layout)
 """
 
@@ -24,7 +25,8 @@ OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "bayes-exact
 EXACT_TERMS = 10000
 # Digits beyond the largest shape's magnitude: ln Γ of a shape near 10^k needs k digits before its fraction starts.
 SPARE_DIGITS = 40
-SMALLEST_NORMAL = 2.0**-1022
+# 1 - sum must keep a tail down to the smallest double, about 10^-324.
+MIRROR_GUARD_DIGITS = 330
 # (successes A, trials A, successes B, trials B[, prior a, prior b]).
 LISTED_ARMS = [
     # B uniform, so P(pB > pA) = 1 - E[pA]: the counts the exact sum lost every digit at.
@@ -44,6 +46,11 @@ LISTED_ARMS = [
     # A's α huge beside a summable B of moderate counts.
     ("1E15", "3E15", "3", "7"),
     ("1E15", "3E15", "300", "1000", "2", "3"),
+    # A first term whose logarithm is finite but past what a power of 2 can split off: the answer is 0, or 1 mirrored.
+    ("1E308", "1E308", "0", "1E308"),
+    ("0", "1E308", "1E308", "1E308"),
+    # Every term below the smallest normal double: the answer, about 1E-320, is a sum of subnormal terms.
+    ("1", "1", "9999", "1E164"),
 ]
 SEED = 909
 SEEDED_CASES = 40
@@ -74,7 +81,10 @@ def miller_sum(aa, ba, ab, bb):
 
 def probability(aa, ba, ab, bb):
     mp.mp.dps = SPARE_DIGITS + int(math.log10(max(aa, ba, ab, bb, ba + bb))) + 1
-    return miller_sum(aa, ba, ab, bb) if summable(ab) else 1 - miller_sum(ab, bb, aa, ba)
+    if summable(ab):
+        return miller_sum(aa, ba, ab, bb)
+    mp.mp.dps += MIRROR_GUARD_DIGITS
+    return 1 - miller_sum(ab, bb, aa, ba)
 
 
 def text(value):
@@ -94,16 +104,21 @@ def case(arms):
     aa, ba, ab, bb = shapes(arms)
     if not (summable(ab) or summable(aa)) or not math.isfinite(ba + bb):
         return None
-    expected = float(probability(aa, ba, ab, bb))
-    return {"formula": "=BAYES.ABTEST(%s)" % ",".join(arms), "expected": [expected]} if expected >= SMALLEST_NORMAL else None
+    return {"formula": "=BAYES.ABTEST(%s)" % ",".join(arms), "expected": [float(probability(aa, ba, ab, bb))]}
+
+
+def informative(entry):
+    return entry is not None and 0 < entry["expected"][0] < 1
 
 
 def main():
     rng = random.Random(SEED)
     cases = [case(arms) for arms in LISTED_ARMS]
-    while len([entry for entry in cases if entry]) < len(LISTED_ARMS) + SEEDED_CASES:
-        cases.append(case(seeded_arms(rng)))
-    OUT.write_text(json.dumps({"cases": [entry for entry in cases if entry]}, indent=1) + "\n")
+    seeded = []
+    while len(seeded) < SEEDED_CASES:
+        entry = case(seeded_arms(rng))
+        seeded += [entry] if informative(entry) else []
+    OUT.write_text(json.dumps({"cases": [entry for entry in cases if entry] + seeded}, indent=1) + "\n")
 
 
 if __name__ == "__main__":

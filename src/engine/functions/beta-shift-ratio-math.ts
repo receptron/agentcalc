@@ -1,6 +1,7 @@
 /**
  * ln[B(q, p + r) / B(q, p)] without differencing two large ln B values: past Stirling's reach each logarithm of a
- * ratio is taken through log1p, so the answer keeps a few ulps of itself where ln B(q, p) is of order the shapes. Pure.
+ * ratio is taken through log1p, so its error is a few ulps of its largest part, not of ln B(q, p), which is of order the
+ * shapes. That is an absolute error: an answer near 0 is not held relative to itself. Pure.
  */
 
 import { logBeta, stirlingCorrection, STIRLING_FROM } from "./special-functions";

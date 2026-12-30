@@ -8,6 +8,10 @@
 import type { BetaShape } from "./beta-quadrature-math";
 import { logBetaShiftRatio } from "./beta-shift-ratio-math";
 
+// Each step multiplies a term by at most the largest double, so a first term below e^(−LOG_RANGE · αB) leaves every
+// term, and their sum, below the smallest double; past it the first term's power of 2 is finite and its exponential exact.
+const LOG_RANGE = Math.log(Number.MAX_VALUE) - Math.log(Number.MIN_VALUE);
+
 /** mantissa · 2^exponent. */
 interface ScaledTerm {
   mantissa: number;
@@ -38,15 +42,25 @@ function nextTerm(term: ScaledTerm, a: BetaShape, b: BetaShape, i: number): Scal
   return normalized({ mantissa: ((term.mantissa * shrink) / (1 + i)) * (b.beta + i), exponent: term.exponent });
 }
 
-/** P(pB > pA) by the exact sum, kept within [0, 1]. */
+/** The sum and the term held at the larger power of 2, the smaller rounded once onto it. */
+function plus(sum: ScaledTerm, term: ScaledTerm): ScaledTerm {
+  const exponent = Math.max(sum.exponent, term.exponent);
+  const mantissa = timesPowerOfTwo(sum.mantissa, sum.exponent - exponent) + timesPowerOfTwo(term.mantissa, term.exponent - exponent);
+  return normalized({ mantissa, exponent });
+}
+
+/** P(pB > pA) by the exact sum, kept within [0, 1]. The terms are added as scaled terms and rounded to a double once,
+ *  so a sum below the smallest normal double keeps the digits its terms carry. */
 export function exactBBeatsA(a: BetaShape, b: BetaShape): number {
-  const start = fromLog(logBetaShiftRatio(a.alpha, a.beta, b.beta));
+  const logStart = logBetaShiftRatio(a.alpha, a.beta, b.beta);
+  if (logStart < -LOG_RANGE * b.alpha) return 0;
+  const start = fromLog(logStart);
   const { sum } = Array.from({ length: b.alpha }, (_, i) => i).reduce(
     (walk, i) => {
       const term = i === 0 ? start : nextTerm(walk.term, a, b, i - 1);
-      return { term, sum: walk.sum + timesPowerOfTwo(term.mantissa, term.exponent) };
+      return { term, sum: plus(walk.sum, term) };
     },
-    { term: start, sum: 0 },
+    { term: start, sum: { mantissa: 0, exponent: -Infinity } },
   );
-  return Math.min(1, sum);
+  return Math.min(1, timesPowerOfTwo(sum.mantissa, sum.exponent));
 }
