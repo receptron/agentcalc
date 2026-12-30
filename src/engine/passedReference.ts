@@ -11,6 +11,9 @@
  *   first is calculated once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches its one value,
  *   the second when it holds no error; else the error the range end then answers (the call's own error, #NUM! past the
  *   doubles, else #VALUE!), so the first is never calculated again.
+ * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
+ *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told before the first is
+ *   calculated: where the call catches the first's one value, the second.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
  *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
  *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does.
@@ -53,6 +56,9 @@ export interface PassingReader {
    *  answer is then a table, whose shape one value read ahead does not tell. With `heldValuesAside`, a LET name's held
    *  value that is one value is no such operand. */
   liftsOverTable: (text: string, heldValuesAside: boolean) => boolean;
+  /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
+   *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
+  holdsWrittenValues: (text: string) => boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -81,7 +87,9 @@ function fallbackPassed(name: string, args: string[], reader: PassingReader): st
   const [first = "", second = ""] = args;
   if (args.length !== FALLBACK_ARGUMENTS) return null;
   if (isPlainCell(first)) return cellFallbackPassed(name, first, second, reader);
-  return isPlainReference(first) || !isPlainCell(second) ? null : calculatedFallbackPassed(name, first, second, reader);
+  if (isPlainReference(first)) return null;
+  if (isPlainCell(second)) return calculatedFallbackPassed(name, first, second, reader);
+  return isPlainReference(second) && reader.holdsWrittenValues(second) ? calculatedRangeFallbackPassed(name, first, second, reader) : null;
 }
 
 /** The first, a plain cell, unless that holds an error; the second, a plain reference holding no error, when the
@@ -100,14 +108,31 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
  *  where it may not be read ahead, where the call is lifted over a table, and for a first answering alike that may
  *  answer a reference (`(B2)`, `IF(…)`, `INDEX(…)`): read as a value, the reference it passes would be lost. */
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  const alike = reader.answersAlike(first);
-  const ahead = alike ? reader.readsValueAhead && reader.answersValue(first) : reader.readsAnewAhead;
-  // Only a first answering alike reads a held value as one value: a draw beside a call still lifted over one is held back.
-  if (!ahead || reader.liftsOverTable(`${name}(${first},${second})`, alike)) return null;
+  if (!readsFirstAhead(name, first, second, reader)) return null;
   const value = reader.evaluateKeepingTables(first);
   if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
   const fallback = reader.evaluateKeepingTables(second);
   return holdsNoError(fallback) ? second.trim() : endErrorCode(fallback);
+}
+
+/** As `calculatedFallbackPassed`, for a second that is a range of written values (`holdsWrittenValues`) and a first
+ *  answering a value by its grammar, a draw included (one answering a reference would lose it): null unless the
+ *  second's cells hold no error, read before the first, so no read of the first is ever discarded; else the second
+ *  where the call catches the first's one value, and the error code the range end answers where it does not. */
+function calculatedRangeFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
+  if (!reader.answersValue(first) || !readsFirstAhead(name, first, second, reader)) return null;
+  if (!holdsNoError(reader.evaluateKeepingTables(second))) return null;
+  const value = reader.evaluateKeepingTables(first);
+  return value === null || isCellArray(value) || !catches(name, value) ? endErrorCode(value) : second.trim();
+}
+
+/** Whether the catcher's calculated first argument may be read ahead: as the reader permits for one that answers anew,
+ *  or for one answering alike that answers a value by its grammar, and with the call lifted over no table. */
+function readsFirstAhead(name: string, first: string, second: string, reader: PassingReader): boolean {
+  const alike = reader.answersAlike(first);
+  const ahead = alike ? reader.readsValueAhead && reader.answersValue(first) : reader.readsAnewAhead;
+  // Only a first answering alike reads a held value as one value: a draw beside a call still lifted over one is held back.
+  return ahead && !reader.liftsOverTable(`${name}(${first},${second})`, alike);
 }
 
 /** The error a range end answering `value` fails with: its own error where it is one, #NUM! for a number past the

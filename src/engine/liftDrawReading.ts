@@ -1,5 +1,5 @@
 /**
- * The catcher reading liftDrawHold.ts permits: the lift's reads noted as the call's operand keeper is handed them, and
+ * The call reading liftDrawHold.ts permits: the lift's reads noted as the call's operand keeper is handed them, and
  * the call read again with each value the lift read held in its operand's place, as a LET holds a bound value.
  */
 
@@ -19,7 +19,7 @@ export interface LiftedCall {
   readonly call: string;
 }
 
-/** A keeper noting the lift's reads, and the catcher's answer with its operands held, null where none is permitted. */
+/** A keeper noting the lift's reads, and the call's answer with its operands held, null where none is permitted. */
 export interface LiftDrawHolding {
   readonly keep: KeepOperand;
   readonly answer: (
