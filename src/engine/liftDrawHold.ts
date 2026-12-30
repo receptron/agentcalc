@@ -6,14 +6,15 @@
  * PERMITTED only where the catcher has its two arguments, the lift read every call operand of the call, no value was
  * handed by a decision, at least one read drew, and every operand read is a call standing within one of the two arguments,
  * that argument writing no range operator outside its calls (LET reads a range of a held value element by element), and
- * that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its grammar (valueGrammar.ts) and is one
- * `keepsOperand` permits; at least one drawing one stands short of its whole argument (kept alone by
- * computedRangeReads.ts). Anything else is read as before. Pure: the registry is read for which names are built in.
+ * that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its grammar (valueGrammar.ts), is one
+ * `keepsOperand` permits and hands no function by name (`handsNoFunction`: a workbook function may count its calls); at
+ * least one drawing one stands short of its whole argument (kept alone by computedRangeReads.ts). Anything else is read
+ * as before. Pure: the registry is read for which names are built in.
  */
 
 import type { ArrayOperand } from "./arrayExpression";
 import { argumentStarts } from "./argumentStarts";
-import { keepsOperand, keptKey } from "./computedRangeReads";
+import { handsNoFunction, keepsOperand, keptKey } from "./computedRangeReads";
 import { parseFunctionArgs } from "./expressionText";
 import { formulaTokens, isOther } from "./formulaTokens";
 import { isHeldValueCall } from "./functions/let-lambda";
@@ -61,12 +62,12 @@ export function heldLiftDraws(name: string, call: string, operands: readonly Arr
 }
 
 /** Whether `operand` is the call `read` read, within one of `spans`: a value LET already holds, or one answering a value
- *  by its grammar and kept. */
+ *  by its grammar, kept, and handing no function by name. */
 const isHeldOperand = (operand: ArrayOperand, read: LiftRead, spans: readonly ArgumentSpan[]): boolean =>
   operand.kind === "call" &&
   operand.text === read.text &&
   spans.some((span) => operand.start >= span.start && operand.end <= span.end) &&
-  (isHeldValueCall(operand.text) || (answersValueByGrammar(operand.text, isPublicBuiltIn) && keepsOperand(operand.text)));
+  (isHeldValueCall(operand.text) || (answersValueByGrammar(operand.text, isPublicBuiltIn) && keepsOperand(operand.text) && handsNoFunction(operand.text)));
 
 /** Whether `span` writes a range operator outside the call operands standing in it. */
 function writesRange(span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean {

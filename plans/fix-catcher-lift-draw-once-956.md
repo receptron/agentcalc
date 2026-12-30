@@ -23,7 +23,8 @@ Stated as what is permitted (liftDrawHold.ts `heldLiftDraws`, pure); anything el
 - Every operand read is a call standing within one of the two arguments, that argument writing no range operator `:`
   outside its calls (tokens, so a colon in a string or inside a call does not count), that is either a value LET already holds
   (`LET.VALUE(n)`) or answers a value by its grammar (valueGrammar.ts, so no reference call, LET or LAMBDA) and is one
-  `keepsOperand` permits (no chart, no Database or workbook function); at least one drawing one stands short of its whole argument
+  `keepsOperand` permits (no chart, no Database or workbook function) and hands no function by name (`handsNoFunction`:
+  `REDUCE(1,{1},MYADD)` calls a workbook function the keeper's text check cannot see); at least one drawing one stands short of its whole argument
   (a whole argument alone is the keeper's case).
 
 Where permitted, liftDrawReading.ts writes each value read in its operand's place, held as LET holds a bound value

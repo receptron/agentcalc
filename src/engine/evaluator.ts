@@ -567,13 +567,13 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       if (rewrittenOverArray !== null)
         return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray) };
       const liftFailures: KeptFailures = new Map();
-      const liftHolding = liftDrawHolding(operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures));
+      const liftHolding = lifted.length > 0 ? liftDrawHolding(operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures)) : null;
       const liftedValue =
-        lifted.length > 0
-          ? evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep)
-          : null;
+        liftHolding === null
+          ? null
+          : evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep);
       if (liftedValue !== null) return { answer: liftedValue };
-      const heldAnswer = liftHolding.answer({ name: funcName, argsStr, call }, lifted, context, () => standingFor(isCellPart(), context));
+      const heldAnswer = liftHolding?.answer({ name: funcName, argsStr, call }, lifted, context, () => standingFor(isCellPart(), context)) ?? null;
       if (heldAnswer !== null) return { answer: heldAnswer };
 
       const writtenArgs = parseFunctionArgs(argsStr);

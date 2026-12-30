@@ -141,8 +141,15 @@ describe("a catcher lifted over several calls", () => {
     assert.deepEqual(drawn("=IFERROR(SEQUENCE(1,1,RANDARRAY(1)+0)+0,5)"), drawn("=SEQUENCE(1,1,RANDARRAY(1)+0)+0"));
   });
 
-  it("is read as before where a call beside the draw cannot be held, a workbook function or a chart", () => {
+  it("is read as before where a call beside the draw cannot be held, a workbook function, one handed by name, or a chart", () => {
     assert.deepEqual(besideCounter("=IFERROR(RANDARRAY(1)*0+SEQUENCE(1,1,IF(MYADD(1,1)>2,RAND(),7)),5)"), [7, 3]);
+    const byName: readonly (readonly [string, readonly CellValue[]])[] = [
+      ["REDUCE(1,{1},MYADD)", [2, 3]],
+      ["SUM(MAP({1},MYADD))", [5, 1]],
+      ["SUM(SCAN(0,{1},MYADD))", [1, 2]],
+      ["SUM(MAKEARRAY(1,1,MYADD))", [1, 2]],
+    ];
+    byName.forEach(([sibling, answers]) => assert.deepEqual(besideCounter(`=IFERROR(${REDUCE_DRAW}*0+${sibling},5)`), answers, sibling));
     const charted = callOrder("=IFERROR(RANDARRAY(1)+SORT(SPARKLINE({1,2})),5)", ["RANDARRAY", "SPARKLINE"]);
     assert.deepEqual(charted, ["RANDARRAY", "SPARKLINE", "RANDARRAY", "SPARKLINE"]);
   });
@@ -253,6 +260,10 @@ describe("heldLiftDraws refusing", () => {
     const call = `IFERROR(RANDARRAY(1)/${offset},A1)`;
     const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, offset)];
     assert.deepEqual(heldLiftDraws("IFERROR", call, operands, [readOf("RANDARRAY(1)"), readOf(offset, 1, false)]), []);
+    const byName = "REDUCE(1,{1},MYADD)";
+    const named = `IFERROR(RANDARRAY(1)*0+${byName},5)`;
+    const namedOperands = [operandIn(named, "RANDARRAY(1)"), operandIn(named, byName)];
+    assert.deepEqual(heldLiftDraws("IFERROR", named, namedOperands, [readOf("RANDARRAY(1)"), readOf(byName, 1, false)]), []);
     const heldValue = "IFERROR(LET.VALUE(3)/0,RANDARRAY(1)*2)";
     const heldOperands = [operandIn(heldValue, "LET.VALUE(3)"), operandIn(heldValue, "RANDARRAY(1)")];
     assert.equal(heldLiftDraws("IFERROR", heldValue, heldOperands, [readOf("LET.VALUE(3)", 0, false), readOf("RANDARRAY(1)", 1)]).length, 2);
