@@ -16,6 +16,8 @@ const BLANK_ROWS: StoredCellValue[][] = [[1], [""], [7]];
 const ERROR_ROWS: StoredCellValue[][] = [[1], [2], ["=1/0"]];
 const NA_ROWS: StoredCellValue[][] = [[1], [2], ["=NA()"]];
 const EMPTY_TEXT_ROWS: StoredCellValue[][] = [[1], ['=""'], [7]];
+const NESTED_TOTAL_ROWS: StoredCellValue[][] = [[1], ["=SUBTOTAL(9,A1)"], [7]];
+const NA_MIDDLE_ROWS: StoredCellValue[][] = [[1], ["=NA()"], [7]];
 
 /** The answer's error code, or the answer itself. */
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
@@ -95,8 +97,13 @@ describe("a chosen range chain left as on main", () => {
     expectAnswers(ROWS, [["=SUM(IF(NOW()>0,A1:LET(x,A3,x),1))", "#VALUE!"]]);
   });
 
-  // The A functions count a formula answering "" from the argument's text, which cannot see the range the chain resolves to.
-  it("reads a chain under an A function as on main", () => {
+  // Each filters, counts from the text or reads another argument first: none is a permitted reader.
+  it("reads a chain under any other reader as on main", () => {
+    expectAnswers(NESTED_TOTAL_ROWS, [
+      ["=SUBTOTAL(9,IF(TRUE,A1:IFERROR(A3,A3),1))", "#VALUE!"],
+      ["=AGGREGATE(9,0,IF(TRUE,A1:IFERROR(A3,A3),1))", "#VALUE!"],
+    ]);
+    expectAnswers(NA_MIDDLE_ROWS, [['=LARGE(IF(TRUE,A1:IFERROR(A3,A3),1),"bad")', "#VALUE!"]]);
     expectAnswers(EMPTY_TEXT_ROWS, [
       ["=AVERAGEA(IF(TRUE,A1:IFERROR(A3,A3),1))", "#VALUE!"],
       ["=MINA(IF(TRUE,A1:LET(x,A3,x),1))", "#VALUE!"],

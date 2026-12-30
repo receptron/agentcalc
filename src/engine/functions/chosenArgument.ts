@@ -40,6 +40,7 @@ import { argumentStarts, wholeCallIn } from "../argumentStarts";
 import { passedRange } from "../passingRangeChain";
 import { passesByText } from "../passingCall";
 import { resolveChoiceRanges } from "../choiceRanges";
+import { writesDrawingName } from "../chosenRangeChainReaders";
 
 type Remembered = Attempted;
 
@@ -146,8 +147,9 @@ const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn
 
 const readAheadAlike = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
 
-/** Whether `text` answers alike each time it is evaluated, a draw handed to a helper by name (`REDUCE(1,{100},RANDBETWEEN)`) included. */
-const answersAlikeEachTime = (text: string): boolean => evaluatedAlike(text) && readAheadAlike(text);
+/** Whether `text` answers alike each time it is evaluated: it calls only built-ins and writes no drawing, sampling or
+ *  clock name anywhere (`REDUCE(1,{100},RANDBETWEEN)`, `LET(x,LHS(1,1),LHS,1,SUM(x))`). */
+const answersAlikeEachTime = (text: string): boolean => evaluatedAlike(text) && !writesDrawingName(text);
 
 type Pick = (args: string[], context: FunctionContext) => string | null;
 
@@ -222,12 +224,12 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
 }
 
 /** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
- *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a reader
- *  reading the argument's cells now resolves it, and only for an argument answering alike each time: a probe ahead of
+ *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a permitted
+ *  reader resolves it (chosenRangeChainReaders.ts), and only for an argument answering alike each time: a probe ahead of
  *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
 export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
   const reading = chosenOf(arg, context);
-  if (reading?.kind !== "argument" || context.keepsChosenRangeChains === true || !answersAlikeEachTime(arg)) return reading;
+  if (reading?.kind !== "argument" || context.readsChosenRangeChains !== true || !answersAlikeEachTime(arg)) return reading;
   // A context built from an evaluator's (a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
   const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));

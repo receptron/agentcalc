@@ -28,12 +28,13 @@ operands, each a plain reference or an unbracketed call written against its brac
 - IFERROR or IFNA of two arguments, the first a plain cell and the second a plain reference, or
 - a LET plainLetReference.ts reads (bound values and calculation plain references or names bound to them).
 
-Then an aggregate reading its argument (`argumentValues` in statistical.ts, AND, OR and XOR in logical.ts) reads a
-chosen passing chain as the reference the evaluator resolves it to on its own (`resolveChoiceRanges`), where that is
-one plain reference and the argument answers alike each time it is evaluated (`evaluatesAlike` and
-`answersAlikeReadAhead`: no draw, no clock, no drawing function handed to a helper by name) (`aggregateChosenOf`,
-chosenArgument.ts). `chosenOf` itself, and so every probe of an argument ahead of its call
-(`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.
+Then a permitted reader (SUM, AVERAGE, MIN, MAX, COUNT, AND, OR, XOR; chosenRangeChainReaders.ts) reads a chosen
+passing chain as the reference the evaluator resolves it to on its own (`resolveChoiceRanges`), where that is one plain
+reference and the argument answers alike each time it is evaluated: it calls only built-ins and writes no drawing,
+sampling or clock name anywhere outside its literals (`writesDrawingName`) (`aggregateChosenOf`, chosenArgument.ts).
+The evaluator marks the context of a permitted function it calls (`readsChosenRangeChains`); a function handing its
+context to another (SUBTOTAL, AGGREGATE) keeps its own mark. `chosenOf` itself, and so every probe of an argument
+ahead of its call (`chosenReferenceBy`, `writtenInPlace`, `referenceNamedBy`), reads as on main.
 
 Why only there: resolving the chain reads its end cells. An aggregate reads the argument's cells anyway, at the same
 point, so the read is the one the written range takes. A probe runs before the call and for arguments the call may
@@ -46,11 +47,12 @@ An argument that draws or reads the clock reads as on main: a call lifted over t
 chain would add up the answers of two decisions where the written range takes one. Main repeats the decision there for a
 `LET(x,A1:A3,x)` answer too (#1000).
 
-The A functions (AVERAGEA, MINA, MAXA, VARA, VARPA, STDEVA, STDEVPA) read a chain as on main
-(`keepsChosenRangeChains`): they count a formula answering "" from the argument's text, which cannot see the range the
-chain resolves to, so a resolved chain would read that cell as blank.
+Every other reader reads as on main. Each reader left out does more than read its arguments' cells in order: SUBTOTAL
+and AGGREGATE filter nested totals and hidden rows from references they recognise by text, the A functions count a
+formula answering "" from the argument's text, and LARGE, SMALL and the percentiles read their other argument first.
+The review found those one at a time, so the readers were inverted to a permitted list.
 
-Anything else reads as on main, the registry's `answersTable` included.
+The registry's `answersTable` reads as on main too.
 
 ## Left out
 
@@ -72,10 +74,9 @@ Anything else reads as on main, the registry's `answersTable` included.
 
 ## Verification
 
-- `tests/engine/test_passingRangeChain.ts`: the pure rule in both directions.
+- `tests/engine/test_passingRangeChain.ts`, `tests/engine/test_chosenRangeChainReaders.ts`: the pure rules in both directions.
 - `tests/engine/test_choiceAnswerRangeChain.ts`: the issue's aggregate formulas, each aggregate against the written
-  range, a drawn, clock or callback-drawn decider and a lift over a drawn decision as on main, the A functions as on
-  main, the sibling draw of a catcher passing an error, a catcher's fallback, ends
+  range, a drawn, clock or callback-drawn decider and a lift over a drawn decision as on main, every other reader as on main, the sibling draw of a catcher passing an error, a catcher's fallback, ends
   unread ahead of the call reading them, and the left-out forms as on main.
 - A generated comparison of main, the written form and this branch over passing and non-passing ends, choosing calls,
   readers and A3 values (a number, `#N/A`, text, blank, `#DIV/0!`), answers and draw counts compared whole: no formula
