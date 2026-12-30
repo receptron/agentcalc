@@ -12,9 +12,12 @@ the same.
 ## Rule (what is permitted)
 
 A drawing first argument of IFERROR or IFNA beside ':' is read by its picked argument only when it is a pick: IF, IFS,
-CHOOSE or SWITCH, each of whose arguments is a plain cell (perhaps bracketed), a written value, text answering a value
-by its grammar, or a pick. That is told from the text alone, before anything is read, under the gates that already
-apply (`readsAnewAhead`, `liftsOverTable`, a range fallback holding written values and no error).
+CHOOSE or SWITCH given a count it takes (as registered, IFS in pairs), each of whose arguments is a plain cell (perhaps
+bracketed), a written value, text answering a value by its grammar, or a pick. That is told from the text alone,
+before anything is read, under the gates that already apply (`readsAnewAhead`, `readsValueAhead`, `liftsOverTable`, a
+range fallback holding written values and no error), and only where nothing else written in the formula around the
+call draws (`drawsNothingAround`, read on the text the pass started from, since the calls after it are already
+replaced there): deciding it ahead then keeps every draw in its written turn.
 
 A pick is read by deciding its deciding arguments once each, as its handler does (`choiceOutcome.ts`), and reading
 the argument it picks by the same rule. A picked plain cell the call does not catch is passed as written; a caught one
@@ -40,6 +43,7 @@ arm, a `LET`) is read as one value beside a cell fallback and passes nothing bes
 - A first answering alike that picks a reference (`IFERROR(IF(A2>5,1/0,A1),A1):A3`) and a pick whose fallback is a
   written value (`IFERROR(IF(RAND()<0.5,1/0,A1),7):A3`): the `LET` form reads both as values today, so passing the
   reference here would split the two forms.
-- A catcher beside another draw in the formula (`SUM(IFERROR(…):A3,RAND())`): not read ahead (`readsCallAhead`), the
-  same for a first answering a value.
+- A pick beside another draw in the formula (`SUM(IFERROR(…):IF(RAND()<0.5,A2,A3))`, `SUM(RAND(),IFERROR(…):A3)`):
+  read as on main. The later choices are decided before the catcher, so deciding the pick ahead would take its draw
+  out of its written turn; deciding it in the written-order pass (`readsBeforeLaterChoices`) is the follow-up.
 - The read-ahead pass before later drawn choices (`readsBeforeLaterChoices`), which keeps refusing a pick.

@@ -11,11 +11,12 @@
  *   first is read once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches
  *   its one value, the second when it holds no error; else the error the range end then answers (the call's own error,
  *   #NUM! past the doubles, else #VALUE!), so the first is never read again. A drawing first that is a pick (an IF,
- *   IFS, CHOOSE or SWITCH each of whose arguments is a plain cell, perhaps bracketed, a written value, answers a value
- *   by its grammar or is a pick) is read by deciding its deciding arguments once each, as its handler does
- *   (choiceOutcome.ts), and reading the argument it picks so: a picked cell the call does not catch is passed, one on
- *   a sheet the workbook does not have read as its value. Any other first is read as one value.
- * - The same with a first that answers a value by its grammar, drawing or not, or that is a drawing pick, and a second
+ *   IFS, CHOOSE or SWITCH given a count it takes, each of whose arguments is a plain cell, perhaps bracketed, a written
+ *   value, answers a value by its grammar or is a pick), where the reader may read picks ahead (`readsPicksAhead`), is
+ *   read by deciding its deciding arguments once each, as its handler does (choiceOutcome.ts), and reading the
+ *   argument it picks so: a picked cell the call does not catch is passed, one on a sheet the workbook does not have
+ *   read as its value. Any other first is read as one value.
+ * - The same with a first that answers a value by its grammar, drawing or not, or that is a drawing pick read so, and a second
  *   that is a plain range reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told
  *   before the first is read: where the call catches the first's one value, the second.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
@@ -59,6 +60,11 @@ export interface PassingReader {
   readsAnewAhead: boolean;
   /** `readsAnewAhead`, and the call stands in no call refused for its argument count, whose arguments are never read. */
   readsValueAhead: boolean;
+  /** `readsValueAhead`, and nothing else written in the formula around the call draws, so a drawing pick decided
+   *  ahead takes its draws in their written turn (choiceRanges.ts `drawsNothingAround`). */
+  readsPicksAhead: boolean;
+  /** Whether the choosing function `name` takes `count` arguments, as registered and as IFS takes them in pairs. */
+  takesChoiceArguments: (name: string, count: number) => boolean;
   /** Whether the call `text` is lifted over an operand that may answer a table (registry.ts `liftedOperands`): its
    *  answer is then a table, whose shape one value read ahead does not tell. With `heldValuesAside`, a LET name's held
    *  value that is one value is no such operand. */
@@ -128,7 +134,7 @@ function calculatedFallbackPassed(name: string, first: string, second: string, r
  *  unless the second's cells hold no error, read before the first, so no read of the first is ever discarded; else as
  *  `uncaughtEnd` where the call does not catch the first's one value, and the second where it does. */
 function calculatedRangeFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  if (!reader.answersValue(first) && pickParts(first, reader) === null) return null;
+  if (!reader.answersValue(first) && (!reader.readsPicksAhead || pickParts(first, reader) === null)) return null;
   if (!readsFirstAhead(name, first, second, reader)) return null;
   if (!holdsNoError(reader.evaluateKeepingTables(second))) return null;
   return uncaughtEnd(name, readFirst(first, reader)) ?? second.trim();
@@ -145,7 +151,7 @@ const PICKING: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
 /** `text` as a pick (module header) parts, or null where it is none; read from its text alone. */
 function pickParts(text: string, reader: PassingReader): { name: string; args: string[] } | null {
   const parts = wholeCall(text);
-  if (parts === null || !PICKING.has(parts.name)) return null;
+  if (parts === null || !PICKING.has(parts.name) || !reader.takesChoiceArguments(parts.name, parts.args.length)) return null;
   const permitted = (arg: string): boolean =>
     isPlainCell(stripOuterParens(arg)) || isWrittenValue(arg) || reader.answersValue(arg) || pickParts(arg, reader) !== null;
   return parts.args.every(permitted) ? parts : null;
@@ -157,7 +163,7 @@ function readFirst(text: string, reader: PassingReader): FirstReading {
   const cell = stripOuterParens(text).trim();
   if (isPlainCell(cell))
     return reader.namesMissingSheet(cell) ? { value: reader.evaluateKeepingTables(cell) } : { value: reader.evaluateKeepingTables(cell), cell };
-  const parts = reader.answersValue(text) || reader.answersAlike(text) ? null : pickParts(text, reader);
+  const parts = reader.answersValue(text) || !reader.readsPicksAhead ? null : pickParts(text, reader);
   if (parts === null) return { value: reader.evaluateKeepingTables(text) };
   const decided = decidedPick(parts, reader);
   return "at" in decided ? readFirst(parts.args[decided.at] ?? "", reader) : { value: decided.value };

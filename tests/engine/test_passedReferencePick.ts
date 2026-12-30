@@ -11,6 +11,7 @@ import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { DIV_ZERO_ERROR, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
+import { takesChoiceArguments } from "../../src/engine/answeredReferences.ts";
 
 // Cells and calculations as the stub answers them; a drawn pick's deciding arguments answer as written here.
 const STUB_VALUES: Readonly<Record<string, FormulaValue>> = {
@@ -39,6 +40,8 @@ const PICK_READER: PassingReader = {
   answersValue: (text) => answersValueByGrammar(text, (name) => functionRegistry.isBuiltIn(name)),
   readsAnewAhead: true,
   readsValueAhead: true,
+  readsPicksAhead: true,
+  takesChoiceArguments,
   liftsOverTable: () => false,
   // C3:C4 holds only written values.
   holdsWrittenValues: (text) => text.trim() === "C3:C4",
@@ -56,6 +59,7 @@ describe("directlyPassed with a drawn pick for a first argument", () => {
     assert.equal(directlyPassed("IFERROR(IF(RAND()>0.5,1/0,(B2)),C3)", reader), "B2");
     assert.equal(directlyPassed("IFERROR(IF(RAND()<0.5,IF(RAND()>0.5,1/0,A11),1/0),C3)", reader), "A11");
     assert.equal(directlyPassed("IFNA(IF(RAND()<0.5,F8,B2),C3)", reader), "F8");
+    assert.equal(directlyPassed("IFERROR(IF(RAND()>0.5,1/0,IF(TRUE,B2,C3)),C3)", reader), "B2");
   });
 
   it("passes the fallback where the call catches the value a drawn pick picks", () => {
@@ -83,6 +87,9 @@ describe("directlyPassed with a drawn pick for a first argument", () => {
     read.length = 0;
     assert.equal(directlyPassed("IFERROR(IF(RAND()<0.5,1/0,B2),C3:C4)", recording), "C3:C4");
     assert.deepEqual(read, ["C3:C4", "RAND()<0.5", "1/0"]);
+    read.length = 0;
+    assert.equal(directlyPassed("IFNA(CHOOSE(RAND(),B2),C3:C4)", recording), "#VALUE!");
+    assert.deepEqual(read, ["C3:C4", "RAND()"]);
   });
 });
 
@@ -113,7 +120,7 @@ describe("directlyPassed with a drawing first that is no pick, or one held back"
   it("reads nothing for a drawing pick held back or lifted over a table", () => {
     const read: string[] = [];
     const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), pickEvaluate(text)) };
-    const heldBack = { ...recording, readsAnewAhead: false };
+    const heldBack = { ...recording, readsAnewAhead: false, readsValueAhead: false, readsPicksAhead: false };
     const lifted = { ...recording, liftsOverTable: () => true };
     ["IFERROR(IF(RAND()>0.5,1/0,B2),C3)", "IFERROR(IF(RAND()>0.5,1/0,B2),C3:C4)"].forEach((text) => {
       assert.equal(directlyPassed(text, heldBack), null, text);
@@ -124,5 +131,26 @@ describe("directlyPassed with a drawing first that is no pick, or one held back"
 
   it("passes nothing for a pick answering alike that may answer a reference, read as before", () => {
     assert.equal(directlyPassed("IFERROR(IF(TRUE,1/0,B2),C3)", reader), null);
+  });
+});
+
+describe("directlyPassed with a drawn pick it may not decide ahead", () => {
+  it("reads a pick as one value, and nothing beside a range fallback, where it may not be decided ahead or takes a count its function does not", () => {
+    const read: string[] = [];
+    const recording = { ...PICK_READER, evaluateKeepingTables: (text: string) => (read.push(text.trim()), pickEvaluate(text)) };
+    const cases: [string, PassingReader][] = [
+      ["IF(RAND()>0.5,1/0,B2)", { ...recording, readsPicksAhead: false }],
+      ["IF(RAND()>0.5,1/0,B2,C3)", recording],
+      ["IFS(RAND()>0.5,B2,C3)", recording],
+      ["SWITCH(RANDBETWEEN(1,2),B2)", recording],
+    ];
+    cases.forEach(([first, passing]) => {
+      read.length = 0;
+      assert.equal(directlyPassed(`IFERROR(${first},C3)`, passing), "#VALUE!", first);
+      assert.deepEqual(read, [first], first);
+      read.length = 0;
+      assert.equal(directlyPassed(`IFERROR(${first},C3:C4)`, passing), null, first);
+      assert.deepEqual(read, [], first);
+    });
   });
 });
