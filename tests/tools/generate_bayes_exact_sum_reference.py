@@ -5,7 +5,8 @@
 """Reference answers for BAYES.ABTEST's probability where the engine takes the exact finite sum (an arm's α whole and
 at most EXACT_TERMS), including arms whose counts are so large that ln B(αA, βA) is of order the counts.
 
-Writes tests/engine/fixtures/bayes-exact-sum-reference.json, which tests/engine/test_bayesExactSum.ts compares against.
+Writes tests/engine/fixtures/bayes-exact-sum-reference.json and beta-shift-ratio-reference.json (ln[B(q, p + r)/B(q, p)]
+for the exact sum's first term, by four loggammas), which tests/engine/test_bayesExactSum.ts compares against.
 Each arm's shape is the double the engine forms, prior + successes and prior + (trials - successes); P(pB > pA) is then
 Evan Miller's sum over B's whole α, sum_i B(αA + i, βA + βB) / ((βB + i) B(1 + i, βB) B(αA, βA)), or 1 minus the
 same sum over A's where only A's α is summable, taken with digits past the largest shape's magnitude so no term
@@ -21,11 +22,14 @@ from pathlib import Path
 
 import mpmath as mp
 
-OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "bayes-exact-sum-reference.json"
+FIXTURES = Path(__file__).resolve().parents[1] / "engine" / "fixtures"
+OUT = FIXTURES / "bayes-exact-sum-reference.json"
+SHIFT_OUT = FIXTURES / "beta-shift-ratio-reference.json"
 EXACT_TERMS = 10000
 # Digits beyond the largest shape's magnitude: ln Γ of a shape near 10^k needs k digits before its fraction starts.
 SPARE_DIGITS = 40
-# 1 - sum must keep a tail down to the smallest double, about 10^-324.
+# Digits for an answer down to the smallest double, about 10^-324, after a cancellation: 1 - sum on the mirrored route,
+# and the four loggammas of a shift ratio.
 MIRROR_GUARD_DIGITS = 330
 # (successes A, trials A, successes B, trials B[, prior a, prior b]).
 LISTED_ARMS = [
@@ -51,6 +55,24 @@ LISTED_ARMS = [
     ("0", "1E308", "1E308", "1E308"),
     # Every term below the smallest normal double: the answer, about 1E-320, is a sum of subnormal terms.
     ("1", "1", "9999", "1E164"),
+]
+# Mirrored arms whose small answer is held absolutely: 1 minus a sum near 1 keeps only the sum's absolute rounding.
+ABSOLUTE_ARMS = [
+    # A's α rounds to 10000 beside the prior, B's stays 9E-13: the mirrored walk starts at a tiny α beside huge βs.
+    ("10000", "1E308", "0", "1E303", "9E-13", "1"),
+]
+# (q, p, r) for ln[B(q, p + r)/B(q, p)]: tiny, huge and ordinary shapes on both sides of Stirling's reach in p.
+SHIFT_RATIO_SHAPES = [
+    (9e-13, 1e303, 1e308),
+    (1e15 + 1, 2e15 + 1, 1.0),
+    (6.0, 1e15, 1e15),
+    (10.0, 10.0, 10.0),
+    (1e300, 1e300, 5.0),
+    (16313.0, 18783590.0, 7725868.0),
+    (1.0, 1e300, 1.0),
+    (2.5, 0.5, 3.0),
+    (1e-300, 5.0, 1e5),
+    (3.0, 12.0, 1e-20),
 ]
 SEED = 909
 SEEDED_CASES = 40
@@ -107,6 +129,19 @@ def case(arms):
     return {"formula": "=BAYES.ABTEST(%s)" % ",".join(arms), "expected": [float(probability(aa, ba, ab, bb))]}
 
 
+def absolute_case(arms):
+    entry = case(arms)
+    entry["absolute"] = True
+    return entry
+
+
+def shift_ratio(q, p, r):
+    # The loggammas cancel to an answer that can be as small as the smallest double.
+    mp.mp.dps = SPARE_DIGITS + int(math.log10(max(q, p, r, q + p + r))) + 1 + MIRROR_GUARD_DIGITS
+    q, p, r = mp.mpf(q), mp.mpf(p), mp.mpf(r)
+    return float(mp.loggamma(p + r) + mp.loggamma(q + p) - mp.loggamma(p) - mp.loggamma(q + p + r))
+
+
 def informative(entry):
     return entry is not None and 0 < entry["expected"][0] < 1
 
@@ -118,7 +153,10 @@ def main():
     while len(seeded) < SEEDED_CASES:
         entry = case(seeded_arms(rng))
         seeded += [entry] if informative(entry) else []
+    cases += [absolute_case(arms) for arms in ABSOLUTE_ARMS]
     OUT.write_text(json.dumps({"cases": [entry for entry in cases if entry] + seeded}, indent=1) + "\n")
+    shifts = [{"shapes": list(shapes), "expected": shift_ratio(*shapes)} for shapes in SHIFT_RATIO_SHAPES]
+    SHIFT_OUT.write_text(json.dumps({"cases": shifts}, indent=1) + "\n")
 
 
 if __name__ == "__main__":

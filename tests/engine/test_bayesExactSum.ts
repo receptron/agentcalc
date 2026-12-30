@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
+import { logBetaShiftRatio } from "../../src/engine/functions/beta-shift-ratio-math.ts";
 
 // The first term's logarithm is a sum of parts as large as itself, so its rounding is a few ulps of that magnitude;
 // each later term adds a few roundings of a product.
@@ -14,24 +15,53 @@ const EXACT_SUM_AGREEMENT = 1e-11;
 // A sum of subnormal terms is held to a few units of the smallest double, the grid it rounds on.
 const SUBNORMAL_UNITS = 8;
 const agreement = (reference: number): number => Math.max(EXACT_SUM_AGREEMENT * reference, SUBNORMAL_UNITS * Number.MIN_VALUE);
+// The mirrored route returns 1 minus a sum near 1, so a small answer keeps the sum's absolute rounding, a few ulps of 1.
+const MIRRORED_ABSOLUTE_AGREEMENT = 1e-13;
+// The shift ratio's error is a few ulps of its largest part; on these rows that part is no larger than the answer or 1.
+const SHIFT_RATIO_ULPS = 4;
 
 interface ExactSumCase {
   formula: string;
   expected: number[];
+  absolute?: boolean;
 }
+
+const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
 
 const isExactSumCase = (value: unknown): value is ExactSumCase => {
   if (!isObject(value)) return false;
-  const expected: unknown = Reflect.get(value, "expected");
-  return typeof Reflect.get(value, "formula") === "string" && Array.isArray(expected) && expected.every((entry) => typeof entry === "number");
+  const absolute: unknown = Reflect.get(value, "absolute");
+  return typeof Reflect.get(value, "formula") === "string" && isNumberList(Reflect.get(value, "expected")) && (absolute === undefined || absolute === true);
+};
+
+interface ShiftRatioCase {
+  shapes: [number, number, number];
+  expected: number;
+}
+
+const isShiftRatioCase = (value: unknown): value is ShiftRatioCase => {
+  if (!isObject(value)) return false;
+  const shapes: unknown = Reflect.get(value, "shapes");
+  return isNumberList(shapes) && shapes.length === 3 && typeof Reflect.get(value, "expected") === "number";
 };
 
 describe("BAYES.ABTEST's exact sum against mpmath", () => {
-  referenceCases("bayes-exact-sum-reference.json", isExactSumCase).forEach(({ formula, expected: [expected] }) => {
+  referenceCases("bayes-exact-sum-reference.json", isExactSumCase).forEach(({ formula, expected: [expected], absolute }) => {
     it(formula, () => {
       const [found] = spilledBeside(formula, [[0]]).flat();
       const reference = expected ?? Number.NaN;
-      assert.ok(typeof found === "number" && Math.abs(found - reference) <= agreement(reference), `${String(found)} vs ${reference}`);
+      const tolerance = absolute ? MIRRORED_ABSOLUTE_AGREEMENT : agreement(reference);
+      assert.ok(typeof found === "number" && Math.abs(found - reference) <= tolerance, `${String(found)} vs ${reference}`);
+    });
+  });
+});
+
+describe("logBetaShiftRatio against four loggammas in mpmath", () => {
+  referenceCases("beta-shift-ratio-reference.json", isShiftRatioCase).forEach(({ shapes: [q, p, r], expected }) => {
+    it(`ln[B(${q}, ${p} + ${r}) / B(${q}, ${p})]`, () => {
+      const found = logBetaShiftRatio(q, p, r);
+      const tolerance = SHIFT_RATIO_ULPS * Number.EPSILON * Math.max(1, Math.abs(expected));
+      assert.ok(Math.abs(found - expected) <= tolerance, `${found} vs ${expected}`);
     });
   });
 });

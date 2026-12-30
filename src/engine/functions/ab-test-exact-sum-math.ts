@@ -6,7 +6,7 @@
  */
 
 import type { BetaShape } from "./beta-quadrature-math";
-import { logBetaShiftRatio } from "./beta-shift-ratio-math";
+import { logBetaShiftRatio, quotientOverSum } from "./beta-shift-ratio-math";
 
 // Each step multiplies a term by at most the largest double, so a first term below e^(−LOG_RANGE · αB) leaves every
 // term, and their sum, below the smallest double; past it the first term's power of 2 is finite and its exponential exact.
@@ -35,11 +35,12 @@ function fromLog(logTerm: number): ScaledTerm {
   return normalized({ mantissa: Math.exp(logTerm - exponent * Math.LN2), exponent });
 }
 
-/** The ratio of term i + 1 to term i as its two factors, the first as 1/(1 + (βA + βB)/(αA + i)) so no sum of shapes
- *  overflows, each applied to the mantissa in turn so the product stays finite. */
+/** The ratio of term i + 1 to term i as (αA + i)/(1 + i) times (βB + i)/(αA + βA + βB + i), the second at most 1 and
+ *  formed without the sum of shapes overflowing, applied to half the mantissa so the product stays finite. */
 function nextTerm(term: ScaledTerm, a: BetaShape, b: BetaShape, i: number): ScaledTerm {
-  const shrink = 1 / (1 + (a.beta + b.beta) / (a.alpha + i));
-  return normalized({ mantissa: ((term.mantissa * shrink) / (1 + i)) * (b.beta + i), exponent: term.exponent });
+  const rise = (a.alpha + i) / (1 + i);
+  const share = quotientOverSum(b.beta + i, a.alpha + i, a.beta + b.beta);
+  return normalized({ mantissa: (term.mantissa / 2) * rise * share, exponent: term.exponent + 1 });
 }
 
 /** The sum and the term held at the larger power of 2, the smaller rounded once onto it. */
