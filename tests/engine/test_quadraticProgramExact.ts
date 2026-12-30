@@ -500,11 +500,39 @@ describe("a vertex its rows fix through an ill-conditioned system (#1001)", () =
     assert.deepEqual(feasibilityFaults(constraintRows(roundedVertex), slack), []);
     assert.ok(answerFaults(roundedVertex, slack, GENERATED_CHECKS).some((fault) => fault.startsWith("objective")));
   });
+});
 
+describe("the generated checks' moved reference (#1001)", () => {
   it("moves a row only within its own terms' rounding, not the feasibility allowance's", () => {
     // The third row's own terms at x are smaller than Σ|a_k| × max|x_j|, and this slack falls between the two.
     const between = vertexWithRowAt(2, -22 * 2 ** -46);
     assert.ok(answerFaults(roundedVertex, between, GENERATED_CHECKS).some((fault) => fault.startsWith("objective")));
+  });
+
+  it("still holds x to the original rows after a move", () => {
+    // This miss past the first row is within its own terms' rounding but past the feasibility allowance.
+    const past = vertexWithRowAt(0, 26 * 2 ** -46);
+    const faults = answerFaults(roundedVertex, past, GENERATED_CHECKS);
+    assert.equal(faults.length, 1, JSON.stringify(faults));
+    assert.ok(faults[0]?.startsWith("row 0 "), JSON.stringify(faults));
+  });
+
+  it("still holds x to the moved optimum along a direction no active row fixes (QUADPROG_SEED=136, first program)", () => {
+    const line: QuadraticProgramSpec = {
+      q: [
+        [25, 15],
+        [15, 10],
+      ],
+      c: [-1, -3],
+      inequalities: none,
+      equalities: { coefficients: [[4, 5]], rhs: [11] },
+      bounds: [
+        { lower: -3, upper: 0 },
+        { lower: 1, upper: 5 },
+      ],
+    };
+    const faults = answerFaults(line, [-1 + 2 ** -50, 3], GENERATED_CHECKS).map((fault) => fault.split(" ")[0]);
+    assert.deepEqual(faults, ["(Q·x)0", "(Q·x)1", "objective"]);
   });
 
   it("still holds Q·x to the moved optimum", () => {
