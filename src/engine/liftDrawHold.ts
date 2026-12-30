@@ -4,7 +4,8 @@
  * value, so the catcher reads those calls as the same calls bound by LET do (`LET(h,RANDARRAY(1),IFERROR(h/0,A1))`): a
  * drawing one drawn once, and none read again by the rewritten call's own lift.
  * PERMITTED only where the catcher has its two arguments, the lift read every call operand of the call, no value was
- * handed by a decision, at least one read drew, and every operand read is a call standing within one of the two arguments
+ * handed by a decision, at least one read drew, and every operand read is a call standing within one of the two arguments,
+ * that argument writing no range operator outside its calls (LET reads a range of a held value element by element), and
  * that is a value LET already holds (`LET.VALUE(n)`), or answers a value by its grammar (valueGrammar.ts) and is one
  * `keepsOperand` permits; at least one drawing one stands short of its whole argument (kept alone by
  * computedRangeReads.ts). Anything else is read as before. Pure: the registry is read for which names are built in.
@@ -14,6 +15,7 @@ import type { ArrayOperand } from "./arrayExpression";
 import { argumentStarts } from "./argumentStarts";
 import { keepsOperand, keptKey } from "./computedRangeReads";
 import { parseFunctionArgs } from "./expressionText";
+import { formulaTokens, isOther } from "./formulaTokens";
 import { isHeldValueCall } from "./functions/let-lambda";
 import { isPublicBuiltIn } from "./registry";
 import { answersValueByGrammar } from "./valueGrammar";
@@ -49,8 +51,9 @@ interface ArgumentSpan {
 export function heldLiftDraws(name: string, call: string, operands: readonly ArrayOperand[], reads: readonly LiftRead[]): HeldLiftDraw[] {
   const calls = operands.filter(({ kind }) => kind === "call").length;
   if (!CATCHERS.has(name) || !reads.some(({ drew }) => drew) || reads.length !== calls || reads.some(({ handed }) => handed)) return [];
-  const spans = catcherArguments(call);
-  if (spans === null) return [];
+  const written = catcherArguments(call);
+  if (written === null) return [];
+  const spans = written.filter((span) => !writesRange(span, operands));
   const held = reads.map((read) => ({ read, operand: operands[read.place] }));
   const permitted = held.every(({ read, operand }) => operand !== undefined && isHeldOperand(operand, read, spans));
   const short = held.some(({ read, operand }) => read.drew && operand !== undefined && spans.some((span) => isPartOf(operand, span)));
@@ -64,6 +67,15 @@ const isHeldOperand = (operand: ArrayOperand, read: LiftRead, spans: readonly Ar
   operand.text === read.text &&
   spans.some((span) => operand.start >= span.start && operand.end <= span.end) &&
   (isHeldValueCall(operand.text) || (answersValueByGrammar(operand.text, isPublicBuiltIn) && keepsOperand(operand.text)));
+
+/** Whether `span` writes a range operator outside the call operands standing in it. */
+function writesRange(span: ArgumentSpan, operands: readonly ArrayOperand[]): boolean {
+  const inside = operands.filter(({ kind, start, end }) => kind === "call" && start >= span.start && end <= span.end);
+  const blanked = [...inside]
+    .sort((left, right) => right.start - left.start)
+    .reduce((text, { start, end }) => text.slice(0, start - span.start) + "0" + text.slice(end - span.start), span.text);
+  return formulaTokens(blanked).some((token) => isOther(token, ":"));
+}
 
 /** Whether `operand` stands within `span`, short of the whole argument. */
 const isPartOf = (operand: ArrayOperand, span: ArgumentSpan): boolean =>

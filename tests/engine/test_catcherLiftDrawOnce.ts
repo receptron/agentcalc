@@ -49,6 +49,12 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
       assert.deepEqual(lifted.answer, bound.answer, formula);
     }));
 
+  it("reads as before a catcher whose argument holding the draw writes a range", () => {
+    assert.deepEqual(drawn("=IFERROR(RANDARRAY(1):A3,5)"), { answer: 5, draws: 2 });
+    assert.deepEqual(drawn("=IFNA({#N/A}:RANDARRAY(1),RANDBETWEEN(1,9))"), { answer: "#VALUE!", draws: 1 });
+    assert.deepEqual(drawn("=IFNA(RANDARRAY(1):A1,0)"), { answer: "#VALUE!", draws: 2 });
+  });
+
   it("leaves ROWS reading again a catcher whose fallback is no reference", () => {
     assert.deepEqual(drawn("=ROWS(IFERROR(RANDARRAY(1)/0,5))"), { answer: 1, draws: 2 });
     assert.deepEqual(drawn("=ROWS(IFERROR(RANDARRAY(1)/0,A1))"), { answer: 1, draws: 1 });
@@ -56,21 +62,24 @@ describe("a catcher lifted over a drawing call inside its first argument", () =>
 });
 
 const OPERANDS = ["RANDARRAY(1)", "RANDARRAY(1,1,1,9,TRUE)", REDUCE_DRAW, "SORT(RANDARRAY(1))", "RANDARRAY(0)"];
-const FIRSTS = ["X/0", "X*2", "-X", "( X )/0", 'X&""', "X*NA()", "RAND()+X/0", "X>0.5", "X:A3", "X/A2"];
+const FIRSTS = ["X/0", "X*2", "-X", "( X )/0", 'X&""', "X*NA()", "RAND()+X/0", "X>0.5", "X/A2"];
+const CATCHERS = ["IFERROR", "IFNA"];
 const FALLBACKS = ["A1", "5", "RAND()", "A1:A2", "", "RANDARRAY(1)", "RANDARRAY(1)*2"];
 const WRAPS = ["@", "SUM(@:A3)", "SUM(A1:@)", "TYPE(@)", "@+0", "IFERROR(@,9)"];
 const VALUE_WRAPS = new Set(["@", "@+0", "IFERROR(@,9)"]);
 type Drawn = ReturnType<typeof drawn>;
 
-/** Runs `check` on each catcher of the grid in each of `wraps`, as lifted over its operand and as the operand bound by LET. */
+/** Runs `check` on each IFERROR and IFNA of the grid in each of `wraps`, as lifted over its operand and as the operand bound by LET. */
 function eachCatcher(wraps: readonly string[], check: (wrap: string, lifted: Drawn, bound: Drawn, formula: string) => void): void {
-  OPERANDS.forEach((operand) =>
-    FIRSTS.forEach((first) =>
-      FALLBACKS.forEach((fallback) =>
-        wraps.forEach((wrap) => {
-          const call = (written: string): string => wrap.replace("@", `IFERROR(${first.replace("X", written)},${fallback})`);
-          check(wrap, drawn(`=${call(operand)}`), drawn(`=LET(h,${operand},${call("h")})`), call(operand));
-        }),
+  CATCHERS.forEach((catcher) =>
+    OPERANDS.forEach((operand) =>
+      FIRSTS.forEach((first) =>
+        FALLBACKS.forEach((fallback) =>
+          wraps.forEach((wrap) => {
+            const call = (written: string): string => wrap.replace("@", `${catcher}(${first.replace("X", written)},${fallback})`);
+            check(wrap, drawn(`=${call(operand)}`), drawn(`=LET(h,${operand},${call("h")})`), call(operand));
+          }),
+        ),
       ),
     ),
   );
@@ -159,6 +168,14 @@ describe("heldLiftDraws holding", () => {
     assert.equal(heldFor("IFERROR(1/0,RANDARRAY(1)*2)", "RANDARRAY(1)").length, 1);
   });
 
+  it("holds beside a range written only in a string, in the other argument, or inside another held call", () => {
+    assert.equal(heldFor('IFERROR(RANDARRAY(1)&"a:b",A1)', "RANDARRAY(1)").length, 1);
+    assert.equal(heldFor("IFERROR(RANDARRAY(1)/0,A1:A2)", "RANDARRAY(1)").length, 1);
+    const call = "IFERROR(RANDARRAY(1)/ABS(SUM(A1:A2)),5)";
+    const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, "ABS(SUM(A1:A2))")];
+    assert.equal(heldLiftDraws("IFERROR", call, operands, [readOf("RANDARRAY(1)"), readOf("ABS(SUM(A1:A2))", 1, false)]).length, 2);
+  });
+
   it("holds every drawing operand, a whole argument too, once one stands short of its argument", () => {
     const call = "IFERROR(RANDARRAY(1)/0,RANDARRAY(1))";
     const operands = [operandIn(call, "RANDARRAY(1)"), operandIn(call, "RANDARRAY(1)", call.indexOf(","))];
@@ -202,6 +219,9 @@ describe("heldLiftDraws refusing", () => {
       ["IF(RANDARRAY(1)>0.5,1,2)", "RANDARRAY(1)", "IF"],
       ["SUM(RANDARRAY(1)/0,A1)", "RANDARRAY(1)", "SUM"],
       ["IFERROR(RANDARRAY(1)/0,A1", "RANDARRAY(1)"],
+      ["IFERROR(RANDARRAY(1):A3,5)", "RANDARRAY(1)"],
+      ["IFNA({#N/A}:RANDARRAY(1),5)", "RANDARRAY(1)", "IFNA"],
+      ["IFERROR(( RANDARRAY(1) ):S!A1,5)", "RANDARRAY(1)"],
       ["", "RANDARRAY(1)"],
     ];
     refused.forEach(([call, text, name]) => assert.deepEqual(heldFor(call, text, name), [], call));

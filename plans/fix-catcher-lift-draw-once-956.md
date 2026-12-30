@@ -20,7 +20,8 @@ Stated as what is permitted (liftDrawHold.ts `heldLiftDraws`, pure); anything el
 - The call is IFERROR or IFNA with its two arguments.
 - The lift read every call operand of the call one cell, with no failure, and no operand's value was handed by a
   decision; at least one read drew.
-- Every operand read is a call standing within one of the two arguments that is either a value LET already holds
+- Every operand read is a call standing within one of the two arguments, that argument writing no range operator `:`
+  outside its calls (tokens, so a colon in a string or inside a call does not count), that is either a value LET already holds
   (`LET.VALUE(n)`) or answers a value by its grammar (valueGrammar.ts, so no reference call, LET or LAMBDA) and is one
   `keepsOperand` permits (no chart, no Database or workbook function); at least one drawing one stands short of its whole argument
   (a whole argument alone is the keeper's case).
@@ -39,6 +40,8 @@ it (a one-cell array kept as one where shape is asked for), the operand's place,
 
 ## Left out
 
+- A range written in the argument holding the draw (`RANDARRAY(1):A3`, `{#N/A}:RANDARRAY(1)`) reads as before: LET reads a
+  range of a held value element by element, which the rewritten call does not.
 - A catcher read again by its reader (ISREF, COUNT, SUM over the catcher, #896) still draws once per reading; each
   reading now draws one fewer.
 - A whole drawing argument with no other drawing operand is left to the keeper, as before.
@@ -49,6 +52,8 @@ it (a one-cell array kept as one where shape is asked for), the operand's place,
 - `tests/engine/test_catcherLiftDrawOnce.ts`: the issue's rows; a generated grid of catchers, drawing operands, first
   arguments, fallbacks and wrappers whose draws equal the LET-bound form's (and answers too where neither shape nor a
   range is asked); the order of two draws against the two-binding LET form; a workbook-function or chart sibling read as
-  before; `heldLiftDraws` in both directions.
+  before; IFNA as well as IFERROR in the grid; ROWS pinned apart (its own second reading); a decision's handoff and the
+  read-ahead carry followed through the probe and keeper wrapper (test_liftFailureReadOnce.ts); `heldLiftDraws` in both
+  directions.
 - Differential against main over a generated corpus (the generator crosses catcher, operand, first argument, fallback
   and wrapper): every changed formula draws fewer than on main, every unchanged one answers and draws as on main.
