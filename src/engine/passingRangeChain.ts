@@ -14,6 +14,8 @@ import { wholeChainAwaitingCall, type RangeOperand } from "./rangeOperands";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { parseFunctionArgs } from "./expressionText";
+import { rangeOperatorsBesideCallsAt } from "./chosenRangeChainReaders";
+import { blankedLiterals } from "./percentOperator";
 
 /** Whether a call written as a chain operand passes a reference by its text. */
 export type PassesByText = (call: string) => boolean;
@@ -23,7 +25,10 @@ const CATCHER_ARGUMENTS = 2;
 const RANGE_OPERATOR = ":";
 // A longer chain resolves to no one reference here, and read as a table loses its blank cells: it reads as on main.
 const CHAIN_OPERANDS = 2;
-const OPERAND_CHARACTER = /[\w$!.:'"]/;
+const FORMULA_MARK = /^\s*=/;
+const NAME_BEFORE = /[\w.]\s*$/;
+const OPENERS = "({";
+const CLOSERS = ")}";
 
 const tokensOf = (text: string): FormulaToken[] => formulaTokens(text, SPREADSHEET_ERRORS);
 
@@ -71,13 +76,47 @@ export function passedRange(answer: string, passes: PassesByText, resolve: (text
   return isSoleReference(resolved) ? resolved : null;
 }
 
-/** Whether `answer`, as the evaluator hands it on, is written so in `cellFormula`, the cell's own formula as written,
- *  case aside (the evaluator writes a logical in lower case; a permitted end holds no other text but a quoted cell):
- *  an operand the evaluator rewrote (`+A3`, a LET name inlined) or spaced otherwise is not, and a permitted formula
- *  writes only one range operator beside a call. */
+/** Whether `answer`, as the evaluator hands it on, is the whole argument `cellFormula` (the cell's own formula as
+ *  written) writes around its one range operator beside a call, outer brackets aside and case aside (the evaluator
+ *  writes a logical in lower case; a permitted end holds no other text but a quoted cell): an operand the evaluator
+ *  rewrote (`+A3`, a LET name inlined), a sign or space before it, or a formula with no or several such operators is
+ *  not. */
 export function writesChainAsRead(answer: string, cellFormula: string): boolean {
-  const chain = stripOuterParens(answer.trim()).trim().toUpperCase();
-  const pieces = cellFormula.toUpperCase().split(chain);
-  // `A1:IF(TRUE,A3)` inside `BA1:IF(TRUE,A3)` or `S!A1:…` is another chain.
-  return chain !== "" && pieces.slice(1).some((after, at) => !OPERAND_CHARACTER.test(pieces[at]?.at(-1) ?? "") && !OPERAND_CHARACTER.test(after[0] ?? ""));
+  const [at, ...others] = rangeOperatorsBesideCallsAt(cellFormula);
+  if (at === undefined || others.length > 0) return false;
+  const written = argumentAround(cellFormula, blankedLiterals(cellFormula), at).replace(FORMULA_MARK, "");
+  return wholeChain(written).toUpperCase() === wholeChain(answer).toUpperCase();
+}
+
+const wholeChain = (text: string): string => stripOuterParens(text.trim()).trim();
+
+/** The text of the argument of `written` (`blanked` its literal-blanked text) holding the position `at`, from the
+ *  comma or call bracket before it to the comma or bracket after it; a bracket that only groups is part of it. */
+function argumentAround(written: string, blanked: string, at: number): string {
+  const start = edgeBefore(blanked, at);
+  const opensGroup = blanked[start] === "(" && !NAME_BEFORE.test(blanked.slice(0, start));
+  if (opensGroup) return argumentAround(written, blanked, start);
+  return written.slice(start + 1, edgeAfter(blanked, at));
+}
+
+/** Where the unmatched `(`, `{` or `,` before `at` stands; -1 at the formula's start. */
+function edgeBefore(blanked: string, at: number): number {
+  const depth = { value: 0 };
+  const positions = Array.from({ length: at }, (_, offset) => at - 1 - offset);
+  return positions.find((position) => isEdge(blanked[position] ?? "", depth, CLOSERS, OPENERS)) ?? -1;
+}
+
+/** Where the unmatched `)`, `}` or `,` from `at` on stands; the formula's length at its end. */
+function edgeAfter(blanked: string, at: number): number {
+  const depth = { value: 0 };
+  const positions = Array.from({ length: blanked.length - at }, (_, offset) => at + offset);
+  return positions.find((position) => isEdge(blanked[position] ?? "", depth, OPENERS, CLOSERS)) ?? blanked.length;
+}
+
+/** Whether `char`, met walking away from a position, ends the argument holding it: a comma or a bracket `leaving`
+ *  closes at depth 0; a bracket `entering` deepens the walk. */
+function isEdge(char: string, depth: { value: number }, entering: string, leaving: string): boolean {
+  if (entering.includes(char)) depth.value += 1;
+  else if (leaving.includes(char)) depth.value -= 1;
+  return depth.value < 0 || (char === "," && depth.value === 0);
 }

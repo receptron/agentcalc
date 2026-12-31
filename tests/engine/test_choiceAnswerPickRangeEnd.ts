@@ -51,6 +51,7 @@ describe("a chosen range ending at a pick or a plain reference call", () => {
       ["=XOR(IF(TRUE,A1:IFERROR(A3,0),1))", "=XOR(IF(TRUE,A1:A3,1))"],
       ["=SUM(IF(TRUE,A1:IF(TRUE,A3,IF(A4,A1,A4)),1))", "=SUM(IF(TRUE,A1:A3,1))"],
       ["=SUM(IF(TRUE,a1:if(true,a3),1))", "=SUM(IF(TRUE,A1:A3,1))"],
+      ["=SUM(IF(TRUE,(A1:IF(TRUE,A3)),1))", "=SUM(IF(TRUE,(A1:A3),1))"],
     ]);
   });
 
@@ -110,6 +111,10 @@ describe("a chosen range ending at a pick or a reference call left as on main", 
       ['=SUM(IF(TRUE,A1:INDIRECT(+"A3"),1))', "#VALUE!"],
       ["=SUM(LET(XFE1,A3,IF(TRUE,A1:IF(TRUE,XFE1),1)))", "#VALUE!"],
       ['=SUM(LET(x,"A"&3,IF(TRUE,A1:INDIRECT(x),1)))', "#VALUE!"],
+      ['=SUM(IF(TRUE,A1:IF(TRUE,+A3),"Comment (A1:IF(TRUE,A3))"))', "#VALUE!"],
+      ["=SUM(IF(TRUE,+IF(TRUE,A3):A1,1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,+A1:IF(TRUE,A3),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,+(A1:IF(TRUE,A3)),1))", "#VALUE!"],
     ]);
   });
 

@@ -137,24 +137,34 @@ describe("a chain not written as it is read", () => {
 });
 
 describe("writesChainAsRead", () => {
-  it("finds the chain written so in the cell's formula, references in any case, outer brackets aside", () => {
+  it("finds the chain as the whole argument the formula writes around its one range beside a call", () => {
     [
-      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3),1))"],
+      ["A1:IF(true,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3),1))"],
       ["(A1:IF(TRUE,A3))", "=SUM(IF(TRUE,(A1:IF(TRUE,A3)),1))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,((A1:IF(TRUE,A3))),1))"],
       ["A1:INDEX(A1:A3,3)", "=sum(if(true,a1:INDEX(a1:a3,3),1))"],
-    ].forEach(([answer = "", formula = ""]) => assert.equal(writesChainAsRead(answer, formula), true, answer));
+      ["IF(TRUE,A3):A1", "=MAX(IF(TRUE,IF(TRUE,A3):A1,1))"],
+      ['A1:INDIRECT("A3")', '=SUM(CHOOSE(1,A1:INDIRECT("A3"),{1,2}))'],
+      ["A1:IF(TRUE,A3)", "A1:IF(TRUE,A3)"],
+    ].forEach(([answer = "", formula = ""]) => assert.equal(writesChainAsRead(answer, formula), true, formula));
   });
 
-  it("declines a chain the evaluator rewrote or spaced otherwise", () => {
+  it("declines a chain the evaluator rewrote, signed, spaced, or found in a text or beside another such range", () => {
     [
       ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,+A3),1))"],
       ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,@A3),1))"],
       ["A1:IF(TRUE,A3)", "=SUM(LET(XFE1,A3,IF(TRUE,A1:IF(TRUE,XFE1),1)))"],
       ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1 : IF(TRUE,A3),1))"],
-      ["A1:IF(TRUE,A3)", ""],
+      ["A1:IF(TRUE,A3)", '=SUM(IF(TRUE,A1:IF(TRUE,+A3),"Comment (A1:IF(TRUE,A3))"))'],
+      ["IF(TRUE,A3):A1", "=SUM(IF(TRUE,+IF(TRUE,A3):A1,1))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,+A1:IF(TRUE,A3),1))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,+(A1:IF(TRUE,A3)),1))"],
       ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,BA1:IF(TRUE,A3),1))"],
       ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,S!A1:IF(TRUE,A3),1))"],
       ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3):A2,1))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3),1),A1:IF(TRUE,A3))"],
+      ["A1:IF(TRUE,A3)", "=SUM(A1:A3)"],
+      ["A1:IF(TRUE,A3)", ""],
     ].forEach(([answer = "", formula = ""]) => assert.equal(writesChainAsRead(answer, formula), false, formula));
   });
 });
