@@ -168,21 +168,17 @@ const passesLines = (references: WholeReference[], bounded: string, permits: Pas
 
 const NO_LINES: ReadonlyMap<string, string> = new Map();
 
-/** Each passed line of `references` as bounded to the data, upper-cased, and written out to the grid; none where a line's
- *  sheet is missing, two lines bound to one text (`D!A:A` and `D!1:1` over one cell), or a line's bounded text is written
- *  in `bounded` anywhere it is not passed, so no other reference widens. */
+/** The one line `references` passes, as bounded to the data, upper-cased, and written out to the grid; none where a
+ *  formula passes more than one (a reading that lifts a call out of a choice passes it unwidened, so two lines would
+ *  no longer pair), its sheet is missing, or its bounded text is written in `bounded` anywhere it is not passed. */
 function passedLinesOf(references: WholeReference[], extents: (SheetExtent | null)[], bounded: string): ReadonlyMap<string, string> {
-  const size = commonSizeOf(references, extents);
-  if (references.some(({ passed }, index) => passed && (extents[index] ?? null) === null)) return NO_LINES;
-  const pairs = references
-    .filter(({ passed }) => passed)
-    .map((reference): [string, string] => [boundedReference(reference, size).toUpperCase(), boundedReference(reference, GRID_SIZE)]);
-  const lines = new Map(pairs);
-  const written = operandCounts(bounded);
-  const passedCounts = countsOf(pairs.map(([key]) => key));
-  const alone = pairs.every(([key, grid]) => lines.get(key) === grid);
-  const writtenOnce = [...passedCounts].every(([key, count]) => written.get(key) === count);
-  return alone && writtenOnce && everyPassingCallPasses(bounded, lines) ? lines : NO_LINES;
+  const passedAt = references.flatMap(({ passed }, index) => (passed ? [index] : []));
+  const at = passedAt.length === 1 ? (passedAt[0] ?? -1) : -1;
+  const reference = references[at];
+  if (reference === undefined || (extents[at] ?? null) === null) return NO_LINES;
+  const key = boundedReference(reference, commonSizeOf(references, extents)).toUpperCase();
+  const lines = new Map([[key, boundedReference(reference, GRID_SIZE)]]);
+  return operandCounts(bounded).get(key) === 1 && everyPassingCallPasses(bounded, lines) ? lines : NO_LINES;
 }
 
 const PASSING_CALL = /(?<![\w.$])(?:LET|IFERROR|IFNA)\(/gi;

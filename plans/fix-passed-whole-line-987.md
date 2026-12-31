@@ -25,11 +25,12 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
   the call has passed it (`passedThrough`, `PassingReader.widened`, the cell's lines on `EvaluatorContext.passedLines`).
   A call that passes nothing (a plain LET whose line holds an error, a catcher whose fallback does) is read over the
   bounded text, so its answer is main's (`=SUM(LET(x,1:1,x):A1)` with A1 `=NA()` answers `#N/A`). No line is reported
-  where its bounded text is written anywhere it is not passed, its sheet is missing, two lines bound to one text
-  (`D!A:A` and `D!1:1` over one cell), or the formula holds a LET, IFERROR or IFNA other than one holding no call and writing a
+  where its bounded text is written anywhere it is not passed, its sheet is missing, the formula passes more than one
+  line (a reading that lifts a call out of an array choice, `IF({TRUE},LET(x,1:1,x):B1,0)`, passes its line unwidened,
+  so two lines would no longer pair; this also covers two lines bound to one text), or the formula holds a LET, IFERROR or IFNA other than one holding no call and writing a
   passed line (the evaluator rewrites what such a call holds before passing it: a LET's bindings substituted,
   `B1:TAKE(B3,1)` read as `B1:B3`, so a rewrite could spell a passed line); and a line widens only where the call that
-  passed it writes it. Narrowed after rounds 9 and 10.
+  passed it writes it. Narrowed after rounds 9, 10 and 11.
 - Only where every other whole reference of the formula is read from the grid's size too (passed so, or read for its
   size as `ROWS(C:C)` is): a line bounded to the data beside one spanning the grid would no longer pair with it
   (`SUMPRODUCT(LET(x,B:B,x):B3,C:C)`), so such a formula is bounded as on main.

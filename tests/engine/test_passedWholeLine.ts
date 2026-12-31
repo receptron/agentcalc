@@ -117,16 +117,15 @@ describe(`a whole line passed beside a range operator (seed ${baseSeed})`, () =>
     );
   });
 
-  it("passes every whole line a formula passes, beside a whole line read for its size", () => {
-    const formulas = [
-      "=ROWS(LET(x,B:B,x):B3)+ROWS(IFNA(A2,C:C):B3)",
-      "=ROWS(LET(x,B:B,x):LET(y,C:C,y))",
-      "=COLUMNS(LET(x,1:1,x):LET(y,3:3,y))",
-      "=COLUMNS(LET(x,1:1,x):B1)+ROWS(B:B)",
-      "=COLUMNS(LET(x,Data!1:2,x):Data!A1)",
-      "=ROWS(IFNA(A2,Data!B:B):Data!B2)",
-    ];
-    assert.deepEqual(answers(formulas), [2 * 1048576, 1048576, 16384, 16384 + 1048576, 16384, 1048576]);
+  it("passes a whole line beside a whole line read for its size, and on another sheet", () => {
+    const formulas = ["=COLUMNS(LET(x,1:1,x):B1)+ROWS(B:B)", "=COLUMNS(LET(x,Data!1:2,x):Data!A1)", "=ROWS(IFNA(A2,Data!B:B):Data!B2)"];
+    assert.deepEqual(answers(formulas), [16384 + 1048576, 16384, 1048576]);
+  });
+
+  it("is read as on main, bounded to the sheet's data, where a formula passes two lines", () => {
+    const formulas = ["=ROWS(LET(x,B:B,x):B3)+ROWS(IFNA(A2,C:C):B3)", "=ROWS(LET(x,B:B,x):LET(y,C:C,y))", "=COLUMNS(LET(x,1:1,x):LET(y,3:3,y))"];
+    const [rows, columns] = [SHEET.length + formulas.length, Math.max(...SHEET.map((row) => row.length))];
+    assert.deepEqual(answers(formulas), [2 * rows, rows, columns]);
   });
 
   it("answers the issue's cases", () => {
@@ -169,7 +168,7 @@ describe("a whole line passed where the formula is not permitted", () => {
       '=COLUMNS(LET(x,1:1,x):B1)+0*LEN("\\")',
       "=COLUMNS(LET(x,1:1,x):B1)+0*IF(FALSE,3:3%,0)",
       "=COLUMNS(LET(x,1:1,x):B1)+0*IF(FALSE,INDIRECT(B1),0)",
-      "=COLUMNS(LET(x,1:1,x):B1)+IFERROR(\u017FUM(B1),0)",
+      "=COLUMNS(LET(x,1:1,x):B1)+0*IF(FALSE,\u017FUM(B1),0)",
       "=COLUMNS(LET(\u{20BB7},1:1,\u{20BB7}):B1)",
       `=COLUMNS(LET(x,1:1,x):B1)${"+0".repeat(EXCEL_FORMULA_LENGTH)}`,
     ];
@@ -230,6 +229,18 @@ describe("a passed whole line over one cell of data", () => {
 });
 
 describe("a passed whole line beside another LET or line", () => {
+  it("is read as on main where a choice lifts a call passing one of two lines", () => {
+    const rows = [[1, 2, 3, 4].map((v) => ({ v })), [5, 6, 7, 8].map((v) => ({ v })), [{ v: "=NA()" }]];
+    const choices = ["IF({TRUE},LET(x,1:1,x):B1,0)", "IF({TRUE},IFNA(A3,1:1):B1,0)", "CHOOSE({1},LET(x,1:1,x):B1)", "SWITCH({1},1,LET(x,1:1,x):B1)"];
+    const formulas = choices.map((choice) => `=SUMPRODUCT(${choice},LET(y,2:2,y):B2)`);
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...rows, ...formulas.map((v) => [{ v }])] }]);
+    assert.ok(sheet, "the sheet is calculated");
+    assert.deepEqual(
+      formulas.map((_, at) => cellAt(sheet.data, rows.length + at, 0)),
+      formulas.map(() => 70),
+    );
+  });
+
   // Written in A3, inside the data, so the line bounded to it is B1:B3, which the name y with B1 spells too.
   const answerInData = (formula: string): CellValue => {
     const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [SHEET[0] ?? [], SHEET[1] ?? [], [{ v: formula }, { v: 5 }]] }]);
@@ -249,10 +260,8 @@ describe("a passed whole line beside another LET or line", () => {
   it("is read as on main where a catcher holds a call the evaluator rewrites, or a LET passes no line", () => {
     const skipped = "=IF(FALSE,ROWS(LET(x,B:B,x):B3),ROWS(";
     const sliced = ["IFERROR(A2,B1:TAKE(B3,1))", "IFNA(A2,B1:DROP(B3,0))"].map((call) => answerInData(`${skipped}${call}:B3))`));
-    assert.deepEqual(
-      [...sliced, answerInData("=ROWS(LET(x,B:B,x):B3)+LET(y,B1,y)"), answerInData("=ROWS(LET(x,B:B,x):B3)+ROWS(LET(y,B1:B2,y))")],
-      [3, 3, 4, 5],
-    );
+    const siblings = ["LET(y,B1,y)", "ROWS(LET(y,B1:B2,y))", "IFERROR(A1,B1)", "IFNA(A1,B1)"].map((call) => answerInData(`=ROWS(LET(x,B:B,x):B3)+${call}`));
+    assert.deepEqual([...sliced, ...siblings], [3, 3, 4, 5, 4, 4]);
   });
 
   it("is read as on main where two lines bound to the data read alike", () => {
@@ -294,15 +303,10 @@ describe("boundWithPassedLines", () => {
   const bound = (formula: string) => boundWithPassedLines(formula, EXTENT, passedLinesFor(formula));
 
   it("bounds the formula as main does, and tells each passed line as bounded and as written out to the grid", () => {
-    const formula = "ROWS(LET(x,B:B,x):B3)+COLUMNS(IFNA(A2,Data!1:2):B3)";
+    const formula = "COLUMNS(IFNA(A2,Data!1:2):B3)";
     assert.equal(bound(formula).text, boundWholeReferences(formula, EXTENT));
-    assert.deepEqual(
-      [...bound(formula).passedLines],
-      [
-        ["B1:B14", "B1:B1048576"],
-        ["DATA!A1:C2", "Data!A1:XFD2"],
-      ],
-    );
+    assert.deepEqual([...bound(formula).passedLines], [["DATA!A1:C2", "Data!A1:XFD2"]]);
+    assert.deepEqual([...bound(`ROWS(LET(x,B:B,x):B3)+${formula}`).passedLines], []);
   });
 
   it("passes no line whose bounded text is written anywhere it is not passed, or whose sheet is missing", () => {
