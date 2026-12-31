@@ -19,6 +19,9 @@ Two questions, each answered in one place:
 
 - "Is this a LAMBDA?" is `writtenLambda` (the shape, whatever the parameters are named). The choice readers use it, so
   an invalid LAMBDA is a callable choice; calling it writes the direct call, which is `#NAME?` as `=LAMBDA(rc,1)(3)` is.
+  `isCallableText` (functionValues.ts) is that question for a choice, shared by `choosesCallables` and the drawn-decision
+  reader (`decisionReader.namesFunction`), so a choice holding one is held, or not, as one holding a valid LAMBDA is.
+  `isFunctionValueText` stays valid-only for the information functions.
 - "Does LET accept this binding?" is `isAcceptedLetBinding` (nameBinding.ts): a valid name, bound to no LAMBDA with an
   invalid parameter. `let-lambda.ts`, `letDrawsHeld.ts` and `unionCalls.ts` all ask it, so the probe refuses exactly
   the LETs LET refuses and draws nothing for them.

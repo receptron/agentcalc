@@ -348,6 +348,10 @@ export function isBareFunctionName(text: string, isFunctionName: IsFunctionName)
 export const isFunctionValueText = (text: string, isFunctionName: IsFunctionName): boolean =>
   isBareFunctionName(text, isFunctionName) || parseLambda(stripOuterParens(text)) !== null;
 
+/** Whether `text` is a function value or a LAMBDA whose parameter is no valid name, whose call is #NAME? when chosen. */
+export const isCallableText = (text: string, isFunctionName: IsFunctionName): boolean =>
+  isFunctionValueText(text, isFunctionName) || writtenLambda(stripOuterParens(text)) !== null;
+
 /** Whether `text` is a cell on Excel's grid (`A1`, `$B$2`, `LOG10`): a reference, though a function may have its name. */
 const isGridCell = (text: string): boolean => CELL_ONLY.test(text) && isOnExcelGrid(text);
 
@@ -449,11 +453,9 @@ function handedChoices(text: string, isFunctionName: IsFunctionName): string[] |
 }
 
 /** Whether `text` is nothing but a call of IF or CHOOSE with a function among its choices, the rest ones a call can
- *  be handed to (`IF(c, ABS, SUM)`, `IF(c, ABS, 5)`); a cell among plain values is no function. A LAMBDA whose parameter
- *  is no valid name counts, as its call is #NAME? when chosen. */
+ *  be handed to (`IF(c, ABS, SUM)`, `IF(c, ABS, 5)`); a cell among plain values is no function. */
 export function choosesCallables(text: string, isFunctionName: IsFunctionName): boolean {
-  const isFunction = (choice: string): boolean => isFunctionValueText(choice, isFunctionName) || writtenLambda(stripOuterParens(choice)) !== null;
-  return handedChoices(text, isFunctionName)?.some(isFunction) ?? false;
+  return handedChoices(text, isFunctionName)?.some((choice) => isCallableText(choice, isFunctionName)) ?? false;
 }
 
 /** Whether a bracketed text that is called loses its brackets: a name, a LAMBDA, or IF/CHOOSE of functions. */

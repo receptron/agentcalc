@@ -61,20 +61,26 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
     );
   });
 
-  it("is bound or handed on uncalled, its decider drawn once, as its valid twin is", () => {
+  it("is bound, held or handed on uncalled as its valid twin is, answer and draws", () => {
     const uncalled = (invalid: string, other: string): string[] => [
       `=LET(d,RAND(),f,IF(RAND()<0.5,${other},${invalid}),(A1,B1))`,
       `=LET(d,RAND(),f,IF(RAND()>0.5,${other},${invalid}),d)`,
       `=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,${other},${invalid}))`,
       `=AGGREGATE(9,6,IF(RAND()<0.5,${other},${invalid}),RAND())`,
+      `=IF(FALSE,${invalid},AGGREGATE)(9,6,RAND(),IF(RAND()<0.5,${other},${invalid}))`,
+      `=ROWS(IF(RAND()>0.5,${other},${invalid}))`,
     ];
-    // A cell beside a LAMBDA in AGGREGATE's choice is read apart from the twin rule, the same on main.
-    const others = OTHER_CHOICES.filter((choice) => choice !== "A1");
     INVALID_AND_TWIN.forEach(([invalid, twin]) =>
-      others.forEach((other) =>
+      OTHER_CHOICES.forEach((other) =>
         uncalled(invalid, other).forEach((formula) => assert.deepEqual(drawn(formula), drawn(formula.replaceAll(invalid, twin)), formula)),
       ),
     );
+  });
+
+  it("has its choice's decider drawn once where LET or AGGREGATE holds it", () => {
+    assert.deepEqual(drawn("=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,1,LAMBDA(rc,1)))"), { answer: 0.3, draws: 2 });
+    assert.deepEqual(drawn("=LET(d,RAND(),f,IF(RAND()<0.5,LAMBDA(q,q*2),LAMBDA(rc,1)),(A1,B1))"), { answer: "#VALUE!", draws: 2 });
+    assert.deepEqual(drawn("=IF(FALSE,LAMBDA(rc,1),AGGREGATE)(9,6,RAND(),IF(RAND()<0.5,1,LAMBDA(rc,1)))"), { answer: 0.3, draws: 2 });
   });
 });
 
