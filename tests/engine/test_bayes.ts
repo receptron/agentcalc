@@ -333,7 +333,6 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
   it("answers as before where an arm is too narrow for a double to place", () => {
     const before: readonly (readonly [string, number])[] = [
       ["1E22,2E22,1E22,2E22", 0.5000012943332185],
-      ["1E40,2E40,1E40,2E40", 0],
       ["1,2,1E22,2E22,0.5,0.5", 0.5000000000000002],
       ["1E22,2E22,1,2,0.5,0.5", 0.5000010547911424],
       ["1E20,2E20,1E8,2E8", 0.5000000627214639],

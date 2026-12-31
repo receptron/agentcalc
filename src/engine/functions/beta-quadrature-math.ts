@@ -161,7 +161,7 @@ export const PLACED_SPACINGS = 2 ** 20;
 export const placedSpacings = (shape: BetaShape): number => logitSpreadOf(shape) / (Number.EPSILON * Math.max(Math.abs(logitCentreOf(shape)), 1));
 
 /** How many doubles' spacings a shape's spread spans in x about its mean: x is placed to ε·x. */
-const placedSpacingsInX = (shape: BetaShape): number => spreadOf(shape) / (meanOf(shape) * Number.EPSILON);
+export const placedSpacingsInX = (shape: BetaShape): number => spreadOf(shape) / (meanOf(shape) * Number.EPSILON);
 
 /** Whether a smooth shape's spread in x spans enough doubles' spacings to be placed there. g reads a point through
  *  its logarithms, which carry ε·|ln x|, so a small mean places its spread by that factor less. */

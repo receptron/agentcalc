@@ -124,6 +124,30 @@ describe("BAYES.ABTEST where no double can place an arm", () => {
   });
 });
 
+describe("BAYES.ABTEST at large counts where no double holds A", () => {
+  // No double lies within these A's spread in x, and their logit spread is too narrow to place: B's distribution at A's
+  // outermost spreads brackets P(B > A), which equal arms leave wide open.
+  it("answers #NUM! for equal arms no double holds, beside a huge prior α or not", () => {
+    ["1E40,2E40,1E40,2E40", "1E300,2E300,1E300,2E300", "0,1E20,0,1E20,1E300,1", "0,1E40,0,1E40,1E100,1", "0,1E87,0,1E87,1E300,1"].forEach((arms) =>
+      assert.equal(answers(`=BAYES.ABTEST(${arms})`)[0], "#NUM!", arms),
+    );
+  });
+  // B's distribution falls by about 1E-8 of itself across A's outermost spreads, near 5E-311: past the tolerance there too.
+  it("answers #NUM! where B's distribution changes across A past the tolerance, below the smallest normal too", () => {
+    assert.equal(answers("=BAYES.ABTEST(1E40,2E40,1000000,2054000)")[0], "#NUM!");
+  });
+  // The logit centres lie 1E-7 or about 0.1 apart, against logit spreads of at most 1E-10: B's distribution is 0 or 1 at both
+  // of A's outermost spreads.
+  it("picks the winner between arms no double holds, either way round", () => {
+    [
+      ["0,1E20,0,1.0000001E20,1E300,1", 0],
+      ["0,1.0000001E20,0,1E20,1E300,1", 1],
+      ["1E40,2E40,1E40,2.1E40", 0],
+      ["1E40,2.1E40,1E40,2E40", 1],
+    ].forEach(([arms, expected]) => assert.equal(answers(`=BAYES.ABTEST(${String(arms)})`)[0], expected, String(arms)));
+  });
+});
+
 describe("the product's breaks below the ceiling", () => {
   const tinyBetaA = { alpha: 1e9, beta: 1e-97 };
   it("places them where B's centre lies below A's and the ceiling cuts A's bound", () => {

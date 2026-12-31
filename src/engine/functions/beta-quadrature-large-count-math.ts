@@ -5,7 +5,8 @@
  * of a shape below 1 nor the cusp of one just above it, and decays exponentially. Larger shapes are
  * integrated over x while the density's spread there spans enough doubles to be resolved, or more than over t and
  * enough to be placed, and over t past that, with the density near the mean taken by Stirling's form so large shapes
- * do not cancel; over t, an arm too narrow for a double to place is integrated as before. g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
+ * do not cancel; over t, an arm too narrow for a double to place is integrated as before, but for P(pB > pA) one no double
+ * holds over x either is bracketed (`bracketedUpperTail`). g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
  * below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
  */
 
@@ -28,6 +29,7 @@ import {
   pastCeiling,
   PLACED_SPACINGS,
   placedSpacings,
+  placedSpacingsInX,
   pointAtLogit,
   pointAtX,
   SMOOTH_SHAPE,
@@ -105,7 +107,31 @@ export const overBeta = (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
 /** P(pB > pA) = ∫ A's density · P(pB > x): only here is the integrand the densities' product deep in both tails, so
  *  only here are the product peak's breaks and `tailProductBreaks` added. A loss or a distribution weights A's bulk, and the extra pieces
  *  only split their tolerance. */
-export const overBetaUpperTail = (a: BetaShape, b: BetaShape): number => liftedOverBeta(a, b, (point) => upperTailAt(point, b), 0, true);
+export const overBetaUpperTail = (a: BetaShape, b: BetaShape): number =>
+  isUnheld(a) ? bracketedUpperTail(a, b) : liftedOverBeta(a, b, (point) => upperTailAt(point, b), 0, true);
+
+// A spread in x narrower than a double's spacing at the mean leaves no double inside it: every node reads 0 or a spike.
+const HELD_SPACINGS = 1;
+// ln α − ln β, and a point read at a logit, each round to within this many ε of |ln α| + |ln β|.
+const CENTRE_ROUNDINGS = 8;
+
+/** Whether no double holds A's mass over x while its logit spread is too narrow to place (`PLACED_SPACINGS`). */
+const isUnheld = (a: BetaShape): boolean => spreadOf(a) > 0 && placedSpacingsInX(a) < HELD_SPACINGS && placedSpacings(a) < PLACED_SPACINGS;
+
+/** Logits below and above all but a negligible part of A's mass: its outermost spreads, widened past the rounding of
+ *  its centre and of a point read there, so they hold the mass however those round. */
+function outerLogits(a: BetaShape): number[] {
+  const spreads = aroundLogit(a);
+  const margin = CENTRE_ROUNDINGS * Number.EPSILON * (Math.abs(Math.log(a.alpha)) + Math.abs(Math.log(a.beta)));
+  return [Math.min(...spreads) - margin, Math.max(...spreads) + margin];
+}
+
+/** P(pB > pA) for an unheld A: P(pB > x) falls with x, so its values at A's outer logits bracket the answer. Their mean
+ *  where they agree to the quadrature's relative tolerance; else NaN, as no point can place A. */
+function bracketedUpperTail(a: BetaShape, b: BetaShape): number {
+  const [upper = Number.NaN, lower = Number.NaN] = outerLogits(a).map((t) => upperTailAt(pointAtLogit(t), b));
+  return upper - lower <= RELATIVE_TOLERANCE * upper ? (upper + lower) / 2 : Number.NaN;
+}
 
 /** Arms whose means lie within this many of their summed spreads keep the product's peak among their own breaks. */
 const APART_SPREADS = 3;
