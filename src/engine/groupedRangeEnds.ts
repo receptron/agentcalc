@@ -4,10 +4,11 @@
  * range chain have run, so the overlap never extends the range. Reading the written form again lets it, as Excel
  * reads the group: a reference the `:` extends (`A2:A4`). Permitted only for a cell formula, as written in the sheet,
  * that is one reference expression, or one plain reader (`SUM`, `ROWS` and the like) touching its bracket whose every
- * argument is one: A1-style cells, `$`, `:`, spaces and grouping brackets alone (no number, call, union or bracket
- * touching a `)` before it, and so no whole row or column); holding a group beside `:` whose inside is an intersection
- * (operands spaced apart) and no such group inside another (the read unbrackets no range end inside a group beside
- * `:`); and only where no read writes an error and a third read changes nothing, else the first read stands.
+ * argument is one: A1-style cells joined by `:` and spaces and grouped by brackets, well formed (no number, call,
+ * union, whole row or column, empty bracket, dangling `:` or bracket touching a `)` before it); holding a group beside
+ * `:` whose inside is an intersection (operands spaced apart) and no such group inside another (the read unbrackets no
+ * range end inside a group beside `:`); and only where no read writes an error and a third read changes nothing, else
+ * the first read stands.
  * Pure: whether a name is a function's, and which functions are the plain readers, are injected.
  */
 
@@ -15,10 +16,11 @@ import { isGridCellWord } from "./excelGrid";
 
 const FORMULA_MARK = /^=/;
 const READER_CALL = /^([A-Za-z][A-Za-z0-9]*)\((.*)\)$/;
-const REFERENCE_CHARACTERS = /^[A-Za-z0-9$:() ]*$/;
-const WORD = /[A-Za-z0-9$]+/g;
-// A word or a `)` touching a `(`: a call, or an invocation (`(A1)(A2)`); spaced apart they intersect a group.
-const CALLED = /[\w$)]\(/;
+const CELL_WORD = /^[A-Za-z0-9$]+/;
+const PADDING = /^ */;
+const RANGE_COLON = /^ *: */;
+// Spaces parting two operands: not before a `:` (a range's) or a `)` (a bracket's padding).
+const INTERSECTING_SPACES = /^ +(?=[^ :)])/;
 const OPENS_AFTER_RANGE = /:\s*\($/;
 const RANGE_AFTER = /^\s*:/;
 const NAME_BEFORE = /[\w$]$/;
@@ -70,11 +72,41 @@ function referenceExpressions(body: string, readers: ReadonlySet<string>): strin
   return readers.has(name.toUpperCase()) ? topLevelArguments(inside) : null;
 }
 
-/** Whether `text` is a reference expression alone: A1-style cells no function is named as, `$`, `:`, spaces and
- *  grouping brackets, with no call or invocation. */
+type IsCell = (word: string) => boolean;
+
+const afterPadding = (text: string, at: number): number => at + (PADDING.exec(text.slice(at))?.[0].length ?? 0);
+
+/** Where the cell or bracketed reference expression starting at `at` of `text` ends; null where none starts there. */
+function operandEnd(text: string, at: number, isCell: IsCell): number | null {
+  if (text[at] === "(") {
+    const inner = intersectionEnd(text, afterPadding(text, at + 1), isCell);
+    const close = inner === null ? null : afterPadding(text, inner);
+    return close !== null && text[close] === ")" ? close + 1 : null;
+  }
+  const word = CELL_WORD.exec(text.slice(at))?.[0];
+  return word !== undefined && isCell(word) ? at + word.length : null;
+}
+
+/** Where the operands joined by `:` starting at `at` end; null where an operand is missing or malformed. */
+function rangeEnd(text: string, at: number, isCell: IsCell): number | null {
+  const end = operandEnd(text, at, isCell);
+  const colon = end === null ? null : RANGE_COLON.exec(text.slice(end));
+  return end === null || colon === null ? end : rangeEnd(text, end + colon[0].length, isCell);
+}
+
+/** Where the ranges parted by spaces starting at `at` end; null where a range is missing or malformed. */
+function intersectionEnd(text: string, at: number, isCell: IsCell): number | null {
+  const end = rangeEnd(text, at, isCell);
+  const spaces = end === null ? null : INTERSECTING_SPACES.exec(text.slice(end));
+  return end === null || spaces === null ? end : intersectionEnd(text, end + spaces[0].length, isCell);
+}
+
+/** Whether `text` is one well-formed reference expression: A1-style cells no function is named as, joined by `:` and
+ *  spaces, grouped by brackets, padded by spaces; no number, call, union, empty bracket or dangling `:`. */
 function isReferenceExpression(text: string, isFunctionName: (name: string) => boolean): boolean {
-  if (text.trim() === "" || !REFERENCE_CHARACTERS.test(text) || CALLED.test(text)) return false;
-  return [...text.matchAll(WORD)].every(([word]) => isGridCellWord(word) && !isFunctionName(word.toUpperCase()));
+  const isCell: IsCell = (word) => isGridCellWord(word) && !isFunctionName(word.toUpperCase());
+  const end = intersectionEnd(text, afterPadding(text, 0), isCell);
+  return end !== null && afterPadding(text, end) === text.length;
 }
 
 /** Whether the inside of a group is an intersection: operands parted by a space. */

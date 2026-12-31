@@ -22,8 +22,8 @@ formula, as written in the sheet, with names and tables writing nothing into it 
 - one reference expression, or one plain reader (`SUM`, `ROWS`, `COLUMNS`, `COUNT`, `COUNTA`, `AVERAGE`, `MIN`, `MAX`,
   `PRODUCT`, `plainDecision.ts` `READERS`, injected) around the whole formula, its name touching its bracket, whose
   every argument (split at commas outside brackets) is one;
-- a reference expression is A1-style cells no function is named as, `$`, `:`, spaces and grouping brackets alone: no
-  operator, text, sheet, array, `@`, `#`, line break, number, logical, name, whole row or column, union, call, or
+- a reference expression is A1-style cells no function is named as, joined by `:` and spaces and grouped by brackets,
+  read by a small grammar so it is well formed (no empty bracket, dangling `:`): no operator, text, sheet, array, `@`, `#`, line break, number, logical, name, whole row or column, union, call, or
   bracket touching a `)` before it (an invocation, `(A1)(A2)`). Any call inside is refused because the read does not
   unbracket a grouped range end inside a call used as a range operand, a choosing call in the chain is resolved later
   against the written formula, and a scalar (`SUM(A1)`, `(1)`) intersected with the extended range reads otherwise

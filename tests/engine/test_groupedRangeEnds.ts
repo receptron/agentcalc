@@ -76,6 +76,14 @@ describe("mayReadGroupedRangeEndsAgain: the shapes it refuses", () => {
       "=SUM((A2:A5 A1:B3):A4))",
       "=SUM(((A2:A5 A1:B3):A4)",
       "=SUM((A2:A5 A1:B3):A4) SUM(A1)",
+      "=ROWS((A2:A5 A1:B3):A4 ())",
+      "=SUM((A2:A5 A1:B3):A4,A1:)",
+      "=SUM(:(A2:A5 A1:B3):A4)",
+      "=SUM((A2:A5 A1:B3):A4 :)",
+      "=SUM((A2:A5 A1:B3)::A4)",
+      "=SUM((A2:A5 A1:B3):A4 ( ))",
+      "=SUM((A2:A5 A1:B3):A4 A1A2)",
+      "=(A2:A5 A1:B3,:(A2:A5 A1:B3)",
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });
 
