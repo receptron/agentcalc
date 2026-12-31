@@ -4,6 +4,9 @@
  */
 import { enterCellFormula } from "./drawingOffsetBase";
 import { isPermittedOffsetFormula } from "./permittedOffsetFormula";
+import { keepsCellOneCellTable, keptCellValue } from "./oneCellLiftFormula";
+import { isFormulaError } from "./formulaError";
+import { oneCellLiftCount } from "./oneCellLifts";
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
 import type { CellValue, FormulaValue, RowHiding, SourceCell, SpreadsheetCell } from "./types";
 import { scalarOf } from "./cellArray";
@@ -63,6 +66,12 @@ interface EvaluationSources {
 export interface CellAnswer {
   readonly value: FormulaValue;
   readonly refusal: string | null;
+}
+
+interface FormulaReading {
+  readonly standing: string;
+  readonly found: { refusal: string | null };
+  readonly context: EvaluatorContext & { readonly keepsOneCellTable: boolean };
 }
 
 /** How a formula of the opened sheet `sources` describes is evaluated. */
@@ -192,10 +201,10 @@ export function sheetEvaluation(sources: EvaluationSources) {
     ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
   ];
 
-  /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
-   *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
-   *  fitted to its range, so its own shape is never refused. */
-  const evaluateAnswer = (answered: string | BoundFormula, anchor: CellCoordinates, fitsRange = false, writtenSource: string | null = null): CellAnswer => {
+  /** How a cell formula is read: the text evaluated, its context, and the refusal its table's spill records. Its
+   *  passed lines are pushed last, for evaluateAnswer to take off. An array formula's answer (`fitsRange`) is fitted
+   *  to its range, so its own shape is never refused. */
+  const formulaReading = (answered: string | BoundFormula, anchor: CellCoordinates, fitsRange: boolean, writtenSource: string | null): FormulaReading => {
     const { text: formula, passedLines } = typeof answered === "string" ? { text: answered, passedLines: NO_PASSED_LINES_OF_CELL } : answered;
     const found: { refusal: string | null } = { refusal: null };
     const refusesTable = (shape: TableShape): boolean => {
@@ -209,16 +218,29 @@ export function sheetEvaluation(sources: EvaluationSources) {
     // Both the written source and the formula as evaluated must permit it, so no rewrite ahead changes what was permitted;
     // the cell's calculation ends it (cellFormulaDepth).
     enterCellFormula(writtenSource !== null && isPermittedOffsetFormula(writtenSource) && isPermittedOffsetFormula(standing));
+    const keepsOneCellTable = keepsCellOneCellTable(writtenSource, standing);
     // Every reading while this cell calculates sees its passed lines, and a cell it reads sees its own.
     passedLinesOfCells.push(passedLines);
+    const rootFormula = writtenSource === null ? undefined : standing;
+    return { standing, found, context: { ...evaluationContext(), refusesTable, rootEvaluation: evaluateAtRoot, rootFormula, keepsOneCellTable } };
+  };
+
+  /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided before building it
+   *  (see EvaluatorContext.refusesTable). Read keeping a one-cell table where oneCellLiftFormula.ts permits it; where
+   *  that read lifted over a one-cell array and failed or answered an error, read again as before. Both reads are
+   *  made in this frame, not a helper's, so a chain of cells holds no more frames per cell. */
+  const evaluateAnswer = (answered: string | BoundFormula, anchor: CellCoordinates, fitsRange = false, writtenSource: string | null = null): CellAnswer => {
+    const { standing, found, context } = formulaReading(answered, anchor, fitsRange, writtenSource);
     try {
-      const value = evaluateFormulaFn(standing, {
-        ...evaluationContext(),
-        refusesTable,
-        rootEvaluation: evaluateAtRoot,
-        rootFormula: writtenSource === null ? undefined : standing,
-      });
-      return { value, refusal: found.refusal };
+      const liftsBefore = oneCellLiftCount();
+      try {
+        const kept = keptCellValue(evaluateFormulaFn(standing, context), context.keepsOneCellTable && oneCellLiftCount() !== liftsBefore);
+        if (kept !== undefined) return { value: kept, refusal: found.refusal };
+      } catch (failure) {
+        if (!context.keepsOneCellTable || !isFormulaError(failure) || oneCellLiftCount() === liftsBefore) throw failure;
+      }
+      found.refusal = null;
+      return { value: evaluateFormulaFn(standing, { ...context, keepsOneCellTable: false }), refusal: found.refusal };
     } finally {
       passedLinesOfCells.pop();
     }

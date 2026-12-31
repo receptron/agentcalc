@@ -3,6 +3,7 @@
  * replaced by its element there.
  */
 
+import { noteOneCellLift } from "./oneCellLifts";
 import { byElements } from "./elementCalls";
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
@@ -272,7 +273,9 @@ export function evaluateCallOverArrays(
   noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
-  if (hasRange || !isSingle || keepsOneCell(tables, context)) return evaluateOverTables(call, operands, tables, context, answersBlank);
+  const liftsOneCell = !hasRange && isSingle && keepsOneCell(tables, context);
+  if (liftsOneCell) noteOneCellLift();
+  if (hasRange || !isSingle || liftsOneCell) return evaluateOverTables(call, operands, tables, context, answersBlank);
   if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return BLANK_ELEMENT;
   if (keep !== undefined) keepEachOneCell(operands, tables, handed, keep);
   return null;
