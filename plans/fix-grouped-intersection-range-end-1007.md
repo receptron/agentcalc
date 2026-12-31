@@ -23,13 +23,13 @@ formula, as written in the sheet, with names and tables writing nothing into it 
   `PRODUCT`, `plainDecision.ts` `READERS`, injected) around the whole formula, its name touching its bracket, whose
   every argument (split at commas outside brackets) is one;
 - a reference expression is A1-style cells no function is named as, joined by `:` and spaces and grouped by brackets,
-  read by a small grammar so it is well formed (no empty bracket, dangling `:`): no operator, text, sheet, array, `@`, `#`, line break, number, logical, name, whole row or column, union, call, or
+  read token by token by a small grammar, so it is well formed and its stack use does not grow with the text (no empty bracket, dangling `:`): no operator, text, sheet, array, `@`, `#`, line break, number, logical, name, whole row or column, union, call, or
   bracket touching a `)` before it (an invocation, `(A1)(A2)`). Any call inside is refused because the read does not
   unbracket a grouped range end inside a call used as a range operand, a choosing call in the chain is resolved later
   against the written formula, and a scalar (`SUM(A1)`, `(1)`) intersected with the extended range reads otherwise
   than Excel's; a union beside the extended range reads otherwise than Excel's too;
-- no longer than `LONGEST_PERMITTED_BODY`: the grammar recurses once per operand and bracket, so a longer body is
-  refused before it is read rather than risk the stack (a long written intersection keeps its answer);
+- no longer than `LONGEST_PERMITTED_BODY`: the check for a group inside a group compares every pair, so a longer body
+  is refused before it is read (a long written intersection keeps its answer);
 - holding a bracket that only groups, beside `:`, whose inside is an intersection of references: operands parted by a
   space (a space beside `:` or inside the bracket's padding parts nothing);
 - with no such bracket beside `:` inside another (`((A2:A5 A1:B3):A4 A1:A5):A6`): the read does not unbracket a range
@@ -42,7 +42,8 @@ Anything else reads as before, the first read alone.
 ## Shared code
 
 `groupsBesideRange` moves from `endIntersections.ts` to `groupedRangeEnds.ts` and returns the pairs it finds;
-`endIntersections.ts` refuses where any is found, as before. `isGridCellWord` moves to `excelGrid.ts`, used by both.
+`endIntersections.ts` refuses where any is found, as before. It looks only at the characters beside each bracket, so
+it stays linear without the early exit the boolean form had. `isGridCellWord` moves to `excelGrid.ts`, used by both.
 The permit `mayWriteEndIntersections` was compared old against new over generated formulas with no difference.
 
 ## Tests

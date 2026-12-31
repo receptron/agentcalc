@@ -15,17 +15,17 @@
 import { isGridCellWord } from "./excelGrid";
 
 const FORMULA_MARK = /^=/;
-// The grammar recurses once per operand and bracket; past this length the permit refuses rather than risk the stack.
+// Past this length the permit refuses unread: its check for groups inside groups compares every pair.
 const LONGEST_PERMITTED_BODY = 1024;
 const READER_CALL = /^([A-Za-z][A-Za-z0-9]*)\((.*)\)$/;
-const CELL_WORD = /^[A-Za-z0-9$]+/;
-const PADDING = /^ */;
-const RANGE_COLON = /^ *: */;
-// Spaces parting two operands: not before a `:` (a range's) or a `)` (a bracket's padding).
-const INTERSECTING_SPACES = /^ +(?=[^ :)])/;
-const OPENS_AFTER_RANGE = /:\s*\($/;
-const RANGE_AFTER = /^\s*:/;
-const NAME_BEFORE = /[\w$]$/;
+const REFERENCE_TOKENS = /[A-Za-z0-9$]+| +|[():]|[^A-Za-z0-9$ ():]/g;
+const CELL_WORD = /^[A-Za-z0-9$]+$/;
+const SPACES = /^ +$/;
+const SPACE = /\s/;
+const NAME_CHARACTER = /[\w$]/;
+const RANGE_COLON = ":";
+const BACKWARD = -1;
+const FORWARD = 1;
 const ARGUMENT_SEPARATOR = ",";
 const INTERSECTION_SPACE = " ";
 // Spaces that part no operands: beside a range's `:` (closed by the read) and inside a bracket's padding.
@@ -39,16 +39,28 @@ export interface PermittedFunctions {
   readers: ReadonlySet<string>;
 }
 
+/** The first index from `from`, stepping by `step`, that holds no space (\s). */
+function pastSpaces(body: string, from: number, step: number): number {
+  let at = from;
+  while (at >= 0 && at < body.length && SPACE.test(body.charAt(at))) at += step;
+  return at;
+}
+
+/** Whether the pair of brackets at `open` and `close` stands beside a range's `:`, before or after it. */
+const standsBesideRange = (body: string, open: number, close: number): boolean =>
+  (body.charAt(open) === "(" && body.charAt(pastSpaces(body, open - 1, BACKWARD)) === RANGE_COLON) ||
+  body.charAt(pastSpaces(body, close + 1, FORWARD)) === RANGE_COLON;
+
 /** Each pair of brackets in `body` that only groups (no name right before its `(`) and stands beside `:`, by its `(`
  *  and `)`, inner pairs first. */
 export function groupsBesideRange(body: string): [number, number][] {
   const opened: number[] = [];
-  return [...body].flatMap((char, at): [number, number][] => {
+  return body.split("").flatMap((char, at): [number, number][] => {
     if (char === "(") opened.push(at);
     if (char !== ")") return [];
     const open = opened.pop() ?? 0;
-    const groups = !NAME_BEFORE.test(body.slice(0, open));
-    return groups && (OPENS_AFTER_RANGE.test(body.slice(0, open + 1)) || RANGE_AFTER.test(body.slice(at + 1))) ? [[open, at]] : [];
+    const groups = !NAME_CHARACTER.test(body.charAt(open - 1));
+    return groups && standsBesideRange(body, open, at) ? [[open, at]] : [];
   });
 }
 
@@ -74,41 +86,30 @@ function referenceExpressions(body: string, readers: ReadonlySet<string>): strin
   return readers.has(name.toUpperCase()) ? topLevelArguments(inside) : null;
 }
 
-type IsCell = (word: string) => boolean;
-
-const afterPadding = (text: string, at: number): number => at + (PADDING.exec(text.slice(at))?.[0].length ?? 0);
-
-/** Where the cell or bracketed reference expression starting at `at` of `text` ends; null where none starts there. */
-function operandEnd(text: string, at: number, isCell: IsCell): number | null {
-  if (text[at] === "(") {
-    const inner = intersectionEnd(text, afterPadding(text, at + 1), isCell);
-    const close = inner === null ? null : afterPadding(text, inner);
-    return close !== null && text[close] === ")" ? close + 1 : null;
-  }
-  const word = CELL_WORD.exec(text.slice(at))?.[0];
-  return word !== undefined && isCell(word) ? at + word.length : null;
+/** How far a reference expression has been read: brackets still open, and whether an operand ends the text so far. */
+interface ReadState {
+  open: number;
+  afterOperand: boolean;
 }
 
-/** Where the operands joined by `:` starting at `at` end; null where an operand is missing or malformed. */
-function rangeEnd(text: string, at: number, isCell: IsCell): number | null {
-  const end = operandEnd(text, at, isCell);
-  const colon = end === null ? null : RANGE_COLON.exec(text.slice(end));
-  return end === null || colon === null ? end : rangeEnd(text, end + colon[0].length, isCell);
-}
-
-/** Where the ranges parted by spaces starting at `at` end; null where a range is missing or malformed. */
-function intersectionEnd(text: string, at: number, isCell: IsCell): number | null {
-  const end = rangeEnd(text, at, isCell);
-  const spaces = end === null ? null : INTERSECTING_SPACES.exec(text.slice(end));
-  return end === null || spaces === null ? end : intersectionEnd(text, end + spaces[0].length, isCell);
+/** The state after `token`, with `next` the token after it; null where the expression is malformed there. */
+function afterToken(state: ReadState, token: string, next: string, isCell: (word: string) => boolean): ReadState | null {
+  if (SPACES.test(token)) return !state.afterOperand || (next !== "(" && !CELL_WORD.test(next)) ? state : { ...state, afterOperand: false };
+  if (token === "(") return state.afterOperand ? null : { open: state.open + 1, afterOperand: false };
+  if (token === ")") return state.afterOperand && state.open > 0 ? { open: state.open - 1, afterOperand: true } : null;
+  if (token === RANGE_COLON) return state.afterOperand ? { ...state, afterOperand: false } : null;
+  return !state.afterOperand && CELL_WORD.test(token) && isCell(token) ? { ...state, afterOperand: true } : null;
 }
 
 /** Whether `text` is one well-formed reference expression: A1-style cells no function is named as, joined by `:` and
- *  spaces, grouped by brackets, padded by spaces; no number, call, union, empty bracket or dangling `:`. */
+ *  spaces, grouped by brackets, padded by spaces; no number, call, union, empty bracket or dangling `:`. Read token by
+ *  token, so its stack use does not grow with the text. */
 function isReferenceExpression(text: string, isFunctionName: (name: string) => boolean): boolean {
-  const isCell: IsCell = (word) => isGridCellWord(word) && !isFunctionName(word.toUpperCase());
-  const end = intersectionEnd(text, afterPadding(text, 0), isCell);
-  return end !== null && afterPadding(text, end) === text.length;
+  const isCell = (word: string): boolean => isGridCellWord(word) && !isFunctionName(word.toUpperCase());
+  const tokens = text.match(REFERENCE_TOKENS) ?? [];
+  const start: ReadState | null = { open: 0, afterOperand: false };
+  const end = tokens.reduce<ReadState | null>((state, token, at) => state && afterToken(state, token, tokens[at + 1] ?? "", isCell), start);
+  return end !== null && end.open === 0 && end.afterOperand;
 }
 
 /** Whether the inside of a group is an intersection: operands parted by a space. */
