@@ -5,28 +5,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import type { CellArray, CellValue } from "../../src/engine/types.ts";
+import { withScriptedFunction } from "./scriptedDraws.ts";
+import { ONE_TO_FOUR, filledCells, rowsBelowColumn } from "./columnBelow.ts";
 
 const FIRST: CellArray = [[0.1, 0.9]];
 const SECOND: CellArray = [[0.9, 0.1]];
 
 /** Everything `formula` below A1:A4 holding 1 to 4 spills, RANDARRAY answering `tables` in turn, and how many it answered. */
 function drawnBelow(formula: string, tables: readonly CellArray[]): { answer: CellValue[][]; draws: number } {
-  const randArray = functionRegistry.get("RANDARRAY");
-  assert.ok(randArray);
-  const queue = [...tables];
-  const drawn = { count: 0 };
-  const scripted: FunctionDefinition = { ...randArray, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
-  functionRegistry.register(scripted);
-  try {
-    const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: formula }]];
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-    const rows = sheet?.data.slice(data.length - 1) ?? [];
-    return { answer: rows.map((row) => row.filter((cell) => cell !== null && cell !== "")), draws: drawn.count };
-  } finally {
-    functionRegistry.register(randArray);
-  }
+  return withScriptedFunction("RANDARRAY", tables, () => filledCells(rowsBelowColumn(ONE_TO_FOUR, formula)));
 }
 
 const once = (answer: CellValue[][]): { answer: CellValue[][]; draws: number } => ({ answer, draws: 1 });

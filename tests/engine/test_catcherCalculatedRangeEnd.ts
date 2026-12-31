@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { shown } from "./shownAnswers.ts";
 import { readsCatcherChain, type ChainReading } from "../../src/engine/passingRangeEnd.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { valueBelow } from "./formulaAnswers.ts";
@@ -16,8 +16,6 @@ const SCRIPT = [0.1, 0.7, 0.3];
 // A1 = 1 and A2 = 2 above A3, A4 = 4; the formula is written in A5. A fallback holding a formula is read as before.
 const A3_HOLDINGS: readonly StoredCellValue[] = [7, "", "x"];
 const rowsHolding = (a3: StoredCellValue): StoredCellValue[][] => [[1], [2], [a3], [4]];
-
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
 /** What `formula` answers below `rows` while RAND answers `SCRIPT`, and how many draws it took. */
 const drawn = (formula: string, rows: StoredCellValue[][]): { answer: CellValue; draws: number } =>

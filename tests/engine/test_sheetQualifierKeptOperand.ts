@@ -3,28 +3,16 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { ONE_TO_FOUR, rowsBelowColumn } from "./columnBelow.ts";
 import { keepsOperand } from "../../src/engine/computedRangeReads.ts";
-import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import { withScriptedFunction } from "./scriptedDraws.ts";
 
 const [HIGH, LOW] = [0.9, 0.1];
 
 /** The answer of `formula` on sheet `sheetName` below A1:A4 holding 1 to 4, `name` answering `draws` in turn. */
 function drawnOn(sheetName: string, formula: string, name: string, draws: readonly FormulaValue[]): { answer: CellValue[][]; draws: number } {
-  const drawing = functionRegistry.get(name);
-  assert.ok(drawing);
-  const queue = [...draws];
-  const drawn = { count: 0 };
-  const scripted: FunctionDefinition = { ...drawing, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
-  functionRegistry.register(scripted);
-  try {
-    const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: formula }]];
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: sheetName, data }]);
-    return { answer: sheet?.data.slice(data.length - 1) ?? [], draws: drawn.count };
-  } finally {
-    functionRegistry.register(drawing);
-  }
+  return withScriptedFunction(name, draws, () => rowsBelowColumn(ONE_TO_FOUR, formula, sheetName));
 }
 
 describe("keepsOperand reads a sheet qualifier as a sheet", () => {

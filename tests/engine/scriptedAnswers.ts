@@ -29,3 +29,10 @@ export function assertMeasuredAsOracle([value, draws]: [CellValue, number], [exp
 export function assertFormulaAsOracle(formula: string, oracle: string, script: readonly number[], seed: number): void {
   assertMeasuredAsOracle(measured(formula, script), measured(oracle, script), `seed ${seed}: ${formula}`);
 }
+
+/** What `formula` (no `=`) answers from the engine's own stream, then what it answers while RAND answers `script`, and
+ *  that run's draws. */
+export const measuredBesideOwnStream = (formula: string, script: readonly number[]): [CellValue, CellValue, number] => {
+  const [scripted, draws] = measured(formula, script);
+  return [answer(`=${formula}`), scripted, draws];
+};

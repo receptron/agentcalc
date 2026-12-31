@@ -3,34 +3,20 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { ONE_TO_FOUR, filledCells, rowsBelowColumn } from "./columnBelow.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { withScriptedFunction } from "./scriptedDraws.ts";
 
 const [HIGH, LOW] = [0.9, 0.1];
 
 /** The answer of `formula` below A1:A4 holding 1 to 4, `RAND()` answering `draws` in turn. */
 function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue | undefined; draws: number } {
-  const rand = functionRegistry.get("RAND");
-  assert.ok(rand);
-  const queue = [...draws];
-  const drawn = { count: 0 };
-  const scripted: FunctionDefinition = { ...rand, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
-  functionRegistry.register(scripted);
-  try {
-    const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: formula }]];
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-    return { answer: sheet?.data[data.length - 1]?.[0], draws: drawn.count };
-  } finally {
-    functionRegistry.register(rand);
-  }
+  return withScriptedFunction("RAND", draws, () => rowsBelowColumn(ONE_TO_FOUR, formula)[0]?.[0]);
 }
 
 /** Everything `formula` below A1:A4 holding 1 to 4 spills, row by row. */
 function spilledBelow(formula: string): CellValue[][] {
-  const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: formula }]];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return (sheet?.data.slice(data.length - 1) ?? []).map((row) => row.filter((cell) => cell !== null && cell !== ""));
+  return filledCells(rowsBelowColumn(ONE_TO_FOUR, formula));
 }
 
 const answered = (answer: CellValue, draws: number): { answer: CellValue; draws: number } => ({ answer, draws });

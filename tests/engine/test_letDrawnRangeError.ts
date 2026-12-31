@@ -4,8 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer, engineValues } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
+import { withScriptedDraws, withScriptedFunction } from "./scriptedDraws.ts";
 import { withCountedCalls } from "./countedCalls.ts";
 import { measured as measuredWith } from "./scriptedAnswers.ts";
 
@@ -359,16 +358,8 @@ function counted(name: string, formula: string): [unknown, number] {
 
 /** What `formula` (no `=`) answers while `name` answers `script` in turn, and how many times it was called. */
 function withClock(name: string, script: readonly number[], formula: string): [unknown, number] {
-  const clock = functionRegistry.get(name);
-  assert.ok(clock !== undefined);
-  const queue = [...script];
-  const calls: number[] = [];
-  functionRegistry.register({ ...clock, handler: () => (calls.push(1), queue.shift() ?? 0) });
-  try {
-    return [answer(`=${formula}`), calls.length];
-  } finally {
-    functionRegistry.register(clock);
-  }
+  const scripted = withScriptedFunction(name, script, () => answer(`=${formula}`));
+  return [scripted.answer, scripted.draws];
 }
 
 describe("a LET whose value reads the clock", () => {

@@ -4,26 +4,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import "../../src/engine/index.ts";
-import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { withScriptedFunction } from "./scriptedDraws.ts";
 
 const COLUMN = [[1], [2], [3], [4]];
 const BLANK_PICK = "INDEX(EXPAND({1;2},3,1,),3)";
 
 /** The answer of `formula` below A1:A4 holding 1 to 4, `RAND()` answering `draws` in turn, and how many it answered. */
 function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
-  const rand = functionRegistry.get("RAND");
-  assert.ok(rand);
-  const queue = [...draws];
-  const drawn = { count: 0 };
-  const scripted: FunctionDefinition = { ...rand, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
-  functionRegistry.register(scripted);
-  try {
-    return { answer: valueBelow(COLUMN, formula), draws: drawn.count };
-  } finally {
-    functionRegistry.register(rand);
-  }
+  return withScriptedFunction("RAND", draws, () => valueBelow(COLUMN, formula));
 }
 
 describe("a catcher answering a blank element, read as AGGREGATE's k", () => {

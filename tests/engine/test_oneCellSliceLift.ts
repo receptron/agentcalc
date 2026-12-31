@@ -3,14 +3,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { ONE_TO_FOUR, filledCells, rowsBelowColumn } from "./columnBelow.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 /** Everything `formula` below A1:A4 holding 1 to 4 spills, row by row. */
 function spilledBelow(formula: string): CellValue[][] {
-  const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: formula }]];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return (sheet?.data.slice(data.length - 1) ?? []).map((row) => row.filter((cell) => cell !== null && cell !== ""));
+  return filledCells(rowsBelowColumn(ONE_TO_FOUR, formula));
 }
 
 const SLICES: readonly (readonly [string, string])[] = [

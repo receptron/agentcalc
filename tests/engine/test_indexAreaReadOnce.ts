@@ -3,9 +3,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { ONE_TO_FOUR, rowsBelowColumn } from "./columnBelow.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { withScriptedFunction } from "./scriptedDraws.ts";
 
 const UNION = "(A1:A2,A3:A4)";
 const DRAWN_AREA = "IF(RAND()<0.5,1,2)";
@@ -13,19 +13,7 @@ const [HIGH, LOW] = [0.9, 0.1];
 
 /** The answer of `formula` below A1:A5 holding 1 to 4 and the text "2", `RAND()` answering `draws` in turn. */
 function drawnBelow(formula: string, draws: readonly number[], sheetName = "S"): { answer: CellValue[][]; draws: number } {
-  const rand = functionRegistry.get("RAND");
-  assert.ok(rand);
-  const queue = [...draws];
-  const drawn = { count: 0 };
-  const scripted: FunctionDefinition = { ...rand, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
-  functionRegistry.register(scripted);
-  try {
-    const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: "2" }], [{ v: formula }]];
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: sheetName, data }]);
-    return { answer: sheet?.data.slice(data.length - 1) ?? [], draws: drawn.count };
-  } finally {
-    functionRegistry.register(rand);
-  }
+  return withScriptedFunction("RAND", draws, () => rowsBelowColumn([...ONE_TO_FOUR, "2"], formula, sheetName));
 }
 
 describe("INDEX over a union with an array of positions and an area that draws", () => {

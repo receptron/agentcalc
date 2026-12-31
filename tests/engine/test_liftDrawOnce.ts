@@ -3,25 +3,15 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import type { ArrayOperand } from "../../src/engine/arrayExpression.ts";
 import { heldLiftDraws, type LiftRead } from "../../src/engine/liftDrawHold.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { valueBelow } from "./formulaAnswers.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
+import { drawnBelowGap } from "./shownAnswers.ts";
 
-// A1 = 1, A2 blank, A3 = 3: the formula is written in A4.
-const ROWS: StoredCellValue[][] = [[1], [""], [3]];
 const SCRIPT = [0.3, 0.8, 0.5];
 const REDUCE_DRAW = "REDUCE(1,{1},LAMBDA(a,b,RANDBETWEEN(a,b)))";
 
-/** The answer's error code, or the answer itself. */
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
-
-const drawn = (formula: string): { answer: CellValue; draws: number } => {
-  const { answer, draws } = withScriptedDraws(SCRIPT, () => valueBelow(ROWS, formula));
-  return { answer: shown(answer), draws };
-};
+const drawn = (formula: string): { answer: CellValue; draws: number } => drawnBelowGap(formula, SCRIPT);
 
 describe("a call lifted over a drawing call inside one of its arguments", () => {
   it("draws it once, as the issue's sheet shows and as the LET form does", () => {
