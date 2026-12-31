@@ -169,21 +169,46 @@ const passesLines = (references: WholeReference[], bounded: string, permits: Pas
 const NO_LINES: ReadonlyMap<string, string> = new Map();
 
 /** Each passed line of `references` as bounded to the data, upper-cased, and written out to the grid; none where a line's
- *  sheet is missing or its bounded text is written in `bounded` anywhere it is not passed, so no other reference widens. */
+ *  sheet is missing, two lines bound to one text (`D!A:A` and `D!1:1` over one cell), or a line's bounded text is written
+ *  in `bounded` anywhere it is not passed, so no other reference widens. */
 function passedLinesOf(references: WholeReference[], extents: (SheetExtent | null)[], bounded: string): ReadonlyMap<string, string> {
   const size = commonSizeOf(references, extents);
-  const passed = references.flatMap((reference, index) => (reference.passed ? [{ reference, extent: extents[index] ?? null }] : []));
-  if (passed.some(({ extent }) => extent === null)) return NO_LINES;
-  const lines = new Map(passed.map(({ reference }) => [boundedReference(reference, size).toUpperCase(), boundedReference(reference, GRID_SIZE)]));
-  const passedCount = (key: string): number => passed.filter(({ reference }) => boundedReference(reference, size).toUpperCase() === key).length;
-  return [...lines.keys()].every((key) => operandCount(bounded, key) === passedCount(key)) ? lines : NO_LINES;
+  if (references.some(({ passed }, index) => passed && (extents[index] ?? null) === null)) return NO_LINES;
+  const pairs = references
+    .filter(({ passed }) => passed)
+    .map((reference): [string, string] => [boundedReference(reference, size).toUpperCase(), boundedReference(reference, GRID_SIZE)]);
+  const lines = new Map(pairs);
+  const written = operandCounts(bounded);
+  const passedCounts = countsOf(pairs.map(([key]) => key));
+  const alone = pairs.every(([key, grid]) => lines.get(key) === grid);
+  const writtenOnce = [...passedCounts].every(([key, count]) => written.get(key) === count);
+  return alone && writtenOnce && everyLetPasses(bounded, lines) ? lines : NO_LINES;
 }
 
-/** How many times `reference` stands as an operand of `text`, case aside. */
-const operandCount = (text: string, reference: string): number =>
-  [...text.toUpperCase().matchAll(new RegExp(String.raw`(?<![\w$.!:'])${escapedForRegex(reference)}(?![\w$(:!])`, "g"))].length;
+const LET_CALL = /(?<![\w.$])LET\(/gi;
+const FLAT_LET = /(?<![\w.$])LET\(([^()]*)\)/gi;
 
-const escapedForRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whether every LET of `bounded` holds no call and writes a line of `lines`, as a passing one does: another LET
+ *  substitutes what it binds into the calls within it, so a line spelled alike there would widen. */
+const everyLetPasses = (bounded: string, lines: ReadonlyMap<string, string>): boolean =>
+  [...bounded.matchAll(FLAT_LET)].filter(([, inner = ""]) => [...operandCounts(inner).keys()].some((key) => lines.has(key))).length ===
+  (bounded.match(LET_CALL) ?? []).length;
+
+// A bounded range as an operand, perhaps on a sheet: no part of a longer name, reference or call.
+const BOUNDED_OPERAND = /(?<![\w$.!:'])(?:'(?:[^']|'')+'!|[A-Z_][\w.]*!)?[A-Z]+\d+:[A-Z]+\d+(?![\w$(:!])/gi;
+
+/** How many times each bounded range stands as an operand of `text`, upper-cased. */
+export const operandCounts = (text: string): ReadonlyMap<string, number> => countsOf(text.match(BOUNDED_OPERAND) ?? [], (each) => each.toUpperCase());
+
+/** The whole line `lines` holds for `reference` where `call`, the call that passed it, writes it as an operand. */
+export function widenedLine(lines: ReadonlyMap<string, string> | undefined, reference: string, call: string): string {
+  const key = reference.trim().toUpperCase();
+  const line = lines?.get(key);
+  return line !== undefined && operandCounts(call).has(key) ? line : reference;
+}
+
+const countsOf = (items: readonly string[], keyOf = (each: string): string => each): Map<string, number> =>
+  items.reduce((counts, each) => counts.set(keyOf(each), (counts.get(keyOf(each)) ?? 0) + 1), new Map<string, number>());
 
 /** `parts`, split around literals, with each of `references` in written order bounded by `extents`. */
 function boundedParts(parts: string[], references: WholeReference[], extents: (SheetExtent | null)[]): string {

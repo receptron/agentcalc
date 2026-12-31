@@ -644,7 +644,11 @@ describe(`a reference passed by a generated permitted call beside the range oper
 
 describe("passedThrough over a passed whole line", () => {
   // C3:C4 stands for the whole column C once passed; E8:E9 holds an error, so a catcher passes no fallback there.
-  const widening: PassingReader = { ...STUB_READER, widened: (reference) => ({ "C3:C4": "C1:C1048576", "E8:E9": "E1:E1048576" })[reference] ?? reference };
+  const widening: PassingReader = {
+    ...STUB_READER,
+    passesErrors: false,
+    widened: (reference) => ({ "C3:C4": "C1:C1048576", "E8:E9": "E1:E1048576" })[reference] ?? reference,
+  };
   const evaluate = (): FormulaValue => 0;
 
   it("widens what a call passes only once it has passed it", () => {

@@ -176,8 +176,8 @@ describe("a whole line passed where the formula is not permitted", () => {
     assert.deepEqual(answers(formulas), [3, 3, 3, 3, 3, 3, 3, 3]);
   });
 
-  it("keeps an explicit range past the layout cap refused for its size", () => {
-    assert.deepEqual(answers(["=ROWS(LET(x,B1:EZ1048576,x):B3)+ROWS(C:C)", "=ROWS(IFNA(A2,B1:EZ1048576):B3)"]), ["#NUM!", "#NUM!"]);
+  it("keeps an explicit range past the layout cap as main reads it", () => {
+    assert.deepEqual(answers(["=ROWS(LET(x,B1:EZ1048576,x):B3)+ROWS(C:C)", "=ROWS(IFNA(A2,B1:EZ1048576):B3)"]), ["#NUM!", 1048576]);
   });
 
   it("is read as on main where the fallback holds the caught error", () => {
@@ -229,6 +229,49 @@ describe("a passed whole line over one cell of data", () => {
   });
 });
 
+describe("a passed whole line beside another LET or line", () => {
+  // Written in A3, inside the data, so the line bounded to it is B1:B3, which the name y with B1 spells too.
+  const answerInData = (formula: string): CellValue => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [SHEET[0] ?? [], SHEET[1] ?? [], [{ v: formula }, { v: 5 }]] }]);
+    assert.ok(sheet, "the sheet is calculated");
+    return cellAt(sheet.data, 2, 0);
+  };
+
+  it("is read as on main where another LET binds a name a call within it passes", () => {
+    const skipped = "=IF(FALSE,ROWS(LET(x,B:B,x):B3),LET(y,B1,ROWS(";
+    const calls = ["LET(z,y:B3,z)", "IFERROR(A2,y:B3)", "IFNA(A2,y:B3)"];
+    assert.deepEqual(
+      calls.map((call) => answerInData(`${skipped}${call}:B3)))`)),
+      [3, 3, 3],
+    );
+  });
+
+  it("is read as on main where two lines bound to the data read alike", () => {
+    const [byRows, byColumns] = ["ROWS(LET(x,D!A:A,x):D!A1)", "COLUMNS(LET(y,D!1:1,y):D!A1)"];
+    const [, sheet] = new SpreadsheetEngine().calculateWorkbook([
+      { name: "D", data: [[{ v: 1 }]] },
+      { name: "F", data: [[{ v: `=${byRows}+${byColumns}` }], [{ v: `=${byColumns}+${byRows}` }]] },
+    ]);
+    assert.ok(sheet, "the formula sheet is calculated");
+    assert.deepEqual([cellAt(sheet.data, 0, 0), cellAt(sheet.data, 1, 0)], [2, 2]);
+  });
+
+  it("is widened for its own cell alone, before and after a cell it reads is calculated", () => {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+      {
+        name: "S",
+        data: [
+          [{ v: "=IF(C1=3,ROWS(LET(x,B:B,x):B3),0)" }, { v: 1 }, { v: "=ROWS(LET(y,B1:B3,y):B3)" }],
+          [{}, { v: 3 }],
+          [{}, { v: 5 }],
+        ],
+      },
+    ]);
+    assert.ok(sheet, "the sheet is calculated");
+    assert.deepEqual([cellAt(sheet.data, 0, 2), cellAt(sheet.data, 0, 0)], [3, 1048576]);
+  });
+});
+
 describe("passingBrackets", () => {
   it("marks each bracket that encloses another, so a call holding more than plain arguments is not read", () => {
     const code = "LET(x,SUM(N(1)),x):B3";
@@ -265,8 +308,9 @@ describe("the evaluator's passing reader", () => {
 
   it("widens a passed reference to the line the cell's formula passes, and leaves any other as passed", () => {
     const reader = passingReader({ ...CONTEXT, passedLines: new Map([["B1:B14", "B1:B1048576"]]) }, AHEAD, () => false);
-    assert.equal(reader.widened(" b1:b14 "), "B1:B1048576");
-    assert.equal(reader.widened("B1:B13"), "B1:B13");
-    assert.equal(passingReader(CONTEXT, AHEAD, () => false).widened("B1:B14"), "B1:B14");
+    assert.equal(reader.widened(" b1:b14 ", "LET(x,B1:B14,x)"), "B1:B1048576");
+    assert.equal(reader.widened("B1:B14", "LET(x,y,x)"), "B1:B14");
+    assert.equal(reader.widened("B1:B13", "LET(x,B1:B13,x)"), "B1:B13");
+    assert.equal(passingReader(CONTEXT, AHEAD, () => false).widened("B1:B14", "LET(x,B1:B14,x)"), "B1:B14");
   });
 });

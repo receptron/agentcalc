@@ -81,9 +81,10 @@ export interface PassingReader {
   /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
    *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
   holdsWrittenValues: (text: string) => boolean;
-  /** The reference a passed reference stands for once passed: the whole line written out to the grid where the cell's
-   *  formula passes that whole line (wholeReferences.ts `boundWithPassedLines`), else the reference itself. */
-  widened: (reference: string) => string;
+  /** The reference `call` stands for once it has passed `reference`: the whole line written out to the grid where the
+   *  cell's formula passes that whole line and `call` writes it (wholeReferences.ts `boundWithPassedLines`), else the
+   *  reference itself. */
+  widened: (reference: string, call: string) => string;
   /** Whether a reference whose cells hold an error may be passed: only where the cell's own formula permits it
    *  (errorPassingPermit.ts); elsewhere a reader around the call may already read the argument as one value. */
   passesErrors: boolean;
@@ -109,7 +110,6 @@ function catches(name: string, value: CellValue | null): boolean {
   const outcome = (name === "IFERROR" ? iferrorOutcome : ifnaOutcome)([], () => value);
   return "at" in outcome;
 }
-
 
 /** IFERROR's or IFNA's passed argument: as a plain cell first argument passes it (`cellFallbackPassed`), or a
  *  calculated one (`calculatedFallbackPassed`); else null. */
@@ -258,5 +258,5 @@ export function directlyPassed(text: string, reader: PassingReader): string | nu
 export function passedThrough(text: string, reader: PassingReader, evaluate: Evaluate): string | null {
   if (!passesDirectly(text)) return chosenAnswer(text, evaluate);
   const passed = directlyPassed(text, reader);
-  return passed === null ? null : reader.widened(passed);
+  return passed === null ? null : reader.widened(passed, text);
 }

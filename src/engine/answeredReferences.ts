@@ -30,7 +30,7 @@ import { slicesWrittenRange } from "./ownCellReach";
 import { namesHandedAlone, readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { SAMPLERS } from "./streamSeedSlot";
 import { answersAlikeReadAhead, ownFormula } from "./referenceCalls";
-import { writesWholeReference } from "./wholeReferences";
+import { widenedLine, writesWholeReference } from "./wholeReferences";
 import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
 import { answersAnew } from "./answersAlike";
@@ -214,7 +214,7 @@ const passingReader = (
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
-  widened: (reference) => context.passedLines?.get(reference.trim().toUpperCase()) ?? reference,
+  widened: (reference, call) => widenedLine(context.passedLines, reference, call),
   passesPlainLetsUnread: ahead.lets && !writesWholeReference(ownFormula(context)) && cellFormulaAnswersAlike(context),
 });
 
