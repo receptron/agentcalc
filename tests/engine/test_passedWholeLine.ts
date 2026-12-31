@@ -120,8 +120,10 @@ describe(`a whole line passed beside a range operator (seed ${baseSeed})`, () =>
       "=ROWS(LET(x,B:B,x):LET(y,C:C,y))",
       "=COLUMNS(LET(x,1:1,x):LET(y,3:3,y))",
       "=COLUMNS(LET(x,1:1,x):B1)+ROWS(B:B)",
+      "=COLUMNS(LET(x,Data!1:2,x):Data!A1)",
+      "=ROWS(IFNA(A2,Data!B:B):Data!B2)",
     ];
-    assert.deepEqual(answers(formulas), [2 * 1048576, 1048576, 16384, 16384 + 1048576]);
+    assert.deepEqual(answers(formulas), [2 * 1048576, 1048576, 16384, 16384 + 1048576, 16384, 1048576]);
   });
 
   it("answers the issue's cases", () => {
