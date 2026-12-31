@@ -217,6 +217,7 @@ describe("letHoldsBesideLiteralIndirects", () => {
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")*2-INDIRECT("A2")/2+INDIRECT("A4")-1)',
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+COUNT(#N/A+INDIRECT("A1")))',
+      'LET(_d.x,IF(RAND()^2<25%,A2,A3),SUM(_d.x:A4)+INDIRECT("A1")+("a"&"b"="ab"))',
       'LET(d,IFNA(IFERROR(IF(RAND()<0.5,NA(),A1),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+("\\"="x"))',
     ].forEach((formula) => assert.equal(permits(formula), true, formula)));

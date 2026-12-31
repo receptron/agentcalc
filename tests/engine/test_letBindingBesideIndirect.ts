@@ -113,6 +113,7 @@ describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
       // Each arithmetic operator after a call, and `#N/A` as a left operand, kept in COUNT so a lost binding still shows.
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")*2-INDIRECT("A2")/2+INDIRECT("A4")-1)',
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+COUNT(#N/A+INDIRECT("A1")))',
+      'LET(_d.x,IF(RAND()^2<25%,A2,A3),SUM(_d.x:A4)+INDIRECT("A1")+("a"&"b"="ab"))',
     ].forEach((formula) => answersAs(`=${formula}`, `=${writtenInPlace(formula)}`)));
 });
 
