@@ -11,8 +11,6 @@ export const EXCEL_COLUMNS = 16_384;
 const REFERENCE_PARTS = /^\$?([A-Za-z]*)\$?(\d*)$/;
 // A cell with its `$` anchors where a cell takes them; `$` anywhere else is refused.
 const A1_CELL = /^\$?([A-Z]{1,3})\$?(\d+)$/i;
-// A whole row (`1:3`) or column (`A:B`, `RC:RC`), whatever its letters may name.
-const WHOLE_LINES = /(?<![\w$])(?:\$?\d+\s*:\s*\$?\d+|\$?[A-Za-z]+\s*:\s*\$?[A-Za-z]+)(?![\w$])/;
 
 /** Whether a cell, column or row reference (`$B$2`, `XFD`, `1048576`) lies on an Excel sheet. */
 export function isOnExcelGrid(reference: string): boolean {
@@ -27,9 +25,6 @@ export function isGridCellWord(word: string): boolean {
   const cell = A1_CELL.exec(word);
   return cell !== null && isOnExcelGrid(`${cell[1] ?? ""}${cell[2] ?? ""}`.toUpperCase());
 }
-
-/** Whether formula text writes a whole row or column anywhere, checked on the text whatever its letters may name. */
-export const writesWholeLine = (body: string): boolean => WHOLE_LINES.test(body);
 
 /** The corners of an area: rows 1-based, columns 0-based, either order. */
 export interface AreaCorners {

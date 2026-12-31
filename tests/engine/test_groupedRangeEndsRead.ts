@@ -45,6 +45,20 @@ describe("a grouped intersection ending a range", () => {
     ]);
   });
 
+  it("extends the range under each plain reader", () => {
+    expectWritten([
+      ["=ROWS((A2:A5 A1:B3):A4)", "=ROWS(A2:A4)", 3],
+      ["=COLUMNS((A2:A5 A1:B3):A4)", "=COLUMNS(A2:A4)", 1],
+      ["=SUM((A2:A5 A1:B3):A4)", "=SUM(A2:A4)", 9],
+      ["=COUNT((A2:A5 A1:B3):A4)", "=COUNT(A2:A4)", 3],
+      ["=COUNTA((A2:A5 A1:B3):A4)", "=COUNTA(A2:A4)", 3],
+      ["=AVERAGE((A2:A5 A1:B3):A4)", "=AVERAGE(A2:A4)", 3],
+      ["=MIN((A2:A5 A1:B3):A4)", "=MIN(A2:A4)", 2],
+      ["=MAX((A2:A5 A1:B3):A4)", "=MAX(A2:A4)", 4],
+      ["=PRODUCT((A2:A5 A1:B3):A4)", "=PRODUCT(A2:A4)", 24],
+    ]);
+  });
+
   it("extends the range as the first end, the second, both, nested, in a longer chain and in a call", () => {
     expectWritten([
       ["=ROWS(A4:(A2:A5 A1:B3))", "=ROWS(A2:A4)", 3],
@@ -57,9 +71,9 @@ describe("a grouped intersection ending a range", () => {
       ["=SUM((A1:B3 (A2:A5)):A4)", "=SUM(A2:A4)", 9],
       ["=SUM(A1:B2 (A2:A5 A1:B3):B4)", "=SUM(A2:B2)", 22],
       ["=SUM((A2:A5 A1:B3):A4:A5)", "=SUM(A2:A5)", 14],
-      ["=SUM((A2:A5 A1:B3):A4,1)", "=SUM(A2:A4,1)", 10],
       ["=SUM(A1:A3 (A2:A5 A1:B3):A4)", "=SUM(A2:A3)", 5],
-      ["=SUM((A2:A5 A1:B3):A4,MAX(A1:A2))", "=SUM(A2:A4,MAX(A1:A2))", 11],
+      ["=SUM((A2:A5 A1:B3):A4,B1 B1:C2)", "=SUM(A2:A4,B1)", 19],
+      ["=SUM((A1:B2) (A2:A5 A1:B3):A4)", "=SUM(A2)", 2],
       ["=(A2:A5 A1:B3):A4", "=A2:A4", 2],
       ["=ROWS((A2 : A5 A1:B3):A4)", "=ROWS(A2:A4)", 3],
     ]);
@@ -95,8 +109,13 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
     assert.deepEqual(decided("=CHOOSE(ROWS((A2:A5 A1:B3):A4),1,2,RAND())"), { answer: 2, draws: 0 });
   });
 
-  it("reads as before beside a union, or a bracket opening right after a `)`", () => {
+  it("reads as before beside a union, a number, a call in an argument, or a bracket touching a `)`", () => {
     const asBefore: readonly (readonly [string, CellValue])[] = [
+      ["=ROWS((A2:A5 A1:B3):A4 SUM(A1))", 2],
+      ["=ROWS((A2:A5 A1:B3):A4 (1))", 2],
+      ["=SUM((A2:A5 A1:B3):A4,COUNT(A1:(SUM(A1))))", 0],
+      ["=SUM((A2:A5 A1:B3):A4,1)", 1],
+      ["=SUM((A2:A5 A1:B3):A4,MAX(A1:A2))", 2],
       ["=SUM((A2:A5 A1:B3):A4 (A2:A3,A5))", 0],
       ["=SUM((A2:A3,A5) (A2:A5 A1:B3):A4)", 0],
       ["=SUM((A2:A5 A1:B3):A4,(A1,A2))", 3],
@@ -171,8 +190,8 @@ const GROUPS: readonly ((first: string, second: string) => string)[] = [
   (first, second) => `(${first} (${second}))`,
   (first, second) => `( ${first}  ${second} )`,
 ];
-const READERS = ["ROWS", "COLUMNS", "SUM", "COUNT", "MAX"];
-const EXTRAS = ["", ",A1:A3", ",MAX(A1:A2)", ",SUM(A1 A1:B2)", ",(A1:A2):A3", ",1"];
+const READERS = ["ROWS", "COLUMNS", "SUM", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"];
+const EXTRAS = ["", ",A1:A3", ",A1 A1:B2", ",(A1:A2):A3", ",B1"];
 const SEEDS = 150;
 const BASE_SEED = 1007;
 

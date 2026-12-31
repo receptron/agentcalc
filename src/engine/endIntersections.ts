@@ -12,7 +12,7 @@
  * Pure: whether a name is a function's is injected.
  */
 
-import { isGridCellWord, writesWholeLine } from "./excelGrid";
+import { isGridCellWord } from "./excelGrid";
 import { isLogicalName, isValidName } from "./boundNames";
 import { closingBracket } from "./referenceCalls";
 import { groupsBesideRange } from "./groupedRangeEnds";
@@ -21,6 +21,8 @@ import { choosesByNumbers, PERMITTED_AROUND } from "./writtenLetEnd";
 
 const PERMITTED_CHARACTERS = /^[A-Za-z0-9$(),: =<>]*$/;
 const FORMULA_MARK = /^=/;
+// A whole row (`1:3`) or column (`A:B`, `RC:RC`), whatever its letters may name.
+const WHOLE_LINES = /(?<![\w$])(?:\$?\d+\s*:\s*\$?\d+|\$?[A-Za-z]+\s*:\s*\$?[A-Za-z]+)(?![\w$])/;
 const WORD = /[A-Za-z0-9$]+/g;
 const NUMBER = /^\d+$/;
 const OPENS_CALL = /^\(/;
@@ -93,7 +95,7 @@ function isPermittedWord(body: string, word: string, at: number, readsBound: Rea
  *  as the header says. */
 export function mayWriteEndIntersections(written: string, isFunctionName: IsFunctionName): boolean {
   const body = written.replace(FORMULA_MARK, "");
-  if (!PERMITTED_CHARACTERS.test(body) || writesWholeLine(body) || groupsBesideRange(body).length > 0 || !choosesByNumbers(body)) return false;
+  if (!PERMITTED_CHARACTERS.test(body) || WHOLE_LINES.test(body) || groupsBesideRange(body).length > 0 || !choosesByNumbers(body)) return false;
   const readsBound = boundNameReader(body);
   if (readsBound === null) return false;
   return [...body.matchAll(WORD)].every((match) => isPermittedWord(body, match[0], match.index, readsBound, isFunctionName));
