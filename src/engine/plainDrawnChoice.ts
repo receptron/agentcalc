@@ -1,7 +1,7 @@
 /**
  * The closed shape of a LET whose bindings may hold a drawn choice beside a literal INDIRECT. Its one drawn choice is
  * a catcher or choice whose only draw is its first argument; its other values and its calculation are plain pieces of
- * cells, its own names and a few functions that read no decision. Anything else may draw later, or read the veto the
+ * cells, names bound before it that shadow no built-in, and a few functions that read no decision. Anything else may draw later, or read the veto the
  * formula keeps, and so answer otherwise than the written form. Pure: whether a function is built in is injected.
  */
 
@@ -15,6 +15,8 @@ const CHOICES = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
 const CATCHERS = new Set(["IFERROR", "IFNA"]);
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 const OPERATORS = ["+", "-", "*", "/", "^", "<", ">", "=", "&", "%", "(", ")", ","];
+// A `!` outside text sends SUM and COUNT down a reader of the veto (statistical.ts): no error literal but `#N/A`.
+const SHEET_MARK = "!";
 
 /** The calls, operators and names a plain text may write; any other word must be a cell on the grid or a logical. */
 interface Vocabulary {
@@ -29,20 +31,26 @@ const EXPRESSION: Vocabulary = { calls: new Set(["RAND", "RANDBETWEEN", "NA"]), 
 const PIECE_CALLS = new Set(["SUM", "ROWS", "COUNT", "COUNTBLANK", "ISBLANK", "ISREF", "TRANSPOSE", "INDIRECT"]);
 const PIECE_OTHERS = new Set([...OPERATORS, ":"]);
 
-/** Whether the word at `at` is a call `vocabulary` lists, or else one of its names, a cell on the grid or a logical. */
+// A word spelled in ASCII: `ı1`, `ſUM` and `falſe` fold to a cell, a call and a logical but are none of them.
+const ASCII_WORD = /^[A-Za-z0-9_.$]+$/;
+
+/** Whether the word at `at` is spelled in ASCII and is a call `vocabulary` lists, or else one of its names, a cell on
+ *  the grid or a logical. */
 function isPlainWord(tokens: readonly FormulaToken[], at: number, vocabulary: Vocabulary): boolean {
-  const text = (tokens[at]?.text ?? "").toUpperCase();
+  const spelled = tokens[at]?.text ?? "";
+  const text = spelled.toUpperCase();
+  if (!ASCII_WORD.test(spelled)) return false;
   if (isOther(tokens[at + 1], "(")) return vocabulary.calls.has(text);
   return vocabulary.names.has(text) || isGridCellWord(text) || LOGICAL.test(text);
 }
 
 /** Whether the token at `at` may stand in a plain text: a plain word, an operator `vocabulary` lists, a number, text
- *  or an error. */
+ *  or an error literal writing no `!`. */
 function isPlainToken(tokens: readonly FormulaToken[], at: number, vocabulary: Vocabulary): boolean {
   const kind = tokens[at]?.kind;
   if (kind === "word") return isPlainWord(tokens, at, vocabulary);
   if (kind === "other") return vocabulary.others.has(tokens[at]?.text ?? "");
-  return kind === "number" || kind === "text" || kind === "error";
+  return kind === "number" || kind === "text" || (kind === "error" && !(tokens[at]?.text ?? "").includes(SHEET_MARK));
 }
 
 /** Whether `text` (in the evaluator's form) is non-empty and every token of it `isPlainToken` under `vocabulary`. */

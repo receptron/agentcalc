@@ -95,12 +95,15 @@ const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 /** Whether argument `at` of a LET call with `count` arguments stands in a name's place. */
 const isNamePlace = (at: number, count: number): boolean => at % 2 === 0 && at < count - 1;
 
-/** The names a LET call with arguments `args` binds, in upper case, where each is written plainly and is no cell;
- *  null otherwise. */
-function boundNames(args: readonly string[]): ReadonlySet<string> | null {
-  const names = args.flatMap((arg, at) => (isNamePlace(at, args.length) ? [arg.trim()] : []));
-  return names.every((name) => PLAIN_NAME.test(name) && !isGridCellWord(name)) ? new Set(names.map((name) => name.toUpperCase())) : null;
-}
+/** Whether every name the LET call with arguments `args` binds is written plainly, is no cell and shadows no built-in
+ *  function, which a value read before it calls under its own name. */
+const namesArePlain = (args: readonly string[], isBuiltIn: (name: string) => boolean): boolean =>
+  args.every((arg, at) => !isNamePlace(at, args.length) || (PLAIN_NAME.test(arg.trim()) && !isGridCellWord(arg.trim()) && !isBuiltIn(arg.trim())));
+
+/** The names, in upper case, the LET call with arguments `args` has bound when it reads argument `at`: a value's own
+ *  name is bound only after it. */
+const namesBefore = (args: readonly string[], at: number): ReadonlySet<string> =>
+  new Set(args.flatMap((arg, place) => (place < at - 1 && isNamePlace(place, args.length) ? [arg.trim().toUpperCase()] : [])));
 
 /** Whether the LET `evaluatorForm` is (in the evaluator's form) has every bound value and its calculation a plain
  *  piece (`isPlainPiece`) but one bound value at most, which is a plain drawn choice; false where it
@@ -110,9 +113,8 @@ function drawsInOneBinding(evaluatorForm: string, reader: PermitReader): boolean
   const call = wholeCall(evaluatorForm);
   if (call?.name !== "LET") return false;
   const last = call.args.length - 1;
-  const names = boundNames(call.args);
-  if (names === null) return false;
-  const unplain = call.args.flatMap((arg, at) => (isNamePlace(at, call.args.length) || isPlainPiece(arg, names) ? [] : [at]));
+  if (!namesArePlain(call.args, reader.isBuiltIn)) return false;
+  const unplain = call.args.flatMap((arg, at) => (isNamePlace(at, call.args.length) || isPlainPiece(arg, namesBefore(call.args, at)) ? [] : [at]));
   const [only] = unplain;
   if (only === undefined) return true;
   return unplain.length === 1 && only !== last && isPlainDrawnChoice(call.args[only] ?? "", reader.isBuiltIn);

@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { letHoldsBesideLiteralIndirects, withLiteralIndirectsWritten, type PermitReader } from "../../src/engine/literalIndirectPermit.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { MAX_BRACKET_DEPTH } from "../../src/engine/drawingFallback.ts";
+import { enterCellScope, leaveCellScope, mayHoldDecisions, mayHoldLetDecisions } from "../../src/engine/heldDecisionVeto.ts";
 // The engine registers the built-in functions the registry answers for.
 import "../../src/engine/index.ts";
 
@@ -139,9 +140,31 @@ const DRAWING_ELSEWHERE = [
   'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+RAND())',
   'LET(d,IF(RAND()<0.5,A2,A3),e,{1,2},SUM(d:A4)+INDIRECT("A1"))',
   'LET(A1,IF(RAND()<0.5,A2,A3),SUM(A1:A4)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),COUNT,RAND,RAND,1,ROWS,IF,IF,1,SUM(d:A4)+SUM(COUNT(),ROWS(COUNT()<0.5,A2,A3))+INDIRECT("A1"))',
+  'LET(SUM,A1,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),e,f,f,A1,SUM(d:A4)+e+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,d),SUM(d:A4)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),e,e,SUM(d:A4)+e+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+COUNT(TRANSPOSE(1/0+#NUM!)))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+#SPILL!+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,#DIV/0!),SUM(d:A4)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,ı1),SUM(d:A4)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+ſUM(A1))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+falſe)',
+  'LET(d,IF(ʀAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1"))',
   'LET(d e,IF(RAND()<0.5,A2,A3),SUM(A2:A4)+INDIRECT("A1"))',
   'LET(d,IFERROR(1/(RAND()>0.5),CHOOSE(1,SUM,A2)),SUM(d:A4)+INDIRECT("A1"))',
 ];
+
+describe("the cell scope a permitted LET enters", () => {
+  // The permit widens the LET gates only; every other reader in the cell keeps the veto.
+  it("holds decisions in LET bindings and nowhere else", () => {
+    const enclosing = enterCellScope(false, false, true);
+    const held = [mayHoldDecisions(), mayHoldLetDecisions()];
+    leaveCellScope(enclosing);
+    assert.deepEqual(held, [false, true]);
+  });
+});
 
 describe("withLiteralIndirectsWritten", () => {
   it("writes each literal INDIRECT read by arithmetic as its reference", () =>
@@ -168,6 +191,8 @@ describe("letHoldsBesideLiteralIndirects", () => {
       'LET(d,IFS(RAND()<0.5,A1,TRUE,A2),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,if(RAND()<0.5,$A$2,LOG10),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A2),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A2,A3),e,d,f,e,SUM(f:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+#N/A)',
       'LET(d,IFNA(IFERROR(IF(RAND()<0.5,NA(),A1),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+("\\"="x"))',
     ].forEach((formula) => assert.equal(permits(formula), true, formula)));

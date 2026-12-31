@@ -111,6 +111,11 @@ describe("a formula outside the permit", () => {
     // A calculation calling a function outside the plain pieces: a reader of the veto, a sampler handed on.
     ['LET(d,IF(RAND()<0.5,A2,A4),SUM(d:A4)+IFNA(SUM(NA(),SORT(S!A1/0)),0)+INDIRECT("A1"))', 1],
     ['LET(d,IF(RAND()<1,A2,A4),SUM(d:A4)+REDUCE(1,{1},SAMPLE)+INDIRECT("A1"))', 1],
+    // A name bound later aliasing a drawing call, and an error literal whose `!` reaches a reader of the veto.
+    ['LET(d,IF(RAND()<0.5,A2,A3),COUNT,RAND,RAND,1,ROWS,IF,IF,1,SUM(d:A4)+SUM(COUNT(),ROWS(COUNT()<0.5,A2,A3))+INDIRECT("A1"))', 1],
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+COUNT(TRANSPOSE(1/0+#NUM!)))', 1],
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+SUM(#N/A,TRANSPOSE(1/0+#NUM!)))', 1],
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+#SPILL!+INDIRECT("A1"))', 1],
     // A one-cell range named in text, and a draw the choice defers.
     ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+COUNTIF(0+INDIRECT("A1:A1"),1))', 1],
     ['LET(d,IF(IF(TRUE,IFERROR(SUM(RAND(),IF(RAND()<0.5,A1,A2)),A3),1)>2,A1,A2),SUM(d:A4)+INDIRECT("A1"))', 2],

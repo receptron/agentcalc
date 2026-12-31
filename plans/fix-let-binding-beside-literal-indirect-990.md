@@ -21,12 +21,13 @@ cell may not hold decisions otherwise:
 - the formula writes no defined name or table (its text with names written in is the text as written);
 - it is one LET call, brackets around it aside, its name touching its bracket (read with Excel's literals), so nothing
   outside the LET draws ahead of its bindings;
-- its name slots are plain names (ASCII letters, digits, `_`, `.`), none a cell;
+- its name slots are plain names (ASCII letters, digits, `_`, `.`), none a cell or a built-in function's name, and each
+  value sees only the names bound before it: a later name would let a value call a drawing function by alias;
 - every bound value but one at most, and its calculation, is a plain piece (`plainDrawnChoice.ts` `isPlainPiece`):
   cells on Excel's grid, the LET's own names, logicals, numbers, text, errors, operators including `:`, and calls of
-  SUM, ROWS, COUNT, COUNTBLANK, ISBLANK, ISREF, TRANSPOSE and the literal INDIRECT only. A plain piece draws nothing
-  and reaches no reader of the veto the formula keeps: any other function may draw later or read that veto
-  (`statistical.ts`, `chosenArgument.ts`, `decisionsHeld.ts`), and so answer otherwise than the written form;
+  SUM, ROWS, COUNT, COUNTBLANK, ISBLANK, ISREF, TRANSPOSE and the literal INDIRECT only. Every word is spelled in
+  ASCII and no error literal writes `!`. A plain piece draws nothing and keeps out what the readers of the veto the
+  formula keeps act on: `statistical.ts` reads a `!` outside text, the others calls the grammar does not admit;
 - the one other value is a plain drawn choice (`isPlainDrawnChoice`): one IF, IFS, CHOOSE, SWITCH, IFERROR or IFNA
   spelled in ASCII, whose first argument is a plain expression (cells, numbers, text, errors, TRUE / FALSE,
   operators, brackets, and calls of RAND, RANDBETWEEN and NA only) or, for IFERROR and IFNA, such a choice; every
@@ -61,7 +62,8 @@ the fixed grammar above and the literal to one cell. Round 5 found a draw handed
 drawing nothing, and the walk of nested catchers running before the depth veto; both were closed. Round 6
 found drawing functions passed by name through aliases; the formula now writes no LAMBDA and calls every draw. Round 7
 found other readers of the veto (SORT's error order) and samplers handed on inside the calculation; the whole LET was
-closed to the grammar above, which subsumes the round 5 and round 6 checks.
+closed to the grammar above, which subsumes the round 5 and round 6 checks. Round 8 found
+forward aliases, an error literal's `!` reaching `statistical.ts`, and lookalike spellings; each narrowed the grammar.
 
 ## Left open (part of #990)
 
