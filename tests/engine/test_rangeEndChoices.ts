@@ -24,6 +24,45 @@ const beside = (formula: string, third: StoredCellValue = 3): CellValue[][] =>
     [third, "", ""],
   ]);
 
+const REFUSED_FORMULAS = [
+  // a call that may answer no cell: a calculated or cell decider, an untaken missing branch, an index out of range, a value
+  "IFERROR(1/0,A1):A2",
+  "IF(A1,A1,A2):A3",
+  "IF(FALSE,A1):A2",
+  "CHOOSE(3,A1,A2):A3",
+  "IF(TRUE,A1,1):A3",
+  "IF(TRUE,1):A2",
+  "IFERROR(A1,NA()):A2",
+  // a range over one cell, whichever the call passes
+  "IF(TRUE,A1):A1",
+  "IFERROR(A1,A2):$A$2",
+  "IF(TRUE,A1):IF(1,A1)",
+  // a cell-shaped word off the grid, which is a name; whitespace, which the evaluator may keep as text; a number not held exactly
+  "IF(TRUE,XFE1):A1",
+  "IF(TRUE,A1):A1048577",
+  "IF(TRUE,A1):\tA2",
+  "IF(TRUE,A1): A2",
+  "IFERROR( A3 , A1 ):A2",
+  `IF(${"9".repeat(310)},A1):A2`,
+  "CHOOSE(99999999999999999999,A1):A2",
+  // other calls, spellings and places
+  "SWITCH(1,1,A1):A2",
+  "IFS(TRUE,A1):A2",
+  "IFERROR (A1,A2):A3",
+  "SUM (IF(TRUE,A1)):A2",
+  "IF(TRUE,S!A1):A2",
+  "IF(TRUE,A1):A2+0",
+  "IF(TRUE,IF(TRUE,A1):A2)",
+  "SUM(IF(TRUE,A1):A2)",
+  "MYIF(TRUE,A1):A2",
+  "A1:A2:IF(TRUE,A3)",
+  "A1:A2",
+  "IF(TRUE,A1)",
+  '"IF(TRUE,A1):A2"',
+  "IF(TRUE,A1",
+  "",
+];
+
 describe("isSureRangeEndFormula", () => {
   it("accepts one range over several cells whose end is a call that surely passes a cell", () => {
     [
@@ -38,41 +77,14 @@ describe("isSureRangeEndFormula", () => {
       "(IF(TRUE,A1)):A2",
       "((IF(TRUE,A1):A2))",
       "IF(TRUE,A1):IFERROR(A2,A3)",
-      "IFERROR( A3 , A1 ):A2",
+      "IF(TRUE,A1):(A2)",
+      "(A1):IF(TRUE,A2)",
+      "IF(9007199254740991,A1):A2",
     ].forEach((formula) => assert.ok(isSureRangeEndFormula(formula), formula));
   });
 
   it("refuses any other formula", () => {
-    [
-      // a call that may answer no cell: a calculated or cell decider, an untaken missing branch, an index out of range, a value
-      "IFERROR(1/0,A1):A2",
-      "IF(A1,A1,A2):A3",
-      "IF(FALSE,A1):A2",
-      "CHOOSE(3,A1,A2):A3",
-      "IF(TRUE,A1,1):A3",
-      "IF(TRUE,1):A2",
-      "IFERROR(A1,NA()):A2",
-      // a range over one cell, whichever the call passes
-      "IF(TRUE,A1):A1",
-      "IFERROR(A1,A2):$A$2",
-      "IF(TRUE,A1):IF(1,A1)",
-      // other calls, spellings and places
-      "SWITCH(1,1,A1):A2",
-      "IFS(TRUE,A1):A2",
-      "IFERROR (A1,A2):A3",
-      "SUM (IF(TRUE,A1)):A2",
-      "IF(TRUE,S!A1):A2",
-      "IF(TRUE,A1):A2+0",
-      "IF(TRUE,IF(TRUE,A1):A2)",
-      "SUM(IF(TRUE,A1):A2)",
-      "MYIF(TRUE,A1):A2",
-      "A1:A2:IF(TRUE,A3)",
-      "A1:A2",
-      "IF(TRUE,A1)",
-      '"IF(TRUE,A1):A2"',
-      "IF(TRUE,A1",
-      "",
-    ].forEach((formula) => assert.ok(!isSureRangeEndFormula(formula), formula));
+    REFUSED_FORMULAS.forEach((formula) => assert.ok(!isSureRangeEndFormula(formula), formula));
   });
 
   it("reads a deeply grouped formula without running out of stack", () => {
@@ -84,8 +96,8 @@ describe("isSureRangeEndFormula", () => {
 
 describe("a cell reading where a choosing call's range spills", () => {
   it("reads the spilled table, as with the range written out", () => {
-    ["=IFERROR(A1,A3):A2", "=IF(TRUE,A1):A2", "=A2:CHOOSE(1,A1)", "=(IFNA(A1,A3)):A2", "=IF(0,A3,A1):A2"].forEach((formula) =>
-      assert.deepEqual(beside(formula), beside("=A1:A2"), formula),
+    ["=IFERROR(A1,A3):A2", "=IF(TRUE,A1):A2", "=A2:CHOOSE(1,A1)", "=(IFNA(A1,A3)):A2", "=IF(0,A3,A1):A2", "=IF(TRUE,A1):(A2)", "=(A1):IF(TRUE,A2)"].forEach(
+      (formula) => assert.deepEqual(beside(formula), beside("=A1:A2"), formula),
     );
   });
 
@@ -100,6 +112,22 @@ describe("a cell reading where a choosing call's range spills", () => {
       ]);
     assert.equal(withReader("=IF(TRUE,A1):A3")[3]?.[1], 5);
     assert.equal(withReader("=IFERROR(A2,A1):A3")[3]?.[1], 3);
+  });
+
+  it("schedules an accepted range end as its range written out, competing tables and blank sketches included", () => {
+    const withC2 = (c2: string, rows: StoredCellValue[][]): CellValue[][] =>
+      calculated(rows.map((row, at) => (at === 1 ? [...row.slice(0, 2), c2, ...row.slice(3)] : row)));
+    const competing: StoredCellValue[][] = [
+      ["", "=C3", "", "", "=SEQUENCE(3)"],
+      ["", "", "", "", ""],
+      ["", "", 9, "=SEQUENCE(1,2)", ""],
+    ];
+    assert.deepEqual(withC2("=IF(TRUE,D3):D4", competing), withC2("=D3:D4", competing));
+    const sketched: StoredCellValue[][] = [
+      [1, "", "", "", "=SEQUENCE(2)"],
+      [2, "=SUM(IF(TRUE,E2,Missing!A1))", "", "", ""],
+    ];
+    assert.deepEqual(withC2("=IF(TRUE,A1):A2", sketched), withC2("=A1:A2", sketched));
   });
 
   it("leaves a range end that may pass no cell as on main: it is calculated in its turn", () => {

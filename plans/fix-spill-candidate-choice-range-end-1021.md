@@ -24,14 +24,18 @@ as candidates; any other reads as on main.
 ## Change
 
 `src/engine/rangeEndChoices.ts` `isSureRangeEndFormula`: the whole formula, perhaps bracketed, is one range of two ends,
-each a plain A1 cell or a call that surely passes one, perhaps bracketed, at least one such call, and the range spans
+each a plain cell on the grid or a call that surely passes one, perhaps bracketed, at least one such call, and the range spans
 several cells whichever cell the calls pass. Such a call is `IFERROR` or `IFNA` of two plain cells, `IF` decided by a
 written logical or whole number whose chosen branch is a plain cell, or `CHOOSE` by a written whole number in range of
-plain cells, its name against its bracket and nothing else in its arguments.
+plain cells, its name against its bracket and nothing else in its arguments. A decider must be a number held
+exactly, and any whitespace leaves the formula as on main, since the evaluator may keep it beside `:` as text.
 
 `sheetSpills.ts` `candidacyOf` marks such a cell a `"rangeEnd"` candidate. It is calculated before a read reaching where
 it may spill and counts as pending as any candidate, but `spillsMayReach` (behind `writtenValuesOnly`) leaves it out, so
 every permit asking whether a box holds only written values decides as on main.
+
+Otherwise such a cell is scheduled as its range written out: where main's early probe or pending status moves an
+unrelated answer for `=A1:A2` (a competing table's winner, a blank sketch, a draw), it moves it the same way here.
 
 ## Left out (part of #1021)
 
