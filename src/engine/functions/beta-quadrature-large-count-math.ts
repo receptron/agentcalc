@@ -111,7 +111,7 @@ export const overBeta = (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
 export const overBetaUpperTail = (a: BetaShape, b: BetaShape): number =>
   isUnheld(a) && hasSettledTail(b) ? bracketedUpperTail(a, (point) => upperTailAt(point, b)) : liftedOverBeta(a, b, (point) => upperTailAt(point, b), 0, true);
 
-// A placement heuristic: a spread in x under a double's spacing at the mean leaves the nodes reading its density as 0 or a spike.
+// A placement heuristic: under a double's spacing at the mean, the nodes can miss A's spread or sample it poorly.
 const HELD_SPACINGS = 1;
 // The centre's logarithms, the spreads added to it and a point read at a logit each round within this many ε of `size`.
 const CENTRE_ROUNDINGS = 8;

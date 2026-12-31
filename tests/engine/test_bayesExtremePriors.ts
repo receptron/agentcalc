@@ -10,12 +10,13 @@ import { isObject } from "./referenceTableCase.ts";
 import { expectedLossOfB } from "../../src/engine/functions/ab-test-math.ts";
 import { lossBelowMean, MAX_TERMS, termsToSettle } from "../../src/engine/functions/beta-loss-series-math.ts";
 import { FAR_LOGIT } from "../../src/engine/functions/beta-far-tail-math.ts";
-import { bracketedUpperTail, LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
+import { bracketedUpperTail, LARGE_COUNT_QUADRATURE, overBetaUpperTail } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
 import {
   belowCeilingLogits,
   ORDINARY_COUNT_QUADRATURE,
   pointAtLogit,
   pointAtX,
+  placedSpacingsInX,
   RELATIVE_TOLERANCE,
   SPREADS,
   TAIL_E_FOLDS,
@@ -178,6 +179,19 @@ describe("the bracket over an unheld A", () => {
   });
   it("keeps main's integral beside a B whose shape overflows past the largest double", () => {
     assert.deepEqual(answers("=BAYES.ABTEST(0,1E40,1E308,1.5E308,1E308,1)"), [0]);
+  });
+  it("keeps main's integral beside a B with either shape below 1, and brackets one with both at 1", () => {
+    [
+      ["10001,10001,1,0.5", 0],
+      ["10001,10001,1,1", 1],
+      ["0,0,0.5,1", 0],
+      ["0,0,1,1", 0.5],
+    ].forEach(([tail, expected]) => assert.deepEqual(answers(`=BAYES.ABTEST(1E40,2E40,${tail})`), [expected], String(tail)));
+  });
+  it("keeps main's integral for an A at exactly one spacing", () => {
+    const oneSpacing = { alpha: 1.014120480182584e31, beta: 1.014120480182584e31 };
+    assert.equal(placedSpacingsInX(oneSpacing), 1);
+    assert.ok(Number.isFinite(overBetaUpperTail(oneSpacing, oneSpacing)));
   });
 });
 

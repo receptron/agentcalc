@@ -9,9 +9,10 @@ Equal arms must answer P(pB > pA) = ½, but at large counts beside a huge prior 
 ## Root cause
 
 An A whose logit spread spans too few doubles to place (`PLACED_SPACINGS`) is integrated over x as before (`asBefore`).
-Where A's spread in x is also under one double's spacing at its mean, the quadrature's breaks about A round together
-or to 1, and its nodes read A's density as 0 (or, by chance, as a spike): the integral is 0 whatever the truth, or a
-value past 1 that the caller clamps to 1. In a seeded sweep of equal arms the answers break down at about one spacing.
+Where A's spread in x is also under about one double's spacing at its mean, the nodes can miss A or sample it poorly.
+In #1031's rows the quadrature's breaks about A round together or to 1 and no node reads A's density, so the integral
+is 0 whatever the truth; elsewhere it can read a spike and give a value past 1 that the caller clamps to 1, or a
+rough value. In a seeded sweep of equal arms the answers break down at about one spacing.
 
 ## Fix
 
