@@ -1,6 +1,7 @@
 // An argument a call reads only when it needs it (ISOMITTED's, XLOOKUP's if_not_found, FILTER's if_empty) is not
-// handed ahead when it answers alike again: nothing in it is calculated until the call reads it, so a decider reading
-// the formula's own cell in an unused fallback leaves the answer alone. Once read, it is handed as before.
+// handed ahead when it answers alike again and every other argument is a sole reference or a plain literal: nothing in
+// it is calculated until the call reads it, so a decider reading the formula's own cell in an unused fallback leaves
+// the answer alone. Once read, it is handed as before; beside any other argument it is handed ahead as before.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -47,15 +48,13 @@ describe("an unused argument read only when needed", () => {
       ["=XLOOKUP(1,A1:A3,A1:A3,IF(SUM(A1:A3),IF(A4,1,2),A1))", 1],
       ["=XLOOKUP(1,A1:A3,B1:B3,IF(A4,1,2))", 10],
       ["=SUM(XLOOKUP(2,A1:A3,B1:B3,LET(x,IF(A4,A1,A2),x)))", 20],
-      ["=ROWS(FILTER(A1:A3,A1:A3>0,IF(A1,IF(A4,1,2),A1)))", 3],
+      ["=ROWS(FILTER(A1:A3,B1:B3,IF(A1,IF(A4,1,2),A1)))", 3],
     ];
     cases.forEach(([formula, expected]) => assert.deepEqual(answer(formula), expected, formula));
   });
 
   it("still reads its own cell once the call reads it", () => {
-    ["=XLOOKUP(99,A1:A3,B1:B3,IF(A4,1,2))", "=FILTER(A1:A3,A1:A3>99,IF(A1,IF(A4,1,2),A1))"].forEach((formula) =>
-      assert.equal(answer(formula), "#REF!", formula),
-    );
+    ["=XLOOKUP(99,A1:A3,B1:B3,IF(A4,1,2))", "=FILTER(A1:A3,C1:C3,IF(A1,IF(A4,1,2),A1))"].forEach((formula) => assert.equal(answer(formula), "#REF!", formula));
   });
 
   it("is handed as before once the call reads it: a missing sheet beside a catcher in it still answers #REF!", () => {
@@ -63,17 +62,34 @@ describe("an unused argument read only when needed", () => {
       "=XLOOKUP(99,A1:A3,B1:B3,IFNA(A1,Nope!A1))",
       "=XLOOKUP(99,A1:A3,A1:A3,IFNA(A1,IF(A1,Nope!A1,A2)))",
       "=SUM(XLOOKUP(99,A1:A3,B1:B3,IFNA(A1,IF(A1,Nope!A1,A2))))",
-      "=FILTER(A1:A3,A1:A3>99,IFNA(A1,IF(A1,Nope!A1,A2)))",
+      "=FILTER(A1:A3,C1:C3,IFNA(A1,IF(A1,Nope!A1,A2)))",
     ].forEach((formula) => assert.equal(answer(formula), "#REF!", formula));
+  });
+
+  it("is handed ahead as before beside another argument that is no sole reference or plain literal", () => {
+    const cases: readonly (readonly [string, CellValue])[] = [
+      ["=XLOOKUP(1,A1,SUM(B1),IF(TRUE,A1,SUM(B1)))", 10],
+      ["=COUNTA(XLOOKUP(99,IF(TRUE,Nope!A1),B1))", 1],
+      ["=ROWS(FILTER(A1:A3,A1:A3>0,IF(A1,IF(A4,1,2),A1)))", "#REF!"],
+    ];
+    cases.forEach(([formula, expected]) => assert.deepEqual(answer(formula), expected, formula));
+    const drawing: readonly (readonly [string, number])[] = [
+      ["=IFERROR(XLOOKUP(99+RAND(),A1:A3,B1:B3,IFNA(A1,Nope!A1)),RAND())", 1],
+      ["=IFERROR(FILTER(A1:A3,A1:A3>99+RAND(),IFNA(A1,Nope!A1)),RAND())", 1],
+      ["=XLOOKUP(1,A1,A1:A3+RAND(),LET(x,A1,x))", 1],
+      ["=XLOOKUP(99,A1:A3+RAND(),A1:A3,LET(x,A1,x))", 1],
+    ];
+    drawing.forEach(([formula, draws]) => assert.equal(callsOf("RAND", formula), draws, formula));
+    assert.deepEqual(answer("=XLOOKUP(1,A1,A1:A3+RAND(),LET(x,A1,x))"), answer("=XLOOKUP(1,A1,A1:A3+RAND(),0)"));
   });
 
   it("calculates nothing in it until it is read, and then as often as it is calculated alone", () => {
     const fallback = "IF(LEN(SPARKLINE({1,2}))=0,A1,A2)";
     const alone = callsOf("SPARKLINE", `=${fallback}`);
-    [`=XLOOKUP(1,A1:A3,B1:B3,${fallback})`, `=SUM(XLOOKUP(1,A1:A3,B1:B3,${fallback}))`, `=FILTER(A1:A3,A1:A3>0,${fallback})`].forEach((formula) =>
+    [`=XLOOKUP(1,A1:A3,B1:B3,${fallback})`, `=SUM(XLOOKUP(1,A1:A3,B1:B3,${fallback}))`, `=FILTER(A1:A3,B1:B3,${fallback})`].forEach((formula) =>
       assert.equal(callsOf("SPARKLINE", formula), 0, formula),
     );
-    [`=XLOOKUP(9,A1:A3,B1:B3,${fallback})`, `=SUM(XLOOKUP(9,A1:A3,B1:B3,${fallback}))`, `=FILTER(A1:A3,A1:A3>9,${fallback})`].forEach((formula) =>
+    [`=XLOOKUP(9,A1:A3,B1:B3,${fallback})`, `=SUM(XLOOKUP(9,A1:A3,B1:B3,${fallback}))`, `=FILTER(A1:A3,C1:C3,${fallback})`].forEach((formula) =>
       assert.equal(callsOf("SPARKLINE", formula), alone, formula),
     );
   });
@@ -103,7 +119,7 @@ function fallback(random: Random, depth: number): string {
 const UNREAD: readonly ((written: string) => string)[] = [
   (written) => `XLOOKUP(1,A1:A3,B1:B3,${written})`,
   (written) => `XLOOKUP(2,A1:A3,A1:A3,${written})`,
-  (written) => `FILTER(A1:A3,A1:A3>0,${written})`,
+  (written) => `FILTER(A1:A3,B1:B3,${written})`,
   (written) => `LET(y,1,ISOMITTED(${written}))`,
   (written) => `LET(y,1,XLOOKUP(1,A1:A3,B1:B3,${written}))`,
 ];

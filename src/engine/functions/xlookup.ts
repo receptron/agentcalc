@@ -169,9 +169,11 @@ export const xlookupChosenArgument = (written: string[], context: FunctionContex
   if (!mayPick(argumentsAsRead("XLOOKUP", written))) return null;
   // Handed as the call alone is handed them, only once the pick is known not to decline from the text alone; a handing
   // that fails declines, so the call's own reading meets that failure as its reader reads it.
-  const handed = context.argumentsAsHanded?.("XLOOKUP", written) ?? written;
-  const fallback = (): string => context.pickedArgumentWhenNeeded?.("XLOOKUP", written, FALLBACK_PLACE) ?? handed[FALLBACK_PLACE] ?? "";
-  return pickedOrNone(() => pickedFromHanded(handed, fallback, context));
+  return pickedOrNone(() => {
+    const handed = context.argumentsAsHanded?.("XLOOKUP", written) ?? written;
+    const fallback = (): string => context.pickedArgumentWhenNeeded?.("XLOOKUP", written, FALLBACK_PLACE) ?? handed[FALLBACK_PLACE] ?? "";
+    return pickedFromHanded(handed, fallback, context);
+  });
 };
 
 /** What XLOOKUP picks from the arguments the evaluator hands it, `args`, its if_not_found handed by `fallback` once it is

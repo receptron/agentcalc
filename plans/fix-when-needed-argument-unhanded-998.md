@@ -12,20 +12,25 @@ The pick XLOOKUP makes for a reader (`pickedArguments`) handed the same places t
 
 ## Change
 
-- `answeredReferences.ts`: at a place the call reads only when needed (`readsArgumentWhenNeeded`), an argument that
-  answers alike again (`answersAlikeAgain`) is given to the handler and to XLOOKUP's pick as written. Handing it is
+- `answeredReferences.ts` `handedWhenNeeded`: at a place the call reads only when needed (`readsArgumentWhenNeeded`), an
+  argument that answers alike again (`answersAlikeAgain`), in a call whose every other argument is left out, a sole
+  reference or a plain literal, is given to the handler and to XLOOKUP's pick as written. The rule names what is
+  permitted: beside a computed or drawing argument the evaluator's own reads of the call (kept tables, drawn keys, the
+  order of sibling draws against a failing probe) could meet the written text, so such a call is handed as before. Handing it is
   deferred, not dropped: `calledWhenNeeded` and `pickedWhenNeeded` hand it exactly as before (same key, same kept
   handing shared by pick and call) once the call reads it.
 - `xlookup.ts` (if_not_found, in the handler and in the pick) and `array-functions.ts` (FILTER's if_empty) take the
   deferred handing through two new `FunctionContext` members, only on the branch that reads the fallback.
 - ISOMITTED reads its argument's text alone; a handed argument is a sole reference or the text itself, so its answer
   does not depend on the handing and nothing is deferred for it.
-- An argument that may draw is handed ahead as before, so draw counts are unchanged (#349 covers that side).
+- An argument that may draw, and any argument beside a sibling that is no sole reference or plain literal, is handed
+  ahead as before (#349 covers the drawing side); XLOOKUP's pick hands inside its failure catch as before.
 
 ## Left out (on #998)
 
 - A choice holding a union in such an argument is still decided ahead by union spreading (unionArguments.ts
   `argumentAt`), by another path: `=SUM(XLOOKUP(1,A1:A3,B1:B3,CHOOSE(A4,B1:B3,(A1,B1))))` in A4 stays `#REF!`.
+- `=FILTER(A1:A3,A1:A3>0,IF(A1,IF(A4,1,2),A1))` and other calls with a computed sibling are handed as before.
 - A fallback that is read is handed as before, so a probe there still evaluates parts of it the evaluation never reads
   (`=XLOOKUP(99,A1:A3,B1:B3,IFNA(A1,Nope!A1))` stays `#REF!`).
 
