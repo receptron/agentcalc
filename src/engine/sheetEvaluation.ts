@@ -12,7 +12,7 @@ import { isHugeTable, spillRefusal } from "./spillRefusal";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { isEmptyCell } from "./cellEmpty";
 import type { CellCoordinates } from "./cellCoordinates";
-import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
+import { boundWholeReferences, type BoundFormula, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import type { WrittenCell } from "./cellFormatting";
 import type { ResolvedSheetRef } from "./openSheetTypes";
 import { rangeReaders } from "./rangeReading";
@@ -127,6 +127,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
   const unreadFallbacksAsBase = (formula: string): string => withUnreadFallbacksAsBase(formula, partReading, "anywhere");
 
   // What a formula is evaluated against; see EvaluatorContext.
+  const NO_PASSED_LINES_OF_CELL: ReadonlyMap<string, string> = new Map();
   const passedLinesOfCells: ReadonlyMap<string, string>[] = [];
   const evaluationContext = (): EvaluatorContext => ({
     getCellValue,
@@ -189,13 +190,8 @@ export function sheetEvaluation(sources: EvaluationSources) {
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
    *  fitted to its range, so its own shape is never refused. */
-  const evaluateAnswer = (
-    formula: string,
-    anchor: CellCoordinates,
-    fitsRange = false,
-    writtenSource: string | null = null,
-    passedLines: ReadonlyMap<string, string> = new Map(),
-  ): CellAnswer => {
+  const evaluateAnswer = (answered: string | BoundFormula, anchor: CellCoordinates, fitsRange = false, writtenSource: string | null = null): CellAnswer => {
+    const { text: formula, passedLines } = typeof answered === "string" ? { text: answered, passedLines: NO_PASSED_LINES_OF_CELL } : answered;
     const found: { refusal: string | null } = { refusal: null };
     const refusesTable = (shape: TableShape): boolean => {
       if (fitsRange) return false;

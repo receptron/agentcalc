@@ -246,6 +246,15 @@ describe("a passed whole line beside another LET or line", () => {
     );
   });
 
+  it("is read as on main where a catcher holds a call the evaluator rewrites, or a LET passes no line", () => {
+    const skipped = "=IF(FALSE,ROWS(LET(x,B:B,x):B3),ROWS(";
+    const sliced = ["IFERROR(A2,B1:TAKE(B3,1))", "IFNA(A2,B1:DROP(B3,0))"].map((call) => answerInData(`${skipped}${call}:B3))`));
+    assert.deepEqual(
+      [...sliced, answerInData("=ROWS(LET(x,B:B,x):B3)+LET(y,B1,y)"), answerInData("=ROWS(LET(x,B:B,x):B3)+ROWS(LET(y,B1:B2,y))")],
+      [3, 3, 4, 5],
+    );
+  });
+
   it("is read as on main where two lines bound to the data read alike", () => {
     const [byRows, byColumns] = ["ROWS(LET(x,D!A:A,x):D!A1)", "COLUMNS(LET(y,D!1:1,y):D!A1)"];
     const [, sheet] = new SpreadsheetEngine().calculateWorkbook([

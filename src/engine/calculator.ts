@@ -389,10 +389,6 @@ function openSheet(
     const bound = boundWithPassedLines(body, extentOf, passedLinesFor(writtenSource));
     return { text: withSpillReferencesAsCalls(internalLiterals(bound.text)), passedLines: bound.passedLines };
   };
-  const answerOf = (forms: CellForms, anchor: CellCoordinates, fitsRange: boolean): CellAnswer => {
-    const { text, passedLines } = answeredFormula(forms);
-    return evaluateAnswer(text, anchor, fitsRange, forms.writtenSource, passedLines);
-  };
 
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
@@ -425,8 +421,10 @@ function openSheet(
       try {
         answered =
           forms.missing === undefined
-            ? answerOf(forms, { row, col }, arrayRanges.has(positionKey))
-            : answeredAheadOfMissingOperand(forms.missing, () => answerOf(forms, { row, col }, arrayRanges.has(positionKey)));
+            ? evaluateAnswer(answeredFormula(forms), { row, col }, arrayRanges.has(positionKey), forms.writtenSource)
+            : answeredAheadOfMissingOperand(forms.missing, () =>
+                evaluateAnswer(answeredFormula(forms), { row, col }, arrayRanges.has(positionKey), forms.writtenSource),
+              );
       } finally {
         leaveCellScope(enclosing);
       }

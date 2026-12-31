@@ -182,17 +182,18 @@ function passedLinesOf(references: WholeReference[], extents: (SheetExtent | nul
   const passedCounts = countsOf(pairs.map(([key]) => key));
   const alone = pairs.every(([key, grid]) => lines.get(key) === grid);
   const writtenOnce = [...passedCounts].every(([key, count]) => written.get(key) === count);
-  return alone && writtenOnce && everyLetPasses(bounded, lines) ? lines : NO_LINES;
+  return alone && writtenOnce && everyPassingCallPasses(bounded, lines) ? lines : NO_LINES;
 }
 
-const LET_CALL = /(?<![\w.$])LET\(/gi;
-const FLAT_LET = /(?<![\w.$])LET\(([^()]*)\)/gi;
+const PASSING_CALL = /(?<![\w.$])(?:LET|IFERROR|IFNA)\(/gi;
+const FLAT_PASSING_CALL = /(?<![\w.$])(?:LET|IFERROR|IFNA)\(([^()]*)\)/gi;
 
-/** Whether every LET of `bounded` holds no call and writes a line of `lines`, as a passing one does: another LET
- *  substitutes what it binds into the calls within it, so a line spelled alike there would widen. */
-const everyLetPasses = (bounded: string, lines: ReadonlyMap<string, string>): boolean =>
-  [...bounded.matchAll(FLAT_LET)].filter(([, inner = ""]) => [...operandCounts(inner).keys()].some((key) => lines.has(key))).length ===
-  (bounded.match(LET_CALL) ?? []).length;
+/** Whether every LET, IFERROR and IFNA of `bounded` holds no call and writes a line of `lines`, as a passing one does:
+ *  the evaluator rewrites what a call holds before it passes it (a LET's bindings substituted, `B1:TAKE(B3,1)` read as
+ *  `B1:B3`), so a call whose rewrite spells a passed line would widen. */
+const everyPassingCallPasses = (bounded: string, lines: ReadonlyMap<string, string>): boolean =>
+  [...bounded.matchAll(FLAT_PASSING_CALL)].filter(([, inner = ""]) => [...operandCounts(inner).keys()].some((key) => lines.has(key))).length ===
+  (bounded.match(PASSING_CALL) ?? []).length;
 
 // A bounded range as an operand, perhaps on a sheet: no part of a longer name, reference or call.
 const BOUNDED_OPERAND = /(?<![\w$.!:'])(?:'(?:[^']|'')+'!|[A-Z_][\w.]*!)?[A-Z]+\d+:[A-Z]+\d+(?![\w$(:!])/gi;

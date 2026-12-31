@@ -26,9 +26,10 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
   A call that passes nothing (a plain LET whose line holds an error, a catcher whose fallback does) is read over the
   bounded text, so its answer is main's (`=SUM(LET(x,1:1,x):A1)` with A1 `=NA()` answers `#N/A`). No line is reported
   where its bounded text is written anywhere it is not passed, its sheet is missing, two lines bound to one text
-  (`D!A:A` and `D!1:1` over one cell), or the formula holds a LET other than one holding no call and writing a passed
-  line (another LET substitutes what it binds into the calls within it, so `LET(y,B1,LET(z,y:B3,z):B3)` could spell a
-  passed line); and a line widens only where the call that passed it writes it. Narrowed after round 9.
+  (`D!A:A` and `D!1:1` over one cell), or the formula holds a LET, IFERROR or IFNA other than one holding no call and writing a
+  passed line (the evaluator rewrites what such a call holds before passing it: a LET's bindings substituted,
+  `B1:TAKE(B3,1)` read as `B1:B3`, so a rewrite could spell a passed line); and a line widens only where the call that
+  passed it writes it. Narrowed after rounds 9 and 10.
 - Only where every other whole reference of the formula is read from the grid's size too (passed so, or read for its
   size as `ROWS(C:C)` is): a line bounded to the data beside one spanning the grid would no longer pair with it
   (`SUMPRODUCT(LET(x,B:B,x):B3,C:C)`), so such a formula is bounded as on main.
