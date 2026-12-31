@@ -72,6 +72,7 @@ const STUB_READER: PassingReader = {
   liftsOverTable: () => false,
   // C3:C4 and E8:E9 hold only written values; B2:C3 holds a formula.
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
+  widened: (reference) => reference,
   passesErrors: true,
   passesPlainLetsUnread: false,
 };
@@ -638,5 +639,22 @@ describe(`a reference passed by a generated permitted call beside the range oper
     });
     const values = engineValues([...new Set(pairs.flat())]);
     pairs.forEach(([through, direct]) => assert.deepEqual(values.get(through), values.get(direct), `seed ${baseSeed}: ${through}`));
+  });
+});
+
+describe("passedThrough over a passed whole line", () => {
+  // C3:C4 stands for the whole column C once passed; E8:E9 holds an error, so a catcher passes no fallback there.
+  const widening: PassingReader = {
+    ...STUB_READER,
+    passesErrors: false,
+    widened: (reference) => ({ "C3:C4": "C1:C1048576", "E8:E9": "E1:E1048576" })[reference] ?? reference,
+  };
+  const evaluate = (): FormulaValue => 0;
+
+  it("widens what a call passes only once it has passed it", () => {
+    assert.equal(passedThrough("LET(x,C3:C4,x)", widening, evaluate), "C1:C1048576");
+    assert.equal(passedThrough("IFERROR(F8,C3:C4)", widening, evaluate), "C1:C1048576");
+    assert.equal(passedThrough("IFERROR(F8,E8:E9)", widening, evaluate), null);
+    assert.equal(passedThrough("IFERROR(B2,C3:C4)", widening, evaluate), "B2");
   });
 });
