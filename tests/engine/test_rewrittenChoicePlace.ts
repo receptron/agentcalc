@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import "../../src/engine/functions/index.ts";
 import { placeAfterRewrite, type PlacedArguments } from "../../src/engine/rewrittenChoicePlace.ts";
 import { choiceKey, choiceKeyParts } from "../../src/engine/choiceKey.ts";
 import { argumentStarts } from "../../src/engine/argumentStarts.ts";
@@ -136,7 +137,7 @@ describe("an operand standing alone in its argument", () => {
     assert.equal(isDecidedByKept(decider, 3, [{ place: 8, text: "RAND()" }]), false);
     assert.equal(isDecidedByKept(decider, 4, [OPERAND_AT]), false);
   });
-  it("crosses a rewrite only as tables of more than one cell, each", () => {
+  it("tells tables of more than one cell, each, from anything else", () => {
     [[[[1], [2]]], [[[1, 2]]], [[[1, 2]], [[3], [4]]]].forEach((values) => assert.equal(isManyCellsEach(values), true, JSON.stringify(values)));
     [[], [[[1]]], [1], ["a"], [[[1, 2]], [[3]]], [[[1, 2]], 3], [[]], [[[]]]].forEach((values) =>
       assert.equal(isManyCellsEach(values), false, JSON.stringify(values)),
@@ -144,10 +145,28 @@ describe("an operand standing alone in its argument", () => {
   });
   it("hands a table across only where nothing is read before it in its choice", () => {
     const table: readonly (readonly FormulaValue[])[] = [[[[1], [2]]]];
-    assert.equal(isHandedAcross("IFERROR(SEQUENCE(2,1,RAND()),INDEX(A1,1))", 8, table[0]), true);
-    assert.equal(isHandedAcross("IF(TRUE,SEQUENCE(2,1,RAND()),INDEX(A1,1))", 8, table[0]), true);
-    assert.equal(isHandedAcross("IFS(RAND()<0.3,9,SEQUENCE(2,1,RAND()),A1)", 17, table[0]), false);
-    assert.equal(isHandedAcross("IF(A1,SEQUENCE(2,1,RAND()),A1)", 6, table[0]), false);
-    assert.equal(isHandedAcross("IFERROR(SEQUENCE(2,1,RAND()),A1)", 8, [[[1]]]), false);
+    const handed = (choice: string, place: number, text: string, values: readonly FormulaValue[]): boolean => isHandedAcross(choice, { place, text }, values);
+    assert.equal(handed("IFERROR(SEQUENCE(2,1,RAND()),INDEX(A1,1))", 8, "SEQUENCE(2,1,RAND())", table[0] ?? []), true);
+    assert.equal(handed("IF(TRUE,SEQUENCE(2,1,RAND()),INDEX(A1,1))", 8, "SEQUENCE(2,1,RAND())", table[0] ?? []), true);
+    assert.equal(handed("IFS(RAND()<0.3,9,SEQUENCE(2,1,RAND()),A1)", 17, "SEQUENCE(2,1,RAND())", table[0] ?? []), false);
+    assert.equal(handed("IF(A1,SEQUENCE(2,1,RAND()),A1)", 6, "SEQUENCE(2,1,RAND())", table[0] ?? []), false);
+  });
+  it("hands a one-cell table across only as a whole drawing argument beside arguments that draw nothing", () => {
+    const cell: readonly FormulaValue[] = [[[0.4]]];
+    const handed = (choice: string, text: string, values: readonly FormulaValue[] = cell): boolean =>
+      isHandedAcross(choice, { place: choice.indexOf(text), text }, values);
+    assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())"), true);
+    assert.equal(handed("IF(SORT(RAND()),TAKE(A1:A3,1),2)", "SORT(RAND())"), true);
+    assert.equal(handed("IFERROR(RANDARRAY(1,1),INDEX(A1,1))", "RANDARRAY(1,1)"), true);
+    assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())", [[[0.4]], [[0.7]]]), true);
+    // A call that draws nothing saves no draw, and its handed value would turn away the hold of a draw beside it.
+    assert.equal(handed("IF(SEQUENCE(1),RANDARRAY(1)+0,TAKE(A1:A3,1))", "SEQUENCE(1)"), false);
+    assert.equal(handed("IFERROR(SORT(RAND()),RANDARRAY(1))", "SORT(RAND())"), false);
+    assert.equal(handed("CHOOSE(RANDARRAY(1)<0.5,A2,A1)", "RANDARRAY(1)"), false);
+    assert.equal(handed("IFERROR(SORT(RAND())+0,INDEX(A1,1))", "SORT(RAND())"), false);
+    assert.equal(handed("IFS(RAND()<0.3,9,SORT(RAND()),A1)", "SORT(RAND())"), false);
+    assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())", [[[0.4]], [[1, 2]]]), false);
+    assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())", [0.4]), false);
+    assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())", []), false);
   });
 });
