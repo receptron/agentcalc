@@ -71,3 +71,9 @@ export function balancedSum(algebra: ExactWriter, terms: readonly Expr[]): Expr 
   const middle = Math.ceil(terms.length / 2);
   return algebra.add(balancedSum(algebra, terms.slice(0, middle)), balancedSum(algebra, terms.slice(middle)));
 }
+
+/** The balanced sum of the terms when every one was written and there is at least one; else null. */
+export function sumOfAll(algebra: ExactWriter, terms: readonly (Expr | null)[]): Expr | null {
+  const known = terms.filter((term): term is Expr => term !== null);
+  return known.length === terms.length && known.length > 0 ? balancedSum(algebra, known) : null;
+}

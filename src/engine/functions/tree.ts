@@ -7,7 +7,8 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import { classData, pointsOf, sortedCodes, type ClassData } from "./class-data-math";
+import { classData, sortedCodes, type ClassData } from "./class-data-math";
+import { predictPointsArg } from "./predict-points";
 import { sampleSeed } from "./sample-math";
 import { cellBlock, isLeftOut, numberArg, type Read } from "./table-args";
 import { isClassifying, type TreeCriterion } from "./tree-criterion-math";
@@ -120,8 +121,7 @@ const treeHandler: FunctionHandler = (args, context) => {
 
 /** The points to predict at, float32: new_x read as LDA reads it, or the training rows when left out. */
 function pointsArg(args: string[], context: FunctionContext, data: ClassData): Read<number[][]> {
-  if (isLeftOut(args, NEW_INDEX)) return float32Rows(data.rows);
-  const points = pointsOf(cellBlock(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
+  const points = predictPointsArg(args, context, data, NEW_INDEX);
   return isSpreadsheetErrorValue(points) ? points : float32Rows(points);
 }
 

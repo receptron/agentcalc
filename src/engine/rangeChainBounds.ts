@@ -12,7 +12,7 @@ import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { endKind, referenceRuns, withRunsReplaced, type EndKind } from "./referenceRuns";
 import { sameSheetName, unquotedSheetName } from "./sheetNames";
 import { columnToIndex, indexToColumn } from "./parser";
-import { EXCEL_COLUMNS, EXCEL_ROWS, isOnExcelGrid } from "./excelGrid";
+import { boundingRectangle, EXCEL_COLUMNS, EXCEL_ROWS, isOnExcelGrid } from "./excelGrid";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 // Two `:` at least: one joins a plain range's two ends, the next starts a chain.
@@ -61,13 +61,6 @@ function rectangleOf(text: string, kind: EndKind): Rectangle {
   return { top: row, bottom: row, left: columnToIndex(letters), right: columnToIndex(letters) };
 }
 
-const joined = (one: Rectangle, other: Rectangle): Rectangle => ({
-  top: Math.min(one.top, other.top),
-  left: Math.min(one.left, other.left),
-  bottom: Math.max(one.bottom, other.bottom),
-  right: Math.max(one.right, other.right),
-});
-
 /** The rectangle written as a reference: a whole column or row where a part was one, else two cells. */
 function writtenRectangle({ top, left, bottom, right }: Rectangle, holdsWholeLine: boolean): string {
   if (!holdsWholeLine) return `${indexToColumn(left)}${top + 1}:${indexToColumn(right)}${bottom + 1}`;
@@ -94,7 +87,7 @@ function areaKinds(parts: readonly ChainPart[]): EndKind[] | null {
 function boundingReference(parts: readonly ChainPart[], prefix: string): string | null {
   const kinds = areaKinds(parts);
   if (kinds === null) return null;
-  const rectangle = parts.map((part, index) => rectangleOf(part.end.text, kinds[index] ?? "cell")).reduce(joined);
+  const rectangle = parts.map((part, index) => rectangleOf(part.end.text, kinds[index] ?? "cell")).reduce(boundingRectangle);
   return (
     prefix +
     writtenRectangle(

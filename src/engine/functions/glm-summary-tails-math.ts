@@ -9,6 +9,7 @@
 import { tailedHalfDeviances, type Tails } from "./glm-tail-math";
 import { nearestOf, type Rational, ratio } from "./exactRational";
 import { dyadicOf } from "./dyadic-sum-math";
+import { rowsGroupedBy } from "./design-row-groups-math";
 
 /** Each row's tails, or undefined where it keeps main's arithmetic. */
 export type RowTails = readonly (Tails | undefined)[];
@@ -31,16 +32,8 @@ export interface KnownMaximum {
 const rowsUpTo = (count: number): number[] => Array.from({ length: count }, (_, row) => row);
 
 /** The rows grouped by their design row, in first-seen order. */
-function designGroups(design: readonly (readonly number[])[], rowCount: number): number[][] {
-  const groups = new Map<string, number[]>();
-  rowsUpTo(rowCount).forEach((row) => {
-    const key = JSON.stringify(design.map((column) => column[row]));
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [row]);
-    else group.push(row);
-  });
-  return [...groups.values()];
-}
+const designGroups = (design: readonly (readonly number[])[], rowCount: number): number[][] =>
+  rowsGroupedBy(rowCount, (row) => JSON.stringify(design.map((column) => column[row])));
 
 /** Doubles as integers over the smallest power of two among the nonzero ones, exactly, so their ratios are the
  *  doubles' and the integers stay as short as the doubles' spread allows. */

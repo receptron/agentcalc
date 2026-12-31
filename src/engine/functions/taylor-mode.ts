@@ -7,7 +7,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { childrenOf, mentionsOf, type ArithmeticOperator, type ComparisonOperator, type Expr } from "./symbolic-expression";
+import { childrenOf, memoizedPerNode, mentionsOf, type ArithmeticOperator, type ComparisonOperator, type Expr } from "./symbolic-expression";
 import {
   addSeries,
   constantSeries,
@@ -137,29 +137,13 @@ interface Walk {
 /** Free of the variable, a comparison (one that reached a value is constant near x0), or built only of those. */
 function steadyNear(variable: string): (node: Expr) => boolean {
   const mentions = mentionsOf(variable);
-  const seen = new Map<number, boolean>();
-  const visit = (node: Expr): boolean => {
-    const known = seen.get(node.id);
-    if (known !== undefined) return known;
-    const steady = !mentions(node) || node.kind === "comparison" || (node.kind !== "variable" && childrenOf(node).every(visit));
-    seen.set(node.id, steady);
-    return steady;
-  };
-  return visit;
+  return memoizedPerNode((node, visit) => !mentions(node) || node.kind === "comparison" || (node.kind !== "variable" && childrenOf(node).every(visit)));
 }
 
 /** Steady, an IF by the arm it picks near x0, a SIGN (it answers only at a nonzero start), or built only of those: each
  *  constant near x0 once evaluated, whatever the variable does in an arm not picked. An unpicked arm is never visited. */
 function settledNear(steady: (node: Expr) => boolean, evaluate: (node: Expr) => Outcome): (node: Expr) => boolean {
-  const seen = new Map<number, boolean>();
-  const visit = (node: Expr): boolean => {
-    const known = seen.get(node.id);
-    if (known !== undefined) return known;
-    const settled = steady(node) || settledByKind(node, visit, steady, evaluate);
-    seen.set(node.id, settled);
-    return settled;
-  };
-  return visit;
+  return memoizedPerNode((node, visit) => steady(node) || settledByKind(node, visit, steady, evaluate));
 }
 
 function settledByKind(node: Expr, visit: (node: Expr) => boolean, steady: (node: Expr) => boolean, evaluate: (node: Expr) => Outcome): boolean {

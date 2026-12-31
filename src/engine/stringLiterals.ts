@@ -82,3 +82,16 @@ export const isLoneLiteral = (operand: string): boolean =>
 export function literalText(literal: string): string {
   return literal.slice(1, -1).replace(/\\(u202[89]|.)/gs, (_, escaped: string) => ESCAPED_CHARACTERS[escaped] ?? escaped);
 }
+
+/** `text` with the inside of each literal, ended as `quotes` says, blanked to `_`, the length unchanged. */
+export function blankedLiteralsBy(text: string, quotes: QuoteRule): string {
+  const pieces: string[] = [];
+  const cursor = { at: 0 };
+  while (cursor.at < text.length) {
+    const char = text[cursor.at] ?? "";
+    const end = char === '"' || char === "'" ? quotes(text, cursor.at) : cursor.at + 1;
+    pieces.push(end - cursor.at > 1 ? char + "_".repeat(end - cursor.at - 2) + (text[end - 1] ?? "") : char);
+    cursor.at = end;
+  }
+  return pieces.join("");
+}

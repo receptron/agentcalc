@@ -13,6 +13,7 @@ import { UNQUOTED_SHEET_NAME_CHARACTERS } from "./sheetReference";
 import { formulaTokens } from "./formulaTokens";
 import { wholeReference } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
+import { blankedLiteralsBy } from "./stringLiterals";
 
 // A sheet name may hold letters and digits of any script (`日本!B1%`).
 const OPERAND_CHAR = new RegExp(`[${UNQUOTED_SHEET_NAME_CHARACTERS}$!:]`, "u");
@@ -26,16 +27,7 @@ const LONGEST_ERROR_LENGTH = Math.max(...SPREADSHEET_ERRORS.map((code) => code.l
 /** `text` with the inside of each string literal blanked to `_`, the length unchanged, so the
  *  brackets of a literal (`LEN(")")`) do not pair with the formula's own. */
 export function blankedLiterals(text: string): string {
-  const pieces: string[] = [];
-  const cursor = { at: 0 };
-  while (cursor.at < text.length) {
-    const char = text[cursor.at] ?? "";
-    const end = char === '"' || char === "'" ? endOfStringLiteral(text, cursor.at) : cursor.at + 1;
-    const length = end - cursor.at;
-    pieces.push(length > 1 ? char + "_".repeat(length - 2) + (text[end - 1] ?? "") : char);
-    cursor.at = end;
-  }
-  return pieces.join("");
+  return blankedLiteralsBy(text, endOfStringLiteral);
 }
 
 /** Where the group that closes at `closeIndex` opens, or -1 when the brackets do not pair up. Reads back only as far

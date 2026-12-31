@@ -17,7 +17,7 @@ import { runsOutsideFixedRowCells } from "./fixedRowColumn";
 import { formulaTokens } from "./formulaTokens";
 import { isHeldReference } from "./heldReferenceText";
 import { stripOuterParens } from "./outerParens";
-import type { QuoteRule } from "./stringLiterals";
+import { blankedLiteralsBy, type QuoteRule } from "./stringLiterals";
 
 const DRAWING_NAMES = String.raw`RAND|RANDBETWEEN|RANDARRAY|SAMPLE|LHS|RANDOM\.DRAW`;
 const NAME_BEFORE = String.raw`(?<![\p{L}\p{N}_.\\])`;
@@ -56,19 +56,6 @@ const LOGICAL_WORD = /^(?:TRUE|FALSE)$/i;
 // Excel's LET takes this many names, each with its value, before its calculation.
 export const LET_MOST_NAMES = 126;
 
-/** `text` with the inside of each literal, ended as `quotes` says, blanked to `_`, the length unchanged. */
-function blankedWith(text: string, quotes: QuoteRule): string {
-  const pieces: string[] = [];
-  const cursor = { at: 0 };
-  while (cursor.at < text.length) {
-    const char = text[cursor.at] ?? "";
-    const end = char === '"' || char === "'" ? quotes(text, cursor.at) : cursor.at + 1;
-    pieces.push(end - cursor.at > 1 ? char + "_".repeat(end - cursor.at - 2) + (text[end - 1] ?? "") : char);
-    cursor.at = end;
-  }
-  return pieces.join("");
-}
-
 /** The bracket depth after each character of literal-blanked `blanked`. */
 function depthsAfter(blanked: string): number[] {
   const depths: number[] = [];
@@ -98,7 +85,7 @@ const callsForValue = (blanked: string): boolean => VALUE_CALLS.has(wholeCallNam
 export const isWholeOffset = (text: string, quotes: QuoteRule): boolean => wholeCallName(blankedWhole(text, quotes)) === OFFSET_NAME;
 
 /** `text` blanked and stripped of its outer brackets. */
-const blankedWhole = (text: string, quotes: QuoteRule): string => blankedWith(stripOuterParens(text.trim(), quotes).trim(), quotes);
+const blankedWhole = (text: string, quotes: QuoteRule): string => blankedLiteralsBy(stripOuterParens(text.trim(), quotes).trim(), quotes);
 
 /** The nearest piece of `pieces` that is not spaces before each one, and after it; "" at an end. One pass each way, so
  *  a long text costs no more than its length. */
@@ -179,7 +166,7 @@ function isNameOrCell({ word, after }: PlacedWord, names: ReadonlySet<string>): 
  *  holds no lazy argument, no draw of its own and no scope. */
 export function calculatesOver(text: string, names: readonly string[], quotes: QuoteRule): boolean {
   const known = new Set(names.map((name) => name.toUpperCase()));
-  return placedWords(blankedWith(text, quotes)).every((placed) => isNameOrCell(placed, known));
+  return placedWords(blankedLiteralsBy(text, quotes)).every((placed) => isNameOrCell(placed, known));
 }
 
 /** Whether `placed` names a cell, a column beside `:`, a sheet, a logical or a call rather than a name. */
@@ -192,7 +179,7 @@ function isCellOrCall({ word, before, after }: PlacedWord): boolean {
 
 /** Whether `text` names nothing but cells, ranges, sheets, logicals and the functions it calls: no name a scope binds. */
 export function namesOnlyCells(text: string, quotes: QuoteRule): boolean {
-  return placedWords(blankedWith(text, quotes)).every(isCellOrCall);
+  return placedWords(blankedLiteralsBy(text, quotes)).every(isCellOrCall);
 }
 
 /** The first character of `chars` past spaces from `at`, stepping by `step`, or "" at an end, and where it is. */
@@ -227,7 +214,7 @@ export function inOperandPlaces(marked: string, mark: string, quotes: QuoteRule)
 export const isWholeText = (text: string, from: number, to: number): boolean => text.slice(0, from).trim() === "" && text.slice(to).trim() === "";
 
 /** Whether `text` calls a drawing function outside its literals. */
-export const callsDraw = (text: string, quotes: QuoteRule): boolean => DRAWING_CALL.test(blankedWith(text, quotes));
+export const callsDraw = (text: string, quotes: QuoteRule): boolean => DRAWING_CALL.test(blankedLiteralsBy(text, quotes));
 
 /** Whether a LAMBDA call binds its argument `text` once, as LET binds it. */
 export function bindsDrawOnce(text: string, quotes: QuoteRule): boolean {
@@ -237,4 +224,5 @@ export function bindsDrawOnce(text: string, quotes: QuoteRule): boolean {
 }
 
 /** Whether `text` writes LET or a drawing function's name other than as a call, as no fixed-row cell's column (`LET$1`): bound to something else there. */
-export const namesDrawOrLet = (text: string, quotes: QuoteRule): boolean => runsOutsideFixedRowCells(NAME_NOT_CALLED, blankedWith(text, quotes)).length > 0;
+export const namesDrawOrLet = (text: string, quotes: QuoteRule): boolean =>
+  runsOutsideFixedRowCells(NAME_NOT_CALLED, blankedLiteralsBy(text, quotes)).length > 0;

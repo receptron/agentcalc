@@ -6,6 +6,7 @@ import { answersAnew } from "./answersAlike";
 import { SAMPLERS } from "./streamSeedSlot";
 import { bindingScopes, isBoundAt, type BindingScope } from "./bindingScopes";
 import { isOnExcelGrid } from "./excelGrid";
+import { CALLS_BACK } from "./callingBack";
 
 // Each reads its arguments' cells in order and nothing else of them: no filtering, counting from the text, or reading
 // another argument first.
@@ -26,42 +27,6 @@ const LOGICAL_NAME = /^(TRUE|FALSE)$/i;
 const STARTS_WITH_DIGIT = /^\d/;
 const NEXT_SIGNIFICANT = /\s*(.)/y;
 const UNSCANNED = /[$']/;
-// LAMBDA and the helpers that call a function or a formula text back, each call deciding the choices inside it anew.
-export const CALLS_BACK: ReadonlySet<string> = new Set([
-  "LAMBDA",
-  "MAP",
-  "REDUCE",
-  "SCAN",
-  "BYROW",
-  "BYCOL",
-  "MAKEARRAY",
-  "RESAMPLE",
-  "GROUPBY",
-  "PIVOTBY",
-  "ROLLING",
-  "BOOTSTRAP.CI",
-  "CURVEFIT",
-  "EXPANDING",
-  "ROLLING2",
-  "PERMUTATION.TEST",
-  "DERIV.TEXT",
-  "INTEG.TEXT",
-  "TAYLOR",
-  "ODE.SOLVE",
-  "ODE.BVP",
-  "INTEGRATE",
-  "INTEGRATE2",
-  "ROOT",
-  "DERIVATIVE",
-  "MINIMIZE",
-  "MAXIMIZE",
-  "MINIMIZE.SCALAR",
-  "MAXIMIZE.SCALAR",
-  "SOLVE.SYSTEM",
-  "NSUM",
-  "NPRODUCT",
-  "INVLAPLACE",
-]);
 const RANGE_OPERATOR = /:/g;
 const CLOSES_BEFORE = /\)\s*$/;
 const CALL_AFTER = new RegExp(`^\\s*[${NAME_CHARACTERS}]+\\s*\\(`, "u");

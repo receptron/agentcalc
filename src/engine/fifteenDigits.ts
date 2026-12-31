@@ -4,11 +4,9 @@
  * JavaScript's toPrecision rounds up). Pure.
  */
 
+import { dyadicOf } from "./functions/dyadic-sum-math";
+
 const SIGNIFICANT_DIGITS = 15;
-const MANTISSA_BITS = 52n;
-const EXPONENT_MASK = 0x7ffn;
-const EXPONENT_BIAS = 1075;
-const FLOAT64_BYTES = 8;
 const TRAILING_ZEROS = /0+$/;
 
 export interface FifteenDigits {
@@ -20,14 +18,8 @@ export interface FifteenDigits {
 
 /** The significant digits of `magnitude`'s exact decimal expansion (finite, above 0), trailing zeros dropped. */
 function exactSignificantDigits(magnitude: number): string {
-  const view = new DataView(new ArrayBuffer(FLOAT64_BYTES));
-  view.setFloat64(0, magnitude);
-  const bits = view.getBigUint64(0);
-  const biased = Number((bits >> MANTISSA_BITS) & EXPONENT_MASK);
-  const fraction = bits & ((1n << MANTISSA_BITS) - 1n);
-  const mantissa = biased === 0 ? fraction : fraction | (1n << MANTISSA_BITS);
-  const binaryExponent = Math.max(biased, 1) - EXPONENT_BIAS;
-  const scaled = binaryExponent >= 0 ? mantissa << BigInt(binaryExponent) : mantissa * 5n ** BigInt(-binaryExponent);
+  const { integer, power } = dyadicOf(Math.abs(magnitude));
+  const scaled = power >= 0 ? integer << BigInt(power) : integer * 5n ** BigInt(-power);
   return scaled.toString().replace(TRAILING_ZEROS, "");
 }
 

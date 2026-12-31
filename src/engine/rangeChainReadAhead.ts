@@ -10,7 +10,7 @@
 
 import { codeUnits } from "./codeUnits";
 import { parseFunctionArgs } from "./expressionText";
-import { formulaTokens, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, tokenStarts } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { ownFormulaRead } from "./ownFormulaRead";
@@ -82,13 +82,6 @@ function argumentCallTest(blanked: string): (first: number, end: number) => numb
     const after = blanked.slice(end).trimStart()[0] ?? "";
     return ARGUMENT_OPENERS.has(before) && ARGUMENT_CLOSERS.has(after) ? (calls[first] ?? -1) : -1;
   };
-}
-
-/** Where each token of `tokens` starts in the text they spell. */
-function tokenStarts(tokens: readonly FormulaToken[]): number[] {
-  const starts: number[] = [];
-  tokens.reduce((start, token) => (starts.push(start), start + token.text.length), 0);
-  return starts;
 }
 
 /** Each drawing chain of `formula` written as a whole argument of a call, as its span and its operands' texts. */

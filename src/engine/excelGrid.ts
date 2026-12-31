@@ -40,3 +40,19 @@ const columnFits = (col: number): boolean => col >= 0 && col < EXCEL_COLUMNS;
 /** Whether every corner of an area lies on Excel's grid; read cell by cell, one past it can span millions of cells. */
 export const isAreaOnExcelGrid = ({ startRow, endRow, startCol, endCol }: AreaCorners): boolean =>
   rowFits(startRow) && rowFits(endRow) && columnFits(startCol) && columnFits(endCol);
+
+/** A rectangle of cells by its first and last row and column, both inclusive, whatever base the rows are counted from. */
+export interface GridRectangle {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** The smallest rectangle holding both. */
+export const boundingRectangle = (first: GridRectangle, second: GridRectangle): GridRectangle => ({
+  top: Math.min(first.top, second.top),
+  bottom: Math.max(first.bottom, second.bottom),
+  left: Math.min(first.left, second.left),
+  right: Math.max(first.right, second.right),
+});

@@ -59,17 +59,22 @@ export interface ExactFactors {
 export const sumOfProducts = (left: readonly bigint[], right: readonly bigint[]): bigint =>
   left.reduce((sum, value, at) => sum + value * (right[at] ?? 0n), 0n);
 
+/** `row` times the pivot less the pivot row times `row`'s entry in `column`, divided exactly by the previous pivot:
+ *  one row of a fraction-free elimination step. */
+export function combineWithPivot(row: bigint[], pivotRow: readonly bigint[], column: number, previous: bigint): void {
+  const pivot = pivotRow[column] ?? 0n;
+  const lead = row[column] ?? 0n;
+  row.forEach((value, j) => {
+    row[j] = (pivot * value - lead * (pivotRow[j] ?? 0n)) / previous;
+  });
+}
+
 /** One fraction-free Gauss-Jordan step on pivot k: every other row combined with row k, divided exactly by the
  *  previous pivot. */
 function eliminateAround(rows: bigint[][], k: number, previous: bigint): void {
   const pivotRow = rows[k] ?? [];
-  const pivot = pivotRow[k] ?? 0n;
   rows.forEach((row, at) => {
-    if (at === k) return;
-    const lead = row[k] ?? 0n;
-    row.forEach((value, j) => {
-      row[j] = (pivot * value - lead * (pivotRow[j] ?? 0n)) / previous;
-    });
+    if (at !== k) combineWithPivot(row, pivotRow, k, previous);
   });
 }
 

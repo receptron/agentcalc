@@ -15,16 +15,22 @@ export interface IvDesign {
   instruments: readonly (readonly number[])[];
 }
 
-const widestOf = (columns: readonly (readonly number[])[]): number => columns.reduce((bits, column) => Math.max(bits, columnBits(column)), 1);
+type Columns = readonly (readonly number[])[];
+
+/** The widest entry's bits among the columns, at least 1. */
+export const widestOf = (columns: Columns): number => columns.reduce((bits, column) => Math.max(bits, columnBits(column)), 1);
+
+/** Z, the exogenous columns then the excluded instruments, and X, the exogenous then the endogenous columns. */
+export const instrumentsAndRegressors = ({ exog, endog, instruments }: IvDesign): [Columns, Columns] => [
+  [...exog, ...instruments],
+  [...exog, ...endog],
+];
 
 /** Whether ZᵀZ and ZᵀX are within the work budget, one product of a Z entry with a Z or X entry per row and pair, and
  *  both eliminations could be, read from the doubles before any moment is formed: ZᵀZ's diagonal holds the square of Z's
  *  widest entry, ZᵀX's entries may be as narrow as 1 bit. */
-export function isIdentificationAffordable({ exog, endog, instruments }: IvDesign): boolean {
-  const [z, x] = [
-    [...exog, ...instruments],
-    [...exog, ...endog],
-  ];
+export function isIdentificationAffordable(design: IvDesign): boolean {
+  const [z, x] = instrumentsAndRegressors(design);
   const count = z[0]?.length ?? x[0]?.length ?? 0;
   const [zBits, xBits] = [widestOf(z), widestOf(x)];
   const products = count * z.length * (z.length + x.length) * wordsOf(zBits) * wordsOf(Math.max(zBits, xBits));
@@ -37,12 +43,9 @@ const moments = (left: readonly WholeColumn[], right: readonly WholeColumn[]): b
   left.map((row) => right.map((column) => sumOfProducts(row.integers, column.integers)));
 
 /** Whether Z has full column rank and ZᵀX rank X's width; null past the work budget. */
-export function isExactlyIdentified({ exog, endog, instruments }: IvDesign): boolean | null {
-  if (!isIdentificationAffordable({ exog, endog, instruments })) return null;
-  const [z, x] = [
-    [...exog, ...instruments],
-    [...exog, ...endog],
-  ];
+export function isExactlyIdentified(design: IvDesign): boolean | null {
+  if (!isIdentificationAffordable(design)) return null;
+  const [z, x] = instrumentsAndRegressors(design);
   const [zWhole, xWhole] = [z.map(wholeColumn), x.map(wholeColumn)];
   const [gram, cross] = [moments(zWhole, zWhole), moments(zWhole, xWhole)];
   if (!isRankAffordable(gram, z.length) || !isRankAffordable(cross, x.length)) return null;
