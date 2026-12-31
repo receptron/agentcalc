@@ -10,6 +10,7 @@ import { endOfStringLiteral } from "./expressionText";
 import { parseLambda, writtenLambda } from "./nameBinding";
 import { isPlainLiteral } from "./drawnChoiceDecider";
 import { isLoneLiteral } from "./stringLiterals";
+import { isOperatorBody } from "./operatorLambdaBody";
 import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
@@ -351,19 +352,22 @@ export const isFunctionValueText = (text: string, isFunctionName: IsFunctionName
   isBareFunctionName(text, isFunctionName) || parseLambda(stripOuterParens(text)) !== null;
 
 /** Whether `text` is a LAMBDA a choice may be called as: a valid one, or one whose parameters are each spelled as a name
- *  (`rc`, `[I1]`) though not valid and whose body is a literal. Its call is #NAME? where the valid twin's is that literal,
- *  both values no argument reaches; a parameter holding a sheet or a union, or any other body, could be read where the
- *  twin's is not, so such a LAMBDA reads as no LAMBDA, as before. */
+ *  (`rc`, `[I1]`) though not valid and whose body is a literal or a calculation of value operators alone over literals
+ *  and its parameters (`isOperatorBody`). Its call is #NAME? where the valid twin's is a value, neither holding a
+ *  reference, union, sheet or draw a reader could see; a parameter holding a sheet or a union, or any other body, could be
+ *  read where the twin's is not, so such a LAMBDA reads as no LAMBDA, as before. */
 function isChoosableLambda(text: string): boolean {
   const lambda = writtenLambda(text);
   if (lambda === null) return false;
-  return parseLambda(text) !== null || (lambda.params.every(isSpelledAsName) && isLiteralBody(lambda.body.trim()));
+  if (parseLambda(text) !== null) return true;
+  const names = lambda.params.map(spelledName);
+  return names.every(isNameSpelling) && (isLiteralBody(lambda.body.trim()) || isOperatorBody(lambda.body, names));
 }
 
 const OPTIONAL_SPELLING = /^\[\s*(.*?)\s*\]$/s;
 
-/** Whether a parameter as written, out of an optional one's brackets, is spelled as a name. */
-const isSpelledAsName = (written: string): boolean => isNameSpelling(OPTIONAL_SPELLING.exec(written.trim())?.[1] ?? written.trim());
+/** A parameter as written, out of an optional one's brackets. */
+const spelledName = (written: string): string => OPTIONAL_SPELLING.exec(written.trim())?.[1] ?? written.trim();
 
 /** Whether `body` is a number, TRUE or FALSE, or one double-quoted text literal in either text form. */
 const isLiteralBody = (body: string): boolean => isPlainLiteral(body) || (body.startsWith('"') && isLoneLiteral(body));
