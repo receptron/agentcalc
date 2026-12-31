@@ -290,6 +290,8 @@ def main():
         # Both means near 1: the breaks for B far below A must not be placed there.
         formula_case((4000000000, 4000000000, 4000000000, 4000001000), (0.5, 3), "prob_b_better", whole_beta_a_probability),
         formula_case((100000000, 100000000, 100000000, 100000150), (0.5, 3), "prob_b_better", whole_beta_a_probability),
+        # The product's mean exactly twice B's: the boundary of B's gamma tail, where the breaks are placed.
+        formula_case((4, 8, 1, 8), (0.5, 0.5), "prob_b_better"),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
@@ -305,6 +307,11 @@ def main():
     deep_tails = [
         formula_case((0, 89, 17999, 17999), (one, one), "expected_loss", beta_one_loss),
         formula_case((0, 119, 5999, 6000), (one, one), "expected_loss", beta_one_loss),
+    ]
+    # Second shapes whose sum overflows though each arm's does not: the gamma limit, to the suite's agreement.
+    deep_tails += [
+        formula_case((200, 3e307, 0, 1.6e308), (1e-16, one), "prob_b_better", gamma_ratio_probability),
+        formula_case((200, 3e307, 0, 1.6e308), (0.5, one), "prob_b_better", gamma_ratio_probability),
     ]
     for case in deep_tails:
         case["deepTail"] = True

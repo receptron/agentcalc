@@ -87,11 +87,19 @@ const GAMMA_TAIL_REACH = 2;
  *  more than one of A's spreads below A's mean, GAMMA_TAIL_REACH times B's mean, and below NEAR_ZERO_REACH,
  *  and kept below A's mean and NEAR_ZERO_REACH, where its form holds: elsewhere they would only split the tolerance. */
 export const tailProductBreaks = (a: BetaShape, b: BetaShape): number[] => {
-  const product = { alpha: a.alpha + b.alpha, beta: a.beta + b.beta };
+  const { mean, spread } = productMoments(a, b);
   const below = Math.min(meanOf(a), NEAR_ZERO_REACH);
   const pastB = GAMMA_TAIL_REACH * meanOf(b);
-  if (!(meanOf(product) < Math.min(meanOf(a) - spreadOf(a), NEAR_ZERO_REACH) && meanOf(product) > pastB)) return [];
-  return SPREADS.map((k) => meanOf(product) + k * spreadOf(product)).filter((x) => x > 0 && x < below);
+  if (!(mean < Math.min(meanOf(a) - spreadOf(a), NEAR_ZERO_REACH) && mean >= pastB)) return [];
+  return SPREADS.map((k) => mean + k * spread).filter((x) => x > 0 && x < below);
+};
+
+/** The mean and spread of Beta(αA + αB, βA + βB), from halved shapes where the sums overflow though each arm's do not. */
+const productMoments = (a: BetaShape, b: BetaShape): { mean: number; spread: number } => {
+  const product = { alpha: a.alpha + b.alpha, beta: a.beta + b.beta };
+  if (Number.isFinite(product.alpha + product.beta)) return { mean: meanOf(product), spread: spreadOf(product) };
+  const halved = { alpha: a.alpha / 2 + b.alpha / 2, beta: a.beta / 2 + b.beta / 2 };
+  return { mean: meanOf(halved), spread: spreadOf(halved) * Math.SQRT1_2 };
 };
 
 // ln(α/β), the logit of the mean, taken from the shapes: 1 − mean rounds to 0 when β is far below α.

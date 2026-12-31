@@ -247,6 +247,11 @@
     },
     {
       "kind": "formula",
+      "formula": "=BAYES.ABTEST(4,8,1,8,0.5,0.5,\"prob_b_better\")",
+      "expected": [0.05095304297486517]
+    },
+    {
+      "kind": "formula",
       "formula": "=BAYES.ABTEST(0,0,0,0,1e+16,1e+16,\"expected_loss\")",
       "expected": [1.9947114020071633e-9],
       "narrow": true
@@ -285,6 +290,18 @@
       "kind": "formula",
       "formula": "=BAYES.ABTEST(0,119,5999,6000,1,1,\"expected_loss\")",
       "expected": [1.6447437005709898e-257],
+      "deepTail": true
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(200,3e+307,0,1.6e+308,1e-16,1,\"prob_b_better\")",
+      "expected": [2.797240529738368e-179],
+      "deepTail": true
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(200,3e+307,0,1.6e+308,0.5,1,\"prob_b_better\")",
+      "expected": [8.126933025313347e-163],
       "deepTail": true
     },
     {
