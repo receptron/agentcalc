@@ -47,7 +47,9 @@ describe("a chosen range ending at a pick or a plain reference call", () => {
       ["=COUNT(IFS(TRUE,A1:IF(FALSE,A3,A2)))", "=COUNT(IFS(TRUE,A1:A2))"],
       ["=AND(IFERROR(1/0,A1:CHOOSE(2,A1,A3)))", "=AND(IFERROR(1/0,A1:A3))"],
       ["=OR(IF(FALSE,1,A1:IF(A1,IF(FALSE,A1,A3))))", "=OR(IF(FALSE,1,A1:A3))"],
-      ["=XOR(IF(TRUE,A1:IFNA(A3,A2),1))", "=XOR(IF(TRUE,A1:A3,1))"],
+      ["=XOR(IF(TRUE,A1:IFNA(A3,0),1))", "=XOR(IF(TRUE,A1:A3,1))"],
+      ["=XOR(IF(TRUE,A1:IFERROR(A3,0),1))", "=XOR(IF(TRUE,A1:A3,1))"],
+      ["=SUM(IF(TRUE,A1:IF(TRUE,A3,IF(A4,A1,A4)),1))", "=SUM(IF(TRUE,A1:A3,1))"],
       ["=SUM(IF(TRUE,a1:if(true,a3),1))", "=SUM(IF(TRUE,A1:A3,1))"],
     ]);
   });
@@ -93,6 +95,21 @@ describe("a chosen range ending at a pick or a reference call left as on main", 
       ["=SUM(IF(TRUE,A1:INDEX(A1:A3,1+2),1))", "#VALUE!"],
       ['=SUM(IF(TRUE,A1:INDIRECT("A"&3),1))', "#VALUE!"],
       ["=SUM(IF(TRUE,A1:IF(TRUE,A$3),1))", "#VALUE!"],
+    ]);
+  });
+
+  // The evaluator hands the chosen answer on rewritten; only a chain the cell's formula writes so is read as the range.
+  it("reads an end the evaluator rewrote before reading it as on main", () => {
+    expectAnswers(ROWS, [
+      ["=SUM(IF(TRUE,A1:IF(TRUE,+A3),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:IF(TRUE,@A3),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:INDEX(+A3,1),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:OFFSET(+A1,2,0),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:INDEX(A1:A3,+3),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:OFFSET(A1,+2,0),1))", "#VALUE!"],
+      ['=SUM(IF(TRUE,A1:INDIRECT(+"A3"),1))', "#VALUE!"],
+      ["=SUM(LET(XFE1,A3,IF(TRUE,A1:IF(TRUE,XFE1),1)))", "#VALUE!"],
+      ['=SUM(LET(x,"A"&3,IF(TRUE,A1:INDIRECT(x),1)))', "#VALUE!"],
     ]);
   });
 

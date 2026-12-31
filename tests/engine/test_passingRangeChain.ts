@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isPassingRangeChain, isPlainCatcher, passedRange } from "../../src/engine/passingRangeChain.ts";
+import { isPassingRangeChain, isPlainCatcher, passedRange, writesChainAsRead } from "../../src/engine/passingRangeChain.ts";
 import { passesByText } from "../../src/engine/passingCall.ts";
 import "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
@@ -14,7 +14,9 @@ const takes = (name: string, count: number): boolean => {
   const definition = functionRegistry.get(name);
   return definition !== undefined && takesArgumentCount(definition, count) && takesOwnCount(name, count);
 };
-const passes = passesByText(takes);
+const passes = passesByText(takes, true);
+// A chain the cell's own formula does not write as it is read passes only a catcher or LET.
+const passesUnwritten = passesByText(takes, false);
 
 describe("isPlainCatcher", () => {
   it("permits IFERROR or IFNA of a plain cell and a plain reference", () => {
@@ -118,10 +120,42 @@ describe("isPassingRangeChain with a pick or plain reference call end", () => {
   });
 
   it("refuses a call given a count its function does not take", () => {
-    const refusing = passesByText(() => false);
+    const refusing = passesByText(() => false, true);
     ["A1:IF(TRUE,A3)", "A1:INDEX(A1:A5,3)", "A1:OFFSET(A1,2,0)", 'A1:INDIRECT("A3")', "A1:LET(x,A3,x)"].forEach((answer) =>
       assert.equal(isPassingRangeChain(answer, refusing), false, answer),
     );
+  });
+});
+
+describe("a chain not written as it is read", () => {
+  it("passes a catcher or LET end only, a pick or reference call end declined", () => {
+    ["A1:IFERROR(A3,A3)", "A1:LET(x,A3,x)"].forEach((answer) => assert.equal(isPassingRangeChain(answer, passesUnwritten), true, answer));
+    ["A1:IF(TRUE,A3)", "A1:CHOOSE(1,A3)", "A1:INDEX(A1:A5,3)", "A1:OFFSET(A1,2,0)", 'A1:INDIRECT("A3")'].forEach((answer) =>
+      assert.equal(isPassingRangeChain(answer, passesUnwritten), false, answer),
+    );
+  });
+});
+
+describe("writesChainAsRead", () => {
+  it("finds the chain written so in the cell's formula, references in any case, outer brackets aside", () => {
+    [
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3),1))"],
+      ["(A1:IF(TRUE,A3))", "=SUM(IF(TRUE,(A1:IF(TRUE,A3)),1))"],
+      ["A1:INDEX(A1:A3,3)", "=sum(if(true,a1:INDEX(a1:a3,3),1))"],
+    ].forEach(([answer = "", formula = ""]) => assert.equal(writesChainAsRead(answer, formula), true, answer));
+  });
+
+  it("declines a chain the evaluator rewrote or spaced otherwise", () => {
+    [
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,+A3),1))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,@A3),1))"],
+      ["A1:IF(TRUE,A3)", "=SUM(LET(XFE1,A3,IF(TRUE,A1:IF(TRUE,XFE1),1)))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1 : IF(TRUE,A3),1))"],
+      ["A1:IF(TRUE,A3)", ""],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,BA1:IF(TRUE,A3),1))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,S!A1:IF(TRUE,A3),1))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3):A2,1))"],
+    ].forEach(([answer = "", formula = ""]) => assert.equal(writesChainAsRead(answer, formula), false, formula));
   });
 });
 

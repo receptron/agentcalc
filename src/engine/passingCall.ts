@@ -23,13 +23,13 @@ function isPlainReferenceCall(call: string, takes: TakesArguments): boolean {
   return parts.name === "INDIRECT" && rest.length === 0 && QUOTED_CELL.test(first);
 }
 
-/** Whether `call` is IFERROR or IFNA of a plain cell and a plain reference, a LET passing a plain reference by its text
- *  (plainLetReference.ts), a pick deciding by written cells alone (errorPassingPermit.ts) or a plain INDEX, OFFSET or
- *  INDIRECT, each given a count it takes (`takes`). */
+/** Whether `call` is IFERROR or IFNA of a plain cell and a plain reference or a LET passing a plain reference by its
+ *  text (plainLetReference.ts), and where `admitsWrittenCalls` (the chain is written so in the cell's own formula) a
+ *  pick deciding by written cells alone (errorPassingPermit.ts) or a plain INDEX, OFFSET or INDIRECT, each given a
+ *  count it takes (`takes`). */
 export const passesByText =
-  (takes: TakesArguments) =>
+  (takes: TakesArguments, admitsWrittenCalls: boolean) =>
   (call: string): boolean =>
     isPlainCatcher(call) ||
     (LET_CALL.test(call) && plainLetReference(call, (count) => takes("LET", count)) !== null) ||
-    isPermittedPick(call, takes) ||
-    isPlainReferenceCall(call, takes);
+    (admitsWrittenCalls && (isPermittedPick(call, takes) || isPlainReferenceCall(call, takes)));

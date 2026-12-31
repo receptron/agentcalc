@@ -42,7 +42,7 @@ import { isDrawnTableExpression } from "../drawnTableExpression";
 import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
 import { keepCaughtArgument } from "../caughtArgument";
 import { argumentStarts, wholeCallIn } from "../argumentStarts";
-import { passedRange } from "../passingRangeChain";
+import { passedRange, writesChainAsRead } from "../passingRangeChain";
 import { passesByText } from "../passingCall";
 import { resolveChoiceRanges } from "../choiceRanges";
 import { callsBack, rangeOperatorsBesideCalls } from "../chosenRangeChainReaders";
@@ -261,7 +261,8 @@ export function aggregateChosenOf(arg: string, context: FunctionContext): Chosen
   if (!answersAlikeEachTime(arg) || !cellFormulaAnswersAlike(context.evaluatorContext)) return reading;
   // A context built from an evaluator's (a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
-  const passed = passedRange(reading.text, passesByText(takesCountAsWritten), (text) => resolveReferenceCalls(resolveChoiceRanges(text, evaluator), evaluator));
+  const passes = passesByText(takesCountAsWritten, writesChainAsRead(reading.text, ownFormula(evaluator)));
+  const passed = passedRange(reading.text, passes, (text) => resolveReferenceCalls(resolveChoiceRanges(text, evaluator), evaluator));
   return passed === null ? reading : { ...reading, text: passed };
 }
 

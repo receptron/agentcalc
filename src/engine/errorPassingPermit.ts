@@ -60,6 +60,8 @@ function isPermittedTerm(arg: string, bound: ReadonlySet<string>, takes: TakesAr
 /** Whether `call` is one pick (`PICKS`) written against its bracket, given a count it takes (`takes`), whose every
  *  argument is a cell on the grid, a logical, a whole number or such a pick: it decides by written cells alone. */
 export function isPermittedPick(call: string, takes: TakesArguments): boolean {
+  // The walk recurses once per bracket, so a deeper pick is refused before it could exhaust the stack.
+  if (deepestBracket(blankedLiterals(call)) > MAX_BRACKET_DEPTH) return false;
   const pick = writtenCall(call.trim());
   if (pick === null || !PICKS.has(pick.name) || !isPermittedTerm(call, new Set<string>(), takes)) return false;
   // Past the grid a cell-shaped word (`XFE1`) is a name, which a LET around the answer may bind.

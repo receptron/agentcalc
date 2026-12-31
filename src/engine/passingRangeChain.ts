@@ -23,6 +23,7 @@ const CATCHER_ARGUMENTS = 2;
 const RANGE_OPERATOR = ":";
 // A longer chain resolves to no one reference here, and read as a table loses its blank cells: it reads as on main.
 const CHAIN_OPERANDS = 2;
+const OPERAND_CHARACTER = /[\w$!.:'"]/;
 
 const tokensOf = (text: string): FormulaToken[] => formulaTokens(text, SPREADSHEET_ERRORS);
 
@@ -68,4 +69,15 @@ export function passedRange(answer: string, passes: PassesByText, resolve: (text
   if (!isPassingRangeChain(answer, passes)) return null;
   const resolved = resolve(stripOuterParens(answer.trim()).trim()).trim();
   return isSoleReference(resolved) ? resolved : null;
+}
+
+/** Whether `answer`, as the evaluator hands it on, is written so in `cellFormula`, the cell's own formula as written,
+ *  case aside (the evaluator writes a logical in lower case; a permitted end holds no other text but a quoted cell):
+ *  an operand the evaluator rewrote (`+A3`, a LET name inlined) or spaced otherwise is not, and a permitted formula
+ *  writes only one range operator beside a call. */
+export function writesChainAsRead(answer: string, cellFormula: string): boolean {
+  const chain = stripOuterParens(answer.trim()).trim().toUpperCase();
+  const pieces = cellFormula.toUpperCase().split(chain);
+  // `A1:IF(TRUE,A3)` inside `BA1:IF(TRUE,A3)` or `S!A1:…` is another chain.
+  return chain !== "" && pieces.slice(1).some((after, at) => !OPERAND_CHARACTER.test(pieces[at]?.at(-1) ?? "") && !OPERAND_CHARACTER.test(after[0] ?? ""));
 }
