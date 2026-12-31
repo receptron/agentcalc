@@ -1,10 +1,11 @@
 // SUBTOTAL and AGGREGATE over a reference too large to lay out checked every place for a cell to leave out, so on an
-// empty sheet they ran without answering. They now ask the places past the sheet once per row, so they answer as SUM
-// does, and stored cells, nested totals and hidden rows answer as the same cells laid out (#936).
+// empty sheet they ran without answering. They now ask the places past the sheet once per row of the sheet's cells and
+// once for the rows wholly past them, and a sheet that does not exist once, so they answer as SUM does, and stored
+// cells, nested totals and hidden rows answer as the same cells laid out (#936).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { SheetData } from "../../src/engine/index.ts";
+import type { CellValue, SheetData } from "../../src/engine/index.ts";
 import { HUGE, answerOn, onEmpty } from "./oversizedSheets.ts";
 import { generatedSheet, storedAgreesWithLaidOut, type Cell } from "./oversizedEquivalence.ts";
 import type { Random } from "./seededRandom.ts";
@@ -38,6 +39,10 @@ const FORMULAS = [
   "AGGREGATE(14,6,@V,1)",
   "AGGREGATE(15,3,@V,2)",
 ];
+
+// Every row and column of a sheet, and a corner of it holding the cells and hidden rows the tests put there.
+const WHOLE_SHEET = "S!A1:XFD1048576";
+const LAID_OUT = "S!A1:C200";
 
 const hidingSheet = (random: Random): SheetData[] => {
   const sheet = generatedSheet(random, "V", VALUES);
@@ -73,6 +78,32 @@ describe("SUBTOTAL and AGGREGATE over a reference too large to lay out (#936)", 
       [0, 0],
     );
     assert.ok(Date.now() - started < FRAGMENTED_MS, `took ${Date.now() - started} ms`);
+  });
+
+  it("answer over the whole sheet, a few stored cells and hidden rows on it, at once", () => {
+    const started = Date.now();
+    const sheet: SheetData = {
+      name: "S",
+      data: [[1], [{ v: "=SUBTOTAL(9,B1)" }], [{ v: "=1/0" }]],
+      hiddenRows: [
+        { first: 0, last: 0 },
+        { first: 9, last: 99 },
+      ],
+    };
+    const formulas = ["SUBTOTAL(9,@)", "SUBTOTAL(109,@)", "SUBTOTAL(3,@)", "AGGREGATE(9,7,@)", "AGGREGATE(2,6,@)", "AGGREGATE(14,6,@,1)", "AGGREGATE(9,3,@)"];
+    const over = (reference: string): CellValue[] => formulas.map((formula) => answerOn([sheet], `=${formula.replaceAll("@", reference)}`));
+    assert.deepEqual(over(WHOLE_SHEET), over(LAID_OUT));
+    assert.ok(Date.now() - started < QUICK_MS, `took ${Date.now() - started} ms`);
+  });
+
+  it("answer #REF! at once over a sheet that does not exist, whatever the options", () => {
+    const started = Date.now();
+    const formulas = ["SUBTOTAL(9,@)", "SUBTOTAL(109,@)", "AGGREGATE(9,4,@)", "AGGREGATE(9,5,@)", "AGGREGATE(9,6,@)", "AGGREGATE(14,4,@,1)"];
+    assert.deepEqual(
+      formulas.map((formula) => answerOn([{ name: "S", data: [] }], `=${formula.replaceAll("@", "Missing!A1:XFD1048576")}`)),
+      formulas.map(() => "#REF!"),
+    );
+    assert.ok(Date.now() - started < QUICK_MS, `took ${Date.now() - started} ms`);
   });
 
   it("answer stored cells, nested totals and hidden rows as the same cells laid out", () => {

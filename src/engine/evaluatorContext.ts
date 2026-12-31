@@ -11,6 +11,7 @@ import type { PivotFound } from "./pivotLookup";
 import type { SparklineChart } from "./functions/sparklineChart";
 import type { SheetExtent } from "./wholeReferences";
 import type { NameScope } from "./definedNameExpansion";
+import type { PlacesPastSheet } from "./subtotalRanges";
 
 /**
  * Evaluation context for formulas
@@ -27,6 +28,8 @@ export interface EvaluatorContext {
   getRowLocalExpression?: ((expression: string) => SparseGrid | null) | undefined;
   /** Whether each cell of a range (row and column within it) is blank past the sheet, reading it calculating nothing. */
   blankPastSheet?: ((range: string) => ((row: number, col: number) => boolean) | null) | undefined;
+  /** A reference's places past the sheet and the row from which it lies wholly past it (subtotalRanges.ts). */
+  placesPastSheet?: ((range: string) => PlacesPastSheet | null) | undefined;
   countFilledCells?: ((range: string) => number) | undefined;
   evaluateFormula: (formula: string) => CellValue;
   /** A formula's value, a table included; see FunctionContext. */

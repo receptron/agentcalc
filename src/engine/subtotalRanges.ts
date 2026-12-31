@@ -5,7 +5,7 @@
  * cells of hidden rows (Microsoft's SUBTOTAL page).
  */
 
-import { parseRangeBounds } from "./formulaRefs";
+import { parseRangeBounds, type RangeBounds } from "./formulaRefs";
 import { asRange } from "./alignedRange";
 import { splitSheetReference } from "./sheetReference";
 import { sameSheetName } from "./sheetNames";
@@ -69,10 +69,16 @@ const cellName = (sheetPrefix: string, col: number, row: number): string => `${s
  *  (EvaluatorContext.blankPastSheet), asked of the sheet as it stands. */
 export type BlankAt = (rowWithin: number, colWithin: number) => boolean;
 
-/** What tells a reference's places past the sheet: `blankAt`, and the place (a 1-based row and a column) always asked
- *  on its own, the cell being calculated, which is never left out however its row is hidden. */
-export interface PastSheet {
+/** A reference's places past the sheet: `blankAt`, and `pastRow`, the row (counted within the reference) from which
+ *  no row holds anything as written or as calculated, so each of them answers `blankAt` as the first does. */
+export interface PlacesPastSheet {
   blankAt: BlankAt;
+  pastRow: number;
+}
+
+/** What tells a reference's places past the sheet, and the place (a 1-based row and a column) always asked on its own,
+ *  the cell being calculated, which is never left out however its row is hidden. */
+export interface PastSheet extends PlacesPastSheet {
   apart: { row: number; col: number } | null;
 }
 
@@ -126,19 +132,56 @@ function rowRuns(sheetPrefix: string, row: number, spans: Span[], isSkipped: (re
   return runs.filter((run) => run.length > 0).map((run) => `${cellName(sheetPrefix, run[0]?.first ?? 0, row)}:${indexToColumn(run.at(-1)?.last ?? 0)}${row}`);
 }
 
+/** Rows `first` to `last` of a reference: one row asked span by span, or, `whole`, rows past the sheet asked once. */
+interface Part {
+  first: number;
+  last: number;
+  whole: boolean;
+}
+
+/** The first of the reference's rows that hold nothing and into which no table can spill, past its end when none. */
+function pastRowsFrom({ startRow, endRow, startCol, endCol }: RangeBounds, pastSheet: PastSheet | null): number {
+  if (pastSheet === null || startRow + pastSheet.pastRow > endRow) return endRow + 1;
+  const { blankAt, pastRow } = pastSheet;
+  return blankAt(pastRow, 0) && blankAt(pastRow, endCol - startCol) ? startRow + pastRow : endRow + 1;
+}
+
+/** The reference's rows in reading order: each row above the rows past the sheet on its own, then those rows whole, the
+ *  row of the cell being calculated cut out of them. */
+function partsOf(bounds: RangeBounds, pastSheet: PastSheet | null): Part[] {
+  const { startRow, endRow, startCol, endCol } = bounds;
+  const from = pastRowsFrom(bounds, pastSheet);
+  const rows = Array.from({ length: from - startRow }, (_, index) => ({ first: startRow + index, last: startRow + index, whole: false }));
+  const apart = pastSheet?.apart ?? null;
+  if (apart === null || apart.row < from || apart.row > endRow || apart.col < startCol || apart.col > endCol)
+    return [...rows, { first: from, last: endRow, whole: true }].filter(({ first, last }) => first <= last);
+  const around = [
+    { first: from, last: apart.row - 1, whole: true },
+    { first: apart.row, last: apart.row, whole: false },
+    { first: apart.row + 1, last: endRow, whole: true },
+  ];
+  return [...rows, ...around.filter(({ first, last }) => first <= last)];
+}
+
 /** `ref` as ranges that leave out the cells `isSkipped` names: the reference itself when none is
  *  skipped (or it is no plain reference), else the kept runs row by row, perhaps none. `pastSheet` tells the places
- *  past the sheet, asked once per span of them; null asks every place. The checks run directly under the scans,
- *  as a skip may calculate a chain of cells, each a frame deeper. */
+ *  past the sheet, asked once per span of them and once for the rows wholly past it; null asks every place. Rows past
+ *  the sheet hold nothing, now or later, so keeping or leaving out any of their places reads the same; on a sheet that
+ *  does not exist every place answers as the first does. The checks run directly under the scans, as a skip may
+ *  calculate a chain of cells, each a frame deeper. */
 export function rangesWithout(ref: string, isSkipped: (cellRef: string) => boolean, pastSheet: PastSheet | null = null): string[] {
   const bounds = parseRangeBounds(asRange(ref));
   if (bounds === null) return [ref];
-  const { sheetPrefix, startCol, endCol, startRow, endRow } = bounds;
-  const rows = Array.from({ length: endRow - startRow + 1 }, (_, index) => startRow + index);
+  const { sheetPrefix, startCol, endCol, startRow } = bounds;
+  const parts = partsOf(bounds, pastSheet);
   const spansOf = (row: number): Span[] => rowSpans(row, startRow, startCol, endCol, pastSheet);
-  const firstsOf = (row: number): string[] => spansOf(row).map((span) => cellName(sheetPrefix, span.first, row));
-  const anySkipped = rows.some((row) => firstsOf(row).some(isSkipped));
-  return anySkipped ? rows.flatMap((row) => rowRuns(sheetPrefix, row, spansOf(row), isSkipped)) : [ref];
+  const firstsOf = (part: Part): string[] =>
+    part.whole ? [cellName(sheetPrefix, startCol, part.first)] : spansOf(part.first).map((span) => cellName(sheetPrefix, span.first, part.first));
+  const anySkipped = parts.some((part) => firstsOf(part).some(isSkipped));
+  if (!anySkipped) return [ref];
+  const wholeRuns = (part: Part): string[] =>
+    isSkipped(cellName(sheetPrefix, startCol, part.first)) ? [] : [`${cellName(sheetPrefix, startCol, part.first)}:${indexToColumn(endCol)}${part.last}`];
+  return parts.flatMap((part) => (part.whole ? wholeRuns(part) : rowRuns(sheetPrefix, part.first, spansOf(part.first), isSkipped)));
 }
 
 /** The references SUBTOTAL and AGGREGATE were written, without those written empty: the function they
