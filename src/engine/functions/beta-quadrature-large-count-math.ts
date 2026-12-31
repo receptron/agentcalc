@@ -30,6 +30,7 @@ import {
   sortedUnique,
   SPREADS,
   spreadOf,
+  tailProductBreaks,
   takesX,
   type BetaQuadrature,
   type BetaShape,
@@ -93,7 +94,7 @@ function liftedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => num
 export const overBeta = (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number => liftedOverBeta(a, b, g, logScale, false);
 
 /** P(pB > pA) = ∫ A's density · P(pB > x): only here is the integrand the densities' product deep in both tails, so
- *  only here are the product peak's breaks added. A loss or a distribution weights A's bulk, and the extra pieces
+ *  only here are the product peak's breaks and `tailProductBreaks` added. A loss or a distribution weights A's bulk, and the extra pieces
  *  only split their tolerance. */
 export const overBetaUpperTail = (a: BetaShape, b: BetaShape): number => liftedOverBeta(a, b, (point) => upperTailAt(point, b), 0, true);
 
@@ -120,7 +121,7 @@ function productPeakBreaks(a: BetaShape, b: BetaShape, scale: number): number[] 
  *  before (`asBefore`). */
 function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, peakBreaks: boolean): number {
   const scale = Math.exp(logScale);
-  const interior = [...interiorBreaks(a, b, scale), ...(peakBreaks ? productPeakBreaks(a, b, scale) : [])];
+  const interior = [...interiorBreaks(a, b, scale), ...(peakBreaks ? [...productPeakBreaks(a, b, scale), ...tailProductBreaks(a, b)] : [])];
   if (takesX(a)) {
     const integrand = (x: number): number => densityTimes(x, a, g);
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);

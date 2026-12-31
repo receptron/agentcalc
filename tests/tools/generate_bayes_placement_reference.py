@@ -13,7 +13,9 @@ count is taken as the double the engine reads (`3.6E19-25500000000` is that subt
   of the lift's distribution function, itself a quadrature;
 - deepTail: P(B > A) for two narrow flat-prior arms far apart, deep in both tails: the double integral of
   f_A(x)·f_B(y) over y > x from ln Γ, over x in steps of the product's spread about where f_A·f_B peaks, and over
-  y − x in multiples of B's density's decay length there, σB²/(peak − E[pB]).
+  y − x in multiples of B's density's decay length there, σB²/(peak − E[pB]);
+- narrowPair: the same double integral for two narrow arms a few spreads apart beside large priors, whose shapes are
+  the engine's sums in doubles.
 Regenerate with:  uv run tests/tools/generate_bayes_placement_reference.py
 """
 
@@ -46,6 +48,11 @@ DEEP_TAIL_ARMS = [
     # Spreads near 1E-96, whose variances' product underflows a double.
     ("1E8,1E100,99485700,1E100", (10**8, 1e100, 99485700, 1e100)),
 ]
+# Narrow arms near 1/4 a few of their spreads apart beside large priors: B's distribution is no gamma tail there.
+NARROW_PAIR_ARMS = [
+    ("1581138830,1581138830,0,1581138830,1E17,3E17", (1581138830.0, 1581138830.0, 0.0, 1581138830.0, 1e17, 3e17)),
+    ("32000000000,32000000000,0,32000000000,1E18,3E18", (32e9, 32e9, 0.0, 32e9, 1e18, 3e18)),
+]
 DEEP_X_STEPS = range(-80, 81)
 HUGE_COUNT = 1e50
 HUGE_COUNT_DPS = 140
@@ -54,6 +61,11 @@ DEEP_DECAY_MULTIPLES = [0, 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16
 
 def flat_shapes(successes: float, trials: float) -> tuple[mp.mpf, mp.mpf]:
     return mp.mpf(successes) + 1, mp.mpf(trials) - mp.mpf(successes) + 1
+
+
+def engine_shapes(successes: float, trials: float, prior: tuple[float, float]) -> tuple[mp.mpf, mp.mpf]:
+    # Beside a large prior the engine's sums round at the shapes' spacing, which moves P at the arms' separation.
+    return mp.mpf(prior[0] + successes), mp.mpf(prior[1] + (trials - successes))
 
 
 def placed_probability(c1: float, n1: float, c2: float, n2: float) -> mp.mpf:
@@ -89,8 +101,9 @@ def log_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf], shape_log_beta: mp.mpf)
     return (a - 1) * mp.log(x) + (b - 1) * mp.log1p(-x) - shape_log_beta
 
 
-def deep_tail(c1: int, n1: int, c2: int, n2: int) -> mp.mpf:
-    arm_a, arm_b = flat_shapes(c1, n1), flat_shapes(c2, n2)
+def deep_tail(c1: int, n1: int, c2: int, n2: int, *prior: float) -> mp.mpf:
+    shapes_of = (lambda c, n: engine_shapes(c, n, prior)) if prior else flat_shapes
+    arm_a, arm_b = shapes_of(c1, n1), shapes_of(c2, n2)
     mean = lambda shape: shape[0] / (shape[0] + shape[1])
     variance = lambda shape: shape[0] * shape[1] / ((shape[0] + shape[1]) ** 2 * (shape[0] + shape[1] + 1))
     va, vb = variance(arm_a), variance(arm_b)
@@ -110,13 +123,14 @@ def beta_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
 
 cases = [{"kind": "placed", "arms": arms, "expected": float(placed_probability(*counts))} for arms, counts in PLACED_ARMS]
 cases.append({"kind": "narrowB", "arms": "149533581377536,149533581377536,1E26,1E26+67E10", "expected": float(narrow_b())})
-def deep_tail_reference(counts: tuple[float, float, float, float]) -> float:
+def deep_tail_reference(counts: tuple[float, ...]) -> float:
     # At 1E100 trials ln B is a difference of log-gammas near 2E102, itself near −2E10: 60 digits leave none.
     with mp.workdps(HUGE_COUNT_DPS if max(counts) > HUGE_COUNT else mp.mp.dps):
         return float(deep_tail(*counts))
 
 
 cases.extend({"kind": "deepTail", "arms": arms, "expected": deep_tail_reference(counts)} for arms, counts in DEEP_TAIL_ARMS)
+cases.extend({"kind": "narrowPair", "arms": arms, "expected": deep_tail_reference(counts)} for arms, counts in NARROW_PAIR_ARMS)
 cases.append({"kind": "liftLower", "arms": '1,2,3,3,1,0.0625,"lift_interval"', "expected": float(lift_lower())})
 # Prettier writes an exponent without its leading zero (1e-5, not 1e-05), and checks the fixture so.
 text = re.sub(r"e([-+])0(\d)", r"e\1\2", json.dumps({"cases": cases}, indent=2)) + "\n"
