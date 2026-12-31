@@ -9,6 +9,7 @@
  * below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
  */
 
+import { FAR_LOGIT, upperTailPastFarLogit } from "./beta-far-tail-math";
 import { betaMeanWithoutOverflow } from "./beta-mean-math";
 import { betaDensity, largeShapeLogitDensity } from "./distribution-families-math";
 import { exactLambda } from "./exactLambda";
@@ -16,11 +17,14 @@ import { isNearBetaMean } from "./largeShapeBeta";
 import { integrate } from "./quadrature";
 import {
   aroundLogit,
+  belowCeilingLogits,
+  densityLogLift,
   interiorBreaks,
   keptSubnormal,
   logitBreaks,
   lossByDifference,
   meanOf,
+  pastCeiling,
   PLACED_SPACINGS,
   placedSpacings,
   pointAtLogit,
@@ -84,11 +88,14 @@ const UNDERFLOW_LIFT = 2 ** 64;
 const SMALLEST_NORMAL = 2 ** -1022;
 
 /** ∫ A's density · g(point) over (0, 1); an answer of 0 or below the smallest normal is taken again with g lifted, with
- *  the same breaks. `peakBreaks` adds the product peak's (`productPeakBreaks`). */
+ *  the same breaks. `peakBreaks`, for g B's upper tail, adds the product peak's (`productPeakBreaks`) and takes the part
+ *  past FAR_LOGIT in closed form (`upperTailPastFarLogit`). */
 function liftedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, peakBreaks: boolean): number {
-  const value = integratedOverBeta(a, b, g, logScale, peakBreaks);
+  const far = peakBreaks ? upperTailPastFarLogit(a, b) : null;
+  const value = integratedOverBeta(a, b, g, logScale, peakBreaks, far);
   if (!(Math.abs(value) < SMALLEST_NORMAL)) return value;
-  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, logScale, peakBreaks) / UNDERFLOW_LIFT;
+  const liftedFar = far === null ? null : far * UNDERFLOW_LIFT;
+  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, logScale, peakBreaks, liftedFar) / UNDERFLOW_LIFT;
 }
 
 export const overBeta = (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number => liftedOverBeta(a, b, g, logScale, false);
@@ -119,14 +126,15 @@ function productPeakBreaks(a: BetaShape, b: BetaShape, scale: number): number[] 
 
 /** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is integrated as
  *  before (`asBefore`). */
-function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, peakBreaks: boolean): number {
+function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, peakBreaks: boolean, far: number | null): number {
   const scale = Math.exp(logScale);
   const interior = [...interiorBreaks(a, b, scale), ...(peakBreaks ? [...productPeakBreaks(a, b, scale), ...tailProductBreaks(a, b)] : [])];
   if (takesX(a)) {
     const integrand = (x: number): number => densityTimes(x, a, g);
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
   }
-  const normaliser = logBeta(a.alpha, a.beta);
+  const logLift = densityLogLift(a);
+  const normaliser = logBeta(a.alpha, a.beta) - logLift;
   const integrand = (t: number): number => {
     const point = keptSubnormal(pointAtLogit(t));
     const density = logitDensity(point, a, normaliser);
@@ -134,11 +142,14 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   };
   // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks and its logit
   // breaks scaled from u.
-  const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], { logits: scaledLogits(b, logScale), reach: logScale === 0 ? [b] : [] });
+  const reach = logScale === 0 ? [b] : [];
+  const ceiling = far === null ? {} : { ceiling: FAR_LOGIT };
+  const productLogits = far === null ? [] : belowCeilingLogits(a, b, reach);
+  const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], { logits: [...scaledLogits(b, logScale), ...productLogits], reach, ...ceiling });
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
-  if (placedSpacings(a) >= PLACED_SPACINGS) return integrate(integrand, breaks, RELATIVE_TOLERANCE);
+  if (placedSpacings(a) >= PLACED_SPACINGS) return integrate(integrand, breaks, RELATIVE_TOLERANCE) / Math.exp(logLift) + pastCeiling(breaks, far);
   // A shape whose sum overflowed has no spread to integrate across, as before or now.
   return spreadOf(a) > 0 ? asBefore(a, b, g, scale) : Number.NaN;
 }

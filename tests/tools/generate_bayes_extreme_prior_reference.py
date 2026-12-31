@@ -36,6 +36,18 @@ B_LOG_BREAKS_PER_UNIT = 64
 DEFAULT_LEVEL = "0.95"
 # Beside shapes past 1E300 the log-betas of the equal-arm loss cancel past 300 digits.
 EQUAL_ARMS_DIGITS = 400
+# A shape below 1E-300 leaves 1 minus a beta ratio that agrees with 1 to past 300 digits.
+TINY_SHAPE_DIGITS = 400
+# Log-gammas near the largest double less each other, to an answer near the smallest double: both scales cancel.
+WHOLE_BETA_B_DIGITS = 800
+# Breaks over v = -ln(1 - x) for tiny_alpha_b_probability: a fine grid up to LOG_COMPLEMENT_FINE_END, then a geometric
+# one, LOG_COMPLEMENT_DECADE_STEPS a decade, out to 10^LOG_COMPLEMENT_LAST_DECADE, past a tail of rate 1E-3.
+LOG_COMPLEMENT_FINE_STEP = mp.mpf(1) / 4
+LOG_COMPLEMENT_FINE_END = 50
+LOG_COMPLEMENT_DECADE_STEPS = 8
+LOG_COMPLEMENT_LAST_DECADE = 8
+# A density below e^this, against an answer that is not, leaves no digit of the 60 kept.
+NEGLIGIBLE_LOG = -mp.mp.dps * mp.log(10) - 50
 
 
 def shapes(successes, trials, prior):
@@ -100,6 +112,38 @@ def beta_one_probability(arm_a, arm_b):
     return mp.beta(arm_b[0] + arm_a[0], arm_b[1]) / mp.beta(*arm_b)
 
 
+def a_alpha_one_probability(arm_a, arm_b):
+    # A ~ Beta(1, b): P(pA < y) = 1 - (1 - y)^b, so P(B > A) = 1 - E[(1 - pB)^b].
+    with mp.workdps(TINY_SHAPE_DIGITS):
+        return 1 - mp.beta(arm_b[0], arm_b[1] + arm_a[1]) / mp.beta(*arm_b)
+
+
+def b_beta_one_probability(arm_a, arm_b):
+    # B ~ Beta(n, 1): P(pB > y) = 1 - y^n, so P(B > A) = 1 - E[pA^n].
+    with mp.workdps(TINY_SHAPE_DIGITS):
+        return 1 - mp.beta(arm_a[0] + arm_b[0], arm_a[1]) / mp.beta(*arm_a)
+
+
+def tiny_alpha_b_probability(arm_a, arm_b):
+    # B's alpha tiny: to a relative O(aB), P(pB > x) = sum_k e^(-(bB + k) v) / (bB + k) / B(aB, bB) over v = -ln(1 - x),
+    # integrated against A's density over v, x^(aA - 1) e^(-bA v) / B(aA, bA), with no logit past the largest double.
+    (aa, ba), (ab, bb) = arm_a, arm_b
+    log_beta_a = mp.log(mp.beta(aa, ba))
+
+    def integrand(v):
+        log_density = (aa - 1) * mp.log(-mp.expm1(-v)) - ba * v - log_beta_a
+        if log_density < NEGLIGIBLE_LOG:
+            return mp.mpf(0)
+        terms = int(mp.ceil(-NEGLIGIBLE_LOG / v)) + 1
+        return mp.exp(log_density) * mp.fsum(mp.exp(-(bb + k) * v) / (bb + k) for k in range(terms))
+
+    fine = [LOG_COMPLEMENT_FINE_STEP * k for k in range(1, int(LOG_COMPLEMENT_FINE_END / LOG_COMPLEMENT_FINE_STEP))]
+    steps = LOG_COMPLEMENT_DECADE_STEPS
+    coarse = [mp.mpf(10) ** (mp.mpf(k) / steps) for k in range(2 * steps, LOG_COMPLEMENT_LAST_DECADE * steps)]
+    breaks = sorted(set(fine + [v for v in coarse if v > LOG_COMPLEMENT_FINE_END]))
+    return mp.quad(integrand, breaks + [mp.inf]) / mp.beta(ab, bb)
+
+
 def b_beta_one_loss(arm_a, arm_b):
     # B ~ Beta(b, 1): the loss is the integral of y^b P(pA > y) dy, E[pA^(b + 1)] / (b + 1).
     b = arm_b[0]
@@ -155,6 +199,12 @@ def whole_beta_a_probability(arm_a, arm_b):
         total += term
         term = term * (q + i) * (r + i) / ((q + p + r + i) * (1 + i))
     return total
+
+
+def whole_beta_b_probability(arm_a, arm_b):
+    # B's second shape whole: P(pB > pA) = 1 - P(pA > pB), the latter Miller's sum with the arms' roles exchanged.
+    with mp.workdps(WHOLE_BETA_B_DIGITS):
+        return 1 - whole_beta_a_probability(arm_b, arm_a)
 
 
 def beta_quantile(a, b, p):
@@ -292,6 +342,37 @@ def main():
         formula_case((100000000, 100000000, 100000000, 100000150), (0.5, 3), "prob_b_better", whole_beta_a_probability),
         # The product's mean exactly twice B's: the boundary of B's gamma tail, where the breaks are placed.
         formula_case((4, 8, 1, 8), (0.5, 0.5), "prob_b_better"),
+        # A prior β below the smallest normal double: A's tail past FAR_LOGIT is taken in closed form.
+        formula_case((1, 1, 1, 1), (0.5, 1e-310), "prob_b_better", equal_arms_half),
+        # A's β the smallest double: its density over t is subnormal everywhere, B(αA, βA) past the largest double.
+        formula_case((0, 0, 10001, 10002), (1e-16, 5e-324), "prob_b_better", b_beta_one_probability),
+        formula_case((0, 0, 10000000000, 10000000001), (1e-16, 5e-324), "prob_b_better", b_beta_one_probability),
+        # Answers below the smallest normal double, taken again lifted, with much of their value past FAR_LOGIT.
+        formula_case((1, 1, 0, 0), (1e-200, 0.001), "prob_b_better", a_alpha_one_probability),
+        formula_case((10000000000, 10000000000, 0, 0), (1e-314, 0.001), "prob_b_better", tiny_alpha_b_probability),
+        # A's centre past FAR_LOGIT: its density turns about ln aA, where B's distribution falls, far below the ceiling.
+        formula_case((0, 0, 0, 2), (1e305, 1e-300), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 5), (1e305, 1e-310), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 20), (1e305, 1e-300), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 3), (1e100, 1e-300), "prob_b_better", whole_beta_b_probability),
+        # A's centre short of FAR_LOGIT, its upper bound past it or past the largest double: the same turn near ln aA.
+        formula_case((0, 0, 0, 30), (1e17, 1e-307), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 20), (1e12, 1e-307), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 30), (1e8, 1e-306), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 30), (1e50, 1e-250), "prob_b_better", whole_beta_b_probability),
+        # Arms far apart below the ceiling: the integrand peaks at the product's logit, which no other break places.
+        formula_case((1000000000, 1000000000, 0, 50), (50000, 1e-97), "prob_b_better", whole_beta_b_probability),
+        formula_case((1000000000, 1000000000, 0, 50), (45000, 1e-97), "prob_b_better", whole_beta_b_probability),
+        # The product's alpha past the largest double though each arm's is not: its logit centre from halves.
+        formula_case((0, 0, 0, 50), (1e308, 1e-200), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 20), (1e308, 1e-300), "prob_b_better", whole_beta_b_probability),
+        # Large counts below the ceiling with both means rounding to 1, where no x break places the product's peak.
+        formula_case((1e280, 1e280, 0, 5), (1e251, 1e-165), "prob_b_better", whole_beta_b_probability),
+        formula_case((1e280, 1e280, 0, 25), (1e272, 1e-100), "prob_b_better", whole_beta_b_probability),
+        formula_case((1e30, 1e30, 0, 10), (1e8, 1e-90), "prob_b_better", whole_beta_b_probability),
+        # Concentrated arms, B just below A, past the ceiling's reach only through A's centre: main's breaks place them.
+        formula_case((0, 0, 0, 1), (1.7e308, 2800), "prob_b_better", whole_beta_b_probability),
+        formula_case((1e10, 1e10, 0, 1), (1.79e308, 1500), "prob_b_better", whole_beta_b_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
