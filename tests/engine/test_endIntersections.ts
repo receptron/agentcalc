@@ -122,6 +122,20 @@ describe("a range end beside an intersection, in a formula the rule does not per
     ];
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
   });
+});
+
+describe("a range end beside an intersection, beside an operand or word the rule does not permit", () => {
+  it("reads as before beside an invalid range, a spaced logical call or a malformed word", () => {
+    const asBefore: readonly (readonly [string, CellValue])[] = [
+      ["=SUM(ROWS(A1:B2 IF(TRUE,A2):A5),ROWS(A1:0 A2:A5))", 8],
+      ["=ROWS(A1:B2 IF(TRUE,A2,TRUE ()):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,FALSE ()):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,1foo):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,1RAND()):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,$CHOOSE(A1,A2,A3)):A5)", 4],
+    ];
+    asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
+  });
 
   it("reads as before inside a piece read on its own", () => {
     assert.equal(answer("=IF(TRUE,ROWS(A1:B2 IF(TRUE,A2):A5))"), 4);

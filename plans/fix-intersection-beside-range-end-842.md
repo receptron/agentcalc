@@ -28,21 +28,23 @@ and rows are bounded to the data and before unions or `SINGLE` are rewritten), p
   with its name touching its bracket, so the write adds no draw, callback or second read (a cell's text coerced to a
   date reads the year once, as it does written in place); any other function's name, alone
   or before a spaced bracket (`IF (TRUE,A2)`, which `choiceRanges.ts` also resolves), refuses;
-- every other name is an A1-style cell, a logical, or a name a `LET` binds, written where it is bound or read after its
-  value inside that `LET` (so a name read before its binding, outside its `LET`, or as an R1C1 cell refuses);
+- every other word (a run of letters, digits and `$`) is a written number, an A1-style cell (its `$` anchors only where
+  a cell takes them), a logical, or a name a `LET` binds, written where it is bound or read after its value inside that
+  `LET`; before a spaced bracket only a cell no function is named as (so `1foo`, `$CHOOSE(`, `TRUE ()`, `LOG10 (`, a
+  name read before its binding or outside its `LET`, and an R1C1 cell refuse);
 - it holds no whole row or column, checked on the written text whatever its letters may name (the evaluator sees those
   bounded to the data, which an intersection must not), and no bracket that only groups beside `:` (the writer does not
   reduce a grouped range end before the intersection around it, for written references too: #1007).
 
 The write is then kept only where it leaves no intersection unwritten (no space left between two operands): an
-operand that is no written reference — a union, a call that is no range end, an error an earlier intersection wrote
-on either side —
+operand that is no written reference — a union, a call that is no range end, an error the load pass wrote
+(`#NULL!`, `#NAME?`) on either side —
 leaves the chain partly reduced, which reads as before rather than as a wrong partial answer.
 
 This rule was narrowed in review round 1 from an enumeration of refused characters to the permitted alphabet above,
 after the third finding on it (whole lines, calls rewritten away before the check, clock-dependent coercion). Round 2
 tightened names to A1-style cells and scoped LET names, whole lines to the written text, calls to touching brackets,
-and replaced the load-error check by the unwritten-intersection check.
+and replaced the load-error check by the unwritten-intersection check; round 4 checked every word, not only names.
 
 ## Left out (reads as on main)
 

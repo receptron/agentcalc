@@ -18,7 +18,7 @@ const PERMITTED_CALLS = new Set(["LET", "IF", "IFS", "CHOOSE", "SWITCH", "IFERRO
 // A range, a sheet, text, arithmetic or joining that may coerce text to a date, and any name outside ASCII.
 const REFUSED_CHARACTERS = /[:!"+\-*/^%&]|[^\x20-\x7e]/;
 // A name with its `$` anchors, so `A$2` is read whole as a cell.
-export const WRITTEN_NAME = /(?<![\w.$])\$?[A-Za-z_\\][\w.$]*/g;
+const WRITTEN_NAME = /(?<![\w.$])\$?[A-Za-z_\\][\w.$]*/g;
 const ANCHOR = /\$/g;
 // Around the LET a range is permitted, and an array, whose commas would pass for a reader's argument boundaries, is not.
 const REFUSED_AROUND = /[!"{+\-*/^%&]|[^\x20-\x7e]/;
@@ -32,7 +32,7 @@ const OPENS_CALL = /^\s*\(/;
 const ARGUMENTS_PER_BINDING = 2;
 
 /** Every name a LET call in `text` binds, upper-cased, nested ones included. */
-export function namesBoundIn(text: string): Set<string> {
+function namesBoundIn(text: string): Set<string> {
   const names = [...text.matchAll(LET_CALL)].flatMap((match) => {
     const call = callParts(text.slice(match.index, closingBracket(text, match.index + match[0].length - 1) + 1));
     return (call?.args.slice(0, -1) ?? []).filter((_, at) => at % ARGUMENTS_PER_BINDING === 0).map((name) => name.trim().toUpperCase());

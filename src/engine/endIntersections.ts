@@ -16,21 +16,24 @@ import { isOnExcelGrid } from "./excelGrid";
 import { isLogicalName } from "./boundNames";
 import { closingBracket } from "./referenceCalls";
 import { withIntersectionsWritten } from "./referenceIntersections";
-import { choosesByNumbers, PERMITTED_AROUND, WRITTEN_NAME } from "./writtenLetEnd";
+import { choosesByNumbers, PERMITTED_AROUND } from "./writtenLetEnd";
 
 const PERMITTED_CHARACTERS = /^[A-Za-z0-9$(),: =<>]*$/;
 const FORMULA_MARK = /^=/;
 // A whole row (`1:3`) or column (`A:B`, `RC:RC`), whatever its letters may name.
 const WHOLE_LINES = /(?<![\w$])(?:\$?\d+\s*:\s*\$?\d+|\$?[A-Za-z]+\s*:\s*\$?[A-Za-z]+)(?![\w$])/;
-const A1_CELL = /^[A-Z]{1,3}\d+$/;
+// A cell with its `$` anchors where a cell takes them; `$` anywhere else is refused.
+const A1_CELL = /^\$?([A-Z]{1,3})\$?(\d+)$/i;
+const WORD = /[A-Za-z0-9$]+/g;
+const NUMBER = /^\d+$/;
 const OPENS_AFTER_RANGE = /:\s*\($/;
 const RANGE_AFTER = /^\s*:/;
 const NAME_BEFORE = /[\w$]$/;
-const ANCHOR = /\$/g;
 const OPENS_CALL = /^\(/;
+const OPENS_SPACED = /^\s+\(/;
 const LET_OPENING = /(?<![\w.$])LET\(/gi;
 // A space left between two operands once the write is done: an intersection the writer could not write.
-const UNWRITTEN_INTERSECTION = /[\w$)!]\s+[\w$(#]/;
+const UNWRITTEN_INTERSECTION = /[\w$)!?]\s+[\w$(#]/;
 const ARGUMENTS_PER_BINDING = 2;
 
 type IsFunctionName = (name: string) => boolean;
@@ -90,15 +93,23 @@ function groupsBesideRange(body: string): boolean {
   });
 }
 
-/** Whether the name written at `at` of `body` is permitted: a permitted call touching its bracket, or an A1-style cell,
- *  a logical or a name a LET binds there; any other function's name, before a spaced bracket (`IF (`) or alone, is refused. */
-function isPermittedName(body: string, written: string, at: number, readsBound: ReadsBound, isFunctionName: IsFunctionName): boolean {
-  const name = written.replace(ANCHOR, "").toUpperCase();
-  const after = body.slice(at + written.length);
+/** Whether `word` is an A1-style cell on the grid, its `$` anchors where a cell takes them. */
+function isGridCell(word: string): boolean {
+  const cell = A1_CELL.exec(word);
+  return cell !== null && isOnExcelGrid(`${cell[1] ?? ""}${cell[2] ?? ""}`.toUpperCase());
+}
+
+/** Whether the word (a run of letters, digits and `$`) written at `at` of `body` is permitted: a permitted call touching
+ *  its bracket, a written number, an A1-style cell, a logical, or a name a LET binds there that is no function's; before
+ *  a spaced bracket only a cell no function is named as; anything else (`1foo`, `$IF(`, `TRUE ()`, `LOG10 (`) refuses. */
+function isPermittedWord(body: string, word: string, at: number, readsBound: ReadsBound, isFunctionName: IsFunctionName): boolean {
+  const name = word.toUpperCase();
+  const after = body.slice(at + word.length);
   if (OPENS_CALL.test(after)) return PERMITTED_AROUND.has(name);
-  if (isLogicalName(name)) return true;
-  if (isFunctionName(name)) return false;
-  return (A1_CELL.test(name) && isOnExcelGrid(name)) || readsBound(name, at);
+  const isCell = isGridCell(word) && !isFunctionName(name);
+  if (OPENS_SPACED.test(after)) return isCell;
+  if (NUMBER.test(word) || isCell || isLogicalName(name)) return true;
+  return !isFunctionName(name) && readsBound(name, at);
 }
 
 /** Whether the cell formula `written`, as written in the sheet, permits writing the intersections its range ends make,
@@ -107,7 +118,7 @@ export function mayWriteEndIntersections(written: string, isFunctionName: IsFunc
   const body = written.replace(FORMULA_MARK, "");
   if (!PERMITTED_CHARACTERS.test(body) || WHOLE_LINES.test(body) || groupsBesideRange(body) || !choosesByNumbers(body)) return false;
   const readsBound = boundNameReader(body);
-  return [...body.matchAll(WRITTEN_NAME)].every((match) => isPermittedName(body, match[0], match.index, readsBound, isFunctionName));
+  return [...body.matchAll(WORD)].every((match) => isPermittedWord(body, match[0], match.index, readsBound, isFunctionName));
 }
 
 /** `resolved` with the intersections of written references in it written as their overlaps on `formulaSheet`, where

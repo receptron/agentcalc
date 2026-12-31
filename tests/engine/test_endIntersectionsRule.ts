@@ -42,6 +42,8 @@ describe("mayWriteEndIntersections", () => {
       "SUM(A1:B2 IFNA(A2,FALSE):A5)",
       "ROWS(A1:B2 LET(v,A2,w,v,w):A5)",
       "ROWS(A1:B2 IF(TRUE,(A2)):A5)",
+      "ROWS(A1:B2 IF(TRUE,$A2,A$2):$A$5)",
+      "ROWS(A1:B2 IF(1=1,A2,TRUE):A5)",
       "",
     ].forEach((formula) => assert.equal(permits(formula), true, formula));
   });
@@ -89,6 +91,20 @@ describe("mayWriteEndIntersections", () => {
   });
 });
 
+describe("mayWriteEndIntersections over malformed words", () => {
+  it("refuses a spaced logical call, a word after a digit, a misplaced anchor and a function-named cell before a spaced bracket", () => {
+    [
+      "ROWS(A1:B2 IF(TRUE,A2,TRUE ()):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,FALSE ()):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,1foo):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,1RAND()):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,$CHOOSE(A1,A2,A3)):A5)",
+      "ROWS(A1:B2 IF(TRUE,A$$2):A5)",
+      "ROWS(IF(TRUE,A2):A5)=SUM(A1 A1:LOG10 (B1))",
+    ].forEach((formula) => assert.equal(permits(formula), false, formula));
+  });
+});
+
 describe("mayWriteEndIntersections over whole lines and grouping", () => {
   it("refuses a whole column or row, whatever its letters name, and a grouped range end", () => {
     [
@@ -120,6 +136,8 @@ describe("withEndIntersectionsWritten", () => {
     const besideRightError = "SUM(ROWS(A1:B2 A2:A5),ROWS(A5:A2 #NULL!))";
     const rightErrorWritten = "SUM(ROWS(A1:B2 IF(TRUE,A2):A5),ROWS(A5:IF(TRUE,A2) A1 B2))";
     assert.equal(withEndIntersectionsWritten(besideRightError, rightErrorWritten, "S", isFunctionName), besideRightError);
+    const besideNameError = "SUM(ROWS(A2),ROWS(#NAME? A2:A5))";
+    assert.equal(withEndIntersectionsWritten(besideNameError, "SUM(ROWS(A1:B2 IF(TRUE,A2):A5),ROWS(A1:0 A2:A5))", "S", isFunctionName), besideNameError);
     const besideError = "ROWS(#NULL! A2:A5)";
     assert.equal(withEndIntersectionsWritten(besideError, "ROWS(A1:B2 A3:B5 IF(TRUE,A2):A5)", "S", isFunctionName), besideError);
     assert.equal(withEndIntersectionsWritten(resolved, undefined, "S", isFunctionName), resolved);
