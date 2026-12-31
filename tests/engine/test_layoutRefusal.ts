@@ -272,6 +272,8 @@ describe("a LAMBDA helper's array argument whose value is refused for its size (
       ["=MAP(IFERROR(ROUND(1,@),9),LAMBDA(x,x))", 9],
       ["=MAP(IFERROR(ROUND(1,@),1/0),LAMBDA(x,ERROR.TYPE(x)))", 2],
       ["=ROWS(MAP(IFERROR(ROUND(1,@),{1;2;3}),LAMBDA(x,x)))", 3],
+      ["=ROWS(MAP(IFERROR(ROUND(1,@),{#NUM!;1}),LAMBDA(x,7)))", 2],
+      ["=COLUMNS(MAP(IFERROR(ROUND(1,@),{#NUM!,1}),LAMBDA(x,7)))", 2],
       // A function answering #NUM! for the size of its own answer answers an error value, as OLS(@) does.
       ["=MAP(CORRMATRIX(@),LAMBDA(x,7))", 7],
     ];

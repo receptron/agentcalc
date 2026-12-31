@@ -392,8 +392,13 @@ const elementsReadAsWritten = (arg: string): boolean => !isSoleReference(arg) &&
 function elementSource(arg: string, context: FunctionContext, holdings: Holdings): ElementSource {
   const range = isSoleRangeReference(arg) ? rangeSource(arg) : null;
   if (range) return range;
-  const refusalsBefore = layoutRefusalsHere();
-  const value = normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context));
+  // The count is taken in the call's own argument, so reading the value keeps no more of this frame than before.
+  return valueSource(layoutRefusalsHere(), shapedValueOf(emptyValueText(arg) ?? arg, context), arg, holdings);
+}
+
+/** An array argument's elements from its value, read once `refusalsBefore` refusals had been made. */
+function valueSource(refusalsBefore: number, read: FormulaValue, arg: string, holdings: Holdings): ElementSource {
+  const value = normalizedValue(read);
   const table = isCellArray(value) ? value : [[value]];
   const refused = layoutRefusalsHere() > refusalsBefore && soleErrorOf(table)?.code === LAYOUT_REFUSAL.code;
   return tableSource(table, holdings, elementsReadAsWritten(arg), refused);
