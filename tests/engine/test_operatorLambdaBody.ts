@@ -4,14 +4,35 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { isLiteralText, isOperatorCall } from "../../src/engine/operatorLambdaBody.ts";
 
-// Long enough that reading the body once per piece would show as a slow test.
+// Long enough that reading the body or an argument once per piece would show as a slow test.
 const LONG_BODY_TERMS = 20000;
 
 // A body, the LAMBDA's parameters and the arguments its call writes.
 type Call = readonly [string, readonly string[], readonly string[]];
 
-const LITERAL_ARGUMENTS = ["5", "-5", "(2)", "+-3", '"t"', '"a\\"b"', "TRUE", "1.5E3"];
-const OTHER_ARGUMENTS = ["A1", "(A1,B1)", "A1:B2", "Missing!A1", "RAND()", "SUM(1)", "", "1+1", "LAMBDA(q,q)", "{1,2}", "#N/A", "x", '"open'];
+const LITERAL_ARGUMENTS = ["5", "-5", " - 2 ", "+-3", '"t"', '"a\\"b"', "TRUE", "1.5E3"];
+const OTHER_ARGUMENTS = [
+  "A1",
+  "(A1,B1)",
+  "A1:B2",
+  "Missing!A1",
+  "RAND()",
+  "SUM(1)",
+  "",
+  "1+1",
+  "LAMBDA(q,q)",
+  "{1,2}",
+  "#N/A",
+  "x",
+  '"open',
+  '"',
+  '"a\\"',
+  '"a""b"',
+  "(2)",
+  "-(5)",
+  "(-5)",
+  "5%",
+];
 
 const PARAMETER_BODIES: readonly (readonly [string, readonly string[]])[] = [
   ["rc*2", ["rc"]],
@@ -65,6 +86,11 @@ const REFUSED: readonly (readonly [string, readonly string[], string])[] = [
   ["'s'!A1+rc", ["rc"], "a quoted sheet"],
   ["rc@", ["rc"], "an operator outside the value operators"],
   ["rc%2", ["rc"], "an operand after a percent"],
+  ["rc<>=1", ["rc"], "two comparisons side by side"],
+  ["rc<=>1", ["rc"], "two comparisons side by side, the other way"],
+  ["+(rc*2)", ["rc"], "no value operator outside the brackets wrapping it whole"],
+  ['rc&"', ["rc"], "a quote never closed"],
+  ['rc&"a\\"', ["rc"], "a text whose last quote is escaped"],
 ];
 
 describe("isOperatorCall", () => {
@@ -95,6 +121,8 @@ describe("isOperatorCall", () => {
     const longBody = `${"1+".repeat(LONG_BODY_TERMS)}rc`;
     assert.equal(isOperatorCall(longBody, ["rc"], ["5"]), true);
     assert.equal(isOperatorCall(`${"(".repeat(LONG_BODY_TERMS)}-rc${")".repeat(LONG_BODY_TERMS)}`, ["rc"], ["5"]), true);
+    assert.equal(isOperatorCall("rc*2", ["rc"], [`${"-".repeat(LONG_BODY_TERMS)}5`]), true);
+    assert.equal(isOperatorCall("rc*2", ["rc"], [`${"(".repeat(LONG_BODY_TERMS)}5${")".repeat(LONG_BODY_TERMS)}`]), false);
   });
 });
 

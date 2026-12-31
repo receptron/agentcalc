@@ -16,15 +16,15 @@ even where the invalid arm is never chosen.
 Extend `isChoosableLambda` (functionValues.ts) by one permitted form, and nothing else: `isOperatorCall`
 (operatorLambdaBody.ts), a call that, written in, is a calculation of value operators alone over literals.
 
-- Each piece of the body is a number, a double-quoted text, TRUE or FALSE, one of the parameters, a value operator, a
-  bracket or a space. A backslash may appear only inside a text, which is read with the evaluator's quote rule, so a
-  doubled quote in the formula (`"a""b"`) counts as one text.
-- The pieces form one well-formed calculation, with no two operands side by side. A space between operands intersects.
-  The body is read once, in one pass.
+- The body is read once as a stream of tokens, and only these are permitted: a number, a double-quoted text closed as
+  the evaluator closes one (a doubled quote in the formula reaches it as an escaped quote), TRUE or FALSE, one of the
+  parameters, a value operator (`+ - * / ^ & = <> < > <= >= %`, the longest read first), a bracket and a space.
+  Anything else, a backslash outside a text or an unclosed text among them, refuses the call.
+- The tokens form one well-formed calculation, with no two operands side by side. A space between operands intersects.
 - A body naming a parameter has a value operator outside the brackets that wrap it whole, other than a sign `+`. Every
-  argument the call writes is a literal, optionally bracketed or signed (`-5`, `("t")`). Any other argument (a cell,
-  union, range, sheet, draw or call) would be written into the twin's arm in the parameter's place. There AGGREGATE,
-  ISREF and LET read it where `#NAME?` holds nothing (review round 1).
+  argument the call writes is signs and one literal, unbracketed (`-5`, `"t"`). Any other argument (a cell, union, range,
+  sheet, draw, call, or a bracketed literal) would be written into the twin's arm in the parameter's place, or is left
+  to read as on main. There AGGREGATE, ISREF and LET read it where `#NAME?` holds nothing (review round 1).
 - A body naming no parameter (`1+2`, `"a"&"b"`) is permitted whatever the call writes.
 
 So the twin's call is a constant calculation with no reference, union, sheet, call or draw. The unchosen `#NAME?` reads

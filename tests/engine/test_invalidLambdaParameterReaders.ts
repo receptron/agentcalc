@@ -55,6 +55,12 @@ const OTHER_SPELLINGS_AS_BEFORE: readonly (readonly [string, CellValue, number])
   ["=IF(FALSE,LAMBDA(rc,rc*2),ABS)(A1)", "#CALC!", 0],
   ["=IF(RAND()<0.5,LAMBDA(rc,rc*2),ABS)(RAND())", "#CALC!", 2],
   ["=IF(FALSE,LAMBDA(rc,rc*2),ABS)()", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(rc,rc*2),ABS)(-(5))", "#CALC!", 0],
+  ["=IF(TRUE,LAMBDA(rc,rc*2),ABS)(-(5))", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(rc,rc*2),ABS)((5))", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(rc,rc<>=1),ABS)(5)", "#CALC!", 0],
+  ["=IF(TRUE,LAMBDA(rc,rc<>=1),ABS)(5)", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(rc,+(rc*2)),ABS)(5)", "#CALC!", 0],
   ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(x,rc,x*rc)))", 1.8, 4],
   ["=LET(f,IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc)),RAND())", 0.8, 2],
   ["=IF(FALSE,LAMBDA(rc,A1),ABS)(-5)", "#CALC!", 0],
@@ -194,6 +200,12 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
 });
 
 describe("a LAMBDA with an invalid parameter whose body calculates with operators over its parameters", () => {
+  it("reads a doubled quote in a text argument as one text", () => {
+    const formula = '=IF(FALSE,LAMBDA(rc,rc&"x"),ABS)("a""b")';
+    assert.deepEqual(drawn(formula), drawn(formula.replaceAll("rc", "zz")));
+    assert.equal(drawn('=IF(TRUE,LAMBDA(rc,rc&"x"),ABS)("a""b")').answer, NAME);
+  });
+
   it("answers #NAME? where it is the chosen one, called with literals", () => {
     OPERATOR_AND_TWIN.forEach(([invalid]) => {
       assert.equal(drawn(`=${invalid}(3)`).answer, NAME, invalid);
