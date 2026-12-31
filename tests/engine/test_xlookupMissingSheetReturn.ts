@@ -4,16 +4,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { answersBelowOnS } from "./lookupRows.ts";
 
 // A1 = 1 and B1 = 10 on sheet S, the only sheet.
 const STORED_ROWS = [[{ v: 1 }, { v: 10 }]];
 
 /** What each formula answers, one per row below the stored row of sheet S. */
 function answersOnS(formulas: readonly string[]): CellValue[] {
-  const data = [...STORED_ROWS, ...formulas.map((formula) => [{ v: `=${formula}` }])];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
+  return answersBelowOnS(
+    STORED_ROWS,
+    formulas.map((formula) => `=${formula}`),
+  );
 }
 
 const RETURN_WRAPPERS = ["%", "(%)", "IF(TRUE,%)", "CHOOSE(1,%)", "LET(q,%,q)", 'IF(TRUE,INDIRECT("%"))', "IFERROR(%,0)"];

@@ -7,9 +7,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 // A1:A3 hold 1, 2, 7 beside 10, 20, 30; the formula is written in A4, so a read of A4 is circular.
 const VALUES = [
@@ -28,30 +28,16 @@ function answer(formula: string): CellValue {
 
 /** How often the function `name` is called while `formula` is calculated in A4. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    answer(formula);
-    return calls.length;
-  } finally {
-    functionRegistry.register(definition);
-  }
+  return withCountedCalls(name, () => answer(formula)).calls;
 }
 
 /** What row 1 of a sheet holding `row` answers, with how many draws RAND made calculating it. */
 function rowWithDraws(row: readonly (string | number)[]): { answers: CellValue[]; draws: number } {
-  const definition = functionRegistry.get("RAND");
-  assert.ok(definition);
-  const draws: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (draws.push(1), definition.handler(args, context)) });
-  try {
+  const { answer: answers, calls: draws } = withCountedCalls("RAND", () => {
     const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [row.map((v) => ({ v }))] }]);
-    return { answers: sheet?.data[0] ?? [], draws: draws.length };
-  } finally {
-    functionRegistry.register(definition);
-  }
+    return sheet?.data[0] ?? [];
+  });
+  return { answers, draws };
 }
 
 describe("an unused argument read only when needed", () => {

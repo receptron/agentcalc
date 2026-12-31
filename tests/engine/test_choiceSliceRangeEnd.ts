@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 // A1:A5 hold 2, 5, 7, 11, 13; the formula sits in C1, on its own in its workbook.
 const VALUES = [2, 5, 7, 11, 13];
@@ -19,16 +19,7 @@ function answerOf(formula: string): CellValue {
 
 /** How many times `name` is called while `formula` is calculated. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    answerOf(formula);
-  } finally {
-    functionRegistry.register(definition);
-  }
-  return calls.length;
+  return withCountedCalls(name, () => answerOf(formula)).calls;
 }
 
 // Each slice beside the reference it answers.

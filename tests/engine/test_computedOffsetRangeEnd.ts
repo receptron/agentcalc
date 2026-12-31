@@ -5,10 +5,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import { columnToIndex, indexToColumn } from "../../src/engine/parser.ts";
 import { answer, expectAnswers, readsNothing } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const SEED = Number(process.env["COMPUTED_OFFSET_SEED"] ?? Date.now() % 1_000_000);
 
@@ -39,16 +39,7 @@ describe("an OFFSET whose reference a choice computes, as a range end (#638)", (
 
 /** How often the function `name` is called while `formula` is calculated. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition, name);
-  const calls = { count: 0 };
-  functionRegistry.register({ ...definition, handler: (args, context) => ((calls.count += 1), definition.handler(args, context)) });
-  try {
-    answer(formula);
-  } finally {
-    functionRegistry.register(definition);
-  }
-  return calls.count;
+  return withCountedCalls(name, () => answer(formula)).calls;
 }
 
 describe("an OFFSET whose computed reference computedOffsetRule.ts does not permit (#638)", () => {

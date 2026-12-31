@@ -4,11 +4,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 // A1 = 1, A2:A3 blank: the issue's sheet. The formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [""], [""]];
@@ -18,22 +18,8 @@ const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer)
 
 /** How many times RANDBETWEEN's handler runs during `run`, and what `run` answers. */
 function drawsDuring<T>(run: () => T): { draws: number; answer: T } {
-  const definition = functionRegistry.get("RANDBETWEEN");
-  assert.ok(definition);
-  const draws = { count: 0 };
-  functionRegistry.register({
-    ...definition,
-    handler: (args, context) => {
-      draws.count += 1;
-      return definition.handler(args, context);
-    },
-  });
-  try {
-    const answer = run();
-    return { draws: draws.count, answer };
-  } finally {
-    functionRegistry.register(definition);
-  }
+  const counted = withCountedCalls("RANDBETWEEN", run);
+  return { draws: counted.calls, answer: counted.answer };
 }
 
 /** How many times RANDBETWEEN's handler runs while `formula` is calculated below `ROWS`, and its answer. */

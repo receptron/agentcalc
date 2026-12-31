@@ -4,8 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 import { isWrittenValue } from "../../src/engine/writtenValue.ts";
 import { endsBesideOneCell, isPlainDecision } from "../../src/engine/plainDecision.ts";
 import { wholeCall } from "../../src/engine/heldDecisions.ts";
@@ -15,10 +14,7 @@ const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9, 0.2];
 const DECIDER = "RAND()<0.5";
 
 /** What `formula` (no `=`) answers on passedReferenceSheet, RAND answering SCRIPT, and the draws that one run took. */
-const measured = (formula: string): [unknown, number] => {
-  const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [answered, draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 /** `formula` with its one DECIDER bound by LET first. */
 const letForm = (formula: string): string => `LET(t,${DECIDER},${formula.replace(DECIDER, "t")})`;

@@ -7,25 +7,11 @@ import { functionRegistry, type FunctionContext } from "../../src/engine/registr
 import type { CellValue, FormulaValue, StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 /** How many times `counted`'s handler runs while `formula` is calculated alone in A1, and its answer. */
 function callsWhile(counted: string, formula: string): { calls: number; answer: CellValue } {
-  const definition = functionRegistry.get(counted);
-  assert.ok(definition);
-  const calls = { count: 0 };
-  functionRegistry.register({
-    ...definition,
-    handler: (args, context) => {
-      calls.count += 1;
-      return definition.handler(args, context);
-    },
-  });
-  try {
-    const answer = formulaValue(formula);
-    return { calls: calls.count, answer };
-  } finally {
-    functionRegistry.register(definition);
-  }
+  return withCountedCalls(counted, () => formulaValue(formula));
 }
 
 describe("TRIMRANGE of a computed array, in a cell", () => {

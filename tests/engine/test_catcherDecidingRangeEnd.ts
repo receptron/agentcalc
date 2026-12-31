@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import { passesDecidingErrorsAround } from "../../src/engine/errorPassingPermit.ts";
 import { spilledBlockBeside } from "./formulaAnswers.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 // A1 = 1, A2 = 2, A3 = 3: the issue's sheet, a cell below it.
 const ROWS: StoredCellValue[][] = [[1], [2], [3]];
@@ -21,21 +21,8 @@ const spilled = (formula: string, rows: StoredCellValue[][] = ROWS): CellValue[]
 
 /** How many times RANDBETWEEN's handler runs while `formula` is calculated beside `ROWS`, and what it spills. */
 function drawsWhile(formula: string): { draws: number; answer: CellValue[][] } {
-  const definition = functionRegistry.get("RANDBETWEEN");
-  assert.ok(definition);
-  const draws = { count: 0 };
-  functionRegistry.register({
-    ...definition,
-    handler: (args, context) => {
-      draws.count += 1;
-      return definition.handler(args, context);
-    },
-  });
-  try {
-    return { answer: spilled(formula), draws: draws.count };
-  } finally {
-    functionRegistry.register(definition);
-  }
+  const counted = withCountedCalls("RANDBETWEEN", () => spilled(formula));
+  return { draws: counted.calls, answer: counted.answer };
 }
 
 describe("a catcher range end as an outer choice's deciding argument", () => {

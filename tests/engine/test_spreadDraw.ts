@@ -7,6 +7,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { shownChart, valuesOn } from "./formulaAnswers.ts";
 import { operandsSpreadingDraws } from "../../src/engine/drawnOperands.ts";
 import { CALL_NAMES, functionRegistry } from "../../src/engine/registry.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }]] };
 
@@ -77,20 +78,12 @@ describe("a draw spread over an expression over arrays", () => {
   });
 
   it("calculates a call that draws nothing as often as before, however deep it nests", () => {
-    const abs = functionRegistry.get("ABS");
-    assert.ok(abs);
-    const calls = { count: 0 };
-    functionRegistry.register({ ...abs, handler: (args, context) => ((calls.count += 1), abs.handler(args, context)) });
     const nested = (depth: number): string => (depth === 0 ? "ABS(1)" : `SUM({1}+${nested(depth - 1)})`);
-    try {
-      const counts = NESTING_DEPTHS.map((depth) => ((calls.count = 0), answer(`=${nested(depth)}`), calls.count));
-      assert.deepEqual(
-        counts,
-        NESTING_DEPTHS.map(() => 1),
-      );
-    } finally {
-      functionRegistry.register(abs);
-    }
+    const counts = NESTING_DEPTHS.map((depth) => withCountedCalls("ABS", () => answer(`=${nested(depth)}`)).calls);
+    assert.deepEqual(
+      counts,
+      NESTING_DEPTHS.map(() => 1),
+    );
   });
 
   it("keeps a chosen blank cell blank, drawing nothing for the branch not taken", () => {

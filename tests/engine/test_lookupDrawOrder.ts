@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const DIVIDING = { name: "D", data: [[{ v: "=1/0" }]] };
 
@@ -15,16 +15,7 @@ const answer = (formula: string): CellValue => valuesOn([DIVIDING], [formula])[0
 
 /** How many times `name` is called while `formula` is calculated. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    answer(formula);
-  } finally {
-    functionRegistry.register(definition);
-  }
-  return calls.length;
+  return withCountedCalls(name, () => answer(formula)).calls;
 }
 
 const [FIRST_DRAW = 0, SECOND_DRAW = 0] = String(answer('=RAND()&"|"&RAND()')).split("|").map(Number);

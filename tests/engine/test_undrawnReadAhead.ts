@@ -10,6 +10,7 @@ import { functionRegistry, type FunctionDefinition } from "../../src/engine/regi
 import { undrawnReadAheadTableIn, type RangePlaceRead } from "../../src/engine/computedRangeReads.ts";
 import { readsAgainAlike } from "../../src/engine/rereadValueText.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 // A1:C4 hold n, v and a criterion over each row (C2 draws once per row read); A2:A4 hold 1, 2, 3 and B2:B4 10, 20, 30.
 const ROWS_HELD = [
@@ -28,17 +29,10 @@ interface Outcome {
 
 /** What `formula` in D1 answers, its draws from `DRAWS`, and how many times `name` is called while it is calculated. */
 function outcomeOf(formula: string, name = "SPARKLINE"): Outcome {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    const data = ROWS_HELD.map((row, at) => [...row, at === 0 ? formula : null].map((v) => ({ v })));
-    const run = () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[3] ?? null;
-    return { ...withScriptedDraws(DRAWS, run), calls: calls.length };
-  } finally {
-    functionRegistry.register(definition);
-  }
+  const data = ROWS_HELD.map((row, at) => [...row, at === 0 ? formula : null].map((v) => ({ v })));
+  const run = () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[3] ?? null;
+  const { answer: scripted, calls } = withCountedCalls(name, () => withScriptedDraws(DRAWS, run));
+  return { ...scripted, calls };
 }
 
 const CHART = "LEN(SPARKLINE({1,2}))+1";

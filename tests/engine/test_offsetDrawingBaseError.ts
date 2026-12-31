@@ -4,7 +4,6 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { answerWithNames } from "./formulaAnswers.ts";
 import { isPermittedOffsetFormula } from "../../src/engine/permittedOffsetFormula.ts";
@@ -12,15 +11,13 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellFormulaDepth } from "../../src/engine/drawingOffsetBase.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6];
 
 /** What `formula` (no `=`) answers on passedReferenceSheet, RAND answering SCRIPT, and the draws that one run took. */
-const measured = (formula: string): [unknown, number] => {
-  const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [answered, draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 /** `formula` with each RAND() replaced by a call answering alike. */
 const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(0.4)");
