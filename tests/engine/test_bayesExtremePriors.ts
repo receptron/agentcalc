@@ -10,7 +10,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { expectedLossOfB } from "../../src/engine/functions/ab-test-math.ts";
 import { lossBelowMean, MAX_TERMS, termsToSettle } from "../../src/engine/functions/beta-loss-series-math.ts";
 import { FAR_LOGIT } from "../../src/engine/functions/beta-far-tail-math.ts";
-import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
+import { bracketedUpperTail, LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
 import {
   belowCeilingLogits,
   ORDINARY_COUNT_QUADRATURE,
@@ -124,10 +124,10 @@ describe("BAYES.ABTEST where no double can place an arm", () => {
   });
 });
 
-describe("BAYES.ABTEST at large counts where no double holds A", () => {
-  // No double lies within these A's spread in x, and their logit spread is too narrow to place: B's distribution at A's
-  // outermost spreads brackets P(B > A), which equal arms leave wide open.
-  it("answers #NUM! for equal arms no double holds, beside a huge prior α or not", () => {
+describe("BAYES.ABTEST at large counts where A's spread is under a double's spacing", () => {
+  // These A's spread in x is under a double's spacing at the mean and their logit spread too narrow to place: B's
+  // distribution at A's outermost spreads brackets P(B > A), which equal arms leave wide open.
+  it("answers #NUM! for such equal arms, beside a huge prior α or not", () => {
     [
       "1.2E31,2.4E31,1.2E31,2.4E31",
       "1E40,2E40,1E40,2E40",
@@ -142,13 +142,27 @@ describe("BAYES.ABTEST at large counts where no double holds A", () => {
   });
   // The logit centres lie far more spreads apart than the bracket is wide: B's distribution is 0 or 1 at both of A's
   // outermost spreads.
-  it("picks the winner between arms no double holds, either way round", () => {
+  it("picks the winner between such arms far apart, either way round", () => {
     [
       ["0,1E20,0,1.0000001E20,1E300,1", 0],
       ["0,1.0000001E20,0,1E20,1E300,1", 1],
       ["1E40,2E40,1E40,2.1E40", 0],
       ["1E40,2.1E40,1E40,2E40", 1],
+      ["1E32,2E32,1E32,1.9999999999999E32", 1],
+      ["1E32,2E32,1E32,2.0000000000001E32", 0],
     ].forEach(([arms, expected]) => assert.equal(answers(`=BAYES.ABTEST(${String(arms)})`)[0], expected, String(arms)));
+  });
+});
+
+describe("the bracket over an unheld A", () => {
+  const unheld = { alpha: 1e40 + 1, beta: 1e40 + 1 };
+  it("answers NaN for ends out of order or outside [0, 1], and their mean where they agree", () => {
+    const ends = (low: number, high: number) => (point: UnitPoint) => (point.x < 1 / 2 ? low : high);
+    assert.ok(Number.isNaN(bracketedUpperTail(unheld, ends(0.2, 0.3))));
+    assert.ok(Number.isNaN(bracketedUpperTail(unheld, ends(1.5, 1.5))));
+    assert.ok(Number.isNaN(bracketedUpperTail(unheld, ends(-0.5, -0.5))));
+    assert.ok(Number.isNaN(bracketedUpperTail(unheld, ends(0.3, 0.2))));
+    assert.equal(bracketedUpperTail(unheld, ends(0.25, 0.25)), 0.25);
   });
 });
 

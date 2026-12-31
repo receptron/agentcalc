@@ -1,4 +1,4 @@
-# Fix: BAYES.ABTEST's large-count probability for an arm no double holds (#1031)
+# Fix: BAYES.ABTEST's large-count probability for an arm under a double's spacing (#1031)
 
 ## Problem
 
@@ -9,38 +9,47 @@ Equal arms must answer P(pB > pA) = ½, but at large counts beside a huge prior 
 ## Root cause
 
 An A whose logit spread spans too few doubles to place (`PLACED_SPACINGS`) is integrated over x as before (`asBefore`).
-Where A's spread in x is also narrower than one double's spacing at its mean, no double lies inside it: every node of
-the quadrature reads A's density as 0 (or, by chance, as a spike), so the integral is 0 whatever the truth, or a
-value past 1 that the caller clamps to 1. The equal-arm sweep shows the break at one spacing: below it the answer is
-off by up to the whole answer, at and above it by at most `asBefore`'s known error.
+Where A's spread in x is also under one double's spacing at its mean, the quadrature's breaks about A round together
+or to 1, and its nodes read A's density as 0 (or, by chance, as a spike): the integral is 0 whatever the truth, or a
+value past 1 that the caller clamps to 1. In a seeded sweep of equal arms the answers break down at about one spacing.
 
 ## Fix
 
-For P(pB > pA) only, on the large-count route, an A held by no double over x (`placedSpacingsInX` below one) and not
-placed over t (`isUnheld`) is no longer integrated. P(pB > x) falls with x, so its values at A's outermost logit
-spreads, widened past the rounding of A's centre and of the points read there, bracket the answer. Where the two agree
-to the quadrature's relative tolerance, the answer is their mean; otherwise it
-is `NaN` (`#NUM!`), as the ordinary route answers for an arm it cannot place.
+For P(pB > pA) only, on the large-count route, an A whose spread in x is under one spacing (`placedSpacingsInX`, a
+placement heuristic) and which is not placed over t (`isUnheld`) is no longer integrated, beside a B whose shapes are
+both at least 1 (`hasSettledTail`). P(pB > x) falls with x, so its values at A's outermost logit spreads bracket the
+answer. Those spreads are widened past the rounding of A's centre, taken through α/β where that ratio is a normal
+double, and of the points read there. Where the two values are ordered within [0, 1] and agree to the quadrature's
+relative tolerance, the answer is their mean; otherwise it is `NaN` (`#NUM!`), as the ordinary route answers for an
+arm it cannot place.
 
 - Equal or near-equal unheld arms now answer `#NUM!` (main: 0).
-- Unheld arms far apart answer 0 or 1 (main: 0 either way, so B far above A was wrong).
+- Unheld arms far apart answer 0 or 1 (main: 0 either way, so a B far above A was wrong).
 - Every other row, and the expected loss and lift interval everywhere, are unchanged.
 
 ## Scope
 
-- Probability only. The loss and the lift interval still integrate an unheld A as before; with no monotone g there is
-  no bracket, and nothing in #1031 needs them.
+- Probability only, as #1031 asks. The expected loss and the lift interval still integrate an unheld A as before.
+  Their integrands are monotone too, so a bracket could serve them, but that is a separate change.
+- A B with a shape below 1 keeps the integral: the large-count route's distribution there is the series whose
+  accuracy is not established, and it does lose such tails on main as well, beside a placed A too.
 - The ordinary route is unchanged: it already answers `#NUM!` where it cannot place an arm.
-- Unheld arms whose logit centres lie within the rounding of each other's, though many spreads apart, answer
-  `#NUM!`: no point a double reads separates them. Main answered 0 there whichever arm was the higher, as it does for
-  every unheld A whose integrand no double reads.
+- Unheld arms whose logit centres lie within the rounding of each other's, though many spreads apart, answer `#NUM!`:
+  no point a double reads separates them. Main answered 0 there whichever arm was the higher, as it does for every
+  unheld A whose integrand the nodes do not read.
 - Arms with a spread of one to a few spacings keep `asBefore`'s answer and its error.
 - #1039 (the logit branch for A with a shape from 3 to 100) is a separate path and is not touched.
 
 ## Tests
 
-- `tests/engine/test_bayes.ts`: the issue's rows and 1E40 equal arms answer `#NUM!`; unheld arms far apart answer 0
-  and 1 either way round; the 1E40 row leaves the "as before" pins.
+- `tests/engine/test_bayesExtremePriors.ts`: the issue's rows, equal 1E40 and 1E300 arms and equal arms just under one
+  spacing answer `#NUM!`; unheld arms far apart answer 0 and 1 either way round, comparable shapes included; a
+  subnormal bracket past the tolerance answers `#NUM!`; `bracketedUpperTail` refuses ends out of order or outside
+  [0, 1].
+- `tests/tools/generate_bayes_extreme_prior_reference.py`: an unheld A at ½ beside Beta(3.5, 5.5), whose bracket ends
+  differ in their last digits, against P(pB > ½) by mpmath (fixture regenerated).
+- `tests/engine/test_bayes.ts`: `1E40,2E40,1E40,2E40` leaves the "as before" pins; equal arms just past one spacing,
+  and a tiny-shaped B beside an unheld A, join them.
 
 ## Verification
 

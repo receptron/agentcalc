@@ -333,6 +333,8 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
   it("answers as before where an arm is too narrow for a double to place", () => {
     const before: readonly (readonly [string, number])[] = [
       ["1E22,2E22,1E22,2E22", 0.5000012943332185],
+      // B's distribution below a shape of 1 is not established: beside an unheld A such a B keeps main's integral.
+      ["1E40,4E40,0,0,5E-324,5E-324", 0],
       // A spread in x just past a double's spacing: a double holds it, so it keeps main's answer and its error.
       ["6E30,1.2E31,6E30,1.2E31", 0.5398335925973966],
       ["1,2,1E22,2E22,0.5,0.5", 0.5000000000000002],
