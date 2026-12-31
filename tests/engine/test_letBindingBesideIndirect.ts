@@ -105,6 +105,11 @@ describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
       'LET(d,IF(RAND()<0.5,(A1,A2),A3),SUM(d)+INDIRECT("A1"))',
       'LET(e,1*INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),f,A1,SUM(d:A4)+e+f)',
       'LET(d,IF(RAND()<0.5,A2,A1),SUM(d:A4)+INDIRECT("A1")+("\\"="x"))',
+      // Spaces next to a LET or choice argument's separator, which the argument split trims, and two literal calls.
+      'LET(d,IF(RAND()<0.5, A2,A3),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IFERROR(1/(RAND()>0.5), A2),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d, IF(RAND()<0.5,A2,A3) ,SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+INDIRECT("A1"))',
     ].forEach((formula) => answersAs(`=${formula}`, `=${writtenInPlace(formula)}`)));
 });
 
@@ -129,6 +134,9 @@ describe("a formula outside the permit", () => {
     // Arithmetic outside the permitted shape: a left operand ending in `%`, or spaces around the operator.
     ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+1%+INDIRECT("A1"))', 1],
     ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4) + INDIRECT("A1"))', 1],
+    // A space inside a value or the calculation that no argument split trims, such as after a nested call's separator.
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4, 0)+INDIRECT("A1"))', 1],
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+SUM( A1))', 1],
     // An INDIRECT read otherwise than by arithmetic: beside `:`, a space, `@` or a reader, or bound alone.
     ['LET(e,INDIRECT("A1"):A2,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(e))', 1],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(@INDIRECT("A1")))', 1],

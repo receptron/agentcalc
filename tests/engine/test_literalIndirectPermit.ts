@@ -148,6 +148,8 @@ const DRAWING_ELSEWHERE = [
   'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+COUNT(TRANSPOSE(1/0+#NUM!)))',
   'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+#SPILL!+INDIRECT("A1"))',
   'LET(d,IF(RAND()<0.5,A2,#NAME?),SUM(d:A4)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4, 0)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+SUM( A1))',
   'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+#NULL!)',
   'LET(d,IF(RAND()<0.5,A2,#DIV/0!),SUM(d:A4)+INDIRECT("A1"))',
   'LET(d,IF(RAND()<0.5,A2,ı1),SUM(d:A4)+INDIRECT("A1"))',
@@ -211,6 +213,8 @@ describe("letHoldsBesideLiteralIndirects", () => {
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+#N/A)',
       'LET(d,IF(RAND()<0.5,A2,#n/a),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+indirect("a1"))',
+      'LET(d,IF(RAND()<0.5, A2,A3),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+INDIRECT("A1"))',
       'LET(d,IFNA(IFERROR(IF(RAND()<0.5,NA(),A1),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+("\\"="x"))',
     ].forEach((formula) => assert.equal(permits(formula), true, formula)));
