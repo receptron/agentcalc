@@ -1,7 +1,8 @@
-// Which cell formulas permit reading a grouped intersection beside `:` once more (groupedRangeEnds.ts): written only of
+// Which cell formulas permit reading a grouped intersection beside `:` again (groupedRangeEnds.ts): written only of
 // letters, digits, `$`, brackets, commas, `:` and spaces, every word a function's name touching its bracket, a number
-// or an A1-style cell, holding a grouping bracket beside `:` around an intersection with no union or call; the second
-// read is skipped where the first wrote an error.
+// or an A1-style cell, no whole row or column, holding a grouping bracket beside `:` around an intersection with no
+// union or call and no such bracket inside another; the first read is kept where a read writes an error or a third
+// read would change it again.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -11,7 +12,7 @@ const FUNCTIONS = new Set(["SUM", "ROWS", "INDEX", "LET", "LOG10", "IF"]);
 const isFunctionName = (name: string): boolean => FUNCTIONS.has(name.toUpperCase());
 const permits = (formula: string): boolean => mayReadGroupedRangeEndsAgain(formula, isFunctionName);
 
-describe("mayReadGroupedRangeEndsAgain", () => {
+describe("mayReadGroupedRangeEndsAgain: what it permits", () => {
   it("permits a grouped intersection beside `:` among cells, numbers and calls touching their brackets", () => {
     [
       "=ROWS((A2:A5 A1:B3):A4)",
@@ -26,9 +27,25 @@ describe("mayReadGroupedRangeEndsAgain", () => {
       "=INDEX((A2:A5 A1:B3):A4,2)",
       "=SUM((A2:A5 A1:B3):A4,(A1,A2),LOG10(A1))",
       "=(A2:A5 A1:B3):A4",
+      "=ROWS((A2 : A5 A1:B3):A4)",
+      "=ROWS(( A2:A5  A1:B3 ):A4)",
     ].forEach((formula) => assert.equal(permits(formula), true, formula));
   });
 
+  it("permits grouped range ends side by side, and a grouped intersection holding no range end inside it", () => {
+    ["=SUM((A2:A5 A1:B3):(B4 B1:B5),(A1):A2)", "=SUM((A1:B3 (A2:A5 A1:A4)):A4)", "=SUM((A1:B3 A2:A5):A4,(A1 A1:B2):A2)"].forEach((formula) =>
+      assert.equal(permits(formula), true, formula),
+    );
+  });
+
+  it("refuses a grouped range end standing inside another group beside `:`", () => {
+    ["=ROWS(((A2:A5 A1:B3):A4 A1:A5):A6)", "=SUM(A6:(A1:A5 (A3 A1:B4):B4))", "=SUM(A6:(A1:A5 (A3):B4))", "=SUM(((A2):A4 A1:B5):A5)"].forEach((formula) =>
+      assert.equal(permits(formula), false, formula),
+    );
+  });
+});
+
+describe("mayReadGroupedRangeEndsAgain: what it refuses", () => {
   it("refuses a formula with no grouped intersection beside `:`", () => {
     [
       "",
@@ -36,6 +53,9 @@ describe("mayReadGroupedRangeEndsAgain", () => {
       "=ROWS(A2:A4)",
       "=ROWS((A2:A3):A4)",
       "=ROWS(( A2:A3 ):A4)",
+      "=ROWS((A2 : A3):A4)",
+      "=ROWS(( A2 :A3 ):A4)",
+      "=ROWS(( (A2:A3) ):A4)",
       "=ROWS((A2:A5 A1:B3))",
       "=ROWS(A1:B2 (A2:A5 A1:B3))",
       "=SUM(A1:A4 (A2:A5 A1:B3))",
@@ -68,6 +88,10 @@ describe("mayReadGroupedRangeEndsAgain", () => {
   it("refuses a word that is no cell, number or function touching its bracket", () => {
     [
       "=ROWS((A:A 2:2):A4)",
+      "=ROWS((2:5 1:3):A4)",
+      "=SUM((A2:A5 A1:B3):A4,1:2)",
+      "=SUM((A2:A5 A1:B3):A4,$1:$2)",
+      "=SUM((A2:A5 A1:B3):A4,A:B)",
       "=ROWS((A2:A5 A1:B3):A4,TRUE)",
       "=LET(x,A1,ROWS((A2:A5 A1:B3):A4))",
       "=ROWS((A2:A5 A1:B3):A4,nm)",
@@ -106,14 +130,22 @@ describe("groupsBesideRange", () => {
 });
 
 describe("withGroupedRangeEndsRead", () => {
-  const marked = (body: string): string => `again(${body})`;
+  // Each read takes one leading `x` off, so `xa` settles at `a` after one read and `xxa` after two.
+  const peeled = (body: string): string => body.replace(/^x/, "");
 
-  it("reads the first read again where it holds no error", () => {
-    assert.equal(withGroupedRangeEndsRead("ROWS((A2:A3):A4)", marked), "again(ROWS((A2:A3):A4))");
-    assert.equal(withGroupedRangeEndsRead("", marked), "again()");
+  it("answers the second read where a third read changes nothing", () => {
+    assert.equal(withGroupedRangeEndsRead("xa", peeled), "a");
+    assert.equal(withGroupedRangeEndsRead("a", peeled), "a");
+    assert.equal(withGroupedRangeEndsRead("", peeled), "");
   });
 
-  it("keeps the first read where it wrote an error", () => {
-    ["SUM((#NULL!):A4)", "SUM((A2):A4,#REF!)", "SUM(#NAME?)"].forEach((first) => assert.equal(withGroupedRangeEndsRead(first, marked), first));
+  it("keeps the first read where a third read would change the second", () => {
+    assert.equal(withGroupedRangeEndsRead("xxa", peeled), "xxa");
+  });
+
+  it("keeps the first read where it or the second read wrote an error", () => {
+    ["SUM((#NULL!):A4)", "SUM((A2):A4,#REF!)", "SUM(#NAME?)"].forEach((first) => assert.equal(withGroupedRangeEndsRead(first, peeled), first));
+    const missed = (body: string): string => (body === "x" ? "#NULL!" : body.replace(/^x/, ""));
+    assert.equal(withGroupedRangeEndsRead("x", missed), "x");
   });
 });

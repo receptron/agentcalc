@@ -15,35 +15,41 @@ Excel reads the group as a reference the `:` extends: `(A2:A5 A1:B3):A4` is `A2:
 
 ## Rule (what is permitted)
 
-The read is taken once more on its own output (`groupedRangeEnds.ts` `withGroupedRangeEndsRead`, called from
+The read is taken again on its own output (`groupedRangeEnds.ts` `withGroupedRangeEndsRead`, called from
 `calculator.ts` `cellReadAsExcel`), so the earlier passes see the written overlap. This is permitted only for a cell
 formula, as written in the sheet, with names and tables writing nothing into it (`mayReadGroupedRangeEndsAgain`):
 
 - written only of letters, digits, `$`, brackets, commas, `:` and spaces: no operator, text, sheet, array, `@`, `#`
   or line break;
+- with no whole row or column anywhere (`1:2`, `A:B`, checked on the text, as `endIntersections.ts` does);
 - every word a function's name touching its bracket, a written number, or an A1-style cell no function is named as (so
-  a `LET` name, a logical, a whole row or column, a defined name, an R1C1 cell and a spaced call refuse);
-- holding a bracket that only groups, beside `:`, whose inside is an intersection of references: a space between
-  operands, no comma and no call;
-- and the first read wrote no error (`#NULL!` of a missed overlap anywhere, `#NAME?` of an off-grid reference): then
-  the first read stands.
+  a `LET` name, a logical, a defined name, an R1C1 cell and a spaced call refuse);
+- holding a bracket that only groups, beside `:`, whose inside is an intersection of references: operands parted by a
+  space (a space beside `:` or inside the bracket's padding parts nothing), no comma and no call;
+- with no such bracket beside `:` inside another (`((A2:A5 A1:B3):A4 A1:A5):A6`): the read does not unbracket a range
+  end standing inside a group beside `:` (`=SUM(A6:(A1:A5 (A3):B4))` typed directly answers `#VALUE!` on main too);
+- and no read writes an error (`#NULL!` of a missed overlap anywhere, `#NAME?` of an off-grid reference) and a third
+  read changes nothing: else the first read stands.
 
 Anything else reads as before, the first read alone.
 
 ## Shared code
 
 `groupsBesideRange` moves from `endIntersections.ts` to `groupedRangeEnds.ts` and returns the pairs it finds;
-`endIntersections.ts` refuses where any is found, as before. `isGridCellWord` moves to `excelGrid.ts`, used by both.
+`endIntersections.ts` refuses where any is found, as before. `isGridCellWord` and the whole-line check
+(`writesWholeLine`) move to `excelGrid.ts`, used by both.
 The permit `mayWriteEndIntersections` was compared old against new over generated formulas with no difference.
 
 ## Tests
 
 - `tests/engine/test_groupedRangeEnds.ts`: the permit in both directions, the pairs found, and the error guard.
 - `tests/engine/test_groupedRangeEndsRead.ts`: the issue's formulas, siblings (the group as the first end, both ends
-  grouped, nested groups, an outer intersection), formulas the permit refuses reading as before, and generated
-  formulas answering as the same formula with the overlap written bare.
+  grouped, redundant brackets, an outer intersection), a choice decided by the range drawing as it should, formulas the
+  permit refuses reading as before (whole rows, nested range ends, an error in a branch never taken), and generated
+  formulas answering as the reader over the area they read, computed by the test.
 
 ## Left out
 
-A grouped intersection of whole rows or columns (`(A:A 2:2):A4`), a sheet-qualified one, a union or call inside the
-group, and a formula whose first read wrote an error read as before.
+A grouped intersection of whole rows or columns (`(A:A 2:2):A4`, `(2:5 1:3):A4`) or beside one anywhere, a
+sheet-qualified one, a union or call inside the group, a grouped range end inside another group beside `:`, and a
+formula where a read writes an error read as before.

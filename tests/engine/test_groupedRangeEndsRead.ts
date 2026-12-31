@@ -8,6 +8,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { pick, runSeededChecks, type Random } from "./seededRandom.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const ROW_COUNT = 6;
 const COLUMNS = ["A", "B", "C"];
@@ -15,6 +16,7 @@ const COLUMN_SCALE = 10;
 // A1:A6 = 1..6, B1:B6 = 10..60, C1:C6 = 100..600; the formula is written a blank row below.
 const ROWS = Array.from({ length: ROW_COUNT }, (_, row) => COLUMNS.map((_, col) => ({ v: (row + 1) * COLUMN_SCALE ** col })));
 const FORMULA_ROW = ROW_COUNT + 1;
+const HALF = 1 / 2;
 
 const shown = (answer: CellValue | undefined): CellValue | undefined => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
@@ -23,6 +25,9 @@ function answer(formula: string): CellValue | undefined {
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...ROWS, [], [{ v: formula }]] }]);
   return shown(sheet?.data[FORMULA_ROW]?.[0]);
 }
+
+/** What `formula` answers while RAND answers a half, and how many draws it took. */
+const decided = (formula: string): { answer: CellValue | undefined; draws: number } => withScriptedDraws([HALF], () => answer(formula));
 
 /** Each formula answers as its written form, and as `expected`. */
 const expectWritten = (cases: readonly (readonly [string, string, CellValue])[]): void =>
@@ -56,7 +61,14 @@ describe("a grouped intersection ending a range", () => {
       ["=SUM((A2:A5 A1:B3):A4,(A1,A2))", "=SUM(A2:A4,(A1,A2))", 12],
       ["=SUM(INDEX((A2:A5 A1:B3):A4,2))", "=SUM(INDEX(A2:A4,2))", 3],
       ["=(A2:A5 A1:B3):A4", "=A2:A4", 2],
+      ["=ROWS((A2 : A5 A1:B3):A4)", "=ROWS(A2:A4)", 3],
     ]);
+  });
+
+  it("decides a choice by the range it extends, drawing only where that choice is drawn", () => {
+    assert.deepEqual(decided("=CHOOSE(ROWS((A2:A5 A1:B3):A4),1,2,RAND())"), { answer: HALF, draws: 1 });
+    assert.deepEqual(decided("=CHOOSE(ROWS((A2:A5 A1:B3):A4),1,2,RAND(),5)"), { answer: HALF, draws: 1 });
+    assert.deepEqual(decided("=CHOOSE(COLUMNS((A2:B5 B1:C3):A4),1,RAND())"), { answer: HALF, draws: 1 });
   });
 });
 
@@ -69,13 +81,26 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
       ["=ROWS((S!A2:A5 A1:B3):A4)", 3],
       ["=SUM((A1,A2 A1:B3):A4)", "#VALUE!"],
       ["=SUM((A:A 2:2):A4)", "#VALUE!"],
+      ["=ROWS((2:5 1:3):A4)", 2],
+      ["=SUM((A2:A5 A1:B3):A4,1:2)", 333],
     ];
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
   });
 
-  it("reads as before where the first read wrote an error", () => {
+  it("reads as before where a grouped range end stands inside another group beside `:`", () => {
+    const asBefore: readonly (readonly [string, CellValue])[] = [
+      ["=ROWS(((A2:A5 A1:B3):A4 A1:A5):A6)", 5],
+      ["=ROWS((((A2:A5 A1:B3):A4 A1:A5):A6 A1:A5):B5)", 5],
+      ["=SUM(A6:(A1:A5 (A3 A1:B4):B4))", "#VALUE!"],
+    ];
+    asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
+    assert.deepEqual(decided("=CHOOSE(ROWS(((A2:A5 A1:B3):A4 A1:A5):A6),1,2,RAND(),4,5)"), { answer: 5, draws: 0 });
+  });
+
+  it("reads as before where a read wrote an error, a missed overlap in a branch never taken included", () => {
     assert.equal(answer("=SUM((A1:A2 C1:C2):A4)"), "#NULL!");
     assert.equal(answer("=SUM((A2:A5 A1:B3):A4,ROWS(A1 B1))"), "#NULL!");
+    assert.equal(answer("=IF(1,ROWS((A2:A5 A1:B3):A4),ROWS(A1 B1))"), 2);
   });
 });
 
@@ -112,6 +137,14 @@ function overlap(first: Area, second: Area): Area | null {
   return top > bottom || left > right ? null : { top, bottom, left, right };
 }
 
+/** The rectangle two areas span, as a range between them reads. */
+const spanned = (first: Area, second: Area): Area => ({
+  top: Math.min(first.top, second.top),
+  bottom: Math.max(first.bottom, second.bottom),
+  left: Math.min(first.left, second.left),
+  right: Math.max(first.right, second.right),
+});
+
 const GROUPS: readonly ((first: string, second: string) => string)[] = [
   (first, second) => `(${first} ${second})`,
   (first, second) => `((${first} ${second}))`,
@@ -122,29 +155,37 @@ const READERS = ["ROWS", "COLUMNS", "SUM", "COUNT", "MAX"];
 const EXTRAS = ["", ",A1:A3", ",(A1,A2)", ",SUM(A1 A1:B2)", ",(A1:A2):A3", ",1"];
 const SEEDS = 150;
 const BASE_SEED = 1007;
-const HALF = 1 / 2;
 
-/** A generated formula with a grouped intersection ending a range, and the same formula with the overlap written bare;
- *  null where the two areas do not meet. */
-function generatedPair(random: Random): [string, string] | null {
+/** A range ended by a grouped intersection, written and as the area it reads; null where the overlap misses. */
+function groupedRange(random: Random): { text: string; area: Area } | null {
   const [first, second, end] = [randomArea(random), randomArea(random), randomArea(random)];
-  const group = pick(random, GROUPS)(areaText(first), areaText(second));
-  const outer = random() < HALF ? `${areaText(randomArea(random))} ` : "";
-  const onLeft = random() < HALF;
-  const [reader, extra] = [pick(random, READERS), pick(random, EXTRAS)];
-  const written = (operand: string): string => `=${reader}(${outer}${onLeft ? `${operand}:${areaText(end)}` : `${areaText(end)}:${operand}`}${extra})`;
   const met = overlap(first, second);
-  return met === null ? null : [written(group), written(areaText(met))];
+  if (met === null) return null;
+  const group = pick(random, GROUPS)(areaText(first), areaText(second));
+  const text = random() < HALF ? `${group}:${areaText(end)}` : `${areaText(end)}:${group}`;
+  return { text, area: spanned(met, end) };
+}
+
+/** A generated formula with a grouped intersection ending a range, and the same reader over the area it reads, both
+ *  with the same other arguments; null where an overlap misses. */
+function generatedPair(random: Random): [string, string] | null {
+  const range = groupedRange(random);
+  const outer = random() < HALF ? randomArea(random) : null;
+  const [reader, extra] = [pick(random, READERS), pick(random, EXTRAS)];
+  const met = range === null ? null : outer === null ? range.area : overlap(outer, range.area);
+  if (range === null || met === null) return null;
+  const outerText = outer === null ? "" : `${areaText(outer)} `;
+  return [`=${reader}(${outerText}${range.text}${extra})`, `=${reader}(${areaText(met)}${extra})`];
 }
 
 describe(`generated grouped intersections ending a range (seeds ${BASE_SEED}–${BASE_SEED + SEEDS - 1})`, () => {
-  it("answer as the formula with the overlap written bare", () => {
+  it("answer as the reader over the area they read", () => {
     runSeededChecks(BASE_SEED, SEEDS, [
-      function overlapWrittenBare(random: Random, where: string): void {
+      function areaRead(random: Random, where: string): void {
         const pair = generatedPair(random);
         if (pair === null) return;
-        const [formula, bare] = pair;
-        assert.equal(answer(formula), answer(bare), `${where}: ${formula}`);
+        const [formula, area] = pair;
+        assert.equal(answer(formula), answer(area), `${where}: ${formula}`);
       },
     ]);
   });
