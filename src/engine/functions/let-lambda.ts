@@ -54,7 +54,7 @@ import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
-import { mayHoldDecisions } from "../heldDecisionVeto";
+import { mayHoldLetDecisions } from "../heldDecisionVeto";
 import { isOneValueHold, markOneValueHold, releaseOneValueHold, withOneValueHoldsWritten } from "../oneValueHolds";
 import { blankedLiterals } from "../percentOperator";
 import { isHeldReference } from "../heldReferenceText";
@@ -240,7 +240,7 @@ function catcherAfter(written: string, bound: readonly Binding[]): DrawnCatcher 
  *  catcher `catcherAfter` permits read as `LET(h,first,x,IFERROR(h,fallback),…)`: its first argument bound in the
  *  binding's turn as a name of its own just before it, then the catcher written as that name leaves it. */
 function bindingAfter(name: string, written: string, bound: readonly Binding[], context: FunctionContext, holdings: Holdings): Binding {
-  const catcher = mayHoldDecisions() ? catcherAfter(written, bound) : null;
+  const catcher = mayHoldLetDecisions() ? catcherAfter(written, bound) : null;
   if (catcher === null) return bindingFor(name, substituteNames(written, bound), context, holdings);
   // The first argument's own name is written only where it stands, so the fallback is never read for it; the names
   // before are then written over the whole call, as over a catcher of a name bound just before it.
@@ -260,7 +260,7 @@ function heldFallbackBinding(name: string, written: string, context: FunctionCon
 /** `written` with the drawn decisions it reads before answering held (heldDecisions.ts), so a choice of references is
  *  decided once and binds the reference it chooses; `written` itself when it has none. */
 function withDecisionHeld(written: string, context: FunctionContext, holdings: Holdings): string {
-  if (!mayHoldDecisions()) return written;
+  if (!mayHoldLetDecisions()) return written;
   const reader = decisionReader(context.sheetNames);
   const holding = {
     evaluate: (text: string) => shapedValueOf(text, context),
@@ -279,7 +279,7 @@ const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, i
  *  permits and every other argument is handed on as written (`answersAsWritten`) or is a LAMBDA: its decider held in the binding's turn, as a name bound just before
  *  it, and the choice bound with it held, so it is decided once and later bindings draw after it. Null otherwise. */
 function drawnChoiceBinding(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding | null {
-  if (!mayHoldDecisions() || !((writesUnion(written) && answersUnion(written)) || choosesCallables(written, isFunctionValueName))) return null;
+  if (!mayHoldLetDecisions() || !((writesUnion(written) && answersUnion(written)) || choosesCallables(written, isFunctionValueName))) return null;
   const choice = drawnChoiceParts(written);
   if (choice === null || !choice.rest.every(answersAlikeWhenChosen)) return null;
   const held = hold(shapedValueOf(choice.decider, context), holdings, choice.decider);

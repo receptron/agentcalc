@@ -12,6 +12,7 @@ import { enterCellScope, leaveCellScope } from "./heldDecisionVeto";
 import { catchesUntoldIn } from "./answeredReferences";
 import { withDrawnIndexAreaDecided } from "./drawnIndexArea";
 import { cellMayHoldDecisions } from "./decisionReader";
+import { letHoldsBesideLiteralIndirects } from "./literalIndirectPermit";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
@@ -149,6 +150,7 @@ interface CellForms {
   readonly missing: string | undefined;
   readonly writtenSource: string | null;
   readonly holds: boolean;
+  readonly letHolds: boolean;
   readonly catches: boolean;
 }
 
@@ -382,7 +384,9 @@ function openSheet(
     const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
     const missing = missingSheetOperand(source, sheetNames);
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
-    return { body, missing, writtenSource: resolved === source ? source : null, holds, catches: catchesUntoldIn(writtenLiterals) };
+    const mayHold = (excelForm: string, text: string): boolean => cellMayHoldDecisions(excelForm, internalLiterals(text), sheetNames);
+    const letHolds = !holds && letHoldsBesideLiteralIndirects({ source, resolved, written }, mayHold);
+    return { body, missing, writtenSource: resolved === source ? source : null, holds, letHolds, catches: catchesUntoldIn(writtenLiterals) };
   };
   const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
 
@@ -412,7 +416,7 @@ function openSheet(
       // Read in a call that has returned, then entered and answered in this frame, not a closure's: a chain of cells each
       // reading the next holds only this frame's few values per cell.
       const forms = cellForms(formulaText, row, col);
-      const enclosing = enterCellScope(forms.holds, forms.catches);
+      const enclosing = enterCellScope(forms.holds, forms.catches, forms.letHolds);
       let answered: CellAnswer;
       try {
         answered =
