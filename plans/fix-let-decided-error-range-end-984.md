@@ -10,18 +10,26 @@ where the evaluator answers an error of the call's own writing, which may equal 
 
 ## Fix
 
-A fail-closed permit, decided once from the cell's formula as written (errorPassingPermit.ts `writesCallsAsTaken`):
-where #981's cell-level permit (`passesErrorsAround`) already holds, a LET deciding a call may let equal errors agree
-only when that LET, as the cell's formula writes it, names every call against its bracket and gives every call a count
-it takes (`callsTakeTheirCounts`, IFS in pairs). The decision then reads the calls the evaluator reads, so an equal
-error is the decided cell's. Everything outside the permit reads as on main: strict agreement.
+A fail-closed permit, decided once from the cell's formula as written (errorPassingPermit.ts `isPermittedDecidedLet`),
+stated as what is permitted. Where #981's cell-level permit (`passesErrorsAround`) already holds, a LET deciding a call
+may let equal errors agree only when that LET, as the cell's formula writes it, is written against its bracket with an
+odd count LET takes as registered, binds names each to a permitted term of the names bound before it, and calculates
+one. A permitted term is a cell, TRUE or FALSE, a whole number, an earlier bound name, or an IF, IFS, CHOOSE, SWITCH,
+IFNA or IFERROR written against its bracket, given a count it takes (IFS in pairs), whose every argument is a permitted
+term. No group, operator, comparison, empty slot, nested LET or other call: each was a way for the evaluator's LET to
+read otherwise than its in-place reading (review rounds 1 and 2), so the rule lists what is read alike rather than
+patching what is not. Some safe LETs are refused with it. Everything outside the permit reads as on main: strict
+agreement.
 
 The permit reaches the reader as `passesDecidedErrors` beside `passesErrors`; `letPassed` uses it for a decided LET and
 keeps `passesErrors` for a plain-reference LET.
 
+Left out: the decided cell is still read to compare it with the LET, on main as here, so a cell depending on the formula
+loops and a drawing cell is read out of turn. That read-to-decide is #982's (shapes noted there).
+
 ## Verification
 
 - `tests/engine/test_errorHoldingRangeEnd.ts`: the issue's formulas and the other choosing calls answer as the reference
-  written; the spaced and miscounted shapes from #981's review do not; the generated check now writes decided LETs too.
+  written; the shapes from #981's review and this one's (spaced, miscounted, even or overlong LET, grouped or empty bindings) read as on main; the generated check now writes decided LETs too.
 - Old against new over generated formulas (decisions, spaced and miscounted calls, spaced LETs, readers in and outside
   the permit, either side of `:`): every changed answer equals the reference written out, and no spaced form changed.
