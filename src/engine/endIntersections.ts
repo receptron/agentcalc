@@ -12,9 +12,10 @@
  * Pure: whether a name is a function's is injected.
  */
 
-import { isOnExcelGrid } from "./excelGrid";
+import { isGridCellWord } from "./excelGrid";
 import { isLogicalName, isValidName } from "./boundNames";
 import { closingBracket } from "./referenceCalls";
+import { groupsBesideRange } from "./groupedRangeEnds";
 import { withIntersectionsWritten } from "./referenceIntersections";
 import { choosesByNumbers, PERMITTED_AROUND } from "./writtenLetEnd";
 
@@ -22,13 +23,8 @@ const PERMITTED_CHARACTERS = /^[A-Za-z0-9$(),: =<>]*$/;
 const FORMULA_MARK = /^=/;
 // A whole row (`1:3`) or column (`A:B`, `RC:RC`), whatever its letters may name.
 const WHOLE_LINES = /(?<![\w$])(?:\$?\d+\s*:\s*\$?\d+|\$?[A-Za-z]+\s*:\s*\$?[A-Za-z]+)(?![\w$])/;
-// A cell with its `$` anchors where a cell takes them; `$` anywhere else is refused.
-const A1_CELL = /^\$?([A-Z]{1,3})\$?(\d+)$/i;
 const WORD = /[A-Za-z0-9$]+/g;
 const NUMBER = /^\d+$/;
-const OPENS_AFTER_RANGE = /:\s*\($/;
-const RANGE_AFTER = /^\s*:/;
-const NAME_BEFORE = /[\w$]$/;
 const OPENS_CALL = /^\(/;
 const OPENS_SPACED = /^\s+\(/;
 const LET_OPENING = /(?<![\w.$])LET\(/gi;
@@ -82,25 +78,6 @@ function boundNameReader(body: string): ReadsBound | null {
     );
 }
 
-/** Whether a bracket that only groups (no name right before its `(`) stands beside `:` in `body`: the writer does not
- *  reduce a grouped range end (`(A2:A5 A1:B3):A4`) before the intersection around it. */
-function groupsBesideRange(body: string): boolean {
-  const opened: number[] = [];
-  return [...body].some((char, at) => {
-    if (char === "(") opened.push(at);
-    if (char !== ")") return false;
-    const open = opened.pop() ?? 0;
-    const groups = !NAME_BEFORE.test(body.slice(0, open));
-    return groups && (OPENS_AFTER_RANGE.test(body.slice(0, open + 1)) || RANGE_AFTER.test(body.slice(at + 1)));
-  });
-}
-
-/** Whether `word` is an A1-style cell on the grid, its `$` anchors where a cell takes them. */
-function isGridCell(word: string): boolean {
-  const cell = A1_CELL.exec(word);
-  return cell !== null && isOnExcelGrid(`${cell[1] ?? ""}${cell[2] ?? ""}`.toUpperCase());
-}
-
 /** Whether the word (a run of letters, digits and `$`) written at `at` of `body` is permitted: a permitted call touching
  *  its bracket, a written number, an A1-style cell, a logical, or a name a LET binds there that is no function's; before
  *  a spaced bracket only a cell no function is named as; anything else (`1foo`, `$IF(`, `TRUE ()`, `LOG10 (`) refuses. */
@@ -108,7 +85,7 @@ function isPermittedWord(body: string, word: string, at: number, readsBound: Rea
   const name = word.toUpperCase();
   const after = body.slice(at + word.length);
   if (OPENS_CALL.test(after)) return PERMITTED_AROUND.has(name);
-  const isCell = isGridCell(word) && !isFunctionName(name);
+  const isCell = isGridCellWord(word) && !isFunctionName(name);
   if (OPENS_SPACED.test(after)) return isCell;
   if (NUMBER.test(word) || isCell || isLogicalName(name)) return true;
   return !isFunctionName(name) && readsBound(name, at);
@@ -118,7 +95,7 @@ function isPermittedWord(body: string, word: string, at: number, readsBound: Rea
  *  as the header says. */
 export function mayWriteEndIntersections(written: string, isFunctionName: IsFunctionName): boolean {
   const body = written.replace(FORMULA_MARK, "");
-  if (!PERMITTED_CHARACTERS.test(body) || WHOLE_LINES.test(body) || groupsBesideRange(body) || !choosesByNumbers(body)) return false;
+  if (!PERMITTED_CHARACTERS.test(body) || WHOLE_LINES.test(body) || groupsBesideRange(body).length > 0 || !choosesByNumbers(body)) return false;
   const readsBound = boundNameReader(body);
   if (readsBound === null) return false;
   return [...body.matchAll(WORD)].every((match) => isPermittedWord(body, match[0], match.index, readsBound, isFunctionName));

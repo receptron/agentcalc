@@ -9,6 +9,8 @@ export const EXCEL_ROWS = 1_048_576;
 export const EXCEL_COLUMNS = 16_384;
 
 const REFERENCE_PARTS = /^\$?([A-Za-z]*)\$?(\d*)$/;
+// A cell with its `$` anchors where a cell takes them; `$` anywhere else is refused.
+const A1_CELL = /^\$?([A-Z]{1,3})\$?(\d+)$/i;
 
 /** Whether a cell, column or row reference (`$B$2`, `XFD`, `1048576`) lies on an Excel sheet. */
 export function isOnExcelGrid(reference: string): boolean {
@@ -16,6 +18,12 @@ export function isOnExcelGrid(reference: string): boolean {
   if (letters === "" && digits === "") return false;
   const fitsColumn = letters === "" || columnToIndex(letters.toUpperCase()) < EXCEL_COLUMNS;
   return fitsColumn && (digits === "" || rowFits(Number(digits)));
+}
+
+/** Whether `word` is an A1-style cell on the grid, its `$` anchors where a cell takes them. */
+export function isGridCellWord(word: string): boolean {
+  const cell = A1_CELL.exec(word);
+  return cell !== null && isOnExcelGrid(`${cell[1] ?? ""}${cell[2] ?? ""}`.toUpperCase());
 }
 
 /** The corners of an area: rows 1-based, columns 0-based, either order. */
