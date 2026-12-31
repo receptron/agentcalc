@@ -12,7 +12,7 @@ import { isHugeTable, spillRefusal } from "./spillRefusal";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { isEmptyCell } from "./cellEmpty";
 import type { CellCoordinates } from "./cellCoordinates";
-import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
+import { boundWholeReferences, type BoundFormula, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import type { WrittenCell } from "./cellFormatting";
 import type { ResolvedSheetRef } from "./openSheetTypes";
 import { rangeReaders } from "./rangeReading";
@@ -127,6 +127,8 @@ export function sheetEvaluation(sources: EvaluationSources) {
   const unreadFallbacksAsBase = (formula: string): string => withUnreadFallbacksAsBase(formula, partReading, "anywhere");
 
   // What a formula is evaluated against; see EvaluatorContext.
+  const NO_PASSED_LINES_OF_CELL: ReadonlyMap<string, string> = new Map();
+  const passedLinesOfCells: ReadonlyMap<string, string>[] = [];
   const evaluationContext = (): EvaluatorContext => ({
     getCellValue,
     getRangeValues,
@@ -161,6 +163,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     shownFormatAt,
     sheetNames,
     boundWholeReferences: (reference) => boundWholeReferences(reference, extentOf),
+    passedLines: passedLinesOfCells.at(-1),
     sheetExtentOf,
     spillAreaOf,
     rowHiding,
@@ -187,7 +190,8 @@ export function sheetEvaluation(sources: EvaluationSources) {
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
    *  fitted to its range, so its own shape is never refused. */
-  const evaluateAnswer = (formula: string, anchor: CellCoordinates, fitsRange = false, writtenSource: string | null = null): CellAnswer => {
+  const evaluateAnswer = (answered: string | BoundFormula, anchor: CellCoordinates, fitsRange = false, writtenSource: string | null = null): CellAnswer => {
+    const { text: formula, passedLines } = typeof answered === "string" ? { text: answered, passedLines: NO_PASSED_LINES_OF_CELL } : answered;
     const found: { refusal: string | null } = { refusal: null };
     const refusesTable = (shape: TableShape): boolean => {
       if (fitsRange) return false;
@@ -200,13 +204,19 @@ export function sheetEvaluation(sources: EvaluationSources) {
     // Both the written source and the formula as evaluated must permit it, so no rewrite ahead changes what was permitted;
     // the cell's calculation ends it (cellFormulaDepth).
     enterCellFormula(writtenSource !== null && isPermittedOffsetFormula(writtenSource) && isPermittedOffsetFormula(standing));
-    const value = evaluateFormulaFn(standing, {
-      ...evaluationContext(),
-      refusesTable,
-      rootEvaluation: evaluateAtRoot,
-      rootFormula: writtenSource === null ? undefined : standing,
-    });
-    return { value, refusal: found.refusal };
+    // Every reading while this cell calculates sees its passed lines, and a cell it reads sees its own.
+    passedLinesOfCells.push(passedLines);
+    try {
+      const value = evaluateFormulaFn(standing, {
+        ...evaluationContext(),
+        refusesTable,
+        rootEvaluation: evaluateAtRoot,
+        rootFormula: writtenSource === null ? undefined : standing,
+      });
+      return { value, refusal: found.refusal };
+    } finally {
+      passedLinesOfCells.pop();
+    }
   };
   // A formula standing for a cell's whole formula (one element of it over arrays), evaluated as the cell's formula is.
   const evaluateAtRoot = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), rootEvaluation: evaluateAtRoot });
