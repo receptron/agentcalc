@@ -1,0 +1,124 @@
+// An argument a call reads only when it needs it (ISOMITTED's, XLOOKUP's if_not_found, FILTER's if_empty) is not
+// handed ahead when it answers alike again: nothing in it is calculated until the call reads it, so a decider reading
+// the formula's own cell in an unused fallback leaves the answer alone. Once read, it is handed as before.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+// A1:A3 hold 1, 2, 7 beside 10, 20, 30; the formula is written in A4, so a read of A4 is circular.
+const VALUES = [
+  [1, 10],
+  [2, 20],
+  [7, 30],
+];
+const FORMULA_ROW = VALUES.length;
+
+/** What `formula` answers in A4 below the values. */
+function answer(formula: string): CellValue {
+  const data = [...VALUES.map((row) => row.map((v) => ({ v }))), [{ v: formula }]];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return sheet?.data[FORMULA_ROW]?.[0] ?? null;
+}
+
+/** How often the function `name` is called while `formula` is calculated in A4. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    answer(formula);
+    return calls.length;
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
+describe("an unused argument read only when needed", () => {
+  it("answers as though its own cell were never read (#998)", () => {
+    const cases: readonly (readonly [string, CellValue])[] = [
+      ["=ISOMITTED(IF(SUM(LET(x,A3,x)),IF(A4,1,2),A1))", false],
+      ["=ISOMITTED(IF(SUM(IF(TRUE,LET(x,A1:A3,x),1)),IF(A4,1,2),A1))", false],
+      ["=ISOMITTED(IF(SUM(IF(TRUE,A1:A3,1)),IF(A4,1,2),A1))", false],
+      ["=XLOOKUP(1,A1:A3,A1:A3,IF(SUM(A1:A3),IF(A4,1,2),A1))", 1],
+      ["=XLOOKUP(1,A1:A3,B1:B3,IF(A4,1,2))", 10],
+      ["=SUM(XLOOKUP(2,A1:A3,B1:B3,LET(x,IF(A4,A1,A2),x)))", 20],
+      ["=ROWS(FILTER(A1:A3,A1:A3>0,IF(A1,IF(A4,1,2),A1)))", 3],
+    ];
+    cases.forEach(([formula, expected]) => assert.deepEqual(answer(formula), expected, formula));
+  });
+
+  it("still reads its own cell once the call reads it", () => {
+    ["=XLOOKUP(99,A1:A3,B1:B3,IF(A4,1,2))", "=FILTER(A1:A3,A1:A3>99,IF(A1,IF(A4,1,2),A1))"].forEach((formula) =>
+      assert.equal(answer(formula), "#REF!", formula),
+    );
+  });
+
+  it("is handed as before once the call reads it: a missing sheet beside a catcher in it still answers #REF!", () => {
+    [
+      "=XLOOKUP(99,A1:A3,B1:B3,IFNA(A1,Nope!A1))",
+      "=XLOOKUP(99,A1:A3,A1:A3,IFNA(A1,IF(A1,Nope!A1,A2)))",
+      "=SUM(XLOOKUP(99,A1:A3,B1:B3,IFNA(A1,IF(A1,Nope!A1,A2))))",
+      "=FILTER(A1:A3,A1:A3>99,IFNA(A1,IF(A1,Nope!A1,A2)))",
+    ].forEach((formula) => assert.equal(answer(formula), "#REF!", formula));
+  });
+
+  it("calculates nothing in it until it is read, and then as often as it is calculated alone", () => {
+    const fallback = "IF(LEN(SPARKLINE({1,2}))=0,A1,A2)";
+    const alone = callsOf("SPARKLINE", `=${fallback}`);
+    [`=XLOOKUP(1,A1:A3,B1:B3,${fallback})`, `=SUM(XLOOKUP(1,A1:A3,B1:B3,${fallback}))`, `=FILTER(A1:A3,A1:A3>0,${fallback})`].forEach((formula) =>
+      assert.equal(callsOf("SPARKLINE", formula), 0, formula),
+    );
+    [`=XLOOKUP(9,A1:A3,B1:B3,${fallback})`, `=SUM(XLOOKUP(9,A1:A3,B1:B3,${fallback}))`, `=FILTER(A1:A3,A1:A3>9,${fallback})`].forEach((formula) =>
+      assert.equal(callsOf("SPARKLINE", formula), alone, formula),
+    );
+  });
+});
+
+// Atoms, deciders and the choices nesting them, the own cell A4 among what they read; no union, which a choice holding
+// one decides ahead by another path (unionArguments.ts).
+const ATOMS = ["1", "A1", "A4", "A1:A3", "B1:B3", "OFFSET(A1,1,0)", "TAKE(A1:A3,1)", "Nope!A1", "#N/A"];
+const DECIDERS = ["TRUE", "A1", "A4", "SUM(A1:A3)", "SUM(LET(x,A3,x))", "A1>5", "ISBLANK(A4)"];
+const NESTING_DEPTH = 3;
+const LEAF_CHANCE = 0.3;
+
+/** A choice nesting choices down to `depth`, each deciding on a decider or a reference that may read A4. */
+function fallback(random: Random, depth: number): string {
+  if (depth <= 0 || random() < LEAF_CHANCE) return pick(random, ATOMS);
+  const [first, second] = [fallback(random, depth - 1), fallback(random, depth - 1)];
+  return pick(random, [
+    `IF(${pick(random, DECIDERS)},${first},${second})`,
+    `CHOOSE(${pick(random, ["1", "2", "A1", "A4"])},${first},${second})`,
+    `IFERROR(${first},${second})`,
+    `LET(x,${first},x)`,
+    `XLOOKUP(${pick(random, ["1", "99"])},A1:A3,B1:B3,${first})`,
+  ]);
+}
+
+// Each call surely leaves its fallback unread, beside the same call with the fallback an inert 0.
+const UNREAD: readonly ((written: string) => string)[] = [
+  (written) => `XLOOKUP(1,A1:A3,B1:B3,${written})`,
+  (written) => `XLOOKUP(2,A1:A3,A1:A3,${written})`,
+  (written) => `FILTER(A1:A3,A1:A3>0,${written})`,
+  (written) => `LET(y,1,ISOMITTED(${written}))`,
+  (written) => `LET(y,1,XLOOKUP(1,A1:A3,B1:B3,${written}))`,
+];
+const READERS = ["", "SUM(", "ROWS(", "ISREF(", "TYPE(", "ISERROR(", 'CELL("address",'];
+const SEED = 998;
+const TRIALS = 120;
+
+describe("generated unused fallbacks", () => {
+  it(`answer as the same call with the fallback an inert 0 (seed ${SEED}, ${TRIALS} trials)`, () => {
+    const random = seededRandom(SEED);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const [call, reader] = [pick(random, UNREAD), pick(random, READERS)];
+      const written = (inner: string): string => `=${reader}${call(inner)}${reader === "" ? "" : ")"}`;
+      const formula = written(fallback(random, NESTING_DEPTH));
+      assert.deepEqual(answer(formula), answer(written("0")), formula);
+    });
+  });
+});

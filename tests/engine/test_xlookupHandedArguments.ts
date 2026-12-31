@@ -108,7 +108,7 @@ const PICKED_COUNTS: readonly (readonly [string, number])[] = [
   ["=SUM(XLOOKUP(1,Q,B1,RAND()))", 2],
   ['=SUM(MAP({"cat";"dog"},LAMBDA(x,SUM(XLOOKUP(1,Q,B1+0,LEN(x),1)))))', 4],
   ["=SUM(MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,Q,B1,99,0)))))", 6],
-  ["=SUM(XLOOKUP(1,A1,B1,IF(LEN(SPARKLINE({1,2}))=0,A1,A2)))", 1],
+  ["=SUM(XLOOKUP(1,A1,B1,IF(LEN(SPARKLINE({1,2}))=0,A1,A2)))", 0],
   ["=SUM(XLOOKUP(1,Q,B1,99),MAP(A1:A3,LAMBDA(x,SUM(XLOOKUP(1,Q,B1,99)))))", 8],
   ["=ROW(XLOOKUP(1,Q,B1,99))", 4],
   ["=COUNTBLANK(XLOOKUP(1,Q,B1,99))", 4],
@@ -195,7 +195,7 @@ describe("a pick's handing kept for the call", () => {
     }
   });
 
-  it("decides a choice as often as counted here, a fallback unused on a hit handed once as the call alone hands it", () => {
+  it("decides a choice as often as counted here, a fallback unused on a hit handed by neither the pick nor the call", () => {
     PICKED_COUNTS.forEach(([formula, expected]) =>
       assert.equal(callsOf("SPARKLINE", formula.replaceAll("Q", "IF(LEN(SPARKLINE({1,2}))=0,A4,A1)")), expected, formula),
     );

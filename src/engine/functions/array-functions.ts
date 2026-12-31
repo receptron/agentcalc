@@ -61,17 +61,20 @@ import type { SparseGrid } from "../sparseCells";
 
 const MAX_ARGS = 255;
 const ASCENDING = 1;
+// if_empty, counted from 0.
+const IF_EMPTY_PLACE = 2;
 
 /** FILTER(array, include, [if_empty]): if_empty is read only when nothing is kept. */
 const filterHandler: FunctionHandler = (args, context) => {
   const cut = rowLocalFiltered(args, context);
   const kept = cut === undefined ? filterTable(tableArg(args, context, 0), tableArg(args, context, 1)) : cut;
   if (kept !== null) return kept;
-  const fallback = args[2] ?? "";
+  const given = args[IF_EMPTY_PLACE];
+  const fallback = given === undefined ? "" : (context.calledArgumentWhenNeeded?.(IF_EMPTY_PLACE, given) ?? given);
   if (fallback.trim() === "") return CALC_ERROR;
   // A reference held unread (heldOccurrences.ts) is read here, as the reference or error it resolves to, once.
   const held = committedReference(fallback);
-  return ifEmptyAnswer(tableArg(held === null ? args : [args[0] ?? "", args[1] ?? "", held], context, 2));
+  return ifEmptyAnswer(tableArg([args[0] ?? "", args[1] ?? "", held ?? fallback], context, IF_EMPTY_PLACE));
 };
 
 /** FILTER over its arguments read row by row past the sheet (rowLocalFilter.ts), array first as the

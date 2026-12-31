@@ -76,27 +76,63 @@ const STAND_IN = (): FormulaValue => 0;
 /** The reference a call a LET binds answers (`INDEX(A1:A5,3)` → `A3`), as LET's handler binds it. */
 const boundReferenceOf = (context: EvaluatorContext): ReferenceOf => alikeReferenceOf({ ...handingArguments(context), functionName: "LET" });
 
-/** `context` handing a picking call's arguments to its pick as the evaluator hands them to its handler (`pickedArguments`). */
-const handingArguments = (context: EvaluatorContext): EvaluatorContext & Pick<FunctionContext, "argumentsAsHanded"> => ({
+/** `context` handing a picking call's arguments to its pick as the evaluator hands them to its handler (`pickedArguments`),
+ *  and a place read only when needed once the pick reads it (`pickedWhenNeeded`). */
+const handingArguments = (context: EvaluatorContext): EvaluatorContext & Pick<FunctionContext, "argumentsAsHanded" | "pickedArgumentWhenNeeded"> => ({
   ...context,
   argumentsAsHanded: (name, args) => pickedArguments(name, args, context),
+  pickedArgumentWhenNeeded: (name, args, place) => pickedWhenNeeded(name, args, place, context),
 });
 
 /** A picking call's arguments read as its handler is given them (empty places, a trailing empty one), each handed as the
- *  evaluator hands it and kept for the call; a place read only when needed is handed only where it answers alike again,
- *  as a draw there is the call's to take in its turn. */
+ *  evaluator hands it and kept for the call; a place read only when needed stays as written, for `pickedWhenNeeded`. */
 function pickedArguments(name: string, written: string[], context: EvaluatorContext): string[] {
   return handedEach(name, argumentsAsRead(name, written), context, (place, hand) =>
-    readsArgumentWhenNeeded(name, place) && !answersAlikeAgain(hand.arg) ? null : keptBy(handedForPick, hand),
+    readsArgumentWhenNeeded(name, place) ? null : keptBy(handedForPick, hand),
   );
 }
 
-/** A call's arguments as handed to its handler, a picking call's each taking the handing a pick of the same call made in
- *  this evaluation. */
-function callArgumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
-  const picks = functionRegistry.get(name)?.chosenArgument !== undefined;
-  return handedEach(name, args, context, (_place, handing) => (picks ? keptBy(handedForCall, handing) : handing.hand()));
+/** The argument at `place`, one the picking call reads only when needed, handed once the pick reads it: where it answers
+ *  alike again as the evaluator hands it and kept for the call, as `pickedArguments` hands the other places; else as
+ *  written, as a draw there is the call's to take in its turn. */
+function pickedWhenNeeded(name: string, written: string[], place: number, context: EvaluatorContext): string {
+  const args = argumentsAsRead(name, written);
+  const given = args[place] ?? "";
+  if (handsAsWritten(name)) return given;
+  const handing = handingsOf(name, args, context)(place, given);
+  return answersAlikeAgain(handing.arg) ? handedForPick(handing.key(), handing.hand) : given;
 }
+
+/** A call's arguments as handed to its handler, a picking call's each taking the handing a pick of the same call made in
+ *  this evaluation; one the call reads only when needed that answers alike again stays as written, for `calledWhenNeeded`. */
+function callArgumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
+  const handing = handedAsCalled(name);
+  return handedEach(name, args, context, (place, hand) => (handedWhenNeeded(name, place, hand.arg) ? null : handing(hand)));
+}
+
+/** The argument at a place the call `name(args)` reads only when needed, as `callArgumentsAsReferences` would have handed
+ *  it, handed once the call reads it; `given`, what the handler was given there, for any other place. */
+function calledWhenNeeded(name: string, args: string[], context: EvaluatorContext): (place: number, given: string) => string {
+  const handingOf = handingsOf(name, args, context);
+  const handing = handedAsCalled(name);
+  return (place, given) => {
+    const written = args[place];
+    if (written === undefined || handsAsWritten(name)) return given;
+    const hand = handingOf(place, written);
+    return handedWhenNeeded(name, place, hand.arg) ? handing(hand) : given;
+  };
+}
+
+/** How the call `name` is handed an argument: a picking call's taking the handing a pick of it made. */
+function handedAsCalled(name: string): (hand: ArgumentHanding) => string {
+  const picks = functionRegistry.get(name)?.chosenArgument !== undefined;
+  return (hand) => (picks ? keptBy(handedForCall, hand) : hand.hand());
+}
+
+/** Whether `arg`, at a `place` the call `name` reads only when needed, is handed only once the call reads it: one that
+ *  answers alike again, as handing it calculates what the call may never read (a decider reading its own cell). One that
+ *  draws is handed ahead as before. */
+const handedWhenNeeded = (name: string, place: number, arg: string): boolean => readsArgumentWhenNeeded(name, place) && answersAlikeAgain(arg);
 
 interface ArgumentHanding {
   /** Built only when the handing is kept, so a call no pick reads costs nothing more. */
@@ -109,17 +145,25 @@ interface ArgumentHanding {
 const keptBy = (keep: (key: string, hand: () => string) => string, { key, arg, hand }: ArgumentHanding): string =>
   answersAlikeAgain(arg) ? keep(key(), hand) : hand();
 
+/** Whether the evaluator hands the call `name` its arguments as written. */
+const handsAsWritten = (name: string): boolean => answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name);
+
 /** `args` as the evaluator hands them, each through `handing` (null leaves the argument as written). */
 function handedEach(name: string, args: string[], context: EvaluatorContext, handing: (place: number, hand: ArgumentHanding) => string | null): string[] {
-  if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
+  if (handsAsWritten(name)) return args;
+  const handingOf = handingsOf(name, args, context);
+  return args.map((written, place) => handing(place, handingOf(place, written)) ?? written);
+}
+
+/** Each argument of the call `name(args)` as the evaluator hands it, keyed by the whole call and its place. */
+function handingsOf(name: string, args: string[], context: EvaluatorContext): (place: number, written: string) => ArgumentHanding {
   const call = { key: "" };
   const callKey = (): string =>
     (call.key ||= [context.currentSheet ?? "", context.currentCell?.row ?? "", context.currentCell?.col ?? "", name, ...args].join(KEY_SEPARATOR));
-  return args.map((written, place) => {
+  return (place, written) => {
     const arg = withoutGroupingBrackets(written);
-    const hand = (): string => handedArgument(name, place, arg, context);
-    return handing(place, { key: () => `${callKey()}${KEY_SEPARATOR}${place}`, arg, hand }) ?? written;
-  });
+    return { key: () => `${callKey()}${KEY_SEPARATOR}${place}`, arg, hand: () => handedArgument(name, place, arg, context) };
+  };
 }
 
 // No formula text holds this character, so the parts of a key never run together.
@@ -344,6 +388,7 @@ export {
   boundReferenceOf,
   calledReferenceOf,
   callArgumentsAsReferences,
+  calledWhenNeeded,
   handingArguments,
   passingReader,
   referencedOperands,
