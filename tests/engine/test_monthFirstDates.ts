@@ -10,8 +10,9 @@ import { calculateSheet } from "../../src/engine/index.ts";
 import type { CalculateOptions, CellValue } from "../../src/engine/types.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { dateReadingFormula, dateText } from "./generatedDateText.ts";
+import { pinRecordingClock, RECORDING_YEAR } from "./recordingClock.ts";
 
-const YEAR = 2026;
+const YEAR = RECORDING_YEAR;
 const read = (text: string): number | null | undefined => {
   const reading = monthFirstDateReading(text, YEAR);
   return reading === null ? undefined : reading.serial;
@@ -102,6 +103,8 @@ const SEED = Number(process.env["MONTH_FIRST_DATES_SEED"] ?? 1289);
 const CASES = 400;
 
 describe(`generated date text (seed ${SEED})`, () => {
+  pinRecordingClock();
+
   const random = seededRandom(SEED);
   const generated = Array.from({ length: CASES }, () => {
     const text = dateText(random);
