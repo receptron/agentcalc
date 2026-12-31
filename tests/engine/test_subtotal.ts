@@ -80,29 +80,38 @@ const loggedSkip =
 const heldRows = (sheet: PlacesSheet): number =>
   sheet.lengths.reduce((held, length, row) => (length > 0 || (sheet.pendingFrom[row] ?? null) !== null ? row + 1 : held), 0);
 
+/** The last row of the run of rows `sheet` hides alike from `row` (1-based). */
+function hiddenRunEnd(sheet: PlacesSheet, row: number): number {
+  const hidden = (at: number): boolean => sheet.hidden[at] === true;
+  const differs = Array.from({ length: Math.max(0, sheet.hidden.length - row) }, (_, index) => row + 1 + index).find((at) => hidden(at) !== hidden(row));
+  if (differs !== undefined) return differs - 1;
+  return hidden(row) ? sheet.hidden.length - 1 : Infinity;
+}
+
 /** The places past the sheet `ref`'s rows start at, as `sheet` tells them, the cell being calculated asked apart. */
 const toldPastSheet = (sheet: PlacesSheet, firstRow: number, firstCol: number): PastSheet => ({
   blankAt: (rowWithin, colWithin) => isPastSheet(sheet, firstRow + rowWithin, firstCol + colWithin),
-  pastRow: Math.max(0, heldRows(sheet) - firstRow),
+  pastRow: () => Math.max(0, heldRows(sheet) - firstRow),
   apart: sheet.own,
+  hidingRunEnd: (cellRef) => hiddenRunEnd(sheet, (parseSingleCellRef(cellRef.replace(/^S!/, ""))?.row ?? 0) + 1),
 });
 
-/** The places `ranges` read, in reading order, those past `sheet` aside unless the cell being calculated: past the
- *  sheet a place holds nothing, so reading it or not reads the same. */
-function heldPlacesRead(sheet: PlacesSheet, ranges: string[]): string[] {
+/** The places `ranges` read, in reading order. */
+function placesRead(ranges: string[]): string[] {
   return ranges.flatMap((range) => {
     const [first, last] = range
       .replace(/^S!/, "")
       .split(":")
       .map((cell) => parseSingleCellRef(cell));
     if (!first || !last) return [];
-    const rows = Array.from({ length: last.row - first.row + 1 }, (_, index) => first.row + 1 + index);
+    const rows = Array.from({ length: last.row - first.row + 1 }, (_, index) => first.row + index);
     const cols = Array.from({ length: last.col - first.col + 1 }, (_, index) => first.col + index);
-    return rows.flatMap((row) => cols.filter((col) => isOwn(sheet, row, col) || !isPastSheet(sheet, row, col)).map((col) => `${row},${col}`));
+    return rows.flatMap((row) => cols.map((col) => `${row},${col}`));
   });
 }
 
-const [SHEET_ROWS, SHEET_COLUMNS, CORNER_REACH, REF_REACH] = [16, 16, 6, 8];
+// The reference reaches rows past those the sheet holds and hides, so that runs of rows past the sheet are cut.
+const [SHEET_ROWS, HIDING_ROWS, SHEET_COLUMNS, CORNER_REACH, REF_REACH, REF_ROWS] = [16, 28, 16, 6, 8, 24];
 const [EMPTY_ROW_ODDS, PENDING_ODDS, HIDDEN_ODDS, SKIPPED_ODDS, OTHER_SHEET_ODDS, OWN_ODDS] = [0.4, 0.15, 0.2, 0.15, 0.3, 0.5];
 
 function generatedPlaces(random: Random): { sheet: PlacesSheet; ref: string; firstRow: number; columns: [number, number] } {
@@ -111,12 +120,12 @@ function generatedPlaces(random: Random): { sheet: PlacesSheet; ref: string; fir
   const sheet: PlacesSheet = {
     lengths: rows.map(() => (random() < EMPTY_ROW_ODDS ? 0 : int(0, SHEET_COLUMNS - 2))),
     pendingFrom: rows.map(() => (random() < PENDING_ODDS ? int(0, SHEET_COLUMNS - 2) : null)),
-    hidden: rows.map(() => random() < HIDDEN_ODDS),
+    hidden: Array.from({ length: HIDING_ROWS }, () => random() < HIDDEN_ODDS),
     skippedInside: rows.map(() => Array.from({ length: SHEET_COLUMNS }, () => random() < SKIPPED_ODDS)),
     own: random() < OWN_ODDS ? { row: int(1, SHEET_ROWS - 1), col: int(0, SHEET_COLUMNS - 1) } : null,
   };
   const [row, col] = [int(1, CORNER_REACH), int(0, CORNER_REACH - 1)];
-  const [endRow, endCol] = [row + int(0, REF_REACH - 1), col + int(0, REF_REACH - 1)];
+  const [endRow, endCol] = [row + int(0, REF_ROWS - 1), col + int(0, REF_REACH - 1)];
   const ref = `${random() < OTHER_SHEET_ODDS ? "S!" : ""}${indexToColumn(col)}${row}:${indexToColumn(endCol)}${endRow}`;
   return { sheet, ref, firstRow: row, columns: [col, endCol] };
 }
@@ -143,32 +152,6 @@ describe("rangesWithout told the places past the sheet (#936)", () => {
     assert.deepEqual(every, ["A1", "B1", "A2", "A1", "B1", "A2", "A3", "B3", "C3"]);
   });
 
-  it("checks the rows wholly past the sheet once, at their first place, and hands them on whole", () => {
-    const every: string[] = [];
-    const tall: PlacesSheet = { ...past, hidden: [false, false, false, true] };
-    assert.deepEqual(rangesWithout("A1:XFD9", loggedSkip(tall, [], every), toldPastSheet(tall, 1, 0)), ["A1:XFD9"]);
-    assert.deepEqual(every, ["A1", "B1", "A2"]);
-    const hiddenFirst: string[] = [];
-    assert.deepEqual(rangesWithout("A1:XFD9", loggedSkip(past, [], hiddenFirst), toldPastSheet(past, 1, 0)), ["A1:XFD1"]);
-    assert.deepEqual(hiddenFirst, ["A1", "B1", "A2", "A1", "B1", "A2"]);
-  });
-
-  it("asks every row on its own where a table may still spill into the rows past the sheet", () => {
-    const checked: string[] = [];
-    const skipped = (ref: string): boolean => checked.push(ref) < 0;
-    // Past the first row a table may spill into column B, so the rows past the sheet are not blank at their end.
-    const pending: PastSheet = { blankAt: (rowWithin, colWithin) => (rowWithin === 0 ? colWithin >= 1 : colWithin < 1), pastRow: 1, apart: null };
-    assert.deepEqual(rangesWithout("A1:B4", skipped, pending), ["A1:B4"]);
-    assert.deepEqual(checked, ["A1", "B1", "A2", "B2", "A3", "B3", "A4", "B4"]);
-  });
-
-  it("cuts the row of the cell being calculated out of the rows past the sheet", () => {
-    const own: PlacesSheet = { lengths: [0, 1], pendingFrom: [], hidden: [false, false, false, true, true], skippedInside: [], own: { row: 3, col: 1 } };
-    const every: string[] = [];
-    assert.deepEqual(rangesWithout("A1:C5", loggedSkip(own, [], every), toldPastSheet(own, 1, 0)), ["A1:C1", "A2:C2", "B3:B3"]);
-    assert.deepEqual(every, ["A1", "B1", "A2", "A3", "A1", "B1", "A2", "A3", "B3", "C3", "A4"]);
-  });
-
   it("finds a span's first place past several stored ones, from a reference starting past column A", () => {
     const stored: PlacesSheet = { lengths: [0, 5], pendingFrom: [], hidden: [false, true], skippedInside: [], own: null };
     const every: string[] = [];
@@ -187,26 +170,68 @@ describe("rangesWithout told the places past the sheet (#936)", () => {
     assert.deepEqual(every, ["S!A1", "S!A1", "S!B1", "S!C1"]);
   });
 
-  it("is the reference itself, checked once, where nothing is skipped and the sheet holds nothing", () => {
-    const checked: string[] = [];
-    const skipped = (ref: string): boolean => checked.push(ref) < 0;
-    assert.deepEqual(rangesWithout("S!A1:XFD1048576", skipped, { blankAt: () => true, pastRow: 0, apart: null }), ["S!A1:XFD1048576"]);
-    assert.deepEqual(checked, ["S!A1"]);
-  });
-
-  it(`reads and checks as when asked of every place, past the sheet once per span (seeds 0–${PLACES_SEEDS - 1})`, () => {
+  it(`reads the same places and checks as when asked of every place, past the sheet once per span (seeds 0–${PLACES_SEEDS - 1})`, () => {
     Array.from({ length: PLACES_SEEDS }, (_, seed) => seed).forEach((seed) => {
       const { sheet, ref, firstRow, columns } = generatedPlaces(seededRandom(seed));
       const [told, asked, every]: string[][] = [[], [], []];
       const answer = rangesWithout(ref, loggedSkip(sheet, told, every), toldPastSheet(sheet, firstRow, columns[0]));
       const everyPlace = rangesWithout(ref, loggedSkip(sheet, asked));
-      assert.deepEqual(heldPlacesRead(sheet, answer), heldPlacesRead(sheet, everyPlace), `seed ${seed} ${ref}`);
+      assert.deepEqual(placesRead(answer), placesRead(everyPlace), `seed ${seed} ${ref}`);
       assert.deepEqual(told, asked, `seed ${seed} ${ref}`);
       assert.ok(
         every.every((check) => startsSpan(sheet, columns, check)),
         `seed ${seed} ${ref}`,
       );
     });
+  });
+});
+
+describe("rangesWithout told the rows wholly past the sheet (#936)", () => {
+  const past: PlacesSheet = { lengths: [0, 1, 0, 0], pendingFrom: [], hidden: [false, false, true, false], skippedInside: [], own: null };
+
+  it("checks those rows once per run of rows hidden alike, at its first place, and hands each run on whole", () => {
+    const every: string[] = [];
+    assert.deepEqual(rangesWithout("A1:XFD9", loggedSkip(past, [], every), toldPastSheet(past, 1, 0)), ["A1:XFD1", "A3:XFD9"]);
+    assert.deepEqual(every, ["A1", "B1", "A2", "A1", "B1", "A2", "A3"]);
+    const shown: PlacesSheet = { ...past, hidden: [] };
+    const shownChecks: string[] = [];
+    assert.deepEqual(rangesWithout("A1:XFD9", loggedSkip(shown, [], shownChecks), toldPastSheet(shown, 1, 0)), ["A1:XFD9"]);
+    assert.deepEqual(shownChecks, ["A1", "B1", "A2"]);
+  });
+
+  it("asks every row on its own where a table may still spill into the rows past the sheet", () => {
+    const checked: string[] = [];
+    const skipped = (ref: string): boolean => checked.push(ref) < 0;
+    // Past the first row a table may spill into column B, so the rows past the sheet are not blank at their end.
+    const blankAt = (rowWithin: number, colWithin: number): boolean => (rowWithin === 0 ? colWithin >= 1 : colWithin < 1);
+    assert.deepEqual(rangesWithout("A1:B4", skipped, { blankAt, pastRow: () => 1, apart: null, hidingRunEnd: () => Infinity }), ["A1:B4"]);
+    assert.deepEqual(checked, ["A1", "B1", "A2", "B2", "A3", "B3", "A4", "B4"]);
+  });
+
+  it("asks where those rows start when the scan reaches them, as a check above may have spilled a table", () => {
+    const reach = { rows: 1 };
+    const spilling = (ref: string): boolean => {
+      reach.rows = 3;
+      return ref === "A3";
+    };
+    const blankAt = (rowWithin: number): boolean => rowWithin >= reach.rows;
+    const told: PastSheet = { blankAt, pastRow: () => reach.rows, apart: null, hidingRunEnd: () => Infinity };
+    assert.deepEqual(rangesWithout("A1:A5", spilling, told), ["A1:A1", "A2:A2", "A4:A5"]);
+  });
+
+  it("cuts the row of the cell being calculated out of the rows past the sheet", () => {
+    const own: PlacesSheet = { lengths: [0, 1], pendingFrom: [], hidden: [false, false, false, true, true], skippedInside: [], own: { row: 3, col: 1 } };
+    const every: string[] = [];
+    assert.deepEqual(rangesWithout("A1:C5", loggedSkip(own, [], every), toldPastSheet(own, 1, 0)), ["A1:C1", "A2:C2", "B3:B3", "A5:C5"]);
+    assert.deepEqual(every, ["A1", "B1", "A2", "A3", "A1", "B1", "A2", "A3", "B3", "C3", "A4", "A5"]);
+  });
+
+  it("is the reference itself, checked once, where nothing is skipped and the sheet holds nothing", () => {
+    const checked: string[] = [];
+    const skipped = (ref: string): boolean => checked.push(ref) < 0;
+    const empty: PastSheet = { blankAt: () => true, pastRow: () => 0, apart: null, hidingRunEnd: () => Infinity };
+    assert.deepEqual(rangesWithout("S!A1:XFD1048576", skipped, empty), ["S!A1:XFD1048576"]);
+    assert.deepEqual(checked, ["S!A1"]);
   });
 });
 

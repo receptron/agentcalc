@@ -354,16 +354,17 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
   };
 
   /** A reference's places past the sheet as `blankPastSheet` tells them, and the row (within it) from which it lies
-   *  past the sheet as written and as calculated. On a sheet that does not exist, every place from the first row: no
-   *  row of it is hidden and reading any of it is #REF!. Null for anything that is not a reference. */
+   *  past the sheet as written and as calculated, asked of the sheet as it stands. On a sheet that does not exist, every
+   *  place from the first row: reading any of it is #REF!. Null for anything that is not a reference. */
   const placesPastSheet = (range: string): PlacesPastSheet | null => {
     if (answersTable(range)) return null;
     const resolved = resolveSheetData(range);
-    if (!resolved) return rangeOrCellArea(splitSheetReference(range)?.ref ?? range) === null ? null : { blankAt: () => true, pastRow: 0 };
+    if (!resolved) return rangeOrCellArea(splitSheetReference(range)?.ref ?? range) === null ? null : { blankAt: () => true, pastRow: () => 0 };
     const area = rangeOrCellArea(resolved.ref);
     const blankAt = blankPastSheet(range);
     if (!area || !blankAt) return null;
-    return { blankAt, pastRow: Math.max(0, unitedReach(resolved.sheetData, sourceSheetOf(range) ?? []).rows - area.firstRow) };
+    const sourceRows = sourceSheetOf(range) ?? [];
+    return { blankAt, pastRow: () => Math.max(0, unitedReach(resolved.sheetData, sourceRows).rows - area.firstRow) };
   };
 
   /** A reference's cells row by row, a blank one as "", or the table a call answers (one value as a

@@ -1,4 +1,4 @@
-# fix: SUBTOTAL and AGGREGATE hand on the rows past the sheet whole (part of #936)
+# fix: SUBTOTAL and AGGREGATE hand on the rows past the sheet a run at a time (part of #936)
 
 ## Problem
 
@@ -9,14 +9,17 @@ where `SUM` answers at once. A reference to a sheet that does not exist is still
 
 ## Rule
 
-- The rows of a reference from the sheet's last row as written and as calculated on hold nothing. Where no table can
-  still spill into them (`blankPastSheet` holds at their first row's first and last place; past the sheet's rows that
-  answer is the same in every row), they hold nothing later either, so leaving any of their places out or keeping it
-  reads the same values and notes the same reads. They are handed on as one range, asked once at their first place.
-- On a sheet that does not exist, every place answers each check as the first one does (no row of it is hidden, no
-  cell holds a formula, and reading any of it is `#REF!`), so the whole reference is asked once, at its first place.
-- The cell being calculated is still asked on its own: where it lies in those rows, its row is cut out of them and
-  read as before.
+- When the scan of a reference reaches a row from which no row holds anything as written or as calculated, and no
+  spill candidate can reach that row's first or last place (`blankPastSheet`; past the sheet's rows that answer does
+  not depend on the row), a check of any place from there on answers by its row's hiding alone, exactly as each
+  row's first place does on main. So those rows are cut where their hiding changes (the sheet's hidden and filtered
+  spans), and each run is asked once, at its first place, and kept or left out whole. The values read are the same
+  places in the same order as main's row-by-row ranges.
+- Where that row starts is asked when the scan reaches it, in each pass, as main asks each row: a check above may
+  calculate a table that spills there (a defined name answering a table spills where no spill candidate shows it).
+- On a sheet that does not exist, no row is hidden, nothing is written and reading any of it is `#REF!`, so the whole
+  reference is one run.
+- The cell being calculated is still asked on its own: its row is cut out of those rows and read as before.
 - Every other row is asked exactly as before, in the same order.
 
 ## Scope
@@ -29,16 +32,20 @@ where `SUM` answers at once. A reference to a sheet that does not exist is still
 ## Change
 
 - `rangeReading.ts` `placesPastSheet(range)`: `blankPastSheet` plus the row (within the reference) from which it lies
-  past the sheet; on a sheet that does not exist, every place from the first row. Exposed on `EvaluatorContext`.
-- `subtotalRanges.ts` `rangesWithout`: the rows from that row on (if blank there) are one part, asked once at its
-  first place and handed on as one range unless that place is left out; the row of the cell being calculated is cut
-  out of it.
-- `functions/keptSubtotalRanges.ts` `pastSheetOf` reads `placesPastSheet`.
+  past the sheet, asked of the sheet as it stands; on a sheet that does not exist, every place from the first row.
+  Exposed on `EvaluatorContext`.
+- `hiddenRows.ts` `rowHidingRunEndReader`: the last row of the run of rows hidden as a cell's row is, from the sheet's
+  joined spans (`rowSpanIndex.ts` `runEndInJoined`); `rowHidingReader` shares its sheet lookup. Exposed on
+  `EvaluatorContext` as `rowHidingRunEnd`.
+- `subtotalRanges.ts` `rangesWithout`: scans row by row as before until it reaches the rows past the sheet, which it
+  cuts into runs of rows hidden alike, each asked once and handed on as one range.
+- `functions/keptSubtotalRanges.ts` `pastSheetOf` reads both.
 
 ## Verification
 
-- Old and new `rangesWithout` side by side over generated sheets and references: the same values handed on (the
-  places read, in reading order, past-sheet places aside), the same checks inside the sheet.
+- Old and new `rangesWithout` side by side over generated sheets and references: the same places read in the same
+  order, the same checks inside the sheet.
 - Main's engine and this branch's side by side over generated workbooks of SUBTOTAL and AGGREGATE below the size
-  where main slows: identical workbooks.
-- Tests: the issue's formulas over the whole sheet answer at once; a missing sheet answers `#REF!` at once.
+  where main slows, defined names answering tables included: identical workbooks.
+- Tests: the whole sheet answers at once as the same cells laid out; a missing sheet answers `#REF!` at once; a
+  defined name spilling into a hidden row answers as on main.

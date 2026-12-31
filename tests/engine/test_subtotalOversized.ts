@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellValue, SheetData } from "../../src/engine/index.ts";
+import { SpreadsheetEngine, type CellValue, type SheetData } from "../../src/engine/index.ts";
 import { HUGE, answerOn, onEmpty } from "./oversizedSheets.ts";
 import { generatedSheet, storedAgreesWithLaidOut, type Cell } from "./oversizedEquivalence.ts";
 import type { Random } from "./seededRandom.ts";
@@ -108,5 +108,25 @@ describe("SUBTOTAL and AGGREGATE over a reference too large to lay out (#936)", 
 
   it("answer stored cells, nested totals and hidden rows as the same cells laid out", () => {
     storedAgreesWithLaidOut(BASE_SEED, SEEDS, FORMULAS, hidingSheet);
+  });
+});
+
+// A defined name answering a table spills where no spill candidate shows it, so the rows below it look past the sheet
+// until the formula holding it is calculated. These are main's answers, before the rows past the sheet were grouped.
+describe("SUBTOTAL and AGGREGATE over rows a defined name spills into (#936)", () => {
+  const formulas = ["=SUBTOTAL(109,S!A1:A5)", "=AGGREGATE(9,5,S!A1:A5)", "=AGGREGATE(9,7,S!A1:A5)", "=AGGREGATE(14,7,S!A1:A5,1)", "=AGGREGATE(9,6,S!A1:A9)"];
+  const answersBesideSeries = (series: string, formulasFirst: boolean): CellValue[] => {
+    const totals: SheetData = { name: "F", data: formulas.map((formula) => [{ v: formula }]) };
+    const named: SheetData = { name: "S", data: [[{ v: "=Series" }]], names: [{ name: "Series", refersTo: series }], hiddenRows: [{ first: 4, last: 4 }] };
+    const sheets = new SpreadsheetEngine().calculateWorkbook(formulasFirst ? [totals, named] : [named, totals]);
+    return (sheets.find((sheet) => sheet.name === "F")?.data ?? []).map((row) => row[0] ?? "");
+  };
+
+  it("leave out the hidden row the table spills into, whichever sheet is calculated first", () => {
+    [true, false].forEach((formulasFirst) => assert.deepEqual(answersBesideSeries("=SEQUENCE(5)", formulasFirst), [10, 10, 10, 4, 15]));
+  });
+
+  it("leave out an error the table spills past the sheet with options 6 and 7", () => {
+    assert.deepEqual(answersBesideSeries("=IF(SEQUENCE(5)=2,1/0,SEQUENCE(5))", true), ["#DIV/0!", "#DIV/0!", 8, 4, 13]);
   });
 });

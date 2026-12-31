@@ -31,3 +31,21 @@ export function isInJoined(joined: readonly RowSpan[], row: number): boolean {
   const candidate = joined[lastStartingBy(joined, row, 0, joined.length - 1)];
   return candidate !== undefined && row <= candidate.last;
 }
+
+/** The last row of the spans of `joined` from `index` on that follow one another with no row between. */
+function lastAdjoining(joined: readonly RowSpan[], index: number): number {
+  let last = index;
+  // A loop, not recursion: a sheet may hide row after row, each a span of its own.
+  while (joined[last + 1]?.first === (joined[last]?.last ?? 0) + 1) last += 1;
+  return joined[last]?.last ?? 0;
+}
+
+/** The last row of the run `row` begins in `joined`: through the spans holding it, or up to the next span; Infinity
+ *  past every span. */
+export function runEndInJoined(joined: readonly RowSpan[], row: number): number {
+  const index = lastStartingBy(joined, row, 0, joined.length - 1);
+  const holding = joined[index];
+  if (holding !== undefined && row <= holding.last) return lastAdjoining(joined, index);
+  const next = joined[index + 1];
+  return next === undefined ? Infinity : next.first - 1;
+}

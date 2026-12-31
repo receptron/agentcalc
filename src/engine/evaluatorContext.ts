@@ -88,6 +88,8 @@ export interface EvaluatorContext {
   spillAreaOf?: ((ref: string) => ReadArea | null) | undefined;
   /** How a referenced cell's row is hidden; see FunctionContext. */
   rowHiding?: ((ref: string) => RowHiding) | undefined;
+  /** The last row (0-based) of the run of rows hidden as a referenced cell's row is (hiddenRows.ts). */
+  rowHidingRunEnd?: ((ref: string) => number) | undefined;
   /** The pivot table holding a referenced cell; see FunctionContext. */
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Only for a cell's own formula, never a part of it: whether a table of this shape, answered by the

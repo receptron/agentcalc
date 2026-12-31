@@ -71,7 +71,7 @@ import { sheetEvaluation, type CellAnswer } from "./sheetEvaluation";
 import { sheetFinish } from "./sheetFinish";
 import { tableSetOf } from "./tables";
 import { withStructuredReferences } from "./structuredReferences";
-import { rowHidingReader } from "./hiddenRows";
+import { rowHidingReader, rowHidingRunEndReader } from "./hiddenRows";
 import { withDefinedNames } from "./definedNameExpansion";
 import { sheetNameScope } from "./definedNameScope";
 import { withNamesAndTablesWritten } from "./namesAndTablesWritten";
@@ -635,6 +635,7 @@ function openSheet(
     sheetExtentOf,
     spillAreaOf,
     rowHiding: rowHidingReader(sheet, processedAllSheets, sheetNamed),
+    rowHidingRunEnd: rowHidingRunEndReader(sheet, processedAllSheets, sheetNamed),
     nameScope,
     pivotTableAt,
   });

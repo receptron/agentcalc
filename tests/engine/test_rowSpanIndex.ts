@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isInJoined, joinedSpans } from "../../src/engine/rowSpanIndex.ts";
+import { isInJoined, joinedSpans, runEndInJoined } from "../../src/engine/rowSpanIndex.ts";
 import { isRowHiddenIn } from "../../src/engine/hiddenRows.ts";
 import type { RowSpan } from "../../src/engine/types.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
@@ -47,6 +47,37 @@ describe("joinedSpans and isInJoined", () => {
       const spans = generatedSpans(seededRandom(seed));
       const joined = joinedSpans(spans);
       ROWS.forEach((row) => assert.equal(isInJoined(joined, row), isRowHiddenIn(spans, row), `seed ${seed} row ${row} ${JSON.stringify(spans)}`));
+    });
+  });
+});
+
+/** The last row from `row` on that `spans` hold or leave alike, by a scan up to past every span; Infinity past them. */
+function scannedRunEnd(spans: RowSpan[], row: number): number {
+  const held = isRowHiddenIn(spans, row);
+  const differs = Array.from({ length: 2 * ROW_REACH }, (_, index) => row + 1 + index).find((at) => isRowHiddenIn(spans, at) !== held);
+  return differs === undefined ? Infinity : differs - 1;
+}
+
+describe("runEndInJoined", () => {
+  it("ends a held row's run with its span and a free row's before the next span", () => {
+    const joined = joinedSpans([
+      { first: 2, last: 4 },
+      { first: 8, last: 8 },
+    ]);
+    assert.deepEqual(
+      [0, 2, 4, 5, 8, 9].map((row) => runEndInJoined(joined, row)),
+      [1, 4, 4, 7, 8, Infinity],
+    );
+    assert.equal(runEndInJoined([], 3), Infinity);
+  });
+
+  it(`ends every row's run as a scan of the spans does (seeds 0–${SEEDS - 1})`, () => {
+    Array.from({ length: SEEDS }, (_, seed) => seed).forEach((seed) => {
+      const spans = generatedSpans(seededRandom(seed)).filter(({ first, last }) => Number.isInteger(first) && Number.isInteger(last));
+      const joined = joinedSpans(spans);
+      ROWS.filter((row) => row >= 0).forEach((row) =>
+        assert.equal(runEndInJoined(joined, row), scannedRunEnd(spans, row), `seed ${seed} row ${row} ${JSON.stringify(spans)}`),
+      );
     });
   });
 });

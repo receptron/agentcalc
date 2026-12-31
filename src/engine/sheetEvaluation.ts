@@ -53,6 +53,7 @@ interface EvaluationSources {
   sheetExtentOf: (reference: string) => SheetExtent | null;
   spillAreaOf: (ref: string) => ReadArea | null;
   rowHiding: (ref: string) => RowHiding;
+  rowHidingRunEnd: (ref: string) => number;
   /** The defined names the sheet's formulas see; null when the workbook defines none. */
   nameScope: NameScope | null;
   pivotTableAt: (ref: string) => PivotFound | null;
@@ -92,6 +93,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetExtentOf,
     spillAreaOf,
     rowHiding,
+    rowHidingRunEnd,
     nameScope,
     pivotTableAt,
   } = sources;
@@ -169,6 +171,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     sheetExtentOf,
     spillAreaOf,
     rowHiding,
+    rowHidingRunEnd,
     pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     attachFormat: (format) => preferredFormats.attach(cellsBeingCalculated.at(-1), format),
