@@ -8,11 +8,11 @@ import assert from "node:assert/strict";
 import { functionView, VARYING_POWER, viewRuleName } from "../../src/engine/functions/taylor-function-bounds.ts";
 import { boundedVariablePower } from "../../src/engine/functions/taylor-variable-power-math.ts";
 import { viewPowerSeries } from "../../src/engine/functions/taylor-power-start-math.ts";
-import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { taylorAt } from "./taylorAnswers.ts";
 
 const NUM = ["#NUM!"];
 
-const answerOf = (body: string, order: number): unknown[] => spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]);
+const answerOf = taylorAt;
 
 describe("TAYLOR of a power whose exponent varies, bounded as f^m·EXP((g − m)·LN f) (#737)", () => {
   it("refuses a lifted lost coefficient: whole, non-whole and large m, a base just above 0, either syntax", () =>

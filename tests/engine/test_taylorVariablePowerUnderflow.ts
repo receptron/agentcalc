@@ -11,6 +11,7 @@ import { expSeries, lnSeries, multiplySeries, scaleSeries, subtractSeries } from
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import { exact, scaledPart } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { assertSeriesNear, closeTo } from "./taylorAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["TAYLOR_POWER_SEED"] ?? Date.now() % 1_000_000);
@@ -47,14 +48,9 @@ const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(1E200+x)^(-2.5+1E200*x)),0,1)", [0, 4.605170185988092e-298]],
 ];
 
-const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
-const isClose = (value: number, reference: number): boolean => Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference) + SUBNORMAL_STEP;
+const isClose = closeTo(RELATIVE_TOLERANCE, SUBNORMAL_STEP);
 
-function checkReference(formula: string, expected: readonly number[]): void {
-  const answer = spilledColumnBeside(formula, [[0]]);
-  assert.ok(isNumbers(answer) && answer.length === expected.length, `${formula}: ${JSON.stringify(answer)}`);
-  answer.forEach((value, k) => assert.ok(isClose(value, expected[k] ?? Number.NaN), `${formula} at k = ${k}: ${value}, mpmath ${expected[k]}`));
-}
+const checkReference = (formula: string, expected: readonly number[]): void => assertSeriesNear(formula, expected, isClose);
 
 describe("TAYLOR of a variable power whose start is below the normal doubles (#582)", () => {
   REFERENCE.forEach(([formula, expected]) => {

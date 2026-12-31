@@ -19,6 +19,7 @@ import { exactFraction, type Fraction } from "../../src/engine/functions/rationa
 import { add, fraction, multiply } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { nearestDouble } from "./exactRational.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { assertSeriesNear } from "./taylorAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["TAYLOR_TANGENT_SEED"] ?? Date.now() % 1_000_000);
@@ -56,17 +57,11 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,TAN(134217728+1E308*x^2)),0,2)",
 ];
 
-const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
+/** Within the roundings `ROUNDINGS_PER_ORDER` allows each order up to k. */
+const withinRoundings = (value: number, reference: number, k: number): boolean =>
+  Math.abs(value - reference) <= ROUNDINGS_PER_ORDER * (k + 1) * Number.EPSILON * Math.abs(reference);
 
-function assertClose(formula: string, expected: readonly number[]): void {
-  const answer = spilledColumnBeside(formula, [[0]]);
-  assert.ok(isNumbers(answer) && answer.length === expected.length, `${formula}: ${JSON.stringify(answer)}`);
-  answer.forEach((value, k) => {
-    const reference = expected[k] ?? Number.NaN;
-    const tolerance = ROUNDINGS_PER_ORDER * (k + 1) * Number.EPSILON * Math.abs(reference);
-    assert.ok(Math.abs(value - reference) <= tolerance, `${formula} at k = ${k}: ${value}, mpmath ${reference}`);
-  });
-}
+const assertClose = (formula: string, expected: readonly number[]): void => assertSeriesNear(formula, expected, withinRoundings);
 
 describe("TAYLOR of TAN, COT, SEC and CSC whose recurrence passes the largest double", () => {
   REFERENCE.forEach(([formula, expected]) => {

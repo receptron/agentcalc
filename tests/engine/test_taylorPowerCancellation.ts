@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { powerSeries } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { closeTo, isNumbers } from "./taylorAnswers.ts";
 import { nearestDouble, rationalOf, type Rational } from "./exactRational.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 
@@ -31,8 +32,7 @@ const START_DROP = 300;
 
 const REFERENCE: Reference[] = JSON.parse(readFileSync(new URL("./fixtures/taylor-power-cancellation-reference.json", import.meta.url), "utf8"));
 
-const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
-const isClose = (value: number, reference: number): boolean => Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference);
+const isClose = closeTo(RELATIVE_TOLERANCE);
 
 describe("TAYLOR of a power whose Miller recurrence cancels (#651)", () => {
   REFERENCE.forEach(({ formula, coefficients }) => {
