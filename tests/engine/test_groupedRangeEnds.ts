@@ -14,6 +14,9 @@ const isFunctionName = (name: string): boolean => FUNCTIONS.has(name.toUpperCase
 // The permit's longest body, and an intersection far past it that would overflow the stack were it read.
 const LONGEST_PERMITTED_BODY = 1024;
 const LONG_OPERANDS = 25_000;
+// The most `:` a permitted formula holds.
+const MOST_RANGE_COLONS = 12;
+const groupedChain = (colons: number): string => `=ROWS(${Array.from({ length: colons + 1 }, () => "(B1 B1)").join(":")})`;
 const permits = (formula: string): boolean => mayReadGroupedRangeEndsAgain(formula, { isFunctionName, readers: READERS });
 
 describe("mayReadGroupedRangeEndsAgain: what it permits", () => {
@@ -165,13 +168,18 @@ describe("mayReadGroupedRangeEndsAgain: the words it refuses", () => {
   });
 });
 
-describe("mayReadGroupedRangeEndsAgain: how long a formula it reads", () => {
+describe("mayReadGroupedRangeEndsAgain: how long a formula, and how many `:`, it reads", () => {
   const padded = (length: number): string => `=ROWS((A2:A5 A1:B3):A4${" ".repeat(length - PERMITTED.length)})`;
   const PERMITTED = "ROWS((A2:A5 A1:B3):A4)";
 
   it("permits up to its longest body and refuses one character more", () => {
     assert.equal(permits(padded(LONGEST_PERMITTED_BODY)), true);
     assert.equal(permits(padded(LONGEST_PERMITTED_BODY + 1)), false);
+  });
+
+  it("permits up to its most `:` and refuses one more", () => {
+    assert.equal(permits(groupedChain(MOST_RANGE_COLONS)), true);
+    assert.equal(permits(groupedChain(MOST_RANGE_COLONS + 1)), false);
   });
 
   it("refuses a long formula without reading it, a grouped range end or not", () => {

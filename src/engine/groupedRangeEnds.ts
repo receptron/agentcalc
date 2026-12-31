@@ -7,7 +7,7 @@
  * argument is one: A1-style cells joined by `:` and spaces and grouped by brackets, well formed (no number, call,
  * union, whole row or column, empty bracket, dangling `:` or bracket touching a `)` before it); holding a group beside
  * `:` whose inside is an intersection (operands spaced apart) and no such group inside another (the read unbrackets no
- * range end inside a group beside `:`), no longer than the grammar's stack allows; and only where no read writes an error and a third read changes nothing, else
+ * range end inside a group beside `:`), short and with few `:` so the work added stays small; and only where no read writes an error and a third read changes nothing, else
  * the first read stands.
  * Pure: whether a name is a function's, and which functions are the plain readers, are injected.
  */
@@ -17,6 +17,9 @@ import { isGridCellWord } from "./excelGrid";
 const FORMULA_MARK = /^=/;
 // Past this length the permit refuses unread: its check for groups inside groups compares every pair.
 const LONGEST_PERMITTED_BODY = 1024;
+// The second read bounds each range chain recursively; this many `:` at most keeps its extra stack a small constant.
+const MOST_RANGE_COLONS = 12;
+const RANGE_COLONS = /:/g;
 const READER_CALL = /^([A-Za-z][A-Za-z0-9]*)\((.*)\)$/;
 const REFERENCE_TOKENS = /[A-Za-z0-9$]+| +|[():]|[^A-Za-z0-9$ ():]/g;
 const CELL_WORD = /^[A-Za-z0-9$]+$/;
@@ -128,7 +131,7 @@ const nestsRangeEnds = (pairs: readonly [number, number][]): boolean =>
  *  header says. */
 export function mayReadGroupedRangeEndsAgain(written: string, functions: PermittedFunctions): boolean {
   const body = written.replace(FORMULA_MARK, "");
-  if (body.length > LONGEST_PERMITTED_BODY) return false;
+  if (body.length > LONGEST_PERMITTED_BODY || (body.match(RANGE_COLONS)?.length ?? 0) > MOST_RANGE_COLONS) return false;
   const pairs = groupsBesideRange(body);
   if (nestsRangeEnds(pairs) || !pairs.some(([open, close]) => isGroupedIntersection(body.slice(open + 1, close)))) return false;
   const expressions = referenceExpressions(body, functions.readers);

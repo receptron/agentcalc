@@ -21,6 +21,8 @@ const HALF = 1 / 2;
 const LONG_INTERSECTION_OPERANDS = 25_000;
 // The longest formula body, after its `=`, the permit reads.
 const LONGEST_PERMITTED_BODY = 1024;
+// Grouped range ends chained far past the most `:` the permit reads.
+const MANY_GROUPED_ENDS = 126;
 
 const shown = (answer: CellValue | undefined): CellValue | undefined => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
@@ -151,11 +153,12 @@ describe("a grouped intersection ending a range, nested, erring or long, read as
     assert.equal(answer("=COUNT((A2:A5 A1:B3):A4,A1 B1)"), 0);
   });
 
-  it("reads as before past the length the permit reads, with or without a grouped range end", () => {
+  it("reads as before past the length or the `:` the permit reads, with or without a grouped range end", () => {
     assert.equal(answer(`=SUM(${"A1 ".repeat(LONG_INTERSECTION_OPERANDS)}A1)`), 1);
     const paddedTo = (length: number): string => `=SUM((A2:A5 A1:B3):A4${" ".repeat(length - "SUM((A2:A5 A1:B3):A4)".length)})`;
     assert.equal(answer(paddedTo(LONGEST_PERMITTED_BODY)), 9);
     assert.equal(answer(paddedTo(LONGEST_PERMITTED_BODY + 1)), 0);
+    assert.equal(answer(`=ROWS(${Array.from({ length: MANY_GROUPED_ENDS }, () => "(B1 B1)").join(":")})`), 1);
   });
 });
 

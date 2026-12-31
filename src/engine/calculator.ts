@@ -353,10 +353,9 @@ function openSheet(
     return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined, (name) => functionRegistry.hasFunction(name));
   };
 
-  /** A cell's resolved body as Excel reads it, read once more where its written formula groups an intersection beside `:`
+  /** A cell's first read, read once more where its written formula groups an intersection beside `:`
    *  (groupedRangeEnds.ts), names and tables writing nothing. */
-  const cellReadAsExcel = (formulaText: string, source: string, resolved: string): string => {
-    const firstRead = readAsExcel(resolved);
+  const cellReadAgain = (firstRead: string, formulaText: string, source: string, resolved: string): string => {
     const permitted =
       resolved === source && mayReadGroupedRangeEndsAgain(formulaText, { isFunctionName: (name) => functionRegistry.hasFunction(name), readers: READERS });
     return permitted ? withGroupedRangeEndsRead(firstRead, readAsExcel) : firstRead;
@@ -386,7 +385,8 @@ function openSheet(
     const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
     const resolvedOf = (text: string): string => withNamesAndTablesWritten(text, typedNamesRead, (each) => withTables(each, { row, col }));
     const { source, resolved } = withCaughtCellsRead(lineBreaksAsSpaces(formulaText.substring(1)), resolvedOf);
-    const read = withIntersectionsResolved(cellReadAsExcel(formulaText, source, resolved), { row, col });
+    // The first read is taken here, not inside the helper, so a formula outside the permit reads at main's stack depth.
+    const read = withIntersectionsResolved(cellReadAgain(readAsExcel(resolved), formulaText, source, resolved), { row, col });
     // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
     const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
     const writtenLiterals = internalLiterals(written);

@@ -30,6 +30,9 @@ formula, as written in the sheet, with names and tables writing nothing into it 
   than Excel's; a union beside the extended range reads otherwise than Excel's too;
 - no longer than `LONGEST_PERMITTED_BODY`: the check for a group inside a group compares every pair, so a longer body
   is refused before it is read (a long written intersection keeps its answer);
+- with at most `MOST_RANGE_COLONS` `:`: the second read bounds each range chain recursively, so a long chain of
+  grouped ends would add stack in proportion to its length; the bound keeps the added stack a small constant, and the
+  first read is taken in `cellForms` itself so a formula outside the permit runs at main's stack depth;
 - holding a bracket that only groups, beside `:`, whose inside is an intersection of references: operands parted by a
   space (a space beside `:` or inside the bracket's padding parts nothing);
 - with no such bracket beside `:` inside another (`((A2:A5 A1:B3):A4 A1:A5):A6`): the read does not unbracket a range
