@@ -74,6 +74,7 @@ const STUB_READER: PassingReader = {
   // C3:C4 and E8:E9 hold only written values; B2:C3 holds a formula.
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
   passesErrors: true,
+  passesPlainLetsUnread: false,
 };
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
 
@@ -117,6 +118,16 @@ describe("directlyPassed", () => {
     assert.equal(directlyPassed("LET(DISAGREE,B2,C3)", reader), null);
     assert.equal(directlyPassed("LET(x,F8,x)", reader), "F8");
     assert.equal(directlyPassed("LET(x,E8:E9,x)", reader), "E8:E9");
+  });
+
+  it("passes LET's plain reference unread where the reader permits it, and reads any other LET as before", () => {
+    const unread: PassingReader = { ...reader, passesPlainLetsUnread: true, evaluateKeepingTables: () => assert.fail("read") };
+    assert.equal(directlyPassed("LET(x,B2,x)", unread), "B2");
+    assert.equal(directlyPassed("LET(x,B2,y,x,y)", unread), "B2");
+    assert.equal(directlyPassed("LET(DISAGREE,B2,C3)", unread), "C3");
+    assert.equal(directlyPassed("LET(x,F8,x)", unread), "F8");
+    assert.throws(() => directlyPassed("LET(x,IF(TRUE,A11,B2),x)", unread), /read/);
+    assert.equal(directlyPassed("LET(x,1,B2)", unread), null);
   });
 
   it("passes the reference a LET answers with its choices decided, when the LET answers what it does", () => {
@@ -559,6 +570,14 @@ describe("forms outside the permitted ones", () => {
     ]);
   });
 
+  it("read a plain LET naming a cell that holds an error as the range written there", () => {
+    const values = engineValues(["SUM(A1:LET(x,F8,x))", "SUM(A1:F8)", "ROWS(A1:LET(x,F8,x))", "ROWS(A1:F8)"]);
+    assert.deepEqual(values.get("SUM(A1:LET(x,F8,x))"), NA_ERROR);
+    assert.deepEqual(values.get("SUM(A1:F8)"), NA_ERROR);
+    assert.equal(values.get("ROWS(A1:LET(x,F8,x))"), 8);
+    assert.equal(values.get("ROWS(A1:F8)"), 8);
+  });
+
   it("answer as on main where an argument outside the permitted forms holds an error", () => {
     const texts = ["ROWS(A1:IFNA(IFNA(F8,D5),D5))", "ROWS(A1:IFERROR(1/0,(F8)))", "ROWS(A1:IFNA(INDEX(F1:F9,8),D5))"];
     engineValues(texts).forEach((value, text) => assert.deepEqual(value, DIV_ZERO_ERROR, text));
@@ -620,8 +639,9 @@ describe("a first cell holding a number that is not finite", () => {
   it("is caught by IFERROR, as its handler catches it, and passed by IFNA and LET as the cell written", () =>
     [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY].forEach((b2) => {
       assert.equal(answerWithB2("=ROWS(A1:IFERROR(B2,D5))", b2), 5, String(b2));
-      assert.equal(answerWithB2("=ROWS(A1:IFNA(B2,D5))", b2), answerWithB2("=ROWS(A1:B2)", b2), String(b2));
-      assert.equal(answerWithB2("=ROWS(A1:LET(x,B2,x))", b2), answerWithB2("=ROWS(A1:B2)", b2), String(b2));
+      // IFNA and a plain LET pass B2 as `ROWS(A1:B2)` written there reads it.
+      assert.equal(answerWithB2("=ROWS(A1:IFNA(B2,D5))", b2), 2, String(b2));
+      assert.equal(answerWithB2("=ROWS(A1:LET(x,B2,x))", b2), 2, String(b2));
     }));
 });
 

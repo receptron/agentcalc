@@ -46,6 +46,7 @@ const PICK_READER: PassingReader = {
   // C3:C4 holds only written values.
   holdsWrittenValues: (text) => text.trim() === "C3:C4",
   passesErrors: false,
+  passesPlainLetsUnread: false,
 };
 
 describe("directlyPassed with a drawn pick for a first argument", () => {

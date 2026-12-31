@@ -16,13 +16,14 @@
  *   handler does (choiceOutcome.ts), and reading the argument it picks so: a picked cell the call does not catch is
  *   passed, one on a sheet the workbook does not have read as its value. Any other first is read as one value.
  * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
- *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told before the first is calculated: where the call
- *   catches the first's one value, the second.
- * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
- *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
- *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does:
- *   holding an error, only the plain reference of a LET written in ASCII passes, since a decided LET's error may come
- *   from a call in it and a name outside ASCII may make LET read another reference than written.
+ *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told before the first is
+ *   calculated: where the call catches the first's one value, the second.
+ * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts): that
+ *   reference, read nowhere, where the reader permits it (`passesPlainLetsUnread`) and its name touches its bracket.
+ * - Any other such LET, or else the one cell the injected `letReference` reads with its names written in place and its
+ *   choosing calls decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that
+ *   reference does: holding an error, only the plain reference of a LET written in ASCII passes, since a decided LET's
+ *   error may come from a call in it and a name outside ASCII may make LET read another reference than written.
  * Where `passesErrors` permits (errorPassingPermit.ts: the range is the whole formula or a whole argument of a plain
  * reader, and nothing in the formula draws or hides behind a name), a reference a catcher with a plain cell first or a
  * plain-reference LET passes is the call's answer whatever its cells hold: an error in them is read only where the
@@ -44,9 +45,9 @@ import { CHOICE_OUTCOMES, iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { wholeCall } from "./heldDecisions";
 import { stripOuterParens } from "./outerParens";
 import { isWrittenValue } from "./writtenValue";
+import { adjacentCallParts } from "./writtenReferenceChoice";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
-import { adjacentCallParts } from "./writtenReferenceChoice";
 import type { CellValue, FormulaValue } from "./types";
 
 /** How a call written directly beside a range operator is read: a plain reference evaluated with a table kept
@@ -84,6 +85,13 @@ export interface PassingReader {
   /** Whether a reference whose cells hold an error may be passed: only where the cell's own formula permits it
    *  (errorPassingPermit.ts); elsewhere a reader around the call may already read the argument as one value. */
   passesErrors: boolean;
+  /** Whether a plain LET (plainLetReference.ts) may pass its reference unread: it stands where a LET's names may be
+   *  written in place (writtenLetEnd.ts `mayWriteLetBeside`, beside one cell, a whole argument of a plain reader, the
+   *  formula around it calling only plain readers and choices, in ASCII), and the cell's own formula writes no whole
+   *  row or column (bounded before the LET is read, probing the sheet) and may have its chains
+   *  read (chosenArgument.ts `cellFormulaAnswersAlike`: no draw, sampler, clock, defined name, database function or
+   *  callback, at most one range operator beside a call). */
+  passesPlainLetsUnread: boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -222,11 +230,13 @@ export function endErrorCode(value: FormulaValue | null): string {
   return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;
 }
 
-/** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does:
- *  an error included only for the plain reference of a LET written in ASCII, which the LET then answers by its writing
- *  alone. */
+/** LET's plain reference, unread where the reader permits (`passesPlainLetsUnread`); else it, or the reference the LET
+ *  answers written in place, when the LET answers what that reference does: an error included only where the reader
+ *  passes errors and for the plain reference of a LET written in ASCII, which the LET then answers by its writing alone. */
 function letPassed(text: string, reader: PassingReader): string | null {
   const plain = plainLetReference(text, reader.takesLetArguments);
+  // Reading the cell to compare would calculate it, so a cell depending on this formula would loop where the reference written does not.
+  if (plain !== null && reader.passesPlainLetsUnread && adjacentCallParts(text) !== null) return plain;
   const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
   const agree = reader.passesErrors && plain !== null && !OUTSIDE_ASCII.test(text) ? answersAgreeErrorsIncluded : answersAgree;
