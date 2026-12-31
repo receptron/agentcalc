@@ -3,7 +3,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
-import { isPermittedDecidedLet, passesErrorsAround } from "../../src/engine/errorPassingPermit.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { takesArgumentCount } from "../../src/engine/functionArity.ts";
+import { takesOwnCount } from "../../src/engine/heldDecisions.ts";
+import { MAX_BRACKET_DEPTH } from "../../src/engine/drawingFallback.ts";
+import { isPermittedDecidedLet, isPermittedPick, passesErrorsAround } from "../../src/engine/errorPassingPermit.ts";
 
 const permitted = (around: string): boolean => passesErrorsAround(around, `=${around}`);
 
@@ -94,5 +98,55 @@ describe("isPermittedDecidedLet", () => {
       "IF(TRUE,B3,A1)",
       "",
     ].forEach((call) => assert.equal(permits(call), false, JSON.stringify(call)));
+  });
+});
+
+describe("isPermittedPick", () => {
+  const takes = (name: string, count: number): boolean => {
+    const definition = functionRegistry.get(name);
+    return definition !== undefined && takesArgumentCount(definition, count) && takesOwnCount(name, count);
+  };
+
+  it("permits a pick of cells on the grid, logicals and whole numbers, nested picks included", () => {
+    [
+      "IF(TRUE,A3)",
+      "if(A1,A3,B3)",
+      "IFS(TRUE,A3)",
+      "CHOOSE(2,B1,A3)",
+      "SWITCH(1,1,A3)",
+      "IFERROR(A3,B1)",
+      "IFNA(A3,B2)",
+      "IF(TRUE,IF(FALSE,B1,A3))",
+      "IF(1,$A$3)",
+      "CHOOSE(1,XFD1)",
+    ].forEach((call) => assert.equal(isPermittedPick(call, takes), true, call));
+  });
+
+  it("permits nesting up to the bracket bound and refuses it past the bound", () => {
+    const nested = (depth: number): string => `${"IF(TRUE,".repeat(depth)}A3${")".repeat(depth)}`;
+    assert.equal(isPermittedPick(nested(MAX_BRACKET_DEPTH), takes), true);
+    assert.equal(isPermittedPick(nested(MAX_BRACKET_DEPTH + 1), takes), false);
+  });
+
+  it("refuses any other call, operator, bracket, sheet, name, spacing or argument count", () => {
+    [
+      "IF(A1=1,A3)",
+      "IF(TRUE,(A3))",
+      "IF(TRUE,S!A3)",
+      "IF (TRUE,A3)",
+      "IF(TRUE,A3)+0",
+      "IF(TRUE,A3,B1,B2)",
+      "IFS(TRUE,A3,FALSE)",
+      "CHOOSE(1.5,A3)",
+      "IF(TRUE,XFE1)",
+      "IF(TRUE,x)",
+      "IF(TRUE,A1:A3)",
+      "IF(RAND(),A3)",
+      "IF(TRUE,INDEX(A1:A3,3))",
+      'IF(TRUE,"A3")',
+      "INDEX(A1:A3,3)",
+      "LET(x,A3,x)",
+      "",
+    ].forEach((call) => assert.equal(isPermittedPick(call, takes), false, call));
   });
 });
