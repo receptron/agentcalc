@@ -41,7 +41,7 @@ import { liftedOnce } from "./liftedOnce";
 import { answersValueByGrammar } from "./valueGrammar";
 import { writesOccurrence } from "./heldOccurrences";
 import { mayWriteLetInPlace } from "./writtenLetEnd";
-import { isPlainLiteral } from "./drawnChoiceDecider";
+import { readsInertly } from "./inertSibling";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts); where `catchesUntold`,
  *  `untoldCaught` as there for a call answering alike again, where the cell catches (untoldCatchScope.ts). */
@@ -91,7 +91,7 @@ const handingArguments = (context: EvaluatorContext): EvaluatorContext & Pick<Fu
 function pickedArguments(name: string, written: string[], context: EvaluatorContext): string[] {
   const args = argumentsAsRead(name, written);
   return handedEach(name, args, context, (place, hand) => {
-    if (handedWhenNeeded(name, place, args)) return null;
+    if (handedWhenNeeded(name, place, args, context)) return null;
     return readsArgumentWhenNeeded(name, place) && !answersAlikeAgain(hand.arg) ? null : keptBy(handedForPick, hand);
   });
 }
@@ -111,7 +111,7 @@ function pickedWhenNeeded(name: string, written: string[], place: number, contex
  *  this evaluation; one the call reads only when needed that answers alike again stays as written, for `calledWhenNeeded`. */
 function callArgumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
   const handing = handedAsCalled(name);
-  return handedEach(name, args, context, (place, hand) => (handedWhenNeeded(name, place, args) ? null : handing(hand)));
+  return handedEach(name, args, context, (place, hand) => (handedWhenNeeded(name, place, args, context) ? null : handing(hand)));
 }
 
 /** The argument at a place the call `name(args)` reads only when needed, as `callArgumentsAsReferences` would have handed
@@ -121,7 +121,7 @@ function calledWhenNeeded(name: string, args: string[], context: EvaluatorContex
   const handing = handedAsCalled(name);
   return (place, given) => {
     const written = args[place];
-    if (written === undefined || handsAsWritten(name) || !handedWhenNeeded(name, place, args)) return given;
+    if (written === undefined || handsAsWritten(name) || !handedWhenNeeded(name, place, args, context)) return given;
     return handing(handingOf(place, written));
   };
 }
@@ -134,16 +134,13 @@ function handedAsCalled(name: string): (hand: ArgumentHanding) => string {
 
 /** Whether the argument at `place` of the call `name(args)`, a place the call reads only when needed, is handed only once
  *  the call reads it, as handing it calculates what the call may never read (a decider reading its own cell). Permitted
- *  only where it answers alike again and every other argument is left out, a sole reference or a plain literal: then
- *  nothing else in the call draws, and the evaluator's reads of the other arguments (kept tables, drawn keys) cannot
- *  meet its text. Any other call is handed as before, though some would be safe, on purpose. */
-const handedWhenNeeded = (name: string, place: number, args: readonly string[]): boolean =>
+ *  only where it answers alike again and reading every other argument calculates nothing (`readsInertly`): then nothing
+ *  else in the call draws or closes a loop before it, and the evaluator's reads of the other arguments (kept tables,
+ *  drawn keys) cannot meet its text. Any other call is handed as before, though some would be safe, on purpose. */
+const handedWhenNeeded = (name: string, place: number, args: readonly string[], context: EvaluatorContext): boolean =>
   readsArgumentWhenNeeded(name, place) &&
   answersAlikeAgain(withoutGroupingBrackets(args[place] ?? "")) &&
-  args.every((arg, at) => at === place || isPlainBeside(arg));
-
-/** Whether `arg` is left out, a sole reference or an unsigned number, text or logical literal. */
-const isPlainBeside = (arg: string): boolean => arg.trim() === "" || isSoleReference(arg.trim()) || isPlainLiteral(arg);
+  args.every((arg, at) => at === place || readsInertly(arg, context));
 
 interface ArgumentHanding {
   /** Built only when the handing is kept, so a call no pick reads costs nothing more. */

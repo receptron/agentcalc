@@ -13,17 +13,19 @@ The pick XLOOKUP makes for a reader (`pickedArguments`) handed the same places t
 ## Change
 
 - `answeredReferences.ts` `handedWhenNeeded`: at a place the call reads only when needed (`readsArgumentWhenNeeded`), an
-  argument that answers alike again (`answersAlikeAgain`), in a call whose every other argument is left out, a sole
-  reference or a plain literal, is given to the handler and to XLOOKUP's pick as written. The rule names what is
-  permitted: beside a computed or drawing argument the evaluator's own reads of the call (kept tables, drawn keys, the
-  order of sibling draws against a failing probe) could meet the written text, so such a call is handed as before. Handing it is
+  argument that answers alike again (`answersAlikeAgain`), in a call where reading every other argument calculates
+  nothing (`inertSibling.ts` `readsInertly`: left out, a plain literal, or a reference to a modest range written only as
+  values or blank), is given to the handler and to XLOOKUP's pick as written. The rule names what is permitted: beside
+  a computed or drawing argument, or a reference to a formula that may loop back to the formula's own cell, the
+  evaluator's own reads of the call (kept tables, drawn keys, sibling draws or a loop closed before a failing probe)
+  could meet the written text or its timing, so such a call is handed as before. Handing it is
   deferred, not dropped: `calledWhenNeeded` and `pickedWhenNeeded` hand it exactly as before (same key, same kept
   handing shared by pick and call) once the call reads it.
 - `xlookup.ts` (if_not_found, in the handler and in the pick) and `array-functions.ts` (FILTER's if_empty) take the
   deferred handing through two new `FunctionContext` members, only on the branch that reads the fallback.
 - ISOMITTED reads its argument's text alone; a handed argument is a sole reference or the text itself, so its answer
   does not depend on the handing and nothing is deferred for it.
-- An argument that may draw, and any argument beside a sibling that is no sole reference or plain literal, is handed
+- An argument that may draw, and any argument beside a sibling that `readsInertly` does not accept, is handed
   ahead as before (#349 covers the drawing side); XLOOKUP's pick hands inside its failure catch as before.
 
 ## Left out (on #998)

@@ -1,7 +1,8 @@
 // An argument a call reads only when it needs it (ISOMITTED's, XLOOKUP's if_not_found, FILTER's if_empty) is not
-// handed ahead when it answers alike again and every other argument is a sole reference or a plain literal: nothing in
-// it is calculated until the call reads it, so a decider reading the formula's own cell in an unused fallback leaves
-// the answer alone. Once read, it is handed as before; beside any other argument it is handed ahead as before.
+// handed ahead when it answers alike again and reading every other argument calculates nothing (a plain literal, or a
+// reference to cells written as values): nothing in it is calculated until the call reads it, so a decider reading the
+// formula's own cell in an unused fallback leaves the answer alone. Once read, it is handed as before; beside any
+// other argument it is handed ahead as before.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -34,6 +35,20 @@ function callsOf(name: string, formula: string): number {
   try {
     answer(formula);
     return calls.length;
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
+/** What row 1 of a sheet holding `row` answers, with how many draws RAND made calculating it. */
+function rowWithDraws(row: readonly (string | number)[]): { answers: CellValue[]; draws: number } {
+  const definition = functionRegistry.get("RAND");
+  assert.ok(definition);
+  const draws: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (draws.push(1), definition.handler(args, context)) });
+  try {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [row.map((v) => ({ v }))] }]);
+    return { answers: sheet?.data[0] ?? [], draws: draws.length };
   } finally {
     functionRegistry.register(definition);
   }
@@ -81,6 +96,16 @@ describe("an unused argument read only when needed", () => {
     ];
     drawing.forEach(([formula, draws]) => assert.equal(callsOf("RAND", formula), draws, formula));
     assert.deepEqual(answer("=XLOOKUP(1,A1,A1:A3+RAND(),LET(x,A1,x))"), answer("=XLOOKUP(1,A1,A1:A3+RAND(),0)"));
+  });
+
+  it("is handed ahead as before beside a reference to a formula, which may loop back to its own cell", () => {
+    const loopsDirectly = ["=IFERROR(XLOOKUP(99,A1,B1,IFNA(1,Nope!A1)),42)", "=IFERROR(FILTER(A1,0,IFNA(1,Nope!A1)),42)"];
+    loopsDirectly.forEach((formula) => assert.deepEqual(rowWithDraws([formula, 1]).answers, [42, 1], formula));
+    assert.equal(rowWithDraws(["=IFERROR(XLOOKUP(99,A1,B1,IFNA(1,Nope!A1)),RAND())", 1]).draws, 1);
+    const throughB1 = rowWithDraws(["=XLOOKUP(99,B1,B1,IFNA(1,Nope!A1))", "=IFERROR(A1,RAND())"]);
+    assert.equal(throughB1.answers[0], "#REF!");
+    assert.equal(typeof throughB1.answers[1], "number");
+    assert.equal(throughB1.draws, 1);
   });
 
   it("calculates nothing in it until it is read, and then as often as it is calculated alone", () => {
