@@ -18,11 +18,15 @@ The chain operands #992 permits gain two kinds (passingCall.ts `passesByText`):
 - a plain reference call: INDEX of a plain reference at written whole numbers, OFFSET of a plain cell by written whole
   numbers, or INDIRECT of a quoted A1-style cell, each given a count it takes.
 
-Both kinds are admitted only where the chosen chain, as the evaluator hands it on, is written so in the cell's own
-formula, case aside and bounded by characters no operand continues with (passingRangeChain.ts `writesChainAsRead`):
-the evaluator rewrites an operand before the aggregate sees it (`IF(TRUE,+A3)` read as `IF(TRUE,A3)`, a LET name
-inlined), and a rewritten one would pass a permit its written form fails. #992's catcher and LET ends keep their own
-path.
+Both kinds are admitted only where the cell's own formula as written has exactly one range operator outside its
+literals that is not plain (plain: a letter, digit or `$` on both sides and no call after it, as `A1:A3`), and the whole
+argument around it (from the comma or call bracket before it to the comma or bracket
+after it, a bracket that only groups being part of it) is the chosen chain the evaluator hands on, outer brackets
+stripped from both and case aside (passingRangeChain.ts `writesChainAsRead`). The evaluator rewrites an operand before
+the aggregate sees it (`IF(TRUE,+A3)` read as `IF(TRUE,A3)`, a LET name inlined), and a rewritten one would pass a
+permit its written form fails. A substring search was found wanting repeatedly (a rewritten operand, a matching text
+literal, a sign before the chain, a bracketed end beside an untaken sibling chain), so the rule states what it permits; it refuses some safe forms with it (a space
+around `:`, a signed group). #992's catcher and LET ends keep their own path.
 
 The chain is then resolved as the evaluator resolves a range written at the top level: choice ranges first, then
 reference calls (`resolveReferenceCalls(resolveChoiceRanges(…))`, the order `withReferenceCallsResolved` takes), and
@@ -44,8 +48,8 @@ and decides by written cells alone, so resolving it decides nothing the written 
   on main (for an error condition, that error, as the range written at the top level answers).
 - A pick passing a cell that holds an error it does not catch (`A1:IFNA(A3,0)` with A3 `#DIV/0!`): passes nothing, as
   on main and as #992 leaves its catcher ends; passing an error-holding reference there is #841's.
-- A chain the evaluator rewrote before the aggregate reads it (`+A3`, `@A3`, a LET name inlined), or spaced otherwise
-  than written: as on main.
+- A chain the evaluator rewrote before the aggregate reads it (`+A3`, `@A3`, a LET name inlined), a signed chain or
+  group, or one spaced otherwise than written: as on main.
 
 ## Verification
 

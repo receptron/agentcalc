@@ -115,6 +115,9 @@ describe("a chosen range ending at a pick or a reference call left as on main", 
       ["=SUM(IF(TRUE,+IF(TRUE,A3):A1,1))", "#VALUE!"],
       ["=SUM(IF(TRUE,+A1:IF(TRUE,A3),1))", "#VALUE!"],
       ["=SUM(IF(TRUE,+(A1:IF(TRUE,A3)),1))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:(IF(TRUE,+A3)),A1:IF(TRUE,A3)))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:(INDEX(+A3,1)),A1:INDEX(A3,1)))", "#VALUE!"],
+      ["=SUM(IF(TRUE,A1:(OFFSET(+A1,2,0)),A1:OFFSET(A1,2,0)))", "#VALUE!"],
     ]);
   });
 

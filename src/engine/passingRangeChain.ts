@@ -26,6 +26,8 @@ const RANGE_OPERATOR = ":";
 // A longer chain resolves to no one reference here, and read as a table loses its blank cells: it reads as on main.
 const CHAIN_OPERANDS = 2;
 const FORMULA_MARK = /^\s*=/;
+const RANGE_OPERATORS = /:/g;
+const REFERENCE_CHARACTER = /[A-Za-z0-9$]/;
 const NAME_BEFORE = /[\w.]\s*$/;
 const OPENERS = "({";
 const CLOSERS = ")}";
@@ -77,15 +79,26 @@ export function passedRange(answer: string, passes: PassesByText, resolve: (text
 }
 
 /** Whether `answer`, as the evaluator hands it on, is the whole argument `cellFormula` (the cell's own formula as
- *  written) writes around its one range operator beside a call, outer brackets aside and case aside (the evaluator
- *  writes a logical in lower case; a permitted end holds no other text but a quoted cell): an operand the evaluator
- *  rewrote (`+A3`, a LET name inlined), a sign or space before it, or a formula with no or several such operators is
- *  not. */
+ *  written) writes around its one range operator that is not plain (`unplainRangeOperators`), outer brackets aside and
+ *  case aside (the evaluator writes a logical in lower case; a permitted end holds no other text but a quoted cell): an
+ *  operand the evaluator rewrote (`+A3`, a LET name inlined), a sign or space before it, or a formula with no or several
+ *  such operators is not. */
 export function writesChainAsRead(answer: string, cellFormula: string): boolean {
-  const [at, ...others] = rangeOperatorsBesideCallsAt(cellFormula);
+  const [at, ...others] = unplainRangeOperators(cellFormula);
   if (at === undefined || others.length > 0) return false;
   const written = argumentAround(cellFormula, blankedLiterals(cellFormula), at).replace(FORMULA_MARK, "");
   return wholeChain(written).toUpperCase() === wholeChain(answer).toUpperCase();
+}
+
+/** Where `text` writes a range operator outside its literals that is not plain: only one touching a letter, digit or
+ *  `$` on both sides, with no call after it (`A1:A3`, `S!A1:B2`), is plain; one beside a call, a bracket, a sign, a
+ *  space or anything else may be read otherwise than written. */
+function unplainRangeOperators(text: string): number[] {
+  const blanked = blankedLiterals(text);
+  const besideCalls = new Set(rangeOperatorsBesideCallsAt(text));
+  return Array.from(blanked.matchAll(RANGE_OPERATORS), ({ index }) => index).filter(
+    (index) => besideCalls.has(index) || !REFERENCE_CHARACTER.test(blanked[index - 1] ?? "") || !REFERENCE_CHARACTER.test(blanked[index + 1] ?? ""),
+  );
 }
 
 const wholeChain = (text: string): string => stripOuterParens(text.trim()).trim();

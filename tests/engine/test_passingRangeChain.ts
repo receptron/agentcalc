@@ -146,6 +146,7 @@ describe("writesChainAsRead", () => {
       ["IF(TRUE,A3):A1", "=MAX(IF(TRUE,IF(TRUE,A3):A1,1))"],
       ['A1:INDIRECT("A3")', '=SUM(CHOOSE(1,A1:INDIRECT("A3"),{1,2}))'],
       ["A1:IF(TRUE,A3)", "A1:IF(TRUE,A3)"],
+      ["A1:INDEX(A1:A3,3)", "=SUM(IF(TRUE,A1:INDEX(A1:A3,3),S!B1:B2))"],
     ].forEach(([answer = "", formula = ""]) => assert.equal(writesChainAsRead(answer, formula), true, formula));
   });
 
@@ -164,6 +165,9 @@ describe("writesChainAsRead", () => {
       ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3):A2,1))"],
       ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3),1),A1:IF(TRUE,A3))"],
       ["A1:IF(TRUE,A3)", "=SUM(A1:A3)"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:(IF(TRUE,+A3)),A1:IF(TRUE,A3)))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1:@IF(TRUE,A3),A1:IF(TRUE,A3)))"],
+      ["A1:IF(TRUE,A3)", "=SUM(IF(TRUE,A1: A2,A1:IF(TRUE,A3)))"],
       ["A1:IF(TRUE,A3)", ""],
     ].forEach(([answer = "", formula = ""]) => assert.equal(writesChainAsRead(answer, formula), false, formula));
   });
