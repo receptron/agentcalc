@@ -385,6 +385,20 @@ describe("BAYES.ABTEST where an arm is placed, to the agreement a double's place
     });
   });
 
+  // B's distribution is no gamma tail between narrow arms a few spreads apart: each bound is main's distance from mpmath.
+  it("answers narrow arms a few spreads apart no further from mpmath than main", () => {
+    const mainAnswers = new Map([
+      ["1581138830,1581138830,0,1581138830,1E17,3E17", 0.000022278547118226045],
+      ["32000000000,32000000000,0,32000000000,1E18,3E18", 8.790044102318548e-151],
+    ]);
+    assert.equal(placementCases("narrowPair").length, mainAnswers.size);
+    placementCases("narrowPair").forEach(({ arms, expected }) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      const mainError = Math.abs((mainAnswers.get(arms) ?? Number.NaN) - expected);
+      assert.ok(typeof found === "number" && Math.abs(found - expected) <= mainError, `${arms}: ${String(found)}`);
+    });
+  });
+
   it("keeps the expected loss beside arms far apart as main had it: only the probability takes the product's breaks", () => {
     const [found] = answers('=BAYES.ABTEST(4.5E15,9E15,2.5E8,1E9,1,1,"expected_loss")');
     assert.ok(close(found, FAR_APART_LOSS, QUADRATURE_AGREEMENT), String(found));

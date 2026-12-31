@@ -15,13 +15,13 @@ breaks (about (αA − 1)/βB), and on the ordinary quadrature route as well as 
 ## Change
 
 - `src/engine/functions/beta-quadrature-math.ts`: `tailProductBreaks(a, b)` places breaks at the spreads of the
-  integrand's own shape near 0, Beta(αA + αB, βA + βB): A's density x^(αA − 1)·e^(−βA·x) times B's distribution,
-  which there falls as (βB·x)^(αB − 1)·e^(−βB·x). It places them only where that shape is a peak of its own, its mean
-  more than one of A's spreads below A's mean and below ½, and keeps those below A's mean and ½, where the form holds.
-  Within A's bulk or about a mean near 1 breaks only split the tolerance and cost digits (equal huge arms, arms whose
-  means are both near 1). The rule went through three narrower forms in review (B's scale alone; below A's lowest
-  break; below A's mean), each with a counterexample; it now says what the breaks describe rather than where they
-  must not go. The ordinary `overBetaUpperTail` adds them; `overBeta` (loss, lift) does
+  integrand's own shape near 0, Beta(αA + αB, βA + βB): A's density x^(αA − 1)·e^(−βA·x) times B's distribution in its
+  gamma tail, (βB·x)^(αB − 1)·e^(−βB·x). It places them only where that shape is a peak of its own and its form holds:
+  its mean more than one of A's spreads below A's mean, at least twice B's mean (B's gamma tail holds only where βB·x
+  is a multiple of αB), and below ½; it keeps those below A's mean and ½. Elsewhere breaks only split the tolerance
+  and cost digits (equal huge arms, means near 1, narrow arms a few spreads apart). The rule went through narrower
+  forms in review, each with a counterexample; it now says what the breaks describe rather than where they must not
+  go. The ordinary `overBetaUpperTail` adds them; `overBeta` (loss, lift) does
   not, as those integrands do not fall with B's distribution there and extra pieces only split their tolerance.
 - `src/engine/functions/beta-quadrature-large-count-math.ts`: the large-count `overBetaUpperTail` adds them beside
   the product peak's breaks.

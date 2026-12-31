@@ -79,14 +79,18 @@ export const sortedUnique = (values: number[]): number[] => [...new Set(values)]
 // B's distribution falls as Γ(αB, βB·x) only where x is far below 1; breaks past this would split pieces about a mean near 1.
 const NEAR_ZERO_REACH = 1 / 2;
 
-/** Breaks about P(pB > pA)'s integrand near 0, where A's density x^(αA − 1)·e^(−βA·x) meets B's distribution, which
- *  there falls as (βB·x)^(αB − 1)·e^(−βB·x): their product is the shape Beta(αA + αB, βA + βB). Placed only where that
- *  product is a peak of its own, more than one of A's spreads below A's mean, and kept below A's mean and
- *  NEAR_ZERO_REACH, where its form holds: within A's bulk they would only split the tolerance. */
+// B's distribution falls as its gamma tail, (βB·x)^(αB − 1)·e^(−βB·x), only where βB·x is a multiple of αB.
+const GAMMA_TAIL_REACH = 2;
+
+/** Breaks about P(pB > pA)'s integrand near 0, where A's density x^(αA − 1)·e^(−βA·x) meets B's distribution in its
+ *  gamma tail: their product is the shape Beta(αA + αB, βA + βB). Placed only where that product is a peak of its own,
+ *  more than one of A's spreads below A's mean, GAMMA_TAIL_REACH times B's mean, and below NEAR_ZERO_REACH,
+ *  and kept below A's mean and NEAR_ZERO_REACH, where its form holds: elsewhere they would only split the tolerance. */
 export const tailProductBreaks = (a: BetaShape, b: BetaShape): number[] => {
   const product = { alpha: a.alpha + b.alpha, beta: a.beta + b.beta };
   const below = Math.min(meanOf(a), NEAR_ZERO_REACH);
-  if (!(meanOf(product) < Math.min(meanOf(a) - spreadOf(a), NEAR_ZERO_REACH))) return [];
+  const pastB = GAMMA_TAIL_REACH * meanOf(b);
+  if (!(meanOf(product) < Math.min(meanOf(a) - spreadOf(a), NEAR_ZERO_REACH) && meanOf(product) > pastB)) return [];
   return SPREADS.map((k) => meanOf(product) + k * spreadOf(product)).filter((x) => x > 0 && x < below);
 };
 
