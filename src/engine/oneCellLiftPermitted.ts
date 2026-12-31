@@ -11,8 +11,10 @@ import {
   type OperandRead,
   type OperandReadOpen,
 } from "./oneCellLiftNotes";
+import { callsBack } from "./chosenRangeChainReaders";
 import { blankedLiterals } from "./percentOperator";
 import { functionRegistry } from "./registry";
+import { writesAnArgumentTwice } from "./repeatedArguments";
 
 // A name that draws, samples or reads the clock, written anywhere (called, handed on as a callback, seeded or not), or a
 // database function, which evaluates its criteria cells' formulas again per record.
@@ -97,19 +99,25 @@ const NARROWED_NAME =
 const answersAlikeThroughout = (text: string): boolean => {
   const code = blankedLiterals(text);
   return (
-    !DRAWING_NAME.test(code) && !NARROWED_NAME.test(code) && !namesWorkbookFunction(text) && evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))
+    !DRAWING_NAME.test(code) &&
+    !NARROWED_NAME.test(code) &&
+    !callsBack(text) &&
+    !writesAnArgumentTwice(text) &&
+    !namesWorkbookFunction(text) &&
+    evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))
   );
 };
 
 const occurrencesIn = (text: string, part: string): number => (part === "" ? 0 : text.split(part).length - 1);
 
-/** Whether `operand` is written exactly once in each form of the cell formula open now, in any case, or reads a LET's held value,
+/** Whether `operand` is written exactly once in each form of the cell formula open now, in any case and outside literals, or reads a LET's held value,
  *  calculated once whatever reads it; one written twice may be read in two roles that disagree, so a lift over it reads
  *  as it always did. */
 export function occursOnceInCellFormula(operand: string): boolean {
   if (operand.toUpperCase().includes(`${HELD_VALUE}(`)) return true;
   const written = cellsByDepth[cellFormulaDepth() - 1]?.written ?? [];
-  return written.length > 0 && written.every((text) => text !== null && occurrencesIn(text.toUpperCase(), operand.trim().toUpperCase()) === 1);
+  const part = blankedLiterals(operand.trim()).toUpperCase();
+  return written.length > 0 && written.every((text) => text !== null && occurrencesIn(blankedLiterals(text).toUpperCase(), part) === 1);
 }
 
 const REFUSED: CellFormulas = { written: [null], permits: false };

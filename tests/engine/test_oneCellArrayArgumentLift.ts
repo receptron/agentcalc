@@ -480,9 +480,20 @@ describe("a formula outside the narrowed lift reads as main (#979)", () => {
     ["=SWITCH(2,1,SEQUENCE({2},1,9),SEQUENCE({2}),4,7)", [[7], [4]]],
     ["=IFS(TRUE,SEQUENCE({2}))", [[1], [2]]],
     ["=BYROW(SEQUENCE({2}),LAMBDA(r,r))", [[1]]],
+    ["=IF(SEQUENCE({2})=1,SEQUENCE(SORT(2),1,7),SEQUENCE(SORT(2),1,8))", [[7], [9]]],
+    ['=SEQUENCE({2},1,SUM(RESAMPLE(A1:A3,A1:A3,"D",SUM)))', [[18], [19]]],
+    ["=SEQUENCE({2},1,COUNT(ROLLING2(A1:A3,A1:A3,2,CORREL)))", [[2], [3]]],
+    ['=SEQUENCE({2},1,COUNT(BOOTSTRAP.CI(A1:A3,AVERAGE,0.8,50,42,"basic")))', [[2], [3]]],
   ];
 
   it("where an operand is written twice, or a choice or callback helper reads it", () => {
     MAIN_ANSWERS.forEach(([formula, answer]) => assert.deepEqual(spilledBlockBeside(formula, TWO_TO_FOUR), answer, formula));
+  });
+
+  it("whether or not a string literal spells an operand", () => {
+    ['"SORT(2)"', '"x"'].forEach((text) =>
+      assert.deepEqual(spilledBlockBeside(`=IF(SEQUENCE({2})=1,SEQUENCE(SORT(2),1,7),0)+0*LEN(${text})`, TWO_TO_FOUR), [[7]], text),
+    );
+    assert.equal(valueBelow(TWO_TO_FOUR, "=SUM(SEQUENCE({2}),SEQUENCE({2}),SEQUENCE({3}))"), 12);
   });
 });

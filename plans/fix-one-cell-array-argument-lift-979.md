@@ -77,12 +77,16 @@ refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 
 Narrowed on the owner's direction after review round 17, failing closed: a formula outside these reads as on main.
 
-- Every operand a call is lifted over is written exactly once in each form of the cell formula, compared in any case
+- The cell formula writes no argument that may lift twice, outside its string literals (`writesAnArgumentTwice`,
+  `repeatedArguments.ts`; numbers, strings, names, references and LET held values never lift). The rule is the whole cell's,
+  so a repeat elsewhere in the cell cannot leave one lift reduced beside one whole. Every operand a call is lifted over is
+  also written exactly once, compared in any case and outside literals
   (`occursOnceInCellFormula`). An operand reading a LET's held value counts as once, since the value is calculated once.
   `=INDEX(SEQUENCE({2}),SEQUENCE({2}))` and `=IF(SEQUENCE({2})=1,SEQUENCE({2},1,7),0)` read as on main.
 - The formula names no IFS or SWITCH, no LAMBDA, and no function that calls one back (`NARROWED_NAME`: MAKEARRAY, MAP,
   REDUCE, SCAN, BYROW, BYCOL, GROUPBY, PIVOTBY, the integrators, root finders, minimizers, ODE and system solvers,
-  and the series and calculus helpers taking a LAMBDA).
+  and the series and calculus helpers taking a LAMBDA), nor any helper in the shared callback set (`callsBack`:
+  RESAMPLE, ROLLING2, BOOTSTRAP.CI and the rest), which may call a built-in passed bare.
 
 ## Left out
 
