@@ -83,13 +83,19 @@ describe("a chosen range ending at a passing IFERROR, IFNA or LET", () => {
       ["=SUM(IF(TRUE,A1:IFERROR(1/0,A3),1))", "#VALUE!"],
       ["=SUM(IF(TRUE,A1:IFERROR(A3,A3):A2,1))", "#VALUE!"],
       ["=SUM(IF(TRUE,A1:LET(x,A3,x+0),1))", "#VALUE!"],
-      ["=SUM(IF(TRUE,A1:IFERROR (A3,A3),1))", "#VALUE!"],
       ["=ABS(IF(TRUE,A1:IFERROR(A3,A3),1))", "#VALUE!"],
       ["=IF(A1=1,IFNA(A3,A3):A1,1)*2", "#VALUE!"],
       ["=SUMIF(IF(TRUE,A1:IFERROR(A3,A3),1),1)", 0],
       ["=COUNTIF(IF(TRUE,A1:IFNA(A3,A3),1),1)", 0],
     ]);
     expectAnswers(BLANK_ROWS, [["=COUNTA(IF(TRUE,A1:IFNA(A3,A3),1))", 1]]);
+  });
+
+  it("reads a catcher's name spaced from its bracket as no call, answering what that text answers alone", () => {
+    expectAnswers(ROWS, [
+      ["=SUM(IF(TRUE,A1:IFERROR (A3,A3),1))", "#NAME?"],
+      ["=IFERROR (A3,A3)", "#NAME?"],
+    ]);
   });
 });
 
