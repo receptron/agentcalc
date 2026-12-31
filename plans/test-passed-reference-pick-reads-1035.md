@@ -41,4 +41,5 @@ never makes (an unpicked written side), so it was narrowed to the side picked.
 - The seed's call pinned, with the other shapes the same rule refused on other seeds (a bracketed cell, a nested
   pick, a pick choosing a pick, a written value on the false side): the exact reads where every text answers 0, then 1.
 - Refused: a pick's argument in a catcher's second argument, under an IF outside a catcher, inside another call in the
-  first, beside a range fallback, in a first that does not draw, and an unpicked side.
+  first, beside a range fallback, in a first that does not draw, an unpicked side, a pick holding an argument it may not
+  pick or an IF of a count it does not take, and a catcher of three arguments.

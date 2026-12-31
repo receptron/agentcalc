@@ -156,7 +156,9 @@ describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})
       ["IFNA(IF(7,A11),F8)", 0],
       ["IFERROR(IF(RAND(),7,Sheet2!A1),B2)", 0],
       ["IFERROR(IF(RAND(),Sheet2!A1,7),B2)", 1],
-      ["IFNA(IF(RAND(),A11:B2,7),B2)", 1],
+      ["IFNA(IF(RAND(),A11:B2,7),B2)", 0],
+      ["IFNA(IF(RAND(),IF(B2),7),B2)", 0],
+      ["IFNA(IF(7,RAND()),B2,C3)", 1],
     ];
     refused.forEach(([call, answer]) => assert.equal(mayEvaluate(call, "7", answer), false, `${call} answering ${answer}`));
     assert.equal(mayEvaluate("IFERROR(IF(RAND(),7,Sheet2!A1),B2)", "7", 1), true);
