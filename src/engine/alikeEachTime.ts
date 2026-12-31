@@ -3,13 +3,9 @@
 
 import { evaluatesAlike } from "./answersAlike";
 import { callsBack, writesDrawingName, writesOnlyPlainNames } from "./chosenRangeChainReaders";
-import { REGISTERED_BUILT_INS } from "./registeredBuiltIns";
-import { functionRegistry } from "./registry";
+import { CHAIN_NAMES } from "./chainNames";
 import { takesLetArguments } from "./answeredReferences";
 import { NO_PASSED_LINES, type PassedLines } from "./wholeReferences";
-
-// A database function evaluates its criteria cells' formulas once per record, out of sight of the cell's formula.
-const CHAIN_NAMES = { isBuiltIn: REGISTERED_BUILT_INS.isBuiltIn, isFunction: (name: string): boolean => functionRegistry.get(name) !== undefined };
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-ins, writes no drawing, sampling or
  *  clock name anywhere (`REDUCE(1,{100},RANDBETWEEN)`), and writes no name it does not call other than a reference, a

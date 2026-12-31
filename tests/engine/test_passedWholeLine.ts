@@ -260,7 +260,7 @@ describe("boundWithPassedLines", () => {
 });
 
 describe("the evaluator's passing reader", () => {
-  const AHEAD = { anew: false, value: false, picks: false, lets: false };
+  const AHEAD = { anew: false, value: false, picks: false, lets: false, errors: false };
   const CONTEXT: EvaluatorContext = { getCellValue: () => "", getRangeValues: () => [], evaluateFormula: () => "" };
 
   it("widens a passed reference to the line the cell's formula passes, and leaves any other as passed", () => {
