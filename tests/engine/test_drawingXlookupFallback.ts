@@ -4,29 +4,14 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { answer, expectAnswers } from "./passedReferenceSheet.ts";
+import { expectAnswers } from "./passedReferenceSheet.ts";
+import { drawsBefore } from "./drawOrder.ts";
 import { withUnreadFallbacksAsBase } from "../../src/engine/drawingFallback.ts";
 import { writtenLookupOf } from "../../src/engine/writtenLookup.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 
-const DRAWS = 4;
-const SEPARATOR = "|";
 const BLANK_FALLBACK = "OFFSET(A11,RAND()*0,0)";
-
-/** The first draws of a cell's calculation, in order. */
-const draws = (): number[] =>
-  String(answer(`=${Array.from({ length: DRAWS }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`))
-    .split(SEPARATOR)
-    .map(Number);
-
-/** How many draws `formula` takes before a RAND() written after it. */
-function drawsBefore(formula: string): number {
-  const last = String(answer(`=${formula}&"${SEPARATOR}"&RAND()`))
-    .split(SEPARATOR)
-    .at(-1);
-  return draws().indexOf(Number(last));
-}
 
 const xlookup = (value: string, fallback: string): string => `XLOOKUP(${value},A1:A2,A1:A2,${fallback})`;
 

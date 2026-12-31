@@ -4,29 +4,18 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { ONE_TO_FOUR, rowsBelowColumn } from "./columnBelow.ts";
+import { withCyclingRand } from "./scriptedDraws.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { decidedLiteral, drawnIndexArea, withDrawnIndexAreaDecided } from "../../src/engine/drawnIndexArea.ts";
 import { callsOneDrawUnskipped } from "../../src/engine/drawnAreaGrammar.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { randomCallsMade } from "../../src/engine/randomCalls.ts";
 
-// A1:A4 hold 1 to 4.
-const STORED_ROWS = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }]];
-
 /** The rows from the formula's cell down with RAND answering `draws` in turn, and how many times RAND was called. */
 function drawnAnswer(formula: string, draws: readonly number[], names: { name: string; refersTo: string }[] = []): { answer: CellValue[][]; draws: number } {
-  const rand = functionRegistry.get("RAND");
-  assert.ok(rand);
-  const taken: number[] = [];
-  functionRegistry.register({ ...rand, handler: () => (taken.push(1), draws[(taken.length - 1) % draws.length] ?? 0) });
-  try {
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]], names }]);
-    return { answer: sheet?.data.slice(STORED_ROWS.length) ?? [], draws: taken.length };
-  } finally {
-    functionRegistry.register(rand);
-  }
+  return withCyclingRand(draws, () => rowsBelowColumn(ONE_TO_FOUR, formula, "S", names));
 }
 
 /** `value` as a literal written in a formula. */
@@ -254,7 +243,7 @@ function streamAdvance(formula: string): number {
     },
   });
   try {
-    new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }]);
+    rowsBelowColumn(ONE_TO_FOUR, formula);
     return seen.advance;
   } finally {
     functionRegistry.register(randbetween);
