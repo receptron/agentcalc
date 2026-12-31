@@ -11,7 +11,7 @@ import { FAR_LOGIT, upperTailPastFarLogit } from "./beta-far-tail-math";
 import { lossBelowMean } from "./beta-loss-series-math";
 import { liftedIntegral } from "./lifted-integral-math";
 import { integrate } from "./quadrature";
-import { betaFront, regularizedBetaFromLogs } from "./special-functions";
+import { betaFront, logBeta, regularizedBetaFromLogs } from "./special-functions";
 
 export interface BetaShape {
   alpha: number;
@@ -31,6 +31,10 @@ export const RELATIVE_TOLERANCE = 1e-12;
 // agree to the answer's own relative tolerance is settled, rather than halved on that noise until the budget runs out.
 const DENSITY_ROUNDOFF = RELATIVE_TOLERANCE;
 export const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
+// Past this ln B(α, β), A's density over t, at most 1/B(α, β), is subnormal everywhere and keeps few digits: lifted by
+// e^this it is at most 1 and keeps them all, and the integral is returned by it.
+const LOG_DENSITY_LIFT = -Math.log(2 ** -1022);
+export const densityLogLift = ({ alpha, beta }: BetaShape): number => (logBeta(alpha, beta) > LOG_DENSITY_LIFT ? LOG_DENSITY_LIFT : 0);
 // At or above this, (1 − x)^(β−1) and x^(α−1) are twice differentiable at the ends and the integral can be taken over x.
 export const SMOOTH_SHAPE = 3;
 // Over t, the density falls as e^(αt) below and e^(−βt) above: this many e-folds of the smaller shape below 1 bound the tails.
@@ -207,12 +211,13 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   // pieces where the loss's difference form is least accurate, and the ordinary route's answers there are held.
   const breaks = logitBreaks(a, interior, [a, { alpha: a.alpha + 1, beta: a.beta }], far === null ? {} : { ceiling: FAR_LOGIT });
   if (breaks.length === 0 || placedSpacings(a) < PLACED_SPACINGS) return Number.NaN;
+  const logLift = densityLogLift(a);
   const integrand = (t: number): number => {
     const point = keptSubnormal(pointAtLogit(t));
-    const density = Math.exp(logFrontAt(point, a));
+    const density = Math.exp(logFrontAt(point, a) + logLift);
     return density === 0 ? 0 : density * g(point);
   };
-  return integrate(integrand, breaks, RELATIVE_TOLERANCE, DENSITY_ROUNDOFF) + pastCeiling(breaks, far);
+  return integrate(integrand, breaks, RELATIVE_TOLERANCE, DENSITY_ROUNDOFF) / Math.exp(logLift) + pastCeiling(breaks, far);
 }
 
 /** `far` where the breaks stop at FAR_LOGIT, else 0: a bound short of it already holds A's whole tail. */

@@ -18,6 +18,9 @@ the integrand spread over so wide a span reaches the subnormal range and loses d
 - `logitBreaks` takes an optional ceiling: the upper bound stops there, and the centre with it where that lies past.
 - Both quadratures' `overBetaUpperTail` integrate up to FAR_LOGIT and add the closed form wherever A's tail bound
   reaches it; the lifted retry lifts it with the integrand. The loss and the lift interval keep their bound as before.
+- A decay `(βA + βB)·FAR_LOGIT` past the largest double gives a closed form of 0, not ∞ − ∞.
+- Where ln B(αA, βA) is past −ln of the smallest normal double, A's density over t is subnormal everywhere: both logit
+  integrands lift it by that factor before exponentiating and return the integral by it before adding the closed form.
 
 ## Scope left out
 
@@ -31,6 +34,8 @@ the integrand spread over so wide a span reaches the subnormal range and loses d
 - `tests/tools/generate_bayes_exact_sum_reference.py` gains the issue's three rows and a seeded batch of mirrored arms
   with A's β a prior β from far below 1 to near the smallest double; the existing row with a prior β of 1E-309 now
   comes from the quadrature. On main the new rows fail.
+- `tests/tools/generate_bayes_extreme_prior_reference.py` gains rows with A's β the smallest double (B ~ Beta(n, 1),
+  in closed form), and answers below the smallest normal whose part past FAR_LOGIT is material, on both routes.
 - Equal arms beside a prior β of 1E-310, which answered `#NUM!` for P(pB > pA), now answer ½; the tests pinning
   `#NUM!` keep it for the loss and the lift interval.
 - Scratch differential (not committed): every BAYES.ABTEST arm in the test sources and fixtures, all three parts, on

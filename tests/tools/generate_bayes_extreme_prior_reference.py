@@ -36,6 +36,16 @@ B_LOG_BREAKS_PER_UNIT = 64
 DEFAULT_LEVEL = "0.95"
 # Beside shapes past 1E300 the log-betas of the equal-arm loss cancel past 300 digits.
 EQUAL_ARMS_DIGITS = 400
+# A shape below 1E-300 leaves 1 minus a beta ratio that agrees with 1 to past 300 digits.
+TINY_SHAPE_DIGITS = 400
+# Breaks over v = -ln(1 - x) for tiny_alpha_b_probability: a fine grid up to LOG_COMPLEMENT_FINE_END, then a geometric
+# one, LOG_COMPLEMENT_DECADE_STEPS a decade, out to 10^LOG_COMPLEMENT_LAST_DECADE, past a tail of rate 1E-3.
+LOG_COMPLEMENT_FINE_STEP = mp.mpf(1) / 4
+LOG_COMPLEMENT_FINE_END = 50
+LOG_COMPLEMENT_DECADE_STEPS = 8
+LOG_COMPLEMENT_LAST_DECADE = 8
+# A density below e^this, against an answer that is not, leaves no digit of the 60 kept.
+NEGLIGIBLE_LOG = -mp.mp.dps * mp.log(10) - 50
 
 
 def shapes(successes, trials, prior):
@@ -98,6 +108,38 @@ def point_mass_loss(arm_a, arm_b):
 def beta_one_probability(arm_a, arm_b):
     # A ~ Beta(a, 1): P(pA < y) = y^a, so P(B > A) = E[pB^a].
     return mp.beta(arm_b[0] + arm_a[0], arm_b[1]) / mp.beta(*arm_b)
+
+
+def a_alpha_one_probability(arm_a, arm_b):
+    # A ~ Beta(1, b): P(pA < y) = 1 - (1 - y)^b, so P(B > A) = 1 - E[(1 - pB)^b].
+    with mp.workdps(TINY_SHAPE_DIGITS):
+        return 1 - mp.beta(arm_b[0], arm_b[1] + arm_a[1]) / mp.beta(*arm_b)
+
+
+def b_beta_one_probability(arm_a, arm_b):
+    # B ~ Beta(n, 1): P(pB > y) = 1 - y^n, so P(B > A) = 1 - E[pA^n].
+    with mp.workdps(TINY_SHAPE_DIGITS):
+        return 1 - mp.beta(arm_a[0] + arm_b[0], arm_a[1]) / mp.beta(*arm_a)
+
+
+def tiny_alpha_b_probability(arm_a, arm_b):
+    # B's alpha tiny: to a relative O(aB), P(pB > x) = sum_k e^(-(bB + k) v) / (bB + k) / B(aB, bB) over v = -ln(1 - x),
+    # integrated against A's density over v, x^(aA - 1) e^(-bA v) / B(aA, bA), with no logit past the largest double.
+    (aa, ba), (ab, bb) = arm_a, arm_b
+    log_beta_a = mp.log(mp.beta(aa, ba))
+
+    def integrand(v):
+        log_density = (aa - 1) * mp.log(-mp.expm1(-v)) - ba * v - log_beta_a
+        if log_density < NEGLIGIBLE_LOG:
+            return mp.mpf(0)
+        terms = int(mp.ceil(-NEGLIGIBLE_LOG / v)) + 1
+        return mp.exp(log_density) * mp.fsum(mp.exp(-(bb + k) * v) / (bb + k) for k in range(terms))
+
+    fine = [LOG_COMPLEMENT_FINE_STEP * k for k in range(1, int(LOG_COMPLEMENT_FINE_END / LOG_COMPLEMENT_FINE_STEP))]
+    steps = LOG_COMPLEMENT_DECADE_STEPS
+    coarse = [mp.mpf(10) ** (mp.mpf(k) / steps) for k in range(2 * steps, LOG_COMPLEMENT_LAST_DECADE * steps)]
+    breaks = sorted(set(fine + [v for v in coarse if v > LOG_COMPLEMENT_FINE_END]))
+    return mp.quad(integrand, breaks + [mp.inf]) / mp.beta(ab, bb)
 
 
 def b_beta_one_loss(arm_a, arm_b):
@@ -294,6 +336,12 @@ def main():
         formula_case((4, 8, 1, 8), (0.5, 0.5), "prob_b_better"),
         # A prior β below the smallest normal double: A's tail past FAR_LOGIT is taken in closed form.
         formula_case((1, 1, 1, 1), (0.5, 1e-310), "prob_b_better", equal_arms_half),
+        # A's β the smallest double: its density over t is subnormal everywhere, B(αA, βA) past the largest double.
+        formula_case((0, 0, 10001, 10002), (1e-16, 5e-324), "prob_b_better", b_beta_one_probability),
+        formula_case((0, 0, 10000000000, 10000000001), (1e-16, 5e-324), "prob_b_better", b_beta_one_probability),
+        # Answers below the smallest normal double, taken again lifted, with much of their value past FAR_LOGIT.
+        formula_case((1, 1, 0, 0), (1e-200, 0.001), "prob_b_better", a_alpha_one_probability),
+        formula_case((10000000000, 10000000000, 0, 0), (1e-314, 0.001), "prob_b_better", tiny_alpha_b_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [

@@ -14,6 +14,7 @@ export const FAR_LOGIT = Math.LN2 + Math.log(Number.MAX_VALUE) - Math.log(Number
 /** ∫ over t > FAR_LOGIT of A's density · P(pB > x): e^(−(βA + βB)·FAR_LOGIT) / ((βA + βB)·B(αA, βA)·βB·B(βB, αB)). */
 export function upperTailPastFarLogit(a: BetaShape, b: BetaShape): number {
   const rate = a.beta + b.beta;
-  if (!Number.isFinite(rate)) return 0;
+  // A decay past the largest double outweighs any normaliser finite shapes give: the tail is 0, not ∞ − ∞.
+  if (!Number.isFinite(rate * FAR_LOGIT)) return 0;
   return Math.exp(-rate * FAR_LOGIT - Math.log(rate) - logBeta(a.alpha, a.beta) - Math.log(b.beta) - logBeta(b.beta, b.alpha));
 }

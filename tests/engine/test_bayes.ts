@@ -436,6 +436,10 @@ describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
     const [found] = answers("=BAYES.ABTEST(1E17,1E17,1E17,1E17,0.5,1E-310)");
     assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${String(found)}`);
   });
+
+  it("answers 0 where that closed form's decay passes the largest double", () => {
+    assert.equal(answers("=BAYES.ABTEST(0,0,0,1.4E308,1.4E308,0.01)")[0], 0);
+  });
 });
 
 describe("BAYES.ABTEST on each side of LARGE_COUNT trials", () => {
