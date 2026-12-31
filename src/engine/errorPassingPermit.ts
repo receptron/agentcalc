@@ -15,7 +15,6 @@ const CONSTANT = /^(?:TRUE|FALSE|\d+)$/i;
 const BOUND_NAME = /^[A-Z_][\w.]*$/i;
 const CALL_OPENING = /^([A-Z][\w.]*)\(/i;
 const ARGUMENTS_PER_BINDING = 2;
-const LET_LEAST_ARGUMENTS = 3;
 
 type TakesArguments = (name: string, count: number) => boolean;
 
@@ -72,11 +71,11 @@ function bindsPermittedTerms(args: readonly string[], takes: TakesArguments): bo
 /** Whether a LET deciding a call beside `:`, `call` as the cell's formula writes it, may pass the cell it is decided to
  *  answer though that cell holds an error (passedReference.ts `passesDecidedErrors`), where `passesErrorsAround` holds.
  *  Only what is listed is permitted, and some safe LETs are refused: a LET written against its bracket, given an odd
- *  count, binding names each to a permitted term (`isPermittedTerm`: no group, operator, empty slot, nested LET or other
+ *  count it takes, binding names each to a permitted term (`isPermittedTerm`: no group, operator, empty slot, nested LET or other
  *  call), and calculating one. Its in-place reading then reads what the evaluator's LET reads, so an equal error is
  *  the decided cell's, not one of the LET's own. */
 export function isPermittedDecidedLet(call: string, takes: TakesArguments): boolean {
   const let_ = writtenCall(call.trim());
-  if (let_ === null || let_.name !== "LET" || let_.args.length % ARGUMENTS_PER_BINDING !== 1 || let_.args.length < LET_LEAST_ARGUMENTS) return false;
+  if (let_ === null || let_.name !== "LET" || let_.args.length % ARGUMENTS_PER_BINDING !== 1 || !takes(let_.name, let_.args.length)) return false;
   return bindsPermittedTerms(let_.args, takes);
 }

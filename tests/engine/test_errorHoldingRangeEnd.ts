@@ -101,6 +101,12 @@ describe("a LET deciding a call beside `:` over a cell holding an error", () => 
     ].forEach(([formula = "", before = ""]) => assert.equal(shownBelow(formula), before, formula));
   });
 
+  it("reads one given more arguments than LET takes as before, failing by its writing with a code the cell holds too", () => {
+    const countError: StoredCellValue[][] = [[1], [2], ["=IF(1,2,3,4)"], [4]];
+    const tooLong = `LET(${"x,1,".repeat(126)}y,IF(TRUE,A3,A1),y)`;
+    assert.deepEqual(valueBelow(countError, `=ROWS(${tooLong}:A4)`), valueBelow(countError, `=${tooLong}`));
+  });
+
   it("reads one binding a group or an empty value as before, which LET holds otherwise than its in-place reading", () => {
     // LET holds the grouped (B1) as its text, which AND refuses; read in place it is B1, which AND skips.
     const textAtB1: StoredCellValue[][] = [[1, "abc"], [2], [3, "=NOT(B1)"], [4], [5]];

@@ -37,8 +37,10 @@ describe("passesErrorsAround", () => {
   });
 });
 
+const LET_MOST_ARGUMENTS = 253;
 // The counts each call takes, as the registry gives them and IFS's pairs, for the calls these cases write.
 const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
+  LET: (count) => count >= 3 && count <= LET_MOST_ARGUMENTS,
   IF: (count) => count >= 2 && count <= 3,
   IFS: (count) => count >= 2 && count % 2 === 0,
   CHOOSE: (count) => count >= 2,
@@ -70,6 +72,7 @@ describe("isPermittedDecidedLet", () => {
       "LET(x,IFS(TRUE,B3,FALSE),x)",
       "LET(x,IFNA(B3),x)",
       "LET(x,IF(TRUE,B3),x,1)",
+      `LET(${"x,1,".repeat(126)}y,IF(TRUE,B3,A1),y)`,
       "LET(x,,y,IF(x,B3,A1),y)",
       "LET(x,IF(TRUE,B3,A1),)",
       "LET(x,(B1),y,IF(x,B3,A1),y)",
