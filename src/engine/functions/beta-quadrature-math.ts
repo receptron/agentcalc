@@ -123,6 +123,9 @@ interface LogitExtras {
   ceiling?: number;
 }
 
+/** The logit spreads of shapes whose transitions an upper tail's bound is measured from. */
+const reachLogits = (shapes: readonly BetaShape[]): number[] => shapes.flatMap(aroundLogit).filter(Number.isFinite);
+
 /** Where A's upper tail over t ends, from its centre, 0 and `reach`, uncapped. */
 const upperTailBound = (a: BetaShape, reach: readonly number[]): number => Math.max(logitCentreOf(a), 0, ...reach) + TAIL_E_FOLDS / Math.min(a.beta, 1);
 
@@ -134,7 +137,7 @@ const upperTailBound = (a: BetaShape, reach: readonly number[]): number => Math.
 export function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[], extra: LogitExtras = {}): number[] {
   const centre = logitCentreOf(a);
   // B's transition, where g turns, can lie past A's own tails: the weighted integrand then lives beyond it.
-  const reach = (extra.reach ?? []).flatMap(aroundLogit).filter(Number.isFinite);
+  const reach = reachLogits(extra.reach ?? []);
   const low = Math.min(centre, 0, ...reach) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
   const high = Math.min(upperTailBound(a, reach), extra.ceiling ?? Number.POSITIVE_INFINITY);
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
@@ -207,11 +210,18 @@ const overBetaUpperTail = (a: BetaShape, b: BetaShape): number =>
     far: upperTailPastFarLogit(a, b),
   });
 
-/** Where the ceiling cuts A's upper bound, the breaks below it are main's plus the logit spreads of the shape the
- *  integrand follows there, which the breaks from A's centre need not place: the product Beta(αA + αB, βA + βB),
- *  where A's density meets g's tail, as the large-count route places the product's peak. */
-const belowCeilingLogits = (a: BetaShape, b: BetaShape): number[] =>
-  upperTailBound(a, []) > FAR_LOGIT ? aroundLogit({ alpha: a.alpha + b.alpha, beta: a.beta + b.beta }) : [];
+/** ln(p + q), from halves where the sum overflows though each term does not. */
+const logSum = (p: number, q: number): number => (Number.isFinite(p + q) ? Math.log(p + q) : Math.log(p / 2 + q / 2) + Math.LN2);
+
+/** Where the ceiling cuts A's upper bound, measured from `reach` as `logitBreaks` measures it, the logit spreads of the
+ *  product Beta(αA + αB, βA + βB): below the ceiling the integrand follows it where A's density meets g's tail, which
+ *  the breaks from A's centre need not place, nor x breaks where the means round to 1. Elsewhere none. */
+export function belowCeilingLogits(a: BetaShape, b: BetaShape, reach: readonly BetaShape[] = []): number[] {
+  if (!(upperTailBound(a, reachLogits(reach)) > FAR_LOGIT)) return [];
+  const centre = logSum(a.alpha, b.alpha) - logSum(a.beta, b.beta);
+  const spread = Math.sqrt(1 / (a.alpha + b.alpha) + 1 / (a.beta + b.beta));
+  return SPREADS.map((k) => centre + k * spread);
+}
 
 /** ∫ A's density · g(point) over (0, 1): over x where a double places A's spread there (`placedInX`), else over t,
  *  up to FAR_LOGIT and `far` past it where that is given; NaN where neither does (`PLACED_SPACINGS`), as no point

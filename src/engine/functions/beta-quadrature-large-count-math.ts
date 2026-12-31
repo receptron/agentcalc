@@ -17,6 +17,7 @@ import { isNearBetaMean } from "./largeShapeBeta";
 import { integrate } from "./quadrature";
 import {
   aroundLogit,
+  belowCeilingLogits,
   densityLogLift,
   interiorBreaks,
   keptSubnormal,
@@ -141,8 +142,10 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   };
   // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks and its logit
   // breaks scaled from u.
+  const reach = logScale === 0 ? [b] : [];
   const ceiling = far === null ? {} : { ceiling: FAR_LOGIT };
-  const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], { logits: scaledLogits(b, logScale), reach: logScale === 0 ? [b] : [], ...ceiling });
+  const productLogits = far === null ? [] : belowCeilingLogits(a, b, reach);
+  const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], { logits: [...scaledLogits(b, logScale), ...productLogits], reach, ...ceiling });
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;

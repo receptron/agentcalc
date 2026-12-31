@@ -363,6 +363,13 @@ def main():
         # Arms far apart below the ceiling: the integrand peaks at the product's logit, which no other break places.
         formula_case((1000000000, 1000000000, 0, 50), (50000, 1e-97), "prob_b_better", whole_beta_b_probability),
         formula_case((1000000000, 1000000000, 0, 50), (45000, 1e-97), "prob_b_better", whole_beta_b_probability),
+        # The product's alpha past the largest double though each arm's is not: its logit centre from halves.
+        formula_case((0, 0, 0, 50), (1e308, 1e-200), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 20), (1e308, 1e-300), "prob_b_better", whole_beta_b_probability),
+        # Large counts below the ceiling with both means rounding to 1, where no x break places the product's peak.
+        formula_case((1e280, 1e280, 0, 5), (1e251, 1e-165), "prob_b_better", whole_beta_b_probability),
+        formula_case((1e280, 1e280, 0, 25), (1e272, 1e-100), "prob_b_better", whole_beta_b_probability),
+        formula_case((1e30, 1e30, 0, 10), (1e8, 1e-90), "prob_b_better", whole_beta_b_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
