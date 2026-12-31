@@ -4,19 +4,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
+import { nextDrawMeasure } from "./drawOrder.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
-const SEPARATOR = "|";
 const DRAWS_SEEN = 40;
-const FIRST_DRAWS = String(answer(`=${Array.from({ length: DRAWS_SEEN }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`)).split(SEPARATOR);
-
-/** What `formula` (no `=`) answers, and the draw a RAND() after it takes, read past an error the formula answers. */
-function measured(formula: string): [unknown, number] {
-  const written = String(answer(`=ISERROR(${formula})&"${SEPARATOR}"&RAND()`));
-  const draw = FIRST_DRAWS.indexOf(written.slice(written.lastIndexOf(SEPARATOR) + 1));
-  assert.ok(draw >= 0, `the draw after ${formula} is among the first ${DRAWS_SEEN}`);
-  return [answer(`=${formula}`), draw];
-}
+const measured = nextDrawMeasure(DRAWS_SEEN);
 
 const STREAM_DRAWS = ["SAMPLE(A1:A10,3)", "LHS(1,3)", 'RANDOM.DRAW("normal",{0,1},3)', "SAMPLE({1;2;3;4;5},3)"];
 // Each reads its argument where a reading ahead, a lookup or a range reader would read it again.
