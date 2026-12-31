@@ -21,7 +21,8 @@ are refused.
 
 Inside the permit, and only for IFERROR and IFNA, the catcher is replaced as one at the top level of the formula is,
 where the evaluator's text is the cell's own formula as written (a text already rewritten, spaces closed or a slice
-written in, is refused), no call around the catcher is refused for its argument count (such a call reads nothing),
+written in, is refused), every choosing call around the catcher is given a count it takes, IFS in pairs included (a
+call refused for its count reads nothing),
 the rest of the formula, with the catcher written as one cell, passes the existing error-passing permit
 (`errorPassingPermit.ts`: no whole row or column, no other range operator beside a call, no draw, no callback, only
 plain names), and the whole formula, the catcher included, writes only plain names and calls nothing back
@@ -33,6 +34,8 @@ it is the first thing the formula evaluates. Anything outside reads as on main.
 - A calculated first argument whose fallback holds an error still answers the error, as at the top level (#991):
   `=IFNA(IFERROR(1/0,A1):A2,5)` with A1 `=NA()` answers 5, not 5, 2. So this is part of #983.
 - An inner IF, CHOOSE or another choosing call that is no catcher, in the same place, still answers #VALUE!.
+- A drawing pick that may answer a table (`IF(RANDBETWEEN(1,1),A1,SEQUENCE(2))` as the catcher's first) is read as on
+  main, two draws: the pick read-ahead keeps its existing table guard.
 - `$` or a quoted sheet anywhere in the formula, and a reference call held back elsewhere in it (OFFSET, INDIRECT or
   INDEX in another argument), which keeps a calculated first unread: both read as on main.
 - The spill-candidate scan does not know a catcher range end, so a cell reading such a spill reads 0 and a loop

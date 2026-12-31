@@ -5,13 +5,25 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { endsInDecidingArgument } from "../../src/engine/decidingRangeEnd.ts";
 
+// The counts each choosing call takes here: IF two or three, IFS in pairs, CHOOSE and SWITCH from two and three, the
+// catchers two.
+const COUNTS: Record<string, (count: number) => boolean> = {
+  IF: (count) => count === 2 || count === 3,
+  IFS: (count) => count >= 2 && count % 2 === 0,
+  CHOOSE: (count) => count >= 2,
+  SWITCH: (count) => count >= 3,
+  IFERROR: (count) => count === 2,
+  IFNA: (count) => count === 2,
+};
+const takes = (name: string, count: number): boolean => COUNTS[name]?.(count) === true;
+
 const CALL = "IFERROR(1/0,A1)";
 
 /** Whether the first `CALL` written in `formula` ends a range the permit lets through. */
 const permits = (formula: string): boolean => {
   const start = formula.indexOf(CALL);
   assert.notEqual(start, -1, formula);
-  return endsInDecidingArgument(formula, start, start + CALL.length);
+  return endsInDecidingArgument(formula, start, start + CALL.length, takes);
 };
 
 describe("endsInDecidingArgument: what it permits", () => {
@@ -27,7 +39,6 @@ describe("endsInDecidingArgument: what it permits", () => {
       `=ifna(${CALL}:$A$2,5)`,
       `=IFNA(A2:${CALL},5)`,
       `=IFNA($A2:${CALL},5)`,
-      `=IFNA(${CALL}:A2)`,
     ].forEach((formula) => assert.equal(permits(formula), true, formula));
   });
 
@@ -87,6 +98,21 @@ describe("endsInDecidingArgument: the shapes it refuses", () => {
       `=_IFNA(${CALL}:A2,5)`,
       `=IFNA(${CALL}:A2,5`,
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
+  });
+});
+
+describe("endsInDecidingArgument: argument counts and literals", () => {
+  it("refuses any choosing call around the range given a count it does not take", () => {
+    [
+      `=IFNA(${CALL}:A2)`,
+      `=IF(${CALL}:A2)`,
+      `=IFERROR(${CALL}:A2,5,6)`,
+      `=IFS(${CALL}:A2,1,2)`,
+      `=IFNA(IF(${CALL}:A2),5)`,
+      `=IFS(IFNA(${CALL}:A2,5),1,2)`,
+      `=IFNA(IFS(${CALL}:A2,1,2),5)`,
+    ].forEach((formula) => assert.equal(permits(formula), false, formula));
+    assert.equal(permits(`=IFS(${CALL}:A2,1,2,3)`), true);
   });
 
   it("reads the formula with its literals blanked", () => {

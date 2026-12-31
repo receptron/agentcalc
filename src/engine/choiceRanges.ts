@@ -156,10 +156,13 @@ function sliceReference(chosen: string, context: EvaluatorContext): string | nul
   return reference === null || namesMissingSheet(reference, context.sheetNames) ? null : reference;
 }
 
+/** Whether `name` takes `count` arguments, by the registry's bounds and its handler's own rules (IFS in pairs). */
+const takesItsCount = (name: string, count: number): boolean => takesArgumentCount(name, count) && takesOwnCount(name, count);
+
 /** How `writesOwnCellSlice` tells the formula's own cell and the counts a function takes. */
 const sliceReading = (context: EvaluatorContext): SliceReading => ({
   reachesOwnCell: (reference) => reachesOwnCell(reference, { cell: context.currentCell, sheet: context.currentSheet }),
-  takesArguments: (name, count) => takesArgumentCount(name, count) && takesOwnCount(name, count),
+  takesArguments: takesItsCount,
 });
 
 /** For a plain decision (`isPlainDecision`) already decided, whose chosen argument is one value: the error the range
@@ -287,7 +290,7 @@ function decidingAround(text: string, at: CallAt, end: number, cellFormula: stri
   const written = ownFormula(context);
   if (cellFormula !== text || written.replace(/^=/, "") !== text.replace(/^=/, "") || !CATCHER_OPENING.test(at.opening)) return null;
   // A choosing call refused for its argument count reads no argument, so nothing in it may be read ahead.
-  if (!endsInDecidingArgument(text, at.start, end) || standsUnread(blankedLiterals(text), at.start)) return null;
+  if (!endsInDecidingArgument(text, at.start, end, takesItsCount) || standsUnread(blankedLiterals(text), at.start)) return null;
   const around = heldAt(text, at.start, end);
   return passesDecidingErrorsAround(around, written) ? around : null;
 }

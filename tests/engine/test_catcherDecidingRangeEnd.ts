@@ -136,6 +136,8 @@ describe("a catcher range end the permit refuses reads as on main", () => {
       "=IF(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)",
       "=IFERROR(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5,6)",
       "=IFNA(IF(IFERROR(RANDBETWEEN(1,1)/0,A1):A2),5)",
+      "=IFS(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,1,2)",
+      "=IFNA(IFS(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,1,2),5)",
     ].forEach((formula) => assert.deepEqual(drawsWhile(formula), { draws: 0, answer: [["#ERROR!"]] }, formula));
   });
 
@@ -150,7 +152,7 @@ describe("a catcher range end the permit refuses reads as on main", () => {
   });
 
   it("keeps a calculated first unread where a reference call elsewhere is held back", () => {
-    ["=IFNA(IFERROR(1/0,A1):A2,OFFSET(A1,0,0))", '=IFNA(IFERROR(1/0,A1):A2,INDIRECT("A1"))'].forEach((formula) =>
+    ["=IFNA(IFERROR(1/0,A1):A2,OFFSET(A1,0,0))", '=IFNA(IFERROR(1/0,A1):A2,INDIRECT("A1"))', "=IFNA(IFERROR(1/0,A1):A2,INDEX(A1:A2,1))"].forEach((formula) =>
       assert.deepEqual(spilled(formula), [["#VALUE!"]], formula),
     );
   });
