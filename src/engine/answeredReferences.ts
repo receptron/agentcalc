@@ -14,7 +14,7 @@ import { DEFERRED_CALL } from "./boundNames";
 import { handedForCall, handedForPick } from "./handedArgumentsKept";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
-import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
+import { alikeReferenceOf, cellFormulaAnswersAlike, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference, namesMissingSheet } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
@@ -29,7 +29,8 @@ import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
 import { namesHandedAlone, readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { SAMPLERS } from "./streamSeedSlot";
-import { answersAlikeReadAhead } from "./referenceCalls";
+import { answersAlikeReadAhead, ownFormula } from "./referenceCalls";
+import { writesWholeReference } from "./wholeReferences";
 import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
 import { answersAnew } from "./answersAlike";
@@ -212,6 +213,7 @@ const passingReader = (
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
+  passesPlainLetsUnread: ahead.lets && !writesWholeReference(ownFormula(context)) && cellFormulaAnswersAlike(context),
 });
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,

@@ -19,9 +19,11 @@
  * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
  *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error, all told before the first is
  *   calculated: where the call catches the first's one value, the second.
- * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts), or
- *   else the one cell the injected `letReference` reads with its names written in place and its choosing calls
- *   decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that reference does.
+ * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts): that
+ *   reference, read nowhere, where the reader permits it (`passesPlainLetsUnread`) and its name touches its bracket.
+ * - Any other such LET, or else the one cell the injected `letReference` reads with its names written in place and its
+ *   choosing calls decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that
+ *   reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
  * evaluated here, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.
@@ -37,6 +39,7 @@ import { CHOICE_OUTCOMES, iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { wholeCall } from "./heldDecisions";
 import { stripOuterParens } from "./outerParens";
 import { isWrittenValue } from "./writtenValue";
+import { adjacentCallParts } from "./writtenReferenceChoice";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
@@ -73,6 +76,13 @@ export interface PassingReader {
   /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
    *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
   holdsWrittenValues: (text: string) => boolean;
+  /** Whether a plain LET (plainLetReference.ts) may pass its reference unread: it stands where a LET's names may be
+   *  written in place (writtenLetEnd.ts `mayWriteLetBeside`, beside one cell, a whole argument of a plain reader, the
+   *  formula around it calling only plain readers and choices, in ASCII), and the cell's own formula writes no whole
+   *  row or column (bounded before the LET is read, probing the sheet) and may have its chains
+   *  read (chosenArgument.ts `cellFormulaAnswersAlike`: no draw, sampler, clock, defined name, database function or
+   *  callback, at most one range operator beside a call). */
+  passesPlainLetsUnread: boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -209,9 +219,13 @@ export function endErrorCode(value: FormulaValue | null): string {
   return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;
 }
 
-/** LET's plain reference, or the reference it answers written in place, when the LET answers what that reference does. */
+/** LET's plain reference, unread where the reader permits (`passesPlainLetsUnread`); else it, or the reference the LET
+ *  answers written in place, when the LET answers what that reference does. */
 function letPassed(text: string, reader: PassingReader): string | null {
-  const passed = plainLetReference(text, reader.takesLetArguments) ?? reader.letReference(text);
+  const plain = plainLetReference(text, reader.takesLetArguments);
+  // Reading the cell to compare would calculate it, so a cell depending on this formula would loop where the reference written does not.
+  if (plain !== null && reader.passesPlainLetsUnread && adjacentCallParts(text) !== null) return plain;
+  const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
   return answersAgree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
 }
