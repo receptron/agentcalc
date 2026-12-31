@@ -25,8 +25,8 @@ written in, is refused), every choosing call around the catcher is given a count
 call refused for its count reads nothing),
 the rest of the formula, with the catcher written as one cell, passes the existing error-passing permit
 (`errorPassingPermit.ts`: no whole row or column, no other range operator beside a call, no draw, no callback, only
-plain names), and the whole formula, the catcher included, writes only plain names, calls nothing back and draws,
-samples or reads the clock nowhere (`passesDecidingErrorsAround`). The catcher's calculated first argument may then be
+plain names), and the whole formula, the catcher included, writes only plain names, calls nothing back and writes no name
+that answers anew (`writesDrawingName`; `passesDecidingErrorsAround`). The catcher's calculated first argument may then be
 read ahead, since it is the first thing the formula evaluates. Anything outside reads as on main.
 
 ## Left out
@@ -34,7 +34,7 @@ read ahead, since it is the first thing the formula evaluates. Anything outside 
 - A calculated first argument whose fallback holds an error still answers the error, as at the top level (#991):
   `=IFNA(IFERROR(1/0,A1):A2,5)` with A1 `=NA()` answers 5, not 5, 2. So this is part of #983.
 - An inner IF, CHOOSE or another choosing call that is no catcher, in the same place, still answers #VALUE!.
-- A formula that draws, samples or reads the clock anywhere, the catcher's first argument included: a drawn decision
+- A formula that writes a name that answers anew anywhere (`writesDrawingName`), the catcher's first argument included: a drawn decision
   is held and decided apart from the cell's formula (`heldDecisions.ts`), where the permit cannot see it, so such a
   formula reads as on main.
 - `$` or a quoted sheet anywhere in the formula, and a reference call held back elsewhere in it (OFFSET, INDIRECT or
