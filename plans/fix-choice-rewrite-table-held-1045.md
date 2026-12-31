@@ -27,20 +27,32 @@ Neither comes from the hand-off.
 
 ## Change
 
-- heldDecisions.ts `decisionSpans`: the spans found as before (`spansHeld`) are kept up to the first written after a
-  draw none of them holds, where that one and every later one decides by a draw of one value alone; then those are
-  not held and are drawn once in their place, as LET binds them. Where any of them may decide by a table, all are held
-  as before, since such a choice left unheld is taken element by element and may be decided again.
-- scalarDraw.ts (new, pure) `drawsScalarOnly`: PERMITTED deciders are only `RAND` and `RANDBETWEEN` calls, cells,
-  numbers, arithmetic and comparison operators, brackets and commas. Anything else keeps main's hold.
+- heldDecisions.ts `decisionSpans`: the spans found as before (`spansHeld`) are kept up to the first one written after
+  a draw none of them holds, where that one and every later one may be drawn once in its place; then those are not
+  held and are drawn in their place, as LET binds them. Where any of them may not, all are held as before.
+- decisionDrawnInPlace.ts (new, pure) says what may be drawn in place, as PERMITTED forms:
+  - `drawsScalarOnly`: the decider is only `RAND` and `RANDBETWEEN` calls, cells, numbers, arithmetic and comparison
+    operators, brackets and commas. A decider that may answer a table makes a choice taken element by element, which
+    may be decided again when unheld.
+  - `standsInReaderOnce`: the formula is one call of `SUM`, `COUNT`, `COUNTA`, `MAX`, `MIN`, `AVERAGE` or `PRODUCT`,
+    and the decision is exactly one of its arguments. Other readers (`AGGREGATE`, a catcher, `LET`, an operator
+    around the decision) may calculate it again: an earlier version without this bound drew such decisions twice in
+    the suites for value-only helpers, one-value folds, invalid-parameter LAMBDAs and drawn range errors.
+  - `othersReadOnce`: every other argument of that call is written with `RAND`, `RANDBETWEEN`, `SEQUENCE` and `SORT`
+    calls, cells, logicals, numbers and operators (no union), or is a choice deciding by such an argument between
+    answers written with cells, logicals, numbers and operators; `TAKE`, `INDEX` and `OFFSET` answers only where the
+    decider is a `SEQUENCE` of literal size above one. A one-cell table a choice hands on is refused beside another
+    draw (#1044) and read again, as is a drawing answer; moving a decision past such an argument changed main's
+    answer in the hand-off grid, so those keep main's holds.
 - The hand-off (operandAlone.ts) is unchanged. Case 2 is unchanged and documented.
 
 ## Left as on main
 
-- A decision after a draw it does not hold, where any decision from there on may decide by a table: still held ahead,
-  as #718 describes.
+- A decision after a draw it does not hold, where any decision from there on may decide by a table, is not a whole
+  argument of one of those readers written as the formula, or stands beside an argument that may be read again:
+  still held ahead, as #718 describes.
 - A one-cell operand beside another draw stays refused by #1044's `drawsOnlyIn`, so it is still drawn again.
-- The missing-sheet diagnostic of an element-by-element choice its LET form lacks.
+- A formula naming a missing sheet answering `#REF!` with the sheet reported, where its LET form may not (#847, #870).
 
 ## Tests
 
@@ -48,6 +60,6 @@ Neither comes from the hand-off.
   answer as LET in the order written (ten rows checked against LET), a prefix before the first unheld draw stays held,
   and a table decider keeps every hold.
 - `test_choiceRewriteHandsOnce.ts`: the issue's rows (and the literal-sibling form) answer and draw as LET.
-- `test_scalarDraw.ts`: `drawsScalarOnly` both ways.
+- `test_decisionDrawnInPlace.ts`: `drawsScalarOnly`, `standsInReaderOnce` and `othersReadOnce` both ways.
 - Differential against origin/main over generated formulas beside their LET forms (draws before decisions × decisions
   × readers, and the hand-off grid with extra arguments), under two draw scripts.

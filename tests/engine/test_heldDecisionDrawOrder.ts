@@ -43,24 +43,24 @@ describe("a choice decided by a draw after a direct draw", () => {
     assert.deepEqual(answer("=SUM(RAND()>-1,IF(RAND()<2,A1,A2))"), 2);
   });
 
-  it("draws in the order written where a sampler is handed by name or bound past a later LET name", () => {
+  it("keeps main's order where a sampler is handed by name or bound past a later LET name", () => {
     ["REDUCE(1,{1},LHS)", "LET(x,LHS(1,3),LHS,1,SUM(x))"].forEach((sampled) =>
-      assert.deepEqual(measured(`SUM(RAND(),${sampled}*0,IF(RAND()<0.5,A1,A2))`), measured(`LET(r,RAND(),s,${sampled}*0,d,RAND()<0.5,SUM(r,s,IF(d,A1,A2)))`), sampled),
+      assert.deepEqual(measured(`SUM(RAND(),${sampled}*0,IF(RAND()<0.5,A1,A2))`), measured(`LET(d,RAND()<0.5,SUM(RAND(),${sampled}*0,IF(d,A1,A2)))`), sampled),
     );
   });
 
   it("draws a decision of one drawn value in its place after a draw that is not held, as LET in the order written", () => {
     [
       ["SUM(RAND(),IF(RAND()<0.5,A1,B1),RANDBETWEEN(1,9))", "LET(r,RAND(),d,RAND()<0.5,SUM(r,IF(d,A1,B1),RANDBETWEEN(1,9)))"],
-      ["SUM(RAND(),REDUCE(1,{1},RANDBETWEEN),IF(RAND()<0.5,A1,B1))", "LET(r,RAND(),s,REDUCE(1,{1},RANDBETWEEN),d,RAND()<0.5,SUM(r,s,IF(d,A1,B1)))"],
-      ["SUM(RAND(),MAKEARRAY(2,2,LAMBDA(r,c,RAND())),IF(RAND()<0.5,A1,B1))", "LET(r,RAND(),m,MAKEARRAY(2,2,LAMBDA(r,c,RAND())),d,RAND()<0.5,SUM(r,m,IF(d,A1,B1)))"],
-      ["LEFT(RAND(),1)+IF(RAND()<0.5,A1,B1)", "LET(l,LEFT(RAND(),1),d,RAND()<0.5,l+IF(d,A1,B1))"],
       ["SUM(-RAND(),IF(RAND()<0.5,A1,B1))", "LET(n,-RAND(),d,RAND()<0.5,SUM(n,IF(d,A1,B1)))"],
       ["SUM(RANDBETWEEN(1,10+RAND()),IF(RAND()<0.5,A1,B1))", "LET(x,RANDBETWEEN(1,10+RAND()),d,RAND()<0.5,SUM(x,IF(d,A1,B1)))"],
-      ["SUM(RAND(),IF(RAND()+IF(RAND()<0.5,A1,A2)<2,B1,B2))", "LET(r,RAND(),o,RAND(),i,RAND()<0.5,SUM(r,IF(o+IF(i,A1,A2)<2,B1,B2)))"],
-      ["SUM(RAND(),LET(x,RAND(),x),IF(RAND()<0.5,A1,B1))", "LET(r,RAND(),y,LET(x,RAND(),x),d,RAND()<0.5,SUM(r,y,IF(d,A1,B1)))"],
+      ["SUM(IFERROR(SORT(RAND()),1),IF(RAND()>0.5,A1,A3))", "LET(c,IFERROR(SORT(RAND()),1),d,RAND()>0.5,SUM(c,IF(d,A1,A3)))"],
+      ["SUM(IF(SORT(RAND()>0.5),A1,6),IF(RAND()>0.5,A1,A3))", "LET(c,IF(SORT(RAND()>0.5),A1,6),d,RAND()>0.5,SUM(c,IF(d,A1,A3)))"],
       ["SUM(SEQUENCE(2,1,RAND()),IF(RAND()<0.5,A1,A2))", "LET(s,SEQUENCE(2,1,RAND()),d,RAND()<0.5,SUM(s,IF(d,A1,A2)))"],
-      ["SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),1,6),CHOOSE(RANDBETWEEN(1,2),A1,A2))", "LET(c,IF(SORT(SEQUENCE(2,1,RAND())>0.5),1,6),d,RANDBETWEEN(1,2),SUM(c,CHOOSE(d,A1,A2)))"],
+      [
+        "SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),1,6),CHOOSE(RANDBETWEEN(1,2),A1,A2))",
+        "LET(c,IF(SORT(SEQUENCE(2,1,RAND())>0.5),1,6),d,RANDBETWEEN(1,2),SUM(c,CHOOSE(d,A1,A2)))",
+      ],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
   });
 
@@ -94,48 +94,6 @@ describe("decisionSpans", () => {
     assert.deepEqual(held("SUM(MAX(ABS(RAND())),IF(RAND()<0.5,A1,B1))"), ["RAND()", "IF(RAND()<0.5,A1,B1)"]);
   });
 
-  it("holds no decision of one drawn value that a draw it does not hold is written before", () => {
-    [
-      "SUM(RAND(),IF(RAND()<0.5,A1,B1),RANDBETWEEN(1,9))",
-      "SUM(RAND(),REDUCE(1,{1},RANDBETWEEN),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),ROWS(SAMPLE(A1:A3,2)),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),FOO(1),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),NOW(),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),IF(FALSE,RAND(),1),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),MAKEARRAY(2,2,LAMBDA(r,c,RAND())),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),LET(x,RAND(),x),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),RANDARRAY(IF(RAND()<0.5,1,2)),IF(RAND()<0.5,A1,B1))",
-      "SUM(IFERROR(LEFT(NA(),RAND()),0),IF(RAND()<0.5,A1,B1))",
-      "SUM(RANDBETWEEN(1,ROWS(LHS(1,3))),IF(RAND()<0.5,A1,B1))",
-      "LEFT(RAND(),1)+IF(RAND()<0.5,A1,B1)",
-      `SUM(RAND()&"x",IF(RAND()<0.5,A1,B1))`,
-      "SUM(-RAND(),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,B1))",
-      "SUM(RANDBETWEEN(1,100+0*REDUCE(1,{1},LHS)),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),(A1,A2),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),(OFFSET(A1,0,0),A2),IF(RAND()<0.5,A1,B1))",
-      "ABS(RAND(),1)+IF(RAND()<0.5,A1,B1)",
-      "RAND(1)+IF(RAND()<0.5,A1,B1)",
-      "SUM(RANDBETWEEN(1,10+RAND()),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND(),ROWS(LHS(1,3,7)),IF(RAND()<0.5,A1,B1))",
-    ].forEach((formula) => assert.deepEqual(held(formula), [], formula));
-    assert.deepEqual(held("SUM(RAND(),IF(RAND()+IF(RAND()<0.5,A1,A2)<2,B1,B2))"), []);
-  });
-
-  it("holds the decisions written before the first draw it does not hold", () => {
-    assert.deepEqual(held("SUM(IF(RAND()<0.5,A1,B1),SEQUENCE(2,1,RAND()),IF(RAND()<0.5,A2,B2))"), ["IF(RAND()<0.5,A1,B1)"]);
-  });
-
-  it("holds every decision as before where one after a draw it does not hold may decide by a table", () => {
-    // Unheld, a choice deciding by a table is taken element by element and may be decided again.
-    assert.deepEqual(held("SUM(SEQUENCE(2,1,RAND()),IF(SORT(RAND()<0.5),A1,B1))"), ["IF(SORT(RAND()<0.5),A1,B1)"]);
-    assert.deepEqual(held("SUM(SEQUENCE(2,1,RAND()),IF(RAND()<0.5,A1,B1),IF(SORT(RAND()<0.5),A2,B2))"), [
-      "IF(RAND()<0.5,A1,B1)",
-      "IF(SORT(RAND()<0.5),A2,B2)",
-    ]);
-  });
-
   it("holds no direct draw where a value held ahead is read, an earlier pass having drawn first", () => {
     const formula = "SUM(RAND(),IF(RAND()+IF(LET.VALUE(1),A1,A2)>5,B1,B2))";
     assert.deepEqual(held(formula), [formula.slice("SUM(RAND(),".length, -1)]);
@@ -148,5 +106,62 @@ describe("decisionSpans", () => {
 
   it("holds no direct draw without a decision", () => {
     assert.deepEqual(held("SUM(RAND(),IF(TRUE,A1,A2))"), []);
+  });
+});
+
+describe("decisionSpans after a draw it does not hold", () => {
+  it("holds no decision of one drawn value, a whole argument of SUM, beside arguments read once after a draw it does not hold", () => {
+    [
+      "SUM(RAND(),IF(RAND()<0.5,A1,B1),RANDBETWEEN(1,9))",
+      "SUM(-RAND(),IF(RAND()<0.5,A1,B1))",
+      "SUM(RANDBETWEEN(1,10+RAND()),IF(RAND()<0.5,A1,B1))",
+      "SUM(SEQUENCE(2,1,RAND()),IF(RAND()<0.5,A1,A2))",
+      "SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),TAKE(A1:A3,1),6),IF(RAND(),A1,A3))",
+    ].forEach((formula) => assert.deepEqual(held(formula), [], formula));
+  });
+
+  it("holds the decision alone as before where another argument may be read again or otherwise than LET reads it", () => {
+    [
+      "SUM(RAND(),REDUCE(1,{1},RANDBETWEEN),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),ROWS(SAMPLE(A1:A3,2)),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),FOO(1),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),NOW(),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),IF(FALSE,RAND(),1),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),MAKEARRAY(2,2,LAMBDA(r,c,RAND())),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),LET(x,RAND(),x),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),RANDARRAY(IF(RAND()<0.5,1,2)),IF(RAND()<0.5,A1,B1))",
+      "SUM(IFERROR(LEFT(NA(),RAND()),0),IF(RAND()<0.5,A1,B1))",
+      "SUM(RANDBETWEEN(1,ROWS(LHS(1,3))),IF(RAND()<0.5,A1,B1))",
+      `SUM(RAND()&"x",IF(RAND()<0.5,A1,B1))`,
+      "SUM(RAND(),REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,B1))",
+      "SUM(RANDBETWEEN(1,100+0*REDUCE(1,{1},LHS)),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),(A1,A2),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),(OFFSET(A1,0,0),A2),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),ROWS(LHS(1,3,7)),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),RANDARRAY(1,1),IF(RAND()<0.5,A1,B1))",
+      // A one-cell table a choice hands on, or a drawing answer, is read again beside a draw left unheld.
+      "SUM(IF(SORT(RAND()>0.5),TAKE(A1:A3,1),6),IF(RAND()<0.5,A1,B1))",
+      "SUM(IFERROR(SORT(RAND()),INDEX(A1,1)),IF(RAND()<0.5,A1,B1))",
+      "SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),IF(RAND()>0.5,1,2),6),IF(RAND()<0.5,A1,B1))",
+    ].forEach((formula) => assert.deepEqual(held(formula), ["IF(RAND()<0.5,A1,B1)"], formula));
+  });
+
+  it("holds the decisions alone as before where one after a draw it does not hold is not a whole argument of SUM or a like reader", () => {
+    // Another reader may calculate the decision again, so it stays held, drawn before the draw written ahead of it.
+    ["LEFT(RAND(),1)+IF(RAND()<0.5,A1,B1)", "ABS(RAND(),1)+IF(RAND()<0.5,A1,B1)", "RAND(1)+IF(RAND()<0.5,A1,B1)"].forEach((formula) =>
+      assert.deepEqual(held(formula), ["IF(RAND()<0.5,A1,B1)"], formula),
+    );
+    assert.deepEqual(held("SUM(RAND(),IF(RAND()+IF(RAND()<0.5,A1,A2)<2,B1,B2))"), ["IF(RAND()<0.5,A1,A2)"]);
+  });
+
+  it("holds the decisions written before the first draw it does not hold", () => {
+    assert.deepEqual(held("SUM(IF(RAND()<0.5,A1,B1),SEQUENCE(2,1,RAND()),IF(RAND()<0.5,A2,B2))"), ["IF(RAND()<0.5,A1,B1)"]);
+  });
+
+  it("holds every decision as before where one after a draw it does not hold may decide by a table", () => {
+    // Unheld, a choice deciding by a table is taken element by element and may be decided again.
+    assert.deepEqual(held("SUM(SEQUENCE(2,1,RAND()),IF(SORT(RAND()<0.5),A1,B1))"), ["IF(SORT(RAND()<0.5),A1,B1)"]);
+    assert.deepEqual(held("SUM(SEQUENCE(2,1,RAND()),IF(RAND()<0.5,A1,B1),IF(SORT(RAND()<0.5),A2,B2))"), ["IF(RAND()<0.5,A1,B1)", "IF(SORT(RAND()<0.5),A2,B2)"]);
   });
 });
