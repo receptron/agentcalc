@@ -28,6 +28,8 @@ import { keptRangeReads, type RangeToRead } from "./keptRangeReads";
 import { builtOnSecondUse } from "./secondUseIndex";
 import { rowLocalTallRanges, type TallRanges } from "./rowLocalExpression";
 import { isFormulaError } from "./formulaError";
+import { splitSheetReference } from "./sheetReference";
+import type { PlacesPastSheet } from "./subtotalRanges";
 import { areaReadRefusal, refusesAreaRead } from "./layoutRefusal";
 import { noteLayoutRefusal } from "./layoutRefusalsMet";
 
@@ -353,6 +355,20 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     };
   };
 
+  /** A reference's places past the sheet as `blankPastSheet` tells them, and the row (within it) from which it lies
+   *  past the sheet as written and as calculated, asked of the sheet as it stands. On a sheet that does not exist, every
+   *  place from the first row: reading any of it is #REF!. Null for anything that is not a reference. */
+  const placesPastSheet = (range: string): PlacesPastSheet | null => {
+    if (answersTable(range)) return null;
+    const resolved = resolveSheetData(range);
+    if (!resolved) return rangeOrCellArea(splitSheetReference(range)?.ref ?? range) === null ? null : { blankAt: () => true, pastRow: () => 0 };
+    const area = rangeOrCellArea(resolved.ref);
+    const blankAt = blankPastSheet(range);
+    if (!area || !blankAt) return null;
+    const sourceRows = sourceSheetOf(range) ?? [];
+    return { blankAt, pastRow: () => Math.max(0, unitedReach(resolved.sheetData, sourceRows).rows - area.firstRow) };
+  };
+
   /** A reference's cells row by row, a blank one as "", or the table a call answers (one value as a
    *  1×1 table). A reference to a sheet that does not exist is #REF!. */
   const getRangeGrid = (range: string): CellValue[][] => {
@@ -502,6 +518,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     getFilledRangeValues,
     getSparseRangeValues,
     blankPastSheet,
+    placesPastSheet,
     countFilledCells,
     getRangeGrid,
     getRangeGridCells,
