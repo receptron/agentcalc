@@ -224,6 +224,75 @@ describe("BYROW and BYCOL over a reference too large to lay out (#937)", () => {
   });
 });
 
+// `@` drawn: a calculated argument answering the huge reference, which the evaluator hands a helper as written.
+const DRAWN_HUGE = "OFFSET(S!A1,0*RAND(),0,262144,16384)";
+
+/** What `formula` answers in F!A1, sheet S holding in A1 a formula refused for its size, sheet F first or last, and its draws. */
+function besideRefusedCell(formula: string, cellFirst: boolean): { answer: unknown; draws: number } {
+  const stored: SheetData[] = [
+    { name: "S", data: [[{ v: "=SUM(T!A1:XFD262144+1)" }]] },
+    { name: "T", data: [[1]] },
+  ];
+  const sheets = cellFirst ? [...stored, { name: "F", data: [[{ v: formula }]] }] : [{ name: "F", data: [[{ v: formula }]] }, ...stored];
+  return withScriptedDraws([0.5], () => new SpreadsheetEngine().calculateWorkbook(sheets).find((sheet) => sheet.name === "F")?.data[0]?.[0]);
+}
+
+describe("a LAMBDA helper's array argument whose value is refused for its size (#645)", () => {
+  it("answers the refusal, not the LAMBDA over one #NUM! element", () => {
+    const formulas = [
+      `=BYROW(${DRAWN_HUGE},LAMBDA(x,7))`,
+      "=BYCOL(INDEX(@,0*RAND(),0),LAMBDA(x,7))",
+      `=MAP(${DRAWN_HUGE},LAMBDA(x,7))`,
+      `=MAP(${DRAWN_HUGE},LAMBDA(x,ERROR.TYPE(x)))`,
+      '=BYROW(INDIRECT(IF(RAND()>=0,"S!A1:XFD262144","S!A1")),LAMBDA(x,7))',
+      '=MAP(INDIRECT(IF(RAND()>=0,"S!A1:XFD262144","S!A1")),LAMBDA(x,7))',
+      `=SCAN(0,${DRAWN_HUGE},LAMBDA(a,x,7))`,
+      `=REDUCE(0,${DRAWN_HUGE},LAMBDA(a,x,7))`,
+      `=MAP({1},${DRAWN_HUGE},LAMBDA(x,y,7))`,
+      "=BYROW(LET(r,RAND(),OFFSET(S!A1,0*r,0,262144,16384)),LAMBDA(x,7))",
+      "=BYROW(@+1,LAMBDA(x,7))",
+      "=MAP(ABS(@),LAMBDA(x,7))",
+      "=BYCOL(TRANSPOSE(@),LAMBDA(x,7))",
+    ];
+    assert.deepEqual(
+      formulas.map(onEmpty),
+      formulas.map(() => NUM),
+    );
+    assert.equal(onEmpty(`=IFERROR(MAP(${DRAWN_HUGE},LAMBDA(x,7)),"c")`), "c");
+  });
+
+  it("hands the LAMBDA a #NUM! the argument calculates, and a small drawn reference's elements, as before", () => {
+    const cases: [string, unknown][] = [
+      ["=MAP(SQRT(-1),LAMBDA(x,7))", 7],
+      ["=BYROW(1/0,LAMBDA(x,ERROR.TYPE(x)))", 2],
+      ["=REDUCE(0,SQRT(-1),LAMBDA(a,x,7))", 7],
+      ["=ROWS(MAP(OFFSET(S!A1,0*RAND(),0,3,2),LAMBDA(x,7)))", 3],
+      ["=REDUCE(0,OFFSET(S!A1,0*RAND(),0,3,2),LAMBDA(a,x,a+1))", 6],
+    ];
+    assert.deepEqual(
+      cases.map(([formula]) => onEmpty(formula)),
+      cases.map(([, answer]) => answer),
+    );
+  });
+
+  it("leaves a referenced cell's own refusal to that cell, calculated before or while the helper reads it", () => {
+    const formulas = ["=MAP(OFFSET(S!A1,0*RAND(),0,1,1),LAMBDA(x,7))", "=MAP(S!A1+0,LAMBDA(x,7))"];
+    [true, false].forEach((cellFirst) =>
+      assert.deepEqual(
+        formulas.map((formula) => besideRefusedCell(formula, cellFirst).answer),
+        formulas.map(() => 7),
+      ),
+    );
+  });
+
+  it("calls the LAMBDA as before the refusal, so its draws and a loop through the cell stay", () => {
+    assert.deepEqual(builtIn(`=MAP(${DRAWN_HUGE},LAMBDA(x,RAND()))`), { answer: NUM, draws: 2 });
+    assert.deepEqual(builtIn(`=REDUCE(0,${DRAWN_HUGE},LAMBDA(a,x,RAND()))`), { answer: NUM, draws: 2 });
+    // The loop is met before the answer; the draws are main's, the argument read again on the way to the loop.
+    assert.deepEqual(builtIn(`=BYROW(${DRAWN_HUGE},LAMBDA(r,~))`), { answer: "#REF!", draws: 3 });
+  });
+});
+
 // A table too large to lay out is refused after the reads a table too large to spill is refused after: each formula
 // with `@` as a reference the formula's cell has room for, and `~` as that cell, answers and draws as the same formula
 // does where `@` cannot spill, with that refusal's #SPILL! as #NUM!. Sheet S holds 0 then 1, so one element is taken.

@@ -49,6 +49,9 @@ import {
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, arrayOperands, combinedShape } from "../arrayExpression";
 import { refusedOversizedTable } from "../hugeTableAnswer";
+import { LAYOUT_REFUSAL } from "../layoutRefusal";
+import { readNotingLayoutRefusals } from "../layoutRefusalsMet";
+import { soleErrorOf } from "./soleError";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
@@ -340,6 +343,8 @@ interface ElementSource {
   /** One row's or one column's text: a range, or the held row or column. */
   rowText: (row: number) => string;
   columnText: (col: number) => string;
+  /** The argument's value is the layout cap's refusal (layoutRefusal.ts), not one error element. */
+  refused: boolean;
 }
 
 /** A range's elements are references to its cells, and its rows and columns ranges, as in `A1:A3*2`. */
@@ -355,10 +360,11 @@ function rangeSource(range: string): ElementSource | null {
     textAt: (row, col) => `${bounds.sheetPrefix}${cell(row, col)}`,
     rowText: (row) => `${bounds.sheetPrefix}${cell(row, 0)}:${cell(row, columns - 1)}`,
     columnText: (col) => `${bounds.sheetPrefix}${cell(0, col)}:${cell(rows - 1, col)}`,
+    refused: false,
   };
 }
 
-function tableSource(table: CellArray, holdings: Holdings, elementsAsWritten: boolean): ElementSource {
+function tableSource(table: CellArray, holdings: Holdings, elementsAsWritten: boolean, refused: boolean): ElementSource {
   return {
     rows: table.length,
     columns: table[0]?.length ?? 0,
@@ -370,6 +376,7 @@ function tableSource(table: CellArray, holdings: Holdings, elementsAsWritten: bo
         table.map((cells) => [cells[col] ?? ""]),
         holdings,
       ),
+    refused,
   };
 }
 
@@ -380,13 +387,21 @@ const HELD_VALUE_IN_TEXT = /(?<![\w.$])LET\.VALUE\(/i;
 const elementsReadAsWritten = (arg: string): boolean => !isSoleReference(arg) && !HELD_VALUE_IN_TEXT.test(withOneValueHoldsWritten(blankedLiterals(arg)));
 
 /** The elements an array argument hands a LAMBDA: a range's cells, else its value's; an argument written
- *  empty is one blank element, as LET binds a name written empty. */
+ *  empty is one blank element, as LET binds a name written empty. A value that is the cap's #NUM!, its read
+ *  having met the cap, is that refusal. */
 function elementSource(arg: string, context: FunctionContext, holdings: Holdings): ElementSource {
   const range = isSoleRangeReference(arg) ? rangeSource(arg) : null;
   if (range) return range;
-  const value = normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context));
-  return tableSource(isCellArray(value) ? value : [[value]], holdings, elementsReadAsWritten(arg));
+  const read = readNotingLayoutRefusals(() => normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context)));
+  const table = isCellArray(read.value) ? read.value : [[read.value]];
+  const refused = read.refusalMet && soleErrorOf(table)?.code === LAYOUT_REFUSAL.code;
+  return tableSource(table, holdings, elementsReadAsWritten(arg), refused);
 }
+
+/** A helper's answer, or the layout cap's refusal where one of its array arguments is that refusal. Its LAMBDA is
+ *  still called as before, so the draws and reads it makes stay. */
+const answerUnlessRefused = (sources: readonly ElementSource[], answer: FormulaValue): FormulaValue =>
+  sources.some((source) => source.refused) ? LAYOUT_REFUSAL : answer;
 
 /** A function argument, called with the texts of its arguments. */
 type Callee = (argumentTexts: string[]) => FormulaValue;
@@ -477,7 +492,10 @@ const mapHandler: FunctionHandler = (args, context) => {
     const elementAt = mapElement(sources, callee);
     const refused = refusedOversizedTable(shape, rangeArguments(arrayArgs), () => elementAt(0, 0), context);
     if (refused !== null) return refused;
-    return Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
+    return answerUnlessRefused(
+      sources,
+      Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col))),
+    );
   });
 };
 
@@ -495,7 +513,7 @@ const byLineHandler =
       const refused = refusedOversizedTable(source, rangeArguments([arrayArg]), () => lineAt(0), context);
       if (refused !== null) return refused;
       const lines = Array.from({ length: byRows ? source.rows : source.columns }, (_, index) => lineAt(index));
-      return byRows ? lines.map((value) => [value]) : [lines];
+      return answerUnlessRefused([source], byRows ? lines.map((value) => [value]) : [lines]);
     });
   };
 
@@ -525,7 +543,7 @@ const accumulatingHandler =
       const source = elementSource(arrayArg, context, holdings);
       // Nothing is called before the refusal: on main the elements' list failed before the first call.
       const refused = refusedOversizedTable(source, rangeArguments([arrayArg]), () => undefined, context);
-      return refused ?? accumulate({ callee, initial, startingReference: initialReference(args[0]), holdings, source });
+      return refused ?? answerUnlessRefused([source], accumulate({ callee, initial, startingReference: initialReference(args[0]), holdings, source }));
     });
   };
 

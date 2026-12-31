@@ -81,6 +81,7 @@ import { workbookIterationSettings, type IterationSettings } from "./iterationSe
 import { iterated, passOrder, type IterationPass, type LoopValues } from "./iterativeCalculation";
 import { withTablesFor, type SheetCalculation } from "./dataTableFill";
 import { normalizeData } from "./normalizeData";
+import { forgetLayoutRefusalsSince, layoutRefusalsMade } from "./layoutRefusalsMet";
 
 // `skipFormatting` is internal, not a public knob: a cross-sheet reference
 // computes its target sheet only to READ values, so the display-formatting pass
@@ -423,6 +424,7 @@ function openSheet(
     cellsBeingCalculated.push({ row, col });
     if (tracedKey !== null) trace.stack.push(tracedKey);
     const formulaDepth = cellFormulaDepth();
+    const refusalsBefore = layoutRefusalsMade();
     try {
       // Read in a call that has returned, then entered and answered in this frame, not a closure's: a chain of cells each
       // reading the next holds only this frame's few values per cell.
@@ -454,6 +456,7 @@ function openSheet(
       cells[col] = result;
       return result;
     } finally {
+      forgetLayoutRefusalsSince(refusalsBefore);
       leaveCellFormulas(formulaDepth);
       if (tracedKey !== null) trace.stack.pop();
       cellsBeingCalculated.pop();
