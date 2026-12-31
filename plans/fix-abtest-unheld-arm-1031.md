@@ -26,7 +26,9 @@ arm it cannot place.
 
 - Equal or near-equal unheld arms now answer `#NUM!` (main: 0).
 - Unheld arms far apart answer 0 or 1 (main: 0 either way, so a B far above A was wrong).
-- Every other row, and the expected loss and lift interval everywhere, are unchanged.
+- An unheld A beside a B its spread leaves near flat answers B's distribution there (main: 0), such as
+  `=BAYES.ABTEST(1E40,2E40,2,6,1.5,1.5)`.
+- Probabilities outside the new branch, and the expected loss and lift interval everywhere, are unchanged.
 
 ## Scope
 
