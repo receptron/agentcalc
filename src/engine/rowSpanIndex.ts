@@ -31,3 +31,29 @@ export function isInJoined(joined: readonly RowSpan[], row: number): boolean {
   const candidate = joined[lastStartingBy(joined, row, 0, joined.length - 1)];
   return candidate !== undefined && row <= candidate.last;
 }
+
+/** The rows `spans` hold as the fewest runs of whole rows, in order: a span holds the whole rows between its bounds, and
+ *  spans that overlap or adjoin are one run. */
+export function wholeRowRuns(spans: readonly RowSpan[]): RowSpan[] {
+  const runs: RowSpan[] = [];
+  spans
+    .map(({ first, last }) => ({ first: Math.ceil(first), last: Math.floor(last) }))
+    .filter(({ first, last }) => first <= last)
+    .toSorted((a, b) => a.first - b.first)
+    .forEach(({ first, last }) => {
+      const previous = runs.at(-1);
+      if (previous !== undefined && first <= previous.last + 1) previous.last = Math.max(previous.last, last);
+      else runs.push({ first, last });
+    });
+  return runs;
+}
+
+/** The last row of the run of rows `runs` (from `wholeRowRuns`) hold or leave alike from whole row `row`: through the run
+ *  holding it, or up to the next run; Infinity past every run. */
+export function runEndIn(runs: readonly RowSpan[], row: number): number {
+  const index = lastStartingBy(runs, row, 0, runs.length - 1);
+  const holding = runs[index];
+  if (holding !== undefined && row <= holding.last) return holding.last;
+  const next = runs[index + 1];
+  return next === undefined ? Infinity : next.first - 1;
+}
