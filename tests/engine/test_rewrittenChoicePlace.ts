@@ -7,7 +7,7 @@ import { placeAfterRewrite, type PlacedArguments } from "../../src/engine/rewrit
 import { choiceKey, choiceKeyParts } from "../../src/engine/choiceKey.ts";
 import { argumentStarts } from "../../src/engine/argumentStarts.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
-import { isDecidedByKept, isHandedAcross, isManyCellsEach, standsAlone } from "../../src/engine/operandAlone.ts";
+import { drawsOnlyIn, isDecidedByKept, isHandedAcross, isManyCellsEach, standsAlone } from "../../src/engine/operandAlone.ts";
 import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
 
 /** A call's arguments as written and where each starts, as the evaluator finds them. */
@@ -143,9 +143,13 @@ describe("an operand standing alone in its argument", () => {
       assert.equal(isManyCellsEach(values), false, JSON.stringify(values)),
     );
   });
+});
+
+describe("a kept value handed across a rewrite of its choice", () => {
   it("hands a table across only where nothing is read before it in its choice", () => {
     const table: readonly (readonly FormulaValue[])[] = [[[[1], [2]]]];
-    const handed = (choice: string, place: number, text: string, values: readonly FormulaValue[]): boolean => isHandedAcross(choice, { place, text }, values);
+    const handed = (choice: string, place: number, text: string, values: readonly FormulaValue[]): boolean =>
+      isHandedAcross(choice, { place, text }, values, [`=SUM(${choice})`]);
     assert.equal(handed("IFERROR(SEQUENCE(2,1,RAND()),INDEX(A1,1))", 8, "SEQUENCE(2,1,RAND())", table[0] ?? []), true);
     assert.equal(handed("IF(TRUE,SEQUENCE(2,1,RAND()),INDEX(A1,1))", 8, "SEQUENCE(2,1,RAND())", table[0] ?? []), true);
     assert.equal(handed("IFS(RAND()<0.3,9,SEQUENCE(2,1,RAND()),A1)", 17, "SEQUENCE(2,1,RAND())", table[0] ?? []), false);
@@ -154,7 +158,7 @@ describe("an operand standing alone in its argument", () => {
   it("hands a one-cell table across only as a whole drawing argument beside arguments that draw nothing", () => {
     const cell: readonly FormulaValue[] = [[[0.4]]];
     const handed = (choice: string, text: string, values: readonly FormulaValue[] = cell): boolean =>
-      isHandedAcross(choice, { place: choice.indexOf(text), text }, values);
+      isHandedAcross(choice, { place: choice.indexOf(text), text }, values, [`=SUM(${choice})`]);
     assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())"), true);
     assert.equal(handed("IF(SORT(RAND()),TAKE(A1:A3,1),2)", "SORT(RAND())"), true);
     assert.equal(handed("IFERROR(RANDARRAY(1,1),INDEX(A1,1))", "RANDARRAY(1,1)"), true);
@@ -168,5 +172,29 @@ describe("an operand standing alone in its argument", () => {
     assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())", [[[0.4]], [[1, 2]]]), false);
     assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())", [0.4]), false);
     assert.equal(handed("IFERROR(SORT(RAND()),INDEX(A1,1))", "SORT(RAND())", []), false);
+  });
+  it("hands a one-cell table across only in a cell formula whose only draw it is", () => {
+    const choice = "IFERROR(SORT(RAND()),INDEX(A1,1))";
+    const handed = (cellFormulas: readonly string[]): boolean => isHandedAcross(choice, { place: 8, text: "SORT(RAND())" }, [[[0.4]]], cellFormulas);
+    assert.equal(handed([`=SUM(${choice})`, `=SUM(${choice})`]), true);
+    assert.equal(handed([]), false);
+    assert.equal(handed([`=SUM(${choice},IF(RAND(),A1,A3))`]), false);
+    assert.equal(handed([`=SUM(${choice})`, `=SUM(${choice})+RAND()`]), false);
+    assert.equal(isHandedAcross(choice, { place: 8, text: "SORT(RAND())" }, [[[1], [2]]], [`=SUM(${choice})+RAND()`]), true);
+  });
+  it("finds the operand the only draw of a cell formula past which nothing draws, names a sheet or calls a name", () => {
+    const operand = "SORT(RAND())";
+    ["=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)))", "=IF(SORT(RAND()),TAKE(A1:A3,1),2)", '=SUM(IFERROR(SORT(RAND()),"a!b"))'].forEach((formula) =>
+      assert.equal(drawsOnlyIn(formula, operand), true, formula),
+    );
+    [
+      "=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)),RAND())",
+      "=SUM(IFERROR(SORT(RAND()),SORT(RAND())))",
+      "=SUM(IF(SORT(RAND()),INDEX(A1,1),Missing!A1))",
+      "=SUM(IF(SORT(RAND()),INDEX(A1,1),'S'!A1))",
+      "=SUM(IFERROR(SORT(RAND()),MYFN(A1)))",
+      "=SUM(IFERROR(SORT(RAND()),RANDARRAY(1)))",
+      "=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)))",
+    ].forEach((formula, at, all) => assert.equal(drawsOnlyIn(formula, at === all.length - 1 ? "" : operand), false, formula));
   });
 });

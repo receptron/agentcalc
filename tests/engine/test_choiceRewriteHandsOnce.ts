@@ -86,11 +86,14 @@ describe("a choice rewritten before it is taken element by element", () => {
     cases.forEach(([formula, draws]) => assert.equal(drawn(formula).draws, draws, formula));
   });
 
-  it("reads a one-cell table again as before unless it is a whole drawing argument beside arguments that draw nothing", () => {
+  it("reads a one-cell table again as before unless it is a whole drawing argument beside arguments that draw nothing, its cell formula's only draw", () => {
     // Pinned at main: any other one-cell value handed on turns away the hold of a draw beside it, or is read again by the handler.
     const cases: readonly (readonly [string, number])[] = [
       ["=SUM(IF(SEQUENCE(1),RANDARRAY(1)+0,TAKE(A1:A3,1)))", 1],
       ["=COUNT(IF(TRUE,CHOOSE(RANDARRAY(1)<0.5,A2,A1),0))", 2],
+      ["=SUM(IF(SORT(RAND()>0.5),TAKE(A1:A3,1),6),IF(RAND(),A1,A3))", 3],
+      ["=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)),IF(RAND(),A1,A3))", 3],
+      ["=SUM(IF(SORT(RAND()>0.5),INDEX(A1,1),Missing!A1))", 2],
     ];
     cases.forEach(([formula, draws]) => assert.equal(drawn(formula).draws, draws, formula));
   });

@@ -15,6 +15,7 @@ import { choiceKey, choiceKeyParts } from "./choiceKey";
 import { isHandedAcross, type KeptOperand } from "./operandAlone";
 import { keepsOperand } from "./computedRangeReads";
 import { oneCellReading } from "./oneCellReading";
+import { cellFormulaTexts } from "./cellFormulaTexts";
 
 /** An operand a decision calculated: where it is written in the choice, its text, and its value. */
 export interface NotedOperand {
@@ -130,6 +131,6 @@ export function handedOperandsOf(cell: CellCoordinates | undefined, call: string
   const written = call.trim();
   return keptReadAheadFor(cell, call).flatMap(([key, values]) => {
     const parts = choiceKeyParts(key);
-    return parts?.choice === written && isHandedAcross(written, parts, values) ? [{ place: parts.place, text: parts.text }] : [];
+    return parts?.choice === written && isHandedAcross(written, parts, values, cellFormulaTexts()) ? [{ place: parts.place, text: parts.text }] : [];
   });
 }

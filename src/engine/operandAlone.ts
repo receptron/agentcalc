@@ -1,6 +1,9 @@
 import { isCellArray } from "./cellArray";
 import { lastUnreadPlace } from "./readsNothingBefore";
 import { oneCellReading } from "./oneCellReading";
+import { blankedLiterals } from "./percentOperator";
+import { evaluatesAlike } from "./answersAlike";
+import { isPublicBuiltIn } from "./registry";
 import type { FormulaValue } from "./types";
 
 /** An operand a decision kept for its choice: where it is written in the choice, and its text. */
@@ -40,9 +43,22 @@ const isOneCellEach = (values: readonly FormulaValue[]): boolean =>
 /** Whether a value kept for `operand` in `choice` may cross a rewrite of it or stand for its held decision: PERMITTED
  *  only with nothing read before it (readsNothingBefore.ts), as what is read before may draw again and shift the draws
  *  the kept value was decided by; and only for tables of more than one cell, or one-cell tables of a whole drawing
- *  argument beside arguments that draw nothing (oneCellReading.ts), as any other one-cell table is read again by the
- *  choice's own reading when its lift falls back, and a handed one turns away the hold of a draw beside it. */
-export function isHandedAcross(choice: string, operand: KeptOperand, values: readonly FormulaValue[]): boolean {
+ *  argument beside arguments that draw nothing (oneCellReading.ts) in a cell formula whose only draw it is
+ *  (`drawsOnlyIn`, each of `cellFormulas`), as any other one-cell table is read again by the choice's own reading when
+ *  its lift falls back, a handed one turns away the hold of a draw beside it, and another held decision may draw first. */
+export function isHandedAcross(choice: string, operand: KeptOperand, values: readonly FormulaValue[], cellFormulas: readonly string[]): boolean {
   if (operand.place > lastUnreadPlace(choice)) return false;
-  return isManyCellsEach(values) || (isOneCellEach(values) && oneCellReading(choice)(operand.place, operand.text));
+  if (isManyCellsEach(values)) return true;
+  const isOnlyDraw = cellFormulas.length > 0 && cellFormulas.every((formula) => drawsOnlyIn(formula, operand.text));
+  return isOneCellEach(values) && isOnlyDraw && oneCellReading(choice)(operand.place, operand.text);
+}
+
+/** Whether `formula` writes `operand` once and, past it, only built-in calls that answer alike and no sheet-qualified
+ *  reference: PERMITTED alone, as any other draw may be held and drawn before the operand, and a reference to another
+ *  sheet is read by the rewritten choice otherwise than by its LET form. */
+export function drawsOnlyIn(formula: string, operand: string): boolean {
+  const pieces = formula.split(operand);
+  if (operand.length === 0 || pieces.length !== 2) return false;
+  const rest = pieces.join("0");
+  return !blankedLiterals(rest).includes("!") && evaluatesAlike(rest, isPublicBuiltIn);
 }
