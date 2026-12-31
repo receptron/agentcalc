@@ -15,7 +15,7 @@ import { CALL_NAMES } from "./registry";
 import { withIntersectionsResolved } from "./implicitIntersection";
 import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
 import { spillCandidateText } from "./spillReference";
-import { withRangeEndChoicesAsRanges } from "./rangeEndChoices";
+import { isSureRangeEndFormula } from "./rangeEndChoices";
 import { withUppercaseReferences } from "./referenceCase";
 import { SPILL_ERROR } from "./spreadsheet-errors";
 import { noteReadBy, type ReadTrace } from "./readTrace";
@@ -51,8 +51,8 @@ interface SpillSources {
   isArrayFormulaAnchor: (row: number, col: number) => boolean;
 }
 
-/** How a formula may answer a table, read from its text: as written, or only once each choosing call ending a range is
- *  read as the cell it passes (rangeEndChoices.ts), which the evaluator decides only as it calculates the formula. */
+/** How a formula may answer a table, read from its text: as written, or as one range whose end is a choosing call that
+ *  surely passes a cell (rangeEndChoices.ts), which the evaluator replaces by that cell only as it calculates it. */
 type Candidacy = "written" | "rangeEnd";
 
 /** How the formula `formula` written at `cell` may answer a table, or null where its text says it answers none. */
@@ -60,7 +60,7 @@ function candidacyOf(formula: string, cell: CellCoordinates): Candidacy | null {
   const written = withIntersectionsResolved(withRangeColonSpacesClosed(lineBreaksAsSpaces(formula.substring(1))), cell);
   const scanned = spillCandidateText(withUppercaseReferences(written));
   if (arrayOperands(scanned, CALL_NAMES).length > 0) return "written";
-  return arrayOperands(withRangeEndChoicesAsRanges(scanned), CALL_NAMES).length > 0 ? "rangeEnd" : null;
+  return isSureRangeEndFormula(scanned) ? "rangeEnd" : null;
 }
 
 /** The spills of the opened sheet `sources` describes. */

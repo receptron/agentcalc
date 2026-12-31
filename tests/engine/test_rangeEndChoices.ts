@@ -1,4 +1,4 @@
-// A choosing call ending a range is read by the spill-candidate scan as a range over several cells (rangeEndChoices.ts),
+// A formula that is one range ending at a choosing call that surely passes a cell is a spill candidate (rangeEndChoices.ts),
 // so a cell reading where that range spills reads its table, and a loop through the table is reported.
 
 import assert from "node:assert/strict";
@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { withRangeEndChoicesAsRanges } from "../../src/engine/rangeEndChoices.ts";
+import { isSureRangeEndFormula } from "../../src/engine/rangeEndChoices.ts";
 
 const shown = (cell: CellValue): CellValue => (isSpreadsheetErrorValue(cell) ? cell.code : cell);
 
@@ -24,50 +24,68 @@ const beside = (formula: string, third: StoredCellValue = 3): CellValue[][] =>
     [third, "", ""],
   ]);
 
-describe("withRangeEndChoicesAsRanges", () => {
-  it("writes each choosing call beside `:` as a range over several cells", () => {
+describe("isSureRangeEndFormula", () => {
+  it("accepts one range over several cells whose end is a call that surely passes a cell", () => {
     [
-      ["IFERROR(1/0,A1):A2", "A1:B2:A2"],
-      ["A2:IF(TRUE,A1)", "A2:A1:B2"],
-      ["IFS(TRUE,A1):A2", "A1:B2:A2"],
-      ["CHOOSE(1,A1):A2", "A1:B2:A2"],
-      ["SWITCH(1,1,A1):A2", "A1:B2:A2"],
-      ["A2:IFNA(NA(),A1)", "A2:A1:B2"],
-      ["iferror(1/0,A1):A2", "A1:B2:A2"],
-      ["IF (TRUE,A1):A2", "A1:B2:A2"],
-      ["IF(TRUE,A1) :A2", "A1:B2 :A2"],
-      ["(IF(TRUE,A1)):A2", "A1:B2:A2"],
-      ["(( IF(TRUE,A1) )):A2", "A1:B2:A2"],
-      ["IF(TRUE,IFERROR(1/0,A1):A2)", "IF(TRUE,A1:B2:A2)"],
-      ["IFNA(IFERROR(1/0,A1):A2,5)", "IFNA(A1:B2:A2,5)"],
-      ["IF(TRUE,A1):IF(TRUE,A3)", "A1:B2:A1:B2"],
-      ["IF(TRUE,A1:IF(TRUE,A2)):A3", "A1:B2:A3"],
-      ['IF(TRUE,")",A1):A2', "A1:B2:A2"],
-    ].forEach(([written = "", read = ""]) => assert.equal(withRangeEndChoicesAsRanges(written), read, written));
+      "IFERROR(A3,A1):A2",
+      "A2:IFERROR(A3,A1)",
+      "IFNA(A1,B1):A3",
+      "IF(TRUE,A1,A2):A3",
+      "IF(0,A1,A2):A3",
+      "IF(1,A1):A2",
+      "A3:CHOOSE(2,A2,A1)",
+      "iferror($A$3,A1):B$2",
+      "(IF(TRUE,A1)):A2",
+      "((IF(TRUE,A1):A2))",
+      "IF(TRUE,A1):IFERROR(A2,A3)",
+      "IFERROR( A3 , A1 ):A2",
+    ].forEach((formula) => assert.ok(isSureRangeEndFormula(formula), formula));
   });
 
-  it("leaves every other formula as written", () => {
+  it("refuses any other formula", () => {
     [
-      "IF(TRUE,A1)",
-      "IF(TRUE,A1)+A2",
-      "SUM(IF(TRUE,A1)):A2",
-      "SUM((IF(TRUE,A1))):A2",
-      "INDEX(A1:A3,1):A2",
-      "LET(x,A1,x):A2",
+      // a call that may answer no cell: a calculated or cell decider, an untaken missing branch, an index out of range, a value
+      "IFERROR(1/0,A1):A2",
+      "IF(A1,A1,A2):A3",
+      "IF(FALSE,A1):A2",
+      "CHOOSE(3,A1,A2):A3",
+      "IF(TRUE,A1,1):A3",
+      "IF(TRUE,1):A2",
+      "IFERROR(A1,NA()):A2",
+      // a range over one cell, whichever the call passes
+      "IF(TRUE,A1):A1",
+      "IFERROR(A1,A2):$A$2",
+      "IF(TRUE,A1):IF(1,A1)",
+      // other calls, spellings and places
+      "SWITCH(1,1,A1):A2",
+      "IFS(TRUE,A1):A2",
+      "IFERROR (A1,A2):A3",
+      "SUM (IF(TRUE,A1)):A2",
+      "IF(TRUE,S!A1):A2",
+      "IF(TRUE,A1):A2+0",
+      "IF(TRUE,IF(TRUE,A1):A2)",
+      "SUM(IF(TRUE,A1):A2)",
       "MYIF(TRUE,A1):A2",
-      "IF.X(A1):A2",
+      "A1:A2:IF(TRUE,A3)",
+      "A1:A2",
+      "IF(TRUE,A1)",
       '"IF(TRUE,A1):A2"',
       "IF(TRUE,A1",
-      "A1:A2",
       "",
-    ].forEach((written) => assert.equal(withRangeEndChoicesAsRanges(written), written, written));
+    ].forEach((formula) => assert.ok(!isSureRangeEndFormula(formula), formula));
+  });
+
+  it("reads a deeply grouped formula without running out of stack", () => {
+    const depth = 12000;
+    assert.ok(isSureRangeEndFormula(`${"(".repeat(depth)}IF(TRUE,A1):A2${")".repeat(depth)}`));
+    assert.ok(isSureRangeEndFormula(`${"(".repeat(depth)}IF(TRUE,A1)${")".repeat(depth)}:A2`));
   });
 });
 
 describe("a cell reading where a choosing call's range spills", () => {
   it("reads the spilled table, as with the range written out", () => {
-    ["=IFERROR(1/0,A1):A2", "=IF(TRUE,IFERROR(1/0,A1):A2)", "=IF(TRUE,A1):A2", "=A2:CHOOSE(1,A1)", "=(IFNA(NA(),A1)):A2", "=IFERROR(1/0,A1):A2+0"].forEach(
-      (formula) => assert.deepEqual(beside(formula), beside("=A1:A2"), formula),
+    ["=IFERROR(A1,A3):A2", "=IF(TRUE,A1):A2", "=A2:CHOOSE(1,A1)", "=(IFNA(A1,A3)):A2", "=IF(0,A3,A1):A2"].forEach((formula) =>
+      assert.deepEqual(beside(formula), beside("=A1:A2"), formula),
     );
   });
 
@@ -81,8 +99,26 @@ describe("a cell reading where a choosing call's range spills", () => {
         ["", "=SUM(IFERROR(1/0,C2:C3):C4)", ""],
       ]);
     assert.equal(withReader("=IF(TRUE,A1):A3")[3]?.[1], 5);
-    assert.equal(withReader("=CHOOSE(3,A1):A3")[3]?.[1], 0);
-    assert.equal(withReader("=IFERROR(1/0,A2):A3")[3]?.[1], 3);
+    assert.equal(withReader("=IFERROR(A2,A1):A3")[3]?.[1], 3);
+  });
+
+  it("leaves a range end that may pass no cell as on main: it is calculated in its turn", () => {
+    // Calculated early, C2 would commit D3's table before E1's, and a pending C2 would sketch E2 as blank for B2.
+    const competing = (c2: string): CellValue[][] =>
+      calculated([
+        [1, "=C3", "", "", "=SEQUENCE(3)"],
+        [2, "", c2, "", ""],
+        ["", "", "", "=SEQUENCE(1,2)", ""],
+      ]);
+    ["=IF(FALSE,IF(TRUE,A1):A3,D3)", "=IF(D3,1):A2"].forEach((c2) => {
+      const grid = competing(c2);
+      assert.deepEqual([grid[0]?.[4], grid[1]?.[4], grid[2]?.[4], grid[2]?.[3]], [1, 2, 3, "#SPILL!"], c2);
+    });
+    const sketched = calculated([
+      [1, "", "", "", "=SEQUENCE(2)"],
+      [2, "=SUM(IF(TRUE,E2,Missing!A1))", "=CHOOSE(3,A1):A2", "", ""],
+    ]);
+    assert.equal(sketched[1]?.[1], "#REF!");
   });
 
   it("reports a loop through the spilled table, as with the range written out", () => {
