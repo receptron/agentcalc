@@ -1,5 +1,5 @@
-// A drawing cell a formula reads is calculated once, but where its draws fall among the formula's own is outside the
-// written-form equivalence (#996): each form answers an outcome of one order or the other.
+// Where a drawing cell a formula reads takes its draws among the formula's own is outside the written-form
+// equivalence (#996): each form answers an outcome of one order or the other.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
