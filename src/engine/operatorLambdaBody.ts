@@ -7,7 +7,8 @@
  * - the tokens read as one well-formed calculation, two operands never side by side (a space between them intersects);
  * - a body naming a parameter has a value operator outside the brackets wrapping it whole, other than a sign `+`, and
  *   every argument the call writes is signs and one literal, unbracketed: an argument of any other kind would be read in
- *   the parameter's place.
+ *   the parameter's place. An optional parameter the call leaves out is filled with the engine's omission marker, which
+ *   holds no reference, union, sheet or draw either.
  * Pure.
  */
 
@@ -119,12 +120,15 @@ function calculationWalk(tokens: readonly Token[], parameters: ReadonlySet<strin
   return end !== null && end.reading.afterOperand && end.reading.depth === 0 ? end : null;
 }
 
-/** Whether a call of a LAMBDA with `body` and `parameters` (names as written), handed `argumentTexts`, is a calculation
- *  of value operators alone over literals once written in. */
-export function isOperatorCall(body: string, parameters: readonly string[], argumentTexts: readonly string[]): boolean {
+/** Whether every argument a call writes is signs and one literal, unbracketed (`-5`, `"t"`). */
+export const areLiteralArguments = (argumentTexts: readonly string[]): boolean => argumentTexts.every((argument) => LITERAL_ARGUMENT.test(argument));
+
+/** Whether a call of a LAMBDA with `body` and `parameters` (names as written) is a calculation of value operators alone
+ *  over literals once written in; `areLiteralArguments` is asked only of a body naming a parameter. */
+export function isOperatorCall(body: string, parameters: readonly string[], areLiteralArguments: () => boolean): boolean {
   const tokens = bodyTokens(body);
   const walk = tokens === null ? null : calculationWalk(tokens, new Set(parameters.map(matchedForm)));
   if (walk === null) return false;
   const isOutsideBrackets = walk.shallowestOperator === walk.shallowest;
-  return !walk.namesParameter || (isOutsideBrackets && argumentTexts.every((argument) => LITERAL_ARGUMENT.test(argument)));
+  return !walk.namesParameter || (isOutsideBrackets && areLiteralArguments());
 }

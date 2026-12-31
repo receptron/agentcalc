@@ -2,7 +2,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isLiteralText, isOperatorCall } from "../../src/engine/operatorLambdaBody.ts";
+import { areLiteralArguments, isLiteralText, isOperatorCall as isOperatorCallAsked } from "../../src/engine/operatorLambdaBody.ts";
+
+/** `isOperatorCall` with the call's arguments written out. */
+const isOperatorCall = (body: string, parameters: readonly string[], argumentTexts: readonly string[]): boolean =>
+  isOperatorCallAsked(body, parameters, () => areLiteralArguments(argumentTexts));
 
 // Long enough that reading the body or an argument once per piece would show as a slow test.
 const LONG_BODY_TERMS = 20000;
@@ -105,12 +109,22 @@ describe("isOperatorCall", () => {
       OTHER_ARGUMENTS.forEach((argument) => assert.equal(isOperatorCall(body, parameters, [argument]), false, `${body} (${argument})`)),
     );
     assert.equal(isOperatorCall("x*rc", ["x", "rc"], ["2", "A1"]), false);
+    assert.equal(isOperatorCall("x*rc", ["x", "rc"], ["A1", "2"]), false, "a literal after it does not make up for it");
   });
 
   it("permits a body naming no parameter, whatever the call writes", () => {
     CONSTANT_BODIES.forEach((body) =>
       [...LITERAL_ARGUMENTS, ...OTHER_ARGUMENTS].forEach((argument) => assert.equal(isOperatorCall(body, ["rc"], [argument]), true, body)),
     );
+  });
+
+  it("asks whether the arguments are literals only of a body naming a parameter", () => {
+    const asked = { count: 0 };
+    const areLiteral = (): boolean => (asked.count += 1) > 0;
+    assert.equal(isOperatorCallAsked("1+2", ["rc"], areLiteral), true);
+    assert.equal(asked.count, 0);
+    assert.equal(isOperatorCallAsked("rc*2", ["rc"], areLiteral), true);
+    assert.equal(asked.count, 1);
   });
 
   it("refuses every other body, even called with a literal", () => {

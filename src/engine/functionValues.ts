@@ -8,7 +8,7 @@
 import { stripOuterParens } from "./outerParens";
 import { endOfStringLiteral } from "./expressionText";
 import { parseLambda, splitArguments, writtenLambda } from "./nameBinding";
-import { isLiteralText, isOperatorCall } from "./operatorLambdaBody";
+import { areLiteralArguments, isLiteralText, isOperatorCall } from "./operatorLambdaBody";
 import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
@@ -349,17 +349,17 @@ export function isBareFunctionName(text: string, isFunctionName: IsFunctionName)
 export const isFunctionValueText = (text: string, isFunctionName: IsFunctionName): boolean =>
   isBareFunctionName(text, isFunctionName) || parseLambda(stripOuterParens(text)) !== null;
 
-/** Whether `text` is a LAMBDA a choice called with `argumentTexts` may be handed to: a valid one, or one whose parameters
+/** Whether `text` is a LAMBDA a choice may be handed to, `areLiteral` telling whether the call writes literals alone: a valid one, or one whose parameters
  *  are each spelled as a name (`rc`, `[I1]`) though not valid and whose body is a literal, or whose call written in is a
  *  calculation of value operators alone over literals (`isOperatorCall`). Its call is #NAME? where the valid twin's is a
  *  value, neither holding a reference, union, sheet or draw a reader could see; any other such LAMBDA reads as no LAMBDA,
  *  as before. */
-function isChoosableLambda(text: string, argumentTexts: readonly string[]): boolean {
+function isChoosableLambda(text: string, areLiteral: () => boolean): boolean {
   const lambda = writtenLambda(text);
   if (lambda === null) return false;
   if (parseLambda(text) !== null) return true;
   const names = lambda.params.map(spelledName);
-  return names.every(isNameSpelling) && (isLiteralText(lambda.body.trim()) || isOperatorCall(lambda.body, names, argumentTexts));
+  return names.every(isNameSpelling) && (isLiteralText(lambda.body.trim()) || isOperatorCall(lambda.body, names, areLiteral));
 }
 
 const OPTIONAL_SPELLING = /^\[\s*(.*?)\s*\]$/s;
@@ -379,11 +379,13 @@ function isCallableChoice(choice: string): boolean {
 }
 
 /** Whether a choice of IF or CHOOSE with the call `callText` written straight after it is called: one `isCallableChoice`
- *  takes, or a choosable LAMBDA. A choice read any other way, bound or held uncalled, takes only what `isCallableChoice` does. */
-const isWrittenCallChoice =
-  (callText: string): IsCallable =>
-  (choice: string): boolean =>
-    isCallableChoice(choice) || isChoosableLambda(choice, splitArguments(callText.slice(1, -1)));
+ *  takes, or a choosable LAMBDA. A choice read any other way, bound or held uncalled, takes only what `isCallableChoice` does.
+ *  The call's arguments are read at most once however many choices ask. */
+function isWrittenCallChoice(callText: string): IsCallable {
+  const known: { literal?: boolean } = {};
+  const areLiteral = (): boolean => (known.literal ??= areLiteralArguments(splitArguments(callText.slice(1, -1))));
+  return (choice) => isCallableChoice(choice) || isChoosableLambda(choice, areLiteral);
+}
 
 /** Which choices a call is handed to as written. */
 type IsCallable = (choice: string) => boolean;

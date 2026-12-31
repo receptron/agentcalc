@@ -25,6 +25,9 @@ Extend `isChoosableLambda` (functionValues.ts) by one permitted form, and nothin
   argument the call writes is signs and one literal, unbracketed (`-5`, `"t"`). Any other argument (a cell, union, range,
   sheet, draw, call, or a bracketed literal) would be written into the twin's arm in the parameter's place, or is left
   to read as on main. There AGGREGATE, ISREF and LET read it where `#NAME?` holds nothing (review round 1).
+- An optional parameter the call leaves out is filled with the engine's omission marker in the twin's call. That marker
+  holds no reference, union, sheet or draw either.
+- The call's arguments are checked lazily, at most once per call site, however many choices ask.
 - A body naming no parameter (`1+2`, `"a"&"b"`) is permitted whatever the call writes.
 
 So the twin's call is a constant calculation with no reference, union, sheet, call or draw. The unchosen `#NAME?` reads

@@ -36,6 +36,7 @@ const OPERATOR_AND_TWIN: readonly (readonly [string, string])[] = [
   ["LAMBDA([ı1],(ı1+1)%)", "LAMBDA([zj],(zj+1)%)"],
   ['LAMBDA(rc,"a""b"&rc)', 'LAMBDA(zz,"a""b"&zz)'],
   ["LAMBDA(x,rc,x*rc)", "LAMBDA(x,zz,x*zz)"],
+  ["LAMBDA(q,[rc],rc*2)", "LAMBDA(q,[zz],zz*2)"],
 ];
 const CALLABLE_CHOICES = ["LAMBDA(q,q*2)", "LAMBDA([q],q)", "LAMBDA(q,a,a*q)", "ABS"];
 const OTHER_CHOICES = [...CALLABLE_CHOICES, "1", "A1"];
@@ -61,6 +62,7 @@ const OTHER_SPELLINGS_AS_BEFORE: readonly (readonly [string, CellValue, number])
   ["=IF(FALSE,LAMBDA(rc,rc<>=1),ABS)(5)", "#CALC!", 0],
   ["=IF(TRUE,LAMBDA(rc,rc<>=1),ABS)(5)", "#CALC!", 0],
   ["=IF(FALSE,LAMBDA(rc,+(rc*2)),ABS)(5)", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(x,rc,x*rc),SUM)(A1,2)", "#CALC!", 0],
   ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(x,rc,x*rc)))", 1.8, 4],
   ["=LET(f,IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc)),RAND())", 0.8, 2],
   ["=IF(FALSE,LAMBDA(rc,A1),ABS)(-5)", "#CALC!", 0],
