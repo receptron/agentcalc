@@ -16,22 +16,43 @@ import { enclosingCalls, isSpace, spokenTokens, type EnclosingCall } from "./tok
 import { withPlainLetsWritten } from "./plainLetsWritten";
 import { functionRegistry } from "./registry";
 import { takesArgumentCount } from "./functionArity";
+import { cellFormulaTexts } from "./cellFormulaTexts";
+import { drawsOnlyIn } from "./operandAlone";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
- *  cell, a sheet's name naming a cell, and only literals in an array constant; a LET passing a plain reference by its
- *  text is read as that reference (plainLetsWritten.ts). Anything else (an unknown or workbook function, a defined name,
- *  any other LET or a LAMBDA, an error literal, a word run into another token) may hide what the text calls, so the call
- *  keeps its turn; this rejects some calls that would spread safely. */
+ *  cell, a sheet's name naming a cell, and only literals in an array constant. Anything else (an unknown or workbook function, a defined name, a LET or LAMBDA, an error
+ *  literal, a word run into another token) may hide what the text calls, so the call keeps its turn; this rejects some
+ *  calls that would spread safely. A call drawing only through LETs that pass a plain reference counts where
+ *  `drawsThroughPlainLets` permits it. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
-  const scanned = withPlainLetsWritten(call, takesLetArguments);
-  if (spacesSplitAName(scanned)) return false;
-  const tokens = spokenTokens(scanned);
+  return scansAsDraw(call, isBuiltIn) || drawsThroughPlainLets(call, isBuiltIn);
+}
+
+/** Whether `text` draws by its tokens alone, each one PERMITTED (`drawsByText`). */
+function scansAsDraw(text: string, isBuiltIn: (name: string) => boolean): boolean {
+  if (spacesSplitAName(text)) return false;
+  const tokens = spokenTokens(text);
   const depths = braceDepths(tokens);
   if (depths === null) return false;
   const scan: Scan = { tokens, depths, callees: enclosingCalls(tokens), isBuiltIn };
   return tokens.every((_, at) => isPermittedToken(scan, at)) && tokens.some((_, at) => namesDraw(tokens, at));
 }
+
+/** Whether `call` draws by its text once each LET passing a plain reference is read as that reference
+ *  (plainLetsWritten.ts): PERMITTED only where every range operator in it joins two cells, so no LET or choice is a
+ *  computed range end, and the cell formula draws nowhere else (`drawsOnlyIn`), so no held decision, drawing table or
+ *  enclosing choice takes a draw before or around it. Anything else keeps its turn, as on main. */
+function drawsThroughPlainLets(call: string, isBuiltIn: (name: string) => boolean): boolean {
+  const scanned = withPlainLetsWritten(call, takesLetArguments);
+  if (scanned === call || !rangesJoinCells(spokenTokens(scanned)) || !scansAsDraw(scanned, isBuiltIn)) return false;
+  const formulas = cellFormulaTexts();
+  return formulas.length > 0 && formulas.every((formula) => drawsOnlyIn(formula, call));
+}
+
+/** Whether every range operator among `tokens` stands between two cells. */
+const rangesJoinCells = (tokens: readonly FormulaToken[]): boolean =>
+  tokens.every((token, at) => token.text !== ":" || (isCellAt(tokens, at - 1) && isCellAt(tokens, at + 1)));
 
 /** Whether LET takes `count` arguments, as it is registered. */
 function takesLetArguments(count: number): boolean {

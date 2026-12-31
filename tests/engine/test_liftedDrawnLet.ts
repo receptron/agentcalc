@@ -27,6 +27,7 @@ function drawnAnswer(formula: string, draws: readonly number[]): { answer: CellV
 
 const RANGE_FIRST = [0.2, 0.8];
 const ONE_FIRST = [0.8, 0.2];
+const CYCLE = [0.2, 0.8, 0.3, 0.7, 0.1, 0.9, 0.4, 0.6];
 const RANGE = "A1:A3";
 // Where each formula is written with the reference or a LET passing it.
 const PLACE = "@";
@@ -60,5 +61,20 @@ describe("a lifted aggregate of a drawn choice answering a LET passing a referen
       "=SUM(SUM(LET(x,A1:A3,IF(RAND()<0.5,x,1)))+A1:A2)",
       "=SUM(SUM(IF(RAND()<0.5,LET(x,1,A1:A3),1))+A1:A2)",
     ].forEach((formula) => assert.equal(drawnAnswer(formula, RANGE_FIRST).draws > 1, true, formula));
+  });
+
+  it("is read as on main where anything else in the cell draws or the choice is a computed range end", () => {
+    const drawn = "SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1))";
+    // Each answer and draw count is main's, with RAND answering CYCLE in turn.
+    [
+      [`=SUM(${drawn}+A1:A2)+IF(RAND()<0.5,A1,1)`, 15, 3],
+      [`=SUM(ROUND(${drawn},{1;2}))+SUM(IF(RAND()<0.5,A1:A3,1))`, 21, 3],
+      [`=SORT({1;2}*RAND())+${drawn}`, 1.2, 3],
+      [`=${drawn}+SORT({1;2}*RAND())`, 1.2, 3],
+      ["=IFERROR(SUM(SUM(IF(RAND()<0.5,LET(x,A1,x),1):A3)+A1:A2),RAND())", 0.1, 13],
+      ["=ROUND(SUM(IF(RAND()<0.5,LET(x,A1,x),A2):A3),{1;2})", 9, 4],
+      ["=IF(RAND()<0.5,ROWS(IF(RAND()<0.5,LET(x,A1:A3,x),1))+A1:A2,0)", 4, 5],
+      ["=IF(RAND()<0.5,SUM((LET(x,A1:A3,x),A2),RAND())+A1:A2,0)", "#VALUE!", 3],
+    ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawnAnswer(String(formula), CYCLE), { answer, draws }, String(formula)));
   });
 });

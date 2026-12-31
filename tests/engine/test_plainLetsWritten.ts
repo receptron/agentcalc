@@ -45,6 +45,15 @@ describe("withPlainLetsWritten", () => {
       "MYLET(x,A1,x)",
       "LET(x,XFE1,x)",
       '"LET(x,A1,x)"',
+      "(1)LET(x,A1,x)",
+      "1%LET(x,A1,x)",
+      "{1}LET(x,A1,x)",
+      "1 LET(x,A1,x)",
+      '"a" LET(x,A1,x)',
+      "LET(x,A1,x):A3",
+      "A3:LET(x,A1,x)",
+      "LET(x,A1,x) A2",
+      "LET(x,A1,x)%",
     ].forEach((text) => assert.equal(withPlainLetsWritten(text, takes), text, text));
   });
 
