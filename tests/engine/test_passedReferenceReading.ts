@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { directlyPassed, type PassingReader } from "../../src/engine/passedReference.ts";
-import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
+import { isPlainCell, isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
 import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
@@ -16,6 +16,8 @@ import { A1_B2, GRID, ROWS } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { takesChoiceArguments } from "../../src/engine/answeredReferences.ts";
 import { wholeCall } from "../../src/engine/heldDecisions.ts";
+import { stripOuterParens } from "../../src/engine/outerParens.ts";
+import { isWrittenValue } from "../../src/engine/writtenValue.ts";
 
 const baseSeed = Number(process.env["PASSED_REFERENCE_SEED"] ?? Date.now() % 1_000_000);
 const takes = (): boolean => true;
@@ -65,35 +67,64 @@ function recordingReader(answer: CellValue = 0): { reader: PassingReader; evalua
   return { reader, evaluated };
 }
 
-const PICKS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
 const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
+const IF_ARGUMENTS = [2, 3];
+// What the recording reader answers: 0 decides every IF false, 1 true.
+const ANSWERS = [0, 1];
 
-/** Each argument of the pick `text` is, and of every pick among them; none for any other text. */
-function pickArguments(text: string): string[] {
+/** Whether `arg` may stand in a pick read ahead (passedReference.ts): a plain cell, perhaps bracketed, a written value,
+ *  a value by its grammar, or such a pick. */
+const pickable = (arg: string): boolean => isPlainCell(stripOuterParens(arg)) || isWrittenValue(arg) || answersValue(arg) || ifArguments(arg) !== null;
+
+/** The arguments of `text` as an IF of two or three pickable arguments, or null; IF is the only pick generated. */
+function ifArguments(text: string): string[] | null {
   const parts = wholeCall(text);
-  return parts === null || !PICKS.has(parts.name) ? [] : parts.args.flatMap((arg) => [arg.trim(), ...pickArguments(arg)]);
+  return parts?.name === "IF" && IF_ARGUMENTS.includes(parts.args.length) && parts.args.every(pickable) ? parts.args : null;
 }
 
-/** Whether reading `call` may evaluate `text`. A pick's argument is permitted whether or not it decides or is picked:
- *  which it is depends on values, and the pick suite (test_passedReferencePick.ts) pins the order. */
-function mayEvaluate(call: string, text: string): boolean {
-  if (isPlainReference(text) || plainLetReference(text, takes) !== null || text.includes("RAND") || answersValue(text)) return true;
+/** What reading `text` as a pick evaluates where every text answers `answer`: its condition, then what reading the side
+ *  it picks evaluates; a plain cell, its brackets aside; any other text itself. */
+function pickReads(text: string, answer: CellValue): string[] {
+  const cell = stripOuterParens(text).trim();
+  if (isPlainCell(cell)) return [cell];
+  const args = answersValue(text) ? null : ifArguments(text);
+  if (args === null) return [text.trim()];
+  const [condition = "", ...sides] = args;
+  const picked = sides[answer === 0 ? 1 : 0];
+  return [condition.trim(), ...(picked === undefined ? [] : pickReads(picked, answer))];
+}
+
+/** What a drawing pick first argument of `call` may evaluate: only for a catcher of two arguments whose second is one
+ *  plain cell and whose first draws, as passedReference.ts reads one ahead; else nothing. */
+function drawnPickReads(call: string, answer: CellValue): string[] {
   const parts = wholeCall(call);
-  return parts !== null && CATCHERS.has(parts.name) && pickArguments(parts.args[0] ?? "").includes(text.trim());
+  const [first = "", second = ""] = parts?.args ?? [];
+  if (parts === null || !CATCHERS.has(parts.name) || parts.args.length !== 2 || !isPlainCell(second)) return [];
+  return !isPlainReference(first) && first.includes("RAND") ? pickReads(first, answer) : [];
+}
+
+/** Whether reading `call`, every text answering `answer`, may evaluate `text`. */
+function mayEvaluate(call: string, text: string, answer: CellValue): boolean {
+  if (isPlainReference(text) || plainLetReference(text, takes) !== null || text.includes("RAND") || answersValue(text)) return true;
+  return drawnPickReads(call, answer).includes(text.trim());
 }
 
 /** The texts reading `call` evaluates, in order, each answering `answer`. */
-function evaluatedBy(call: string, answer: CellValue = 0): string[] {
+function evaluatedBy(call: string, answer: CellValue): string[] {
   const { reader, evaluated } = recordingReader(answer);
   directlyPassed(call, reader);
   return evaluated;
 }
 
 describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})`, () => {
-  it("is only plain references, a LET whose values are all plain references, a catcher's first argument that draws or answers a value, and a drawing pick's arguments there", () => {
+  it("is only plain references, a LET whose values are all plain references, a catcher's first argument that draws or answers a value, and what a drawing pick there decides and picks", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: SAMPLES }, () => generatedCall(random, CALL_DEPTH)).forEach((call) =>
-      evaluatedBy(call).forEach((text) => assert.ok(mayEvaluate(call, text), `seed ${baseSeed}: ${call} evaluates ${text}`)),
+      ANSWERS.forEach((answer) =>
+        evaluatedBy(call, answer).forEach((text) =>
+          assert.ok(mayEvaluate(call, text, answer), `seed ${baseSeed}: ${call} answering ${answer} evaluates ${text}`),
+        ),
+      ),
     );
   });
 
@@ -110,15 +141,24 @@ describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})
     cases.forEach(([call, ...reads]) =>
       reads.forEach((expected, answer) => {
         assert.deepEqual(evaluatedBy(call, answer), expected, `${call} answering ${answer}`);
-        expected.forEach((text) => assert.ok(mayEvaluate(call, text), `${call} may evaluate ${text}`));
+        expected.forEach((text) => assert.ok(mayEvaluate(call, text, answer), `${call} may evaluate ${text}`));
       }),
     );
   });
 
-  it("permits a pick's argument only inside a catcher's first argument", () => {
-    assert.equal(mayEvaluate("IFNA(B2,IF(7,RAND()))", "7"), false);
-    assert.equal(mayEvaluate("IF(IF(7,RAND()),B2)", "7"), false);
-    assert.equal(mayEvaluate("IFNA(SUM(IF(7,RAND())),B2)", "7"), false);
+  it("permits a pick's condition and the side it picks only in a catcher's drawing first argument", () => {
+    const refused: readonly (readonly [string, number])[] = [
+      ["IFNA(B2,IF(7,RAND()))", 0],
+      ["IF(IF(7,RAND()),B2)", 0],
+      ["IFNA(SUM(IF(7,RAND())),B2)", 0],
+      ["IFNA(IF(7,RAND()),B2:C3)", 0],
+      ["IFNA(IF(7,A11),F8)", 0],
+      ["IFERROR(IF(RAND(),7,Sheet2!A1),B2)", 0],
+      ["IFERROR(IF(RAND(),Sheet2!A1,7),B2)", 1],
+      ["IFNA(IF(RAND(),A11:B2,7),B2)", 1],
+    ];
+    refused.forEach(([call, answer]) => assert.equal(mayEvaluate(call, "7", answer), false, `${call} answering ${answer}`));
+    assert.equal(mayEvaluate("IFERROR(IF(RAND(),7,Sheet2!A1),B2)", "7", 1), true);
   });
 });
 

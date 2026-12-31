@@ -26,13 +26,19 @@ The engine is unchanged.
 
 ## What the suite now asserts
 
-An evaluated text is permitted as before, or when it is an argument of the pick a catcher's first argument is, or of a
-pick among those arguments at any depth. Which argument decides and which is picked depends on values, so an argument
-that neither decides nor is picked is permitted too; `test_passedReferencePick.ts` pins the order of reads.
+An evaluated text is permitted as before, or when reading a drawing pick reads it, only where passedReference.ts reads
+one ahead: in a catcher of two arguments whose second is one plain cell and whose first draws. There an IF of two or
+three pickable arguments (a plain cell, perhaps bracketed, a written value, a value by its grammar, or such an IF)
+permits its condition, then what the side it picks permits, the side chosen by what the recording reader answers. The
+generated check runs with the reader answering 0 and then 1, so both sides are reached. IF is the only pick the
+generator draws; a pick of another name is not permitted, so the check fails closed on one.
+
+A first version permitted every argument of every pick in the first; Codex round 1 showed it admitted reads the engine
+never makes (an unpicked written side), so it was narrowed to the side picked.
 
 ## Tests (`tests/engine/test_passedReferenceReading.ts`)
 
 - The seed's call pinned, with the other shapes the same rule refused on other seeds (a bracketed cell, a nested
   pick, a pick choosing a pick): the exact reads where every text answers 0, then 1.
-- A pick's argument is permitted only inside a catcher's first argument: not in its second, not under an IF outside
-  a catcher, not inside another call in the first.
+- Refused: a pick's argument in a catcher's second argument, under an IF outside a catcher, inside another call in the
+  first, beside a range fallback, in a first that does not draw, and an unpicked side.
