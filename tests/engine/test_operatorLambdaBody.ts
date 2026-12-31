@@ -14,7 +14,7 @@ const LONG_BODY_TERMS = 20000;
 // A body, the LAMBDA's parameters and the arguments its call writes.
 type Call = readonly [string, readonly string[], readonly string[]];
 
-const LITERAL_ARGUMENTS = ["5", "-5", " - 2 ", "+-3", '"t"', '"a\\"b"', "TRUE", "1.5E3"];
+const LITERAL_ARGUMENTS = ["5", "-5", " - 2 ", "+-3", '"t"', '"a\\"b"', "TRUE", "1.5E3", ".5", "1."];
 const OTHER_ARGUMENTS = [
   "A1",
   "(A1,B1)",
@@ -52,6 +52,7 @@ const PARAMETER_BODIES: readonly (readonly [string, readonly string[]])[] = [
   ["rc<2", ["rc"]],
   ["rc>2", ["rc"]],
   ["rc/2", ["rc"]],
+  ["rc+.5", ["rc"]],
   ["rc<>1", ["rc"]],
   ["rc=rc", ["rc"]],
   ["rc+TRUE", ["rc"]],
@@ -158,6 +159,7 @@ describe("literalArgumentsAsked", () => {
         return text.split(",");
       };
       const asked = literalArgumentsAsked(String(list), split);
+      assert.equal(reads.count, 0, "nothing is read until it is asked");
       assert.deepEqual([asked(), asked(), asked()], [expected, expected, expected], String(list));
       assert.equal(reads.count, 1, String(list));
     });
