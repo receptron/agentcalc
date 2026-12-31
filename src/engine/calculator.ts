@@ -46,6 +46,7 @@ import { CELL_FORM } from "./textForm";
 import { withIntersectionsResolved } from "./implicitIntersection";
 import { withIntersectionsWritten } from "./referenceIntersections";
 import { mayReadGroupedRangeEndsAgain, withGroupedRangeEndsRead } from "./groupedRangeEnds";
+import { READERS } from "./plainDecision";
 import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
 import { withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
@@ -356,7 +357,8 @@ function openSheet(
    *  (groupedRangeEnds.ts), names and tables writing nothing. */
   const cellReadAsExcel = (formulaText: string, source: string, resolved: string): string => {
     const firstRead = readAsExcel(resolved);
-    const permitted = resolved === source && mayReadGroupedRangeEndsAgain(formulaText, (name) => functionRegistry.hasFunction(name));
+    const permitted =
+      resolved === source && mayReadGroupedRangeEndsAgain(formulaText, { isFunctionName: (name) => functionRegistry.hasFunction(name), readers: READERS });
     return permitted ? withGroupedRangeEndsRead(firstRead, readAsExcel) : firstRead;
   };
 

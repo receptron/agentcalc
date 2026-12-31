@@ -3,12 +3,12 @@
  * writes the intersection as its overlap (`(A2:A3):A4`) only after the passes that unbracket a range end and bound a
  * range chain have run, so the overlap never extends the range. Reading the written form again lets it, as Excel
  * reads the group: a reference the `:` extends (`A2:A4`). Permitted only for a cell formula, as written in the sheet,
- * made of A1-style cells, written numbers, `$`, brackets, commas, `:` and spaces, each other word a function's name
- * touching its bracket, with no whole row or column, holding such a group whose inside is an intersection of
- * references (operands spaced apart, no comma, no call) and no such group inside another (the read does not unbracket
- * a range end standing inside a group beside `:`); and only where no read writes an error and a third read changes
- * nothing, else the first read stands.
- * Pure: whether a name is a function's is injected.
+ * made of A1-style cells, written numbers, `$`, brackets, commas, `:` and spaces, calling only the plain readers
+ * (`SUM`, `ROWS` and the like) each name touching its bracket, with no whole row or column and no call beside `:`,
+ * holding such a group whose inside is an intersection of references (operands spaced apart, no comma, no call) and no
+ * such group inside another (the read unbrackets no range end inside a call or a group beside `:`); and only
+ * where no read writes an error and a third read changes nothing, else the first read stands.
+ * Pure: whether a name is a function's, and which functions are the plain readers, are injected.
  */
 
 import { isGridCellWord, writesWholeLine } from "./excelGrid";
@@ -20,6 +20,7 @@ const NUMBER = /^\d+$/;
 const OPENS_AFTER_RANGE = /:\s*\($/;
 const RANGE_AFTER = /^\s*:/;
 const NAME_BEFORE = /[\w$]$/;
+const NAMED_AFTER_RANGE = /:\s*[\w$]+$/;
 const OPENS_CALL = /^\(/;
 const INTERSECTION_SPACE = " ";
 const UNION_OR_CALL = /,|[\w$]\(/;
@@ -28,27 +29,44 @@ const SPACES_PARTING_NOTHING = /\s*:\s*|(?<=\()\s+|\s+(?=\))/g;
 // A read wrote an error (`#NULL!` of a missed overlap, `#REF!`, an off-grid `#NAME?`): the first read stands.
 const ERROR_MARK = "#";
 
-type IsFunctionName = (name: string) => boolean;
+/** Whether a name is a function's, and the plain readers a permitted formula may call. */
+export interface PermittedFunctions {
+  isFunctionName: (name: string) => boolean;
+  readers: ReadonlySet<string>;
+}
 
-/** Each pair of brackets in `body` that only groups (no name right before its `(`) and stands beside `:`, by its `(`
- *  and `)`, inner pairs first. */
-export function groupsBesideRange(body: string): [number, number][] {
+/** A pair of brackets standing beside `:`, by its `(` and `)`; `call` where a name stands right before its `(`. */
+interface PairBesideRange {
+  open: number;
+  close: number;
+  call: boolean;
+}
+
+/** Each pair of brackets in `body` standing beside `:` (a call's name after `:`, or its `)` before one), inner first. */
+function pairsBesideRange(body: string): PairBesideRange[] {
   const opened: number[] = [];
-  return [...body].flatMap((char, at): [number, number][] => {
+  return [...body].flatMap((char, at): PairBesideRange[] => {
     if (char === "(") opened.push(at);
     if (char !== ")") return [];
     const open = opened.pop() ?? 0;
-    const groups = !NAME_BEFORE.test(body.slice(0, open));
-    return groups && (OPENS_AFTER_RANGE.test(body.slice(0, open + 1)) || RANGE_AFTER.test(body.slice(at + 1))) ? [[open, at]] : [];
+    const before = body.slice(0, open);
+    const call = NAME_BEFORE.test(before);
+    const afterRange = call ? NAMED_AFTER_RANGE.test(before) : OPENS_AFTER_RANGE.test(body.slice(0, open + 1));
+    return afterRange || RANGE_AFTER.test(body.slice(at + 1)) ? [{ open, close: at, call }] : [];
   });
 }
 
-/** Whether the word written at `at` of `body` is permitted: a function's name touching its bracket, or else a written
- *  number or an A1-style cell no function is named as. */
-function isPermittedWord(body: string, word: string, at: number, isFunctionName: IsFunctionName): boolean {
+/** Each pair of brackets in `body` that only groups (no name right before its `(`) and stands beside `:`, by its `(`
+ *  and `)`, inner pairs first. */
+export const groupsBesideRange = (body: string): [number, number][] =>
+  pairsBesideRange(body).flatMap(({ open, close, call }): [number, number][] => (call ? [] : [[open, close]]));
+
+/** Whether the word written at `at` of `body` is permitted: a plain reader's name touching its bracket, or else a
+ *  written number or an A1-style cell no function is named as. */
+function isPermittedWord(body: string, word: string, at: number, functions: PermittedFunctions): boolean {
   const name = word.toUpperCase();
-  if (OPENS_CALL.test(body.slice(at + word.length))) return isFunctionName(name);
-  return NUMBER.test(word) || (isGridCellWord(word) && !isFunctionName(name));
+  if (OPENS_CALL.test(body.slice(at + word.length))) return functions.readers.has(name);
+  return NUMBER.test(word) || (isGridCellWord(word) && !functions.isFunctionName(name));
 }
 
 /** Whether the inside of a group is an intersection of references alone: operands spaced apart, no union and no call. */
@@ -63,12 +81,14 @@ const nestsRangeEnds = (pairs: readonly [number, number][]): boolean =>
 
 /** Whether the cell formula `written`, as written in the sheet, permits reading its grouped range ends again, as the
  *  header says. */
-export function mayReadGroupedRangeEndsAgain(written: string, isFunctionName: IsFunctionName): boolean {
+export function mayReadGroupedRangeEndsAgain(written: string, functions: PermittedFunctions): boolean {
   const body = written.replace(FORMULA_MARK, "");
   if (!PERMITTED_CHARACTERS.test(body) || writesWholeLine(body)) return false;
+  const besideRange = pairsBesideRange(body);
   const pairs = groupsBesideRange(body);
-  if (nestsRangeEnds(pairs) || !pairs.some(([open, close]) => isGroupedIntersection(body.slice(open + 1, close)))) return false;
-  return [...body.matchAll(WORD)].every((match) => isPermittedWord(body, match[0], match.index, isFunctionName));
+  if (besideRange.some(({ call }) => call) || nestsRangeEnds(pairs)) return false;
+  if (!pairs.some(([open, close]) => isGroupedIntersection(body.slice(open + 1, close)))) return false;
+  return [...body.matchAll(WORD)].every((match) => isPermittedWord(body, match[0], match.index, functions));
 }
 
 /** `firstRead` read again by `readAgain`, so each grouped overlap beside `:` extends its range; the first read where a

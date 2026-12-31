@@ -1,7 +1,7 @@
 // Which cell formulas permit reading a grouped intersection beside `:` again (groupedRangeEnds.ts): written only of
-// letters, digits, `$`, brackets, commas, `:` and spaces, every word a function's name touching its bracket, a number
-// or an A1-style cell, no whole row or column, holding a grouping bracket beside `:` around an intersection with no
-// union or call and no such bracket inside another; the first read is kept where a read writes an error or a third
+// letters, digits, `$`, brackets, commas, `:` and spaces, every word a plain reader's name touching its bracket, a
+// number or an A1-style cell, no whole row or column and no call beside `:`, holding a grouping bracket beside `:`
+// around an intersection with no union or call and no such bracket inside another; the first read is kept where a read writes an error or a third
 // read would change it again.
 
 import assert from "node:assert/strict";
@@ -9,8 +9,9 @@ import { describe, it } from "node:test";
 import { groupsBesideRange, mayReadGroupedRangeEndsAgain, withGroupedRangeEndsRead } from "../../src/engine/groupedRangeEnds.ts";
 
 const FUNCTIONS = new Set(["SUM", "ROWS", "INDEX", "LET", "LOG10", "IF"]);
-const isFunctionName = (name: string): boolean => FUNCTIONS.has(name.toUpperCase());
-const permits = (formula: string): boolean => mayReadGroupedRangeEndsAgain(formula, isFunctionName);
+const READERS = new Set(["SUM", "ROWS", "COLUMNS", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"]);
+const isFunctionName = (name: string): boolean => FUNCTIONS.has(name.toUpperCase()) || READERS.has(name.toUpperCase());
+const permits = (formula: string): boolean => mayReadGroupedRangeEndsAgain(formula, { isFunctionName, readers: READERS });
 
 describe("mayReadGroupedRangeEndsAgain: what it permits", () => {
   it("permits a grouped intersection beside `:` among cells, numbers and calls touching their brackets", () => {
@@ -24,8 +25,8 @@ describe("mayReadGroupedRangeEndsAgain: what it permits", () => {
       "=SUM(($A$2:$A$5 A1:B3):A4)",
       "=sum((a2:a5 a1:b3):a4)",
       "=SUM((A1:B3 (A2:A5)):A4)",
-      "=INDEX((A2:A5 A1:B3):A4,2)",
-      "=SUM((A2:A5 A1:B3):A4,(A1,A2),LOG10(A1))",
+      "=SUM((A2:A5 A1:B3):A4,(A1,A2),MAX(A1),COUNTA(A1:A2),PRODUCT(1,2))",
+      "=AVERAGE((A2:A5 A1:B3):A4,MIN(A1 A1:B2),COUNT(A1))",
       "=(A2:A5 A1:B3):A4",
       "=ROWS((A2 : A5 A1:B3):A4)",
       "=ROWS(( A2:A5  A1:B3 ):A4)",
@@ -36,6 +37,20 @@ describe("mayReadGroupedRangeEndsAgain: what it permits", () => {
     ["=SUM((A2:A5 A1:B3):(B4 B1:B5),(A1):A2)", "=SUM((A1:B3 (A2:A5 A1:A4)):A4)", "=SUM((A1:B3 A2:A5):A4,(A1 A1:B2):A2)"].forEach((formula) =>
       assert.equal(permits(formula), true, formula),
     );
+  });
+
+  it("refuses a call other than a plain reader, and any call beside `:`", () => {
+    [
+      "=INDEX((A2:A5 A1:B3):A4,2)",
+      "=SUM((A2:A5 A1:B3):A4,LOG10(A1))",
+      "=CHOOSE(ROWS((A2:A5 A1:B3):A4),1,2,3)",
+      "=IF(1,ROWS((A2:A5 A1:B3):A4))",
+      "=SUM(A1:INDEX(A1:A6,ROWS((A2:A5 A1:B3):A4)))",
+      "=SUM(A1:A3 (A2:A5 A1:B3):A4:SUM(A5))",
+      "=SUM(SUM(A1):(A2:A5 A1:B3))",
+      "=SUM(SUM(A1) :(A2:A5 A1:B3))",
+      "=SUM((A2:A5 A1:B3):A4,A1: SUM(A2))",
+    ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });
 
   it("refuses a grouped range end standing inside another group beside `:`", () => {

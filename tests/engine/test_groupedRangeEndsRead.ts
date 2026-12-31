@@ -59,16 +59,11 @@ describe("a grouped intersection ending a range", () => {
       ["=SUM((A2:A5 A1:B3):A4:A5)", "=SUM(A2:A5)", 14],
       ["=SUM((A2:A5 A1:B3):A4,1)", "=SUM(A2:A4,1)", 10],
       ["=SUM((A2:A5 A1:B3):A4,(A1,A2))", "=SUM(A2:A4,(A1,A2))", 12],
-      ["=SUM(INDEX((A2:A5 A1:B3):A4,2))", "=SUM(INDEX(A2:A4,2))", 3],
+      ["=SUM(A1:A3 (A2:A5 A1:B3):A4)", "=SUM(A2:A3)", 5],
+      ["=SUM((A2:A5 A1:B3):A4,MAX(A1:A2))", "=SUM(A2:A4,MAX(A1:A2))", 11],
       ["=(A2:A5 A1:B3):A4", "=A2:A4", 2],
       ["=ROWS((A2 : A5 A1:B3):A4)", "=ROWS(A2:A4)", 3],
     ]);
-  });
-
-  it("decides a choice by the range it extends, drawing only where that choice is drawn", () => {
-    assert.deepEqual(decided("=CHOOSE(ROWS((A2:A5 A1:B3):A4),1,2,RAND())"), { answer: HALF, draws: 1 });
-    assert.deepEqual(decided("=CHOOSE(ROWS((A2:A5 A1:B3):A4),1,2,RAND(),5)"), { answer: HALF, draws: 1 });
-    assert.deepEqual(decided("=CHOOSE(COLUMNS((A2:B5 B1:C3):A4),1,RAND())"), { answer: HALF, draws: 1 });
   });
 });
 
@@ -83,8 +78,22 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
       ["=SUM((A:A 2:2):A4)", "#VALUE!"],
       ["=ROWS((2:5 1:3):A4)", 2],
       ["=SUM((A2:A5 A1:B3):A4,1:2)", 333],
+      ["=ROWS((A2:A5\nA1:B3):A4)", 2],
     ];
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
+  });
+
+  it("reads as before beside a call other than a plain reader, or a call beside `:`", () => {
+    const asBefore: readonly (readonly [string, CellValue])[] = [
+      ["=SUM(A1:INDEX((A2:A5 A1:B3):A4,3))", "#REF!"],
+      ["=SUM(A1:A3 (A2:A5 A1:B3):A4:IF(1,A5,A6))", "#N/A"],
+      ["=SUM(A1:A3 (A2:A5 A1:B3):INDEX(A1:A5,4))", "#N/A"],
+      ["=SUM(IF(1,A4,A5):(A2:A5 A1:B3) A1:A3)", "#N/A"],
+    ];
+    asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
+    const mixed = "=CHOOSE(SUM(A1:INDEX(A1:A6,ROWS((A2:A5 A1:B3):A4)),ROWS((A2:A5 A1:B3):A4)),1,2,3,4,5,RAND(),7,8,9)";
+    assert.deepEqual(decided(mixed), { answer: 5, draws: 0 });
+    assert.deepEqual(decided("=CHOOSE(ROWS((A2:A5 A1:B3):A4),1,2,RAND())"), { answer: 2, draws: 0 });
   });
 
   it("reads as before where a grouped range end stands inside another group beside `:`", () => {
@@ -100,7 +109,7 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
   it("reads as before where a read wrote an error, a missed overlap in a branch never taken included", () => {
     assert.equal(answer("=SUM((A1:A2 C1:C2):A4)"), "#NULL!");
     assert.equal(answer("=SUM((A2:A5 A1:B3):A4,ROWS(A1 B1))"), "#NULL!");
-    assert.equal(answer("=IF(1,ROWS((A2:A5 A1:B3):A4),ROWS(A1 B1))"), 2);
+    assert.equal(answer("=SUM((A2:A5 A1:B3):A4,COUNTA(A1 B1))"), 1);
   });
 });
 

@@ -22,8 +22,12 @@ formula, as written in the sheet, with names and tables writing nothing into it 
 - written only of letters, digits, `$`, brackets, commas, `:` and spaces: no operator, text, sheet, array, `@`, `#`
   or line break;
 - with no whole row or column anywhere (`1:2`, `A:B`, checked on the text, as `endIntersections.ts` does);
-- every word a function's name touching its bracket, a written number, or an A1-style cell no function is named as (so
-  a `LET` name, a logical, a defined name, an R1C1 cell and a spaced call refuse);
+- every call one of the plain readers (`SUM`, `ROWS`, `COLUMNS`, `COUNT`, `COUNTA`, `AVERAGE`, `MIN`, `MAX`, `PRODUCT`,
+  `plainDecision.ts` `READERS`, injected) with its name touching its bracket, and no call beside `:`: the read does not
+  unbracket a grouped range end inside a call that is a range operand (`A1:INDEX(…,ROWS((…):A4))`), and a choosing call
+  in the chain is resolved later against the written formula, which vetoes the intersection beside it;
+- every other word a written number or an A1-style cell no function is named as (so a `LET` name, a logical, a defined
+  name, an R1C1 cell and a spaced call refuse);
 - holding a bracket that only groups, beside `:`, whose inside is an intersection of references: operands parted by a
   space (a space beside `:` or inside the bracket's padding parts nothing), no comma and no call;
 - with no such bracket beside `:` inside another (`((A2:A5 A1:B3):A4 A1:A5):A6`): the read does not unbracket a range
@@ -44,12 +48,14 @@ The permit `mayWriteEndIntersections` was compared old against new over generate
 
 - `tests/engine/test_groupedRangeEnds.ts`: the permit in both directions, the pairs found, and the error guard.
 - `tests/engine/test_groupedRangeEndsRead.ts`: the issue's formulas, siblings (the group as the first end, both ends
-  grouped, redundant brackets, an outer intersection), a choice decided by the range drawing as it should, formulas the
-  permit refuses reading as before (whole rows, nested range ends, an error in a branch never taken), and generated
+  grouped, redundant brackets, an outer intersection, a reader beside), formulas the permit refuses reading as before
+  (whole rows, a line break, nested range ends, a call beside `:` or other than a reader, with its draws, an error
+  written by the first read), and generated
   formulas answering as the reader over the area they read, computed by the test.
 
 ## Left out
 
 A grouped intersection of whole rows or columns (`(A:A 2:2):A4`, `(2:5 1:3):A4`) or beside one anywhere, a
-sheet-qualified one, a union or call inside the group, a grouped range end inside another group beside `:`, and a
+sheet-qualified one, a union or call inside the group, any call but a plain reader (`INDEX`, `IF`, `CHOOSE`) and any
+call beside `:`, a grouped range end inside another group beside `:`, and a
 formula where a read writes an error read as before.
