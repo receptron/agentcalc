@@ -5,40 +5,13 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import { readAheadTableIn, type RangePlaceRead } from "../../src/engine/computedRangeReads.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
-
-// A1:A3 hold 1, 2, 3 and A4 is blank; B1:B4 hold 10, 20, 30, 40.
-const STORED_ROWS = [
-  [{ v: 1 }, { v: 10 }],
-  [{ v: 2 }, { v: 20 }],
-  [{ v: 3 }, { v: 30 }],
-  [{ v: null }, { v: 40 }],
-];
-
-/** What each formula answers, one per row below the stored rows of sheet S. */
-function answersOnS(formulas: readonly string[]): CellValue[] {
-  const data = [...STORED_ROWS, ...formulas.map((formula) => [{ v: formula }])];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
-}
-
-/** What `run` answers and how many times `name` is called while it runs. */
-function withCalls<T>(name: string, run: () => T): { answer: T; calls: number } {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    return { answer: run(), calls: calls.length };
-  } finally {
-    functionRegistry.register(definition);
-  }
-}
+import { withCountedCalls } from "./countedCalls.ts";
+import { answersOnLookupRows } from "./lookupRows.ts";
 
 /** What `formula` answers on S and how many times `name` is called while it is calculated. */
-const answerAndCalls = (name: string, formula: string) => withCalls(name, () => answersOnS([formula])[0] ?? null);
+const answerAndCalls = (name: string, formula: string) => withCountedCalls(name, () => answersOnLookupRows([formula])[0] ?? null);
 
 // What main answers where the lookup array is written again as the return array: each place calculates its own.
 const DUPLICATE_ON_MAIN = { answer: "#N/A", calls: 3 };
@@ -78,7 +51,7 @@ const OTHER_SHEET = { name: "Other", data: [[{ v: null }], [{ v: 7 }]] };
 function drawnAnswer(formula: string, script: readonly number[]): { answer: CellValue; draws: number; calls: number } {
   const data = DRAWING_ROWS.map((row, at) => [...row, at === 0 ? formula : null].map((v) => ({ v })));
   const sheet = () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }, OTHER_SHEET])[0]?.data[0]?.[3] ?? null;
-  const { answer, calls } = withCalls("DSUM", () => withScriptedDraws(script, sheet));
+  const { answer, calls } = withCountedCalls("DSUM", () => withScriptedDraws(script, sheet));
   return { ...answer, calls };
 }
 
@@ -104,11 +77,11 @@ describe("a drawing Database call as the lookup array", () => {
 
 describe("a one-value lookup array the evaluator keeps", () => {
   it("returns a kept one-value return array as before beside text spelling it", () => {
-    assert.deepEqual(answersOnS(['=XLOOKUP(1,A1,LEFT("ab"),LEFT("cd"))', '=XLOOKUP(1,A1,SUM(B1),"SUM(B1)")']), ["a", "#N/A"]);
+    assert.deepEqual(answersOnLookupRows(['=XLOOKUP(1,A1,LEFT("ab"),LEFT("cd"))', '=XLOOKUP(1,A1,SUM(B1),"SUM(B1)")']), ["a", "#N/A"]);
   });
 
   it("answers as before", () => {
-    assert.deepEqual(answersOnS(["=XMATCH(10,SUM(B1))", "=XLOOKUP(2,A2+0,B1,99)", "=XMATCH(3,3)", "=XMATCH(4,A4+0)"]), [1, 10, 1, "#N/A"]);
+    assert.deepEqual(answersOnLookupRows(["=XMATCH(10,SUM(B1))", "=XLOOKUP(2,A2+0,B1,99)", "=XMATCH(3,3)", "=XMATCH(4,A4+0)"]), [1, 10, 1, "#N/A"]);
   });
 });
 

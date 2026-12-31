@@ -3,30 +3,15 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const ROWS: StoredCellValue[][] = [[1], [2], [3]];
 
 /** How many times MAX's handler runs while `formula` is calculated below `ROWS`, and its answer. */
 function maxCallsWhile(formula: string): { calls: number; answer: CellValue } {
-  const definition = functionRegistry.get("MAX");
-  assert.ok(definition);
-  const calls = { count: 0 };
-  functionRegistry.register({
-    ...definition,
-    handler: (args, context) => {
-      calls.count += 1;
-      return definition.handler(args, context);
-    },
-  });
-  try {
-    const answer = valueBelow(ROWS, formula);
-    return { calls: calls.count, answer };
-  } finally {
-    functionRegistry.register(definition);
-  }
+  return withCountedCalls("MAX", () => valueBelow(ROWS, formula));
 }
 
 // Each reader, what it answers for a pick inside and outside the range, and how often a failing pick's row is calculated:

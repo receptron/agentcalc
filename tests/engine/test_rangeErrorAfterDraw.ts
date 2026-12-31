@@ -3,9 +3,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 4 }]] };
 // A criterion matches a stored number cut to these places (the engine matches the draw so cut, not the draw itself).
@@ -14,15 +14,8 @@ const COMPARED_SCALE = 1e15;
 /** What `formula` (no `=`) answers alone in the formula sheet's first cell beside `sheet`, and how many times RAND was
  *  called. */
 function measuredOn(sheet: typeof STORED, formula: string): [CellValue, number] {
-  const rand = functionRegistry.get("RAND");
-  assert.ok(rand !== undefined);
-  const calls: number[] = [];
-  functionRegistry.register({ ...rand, handler: (args, context) => (calls.push(1), rand.handler(args, context)) });
-  try {
-    return [valuesOn([sheet], [`=${formula}`])[0] ?? null, calls.length];
-  } finally {
-    functionRegistry.register(rand);
-  }
+  const counted = withCountedCalls("RAND", () => valuesOn([sheet], [`=${formula}`])[0] ?? null);
+  return [counted.answer, counted.calls];
 }
 
 const measured = (formula: string): [CellValue, number] => measuredOn(STORED, formula);

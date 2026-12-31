@@ -6,15 +6,14 @@ import assert from "node:assert/strict";
 import { answer, engineValues } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { withCountedCalls } from "./countedCalls.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6];
 
 /** What `formula` (no `=`) answers on passedReferenceSheet, RAND answering SCRIPT, and the draws that one run took. */
-const measured = (formula: string): [unknown, number] => {
-  const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [answered, draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 /** `formula` with its draw replaced by a call answering the script's first value. */
 const drawless = (formula: string): string => formula.replaceAll("RAND()", "ABS(0.3)");
@@ -354,15 +353,8 @@ describe("a LET whose value calls a sampler", () => {
 
 /** What `formula` (no `=`) answers, and how many times the function `name` was called. */
 function counted(name: string, formula: string): [unknown, number] {
-  const called = functionRegistry.get(name);
-  assert.ok(called !== undefined);
-  const calls: number[] = [];
-  functionRegistry.register({ ...called, handler: (args, context) => (calls.push(1), called.handler(args, context)) });
-  try {
-    return [answer(`=${formula}`), calls.length];
-  } finally {
-    functionRegistry.register(called);
-  }
+  const counted = withCountedCalls(name, () => answer(`=${formula}`));
+  return [counted.answer, counted.calls];
 }
 
 /** What `formula` (no `=`) answers while `name` answers `script` in turn, and how many times it was called. */

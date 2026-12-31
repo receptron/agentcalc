@@ -7,14 +7,12 @@ import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
-import { GRID, ROWS, answer } from "./passedReferenceSheet.ts";
+import { GRID, ROWS } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
-const measured = (formula: string): [unknown, number] => {
-  const { answer: value, draws } = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [value, draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 // Dest3 names a cell of Sheet2, Here3 one of S, the formula's own sheet.
 const NAMES = [

@@ -7,15 +7,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { drawnCatcherParts } from "../../src/engine/drawnCatcher.ts";
 import { functionRegistry, isFunctionValueName } from "../../src/engine/registry.ts";
-import { answer } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
+import { SCRIPT, measured } from "./scriptedAnswers.ts";
 
-const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
-const measured = (formula: string, script: readonly number[] = SCRIPT): [unknown, number] => {
-  const { answer: value, draws } = withScriptedDraws(script, () => answer(`=${formula}`));
-  return [value, draws];
-};
 const READER = { isBuiltIn: (name: string) => functionRegistry.isBuiltIn(name), isFunctionName: isFunctionValueName };
 
 describe("the issue's formula", () => {

@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 /** x in A, an outcome in B, a second x in C; the formula in D1. */
 const ROWS: readonly (readonly number[])[] = [
@@ -25,22 +25,7 @@ function answer(formula: string): CellValue {
 
 /** How many times `counted`'s handler runs while `formula` is calculated in D1. */
 function calls(counted: string, formula: string): number {
-  const definition = functionRegistry.get(counted);
-  assert.ok(definition);
-  const made = { count: 0 };
-  functionRegistry.register({
-    ...definition,
-    handler: (args, context) => {
-      made.count += 1;
-      return definition.handler(args, context);
-    },
-  });
-  try {
-    answer(formula);
-    return made.count;
-  } finally {
-    functionRegistry.register(definition);
-  }
+  return withCountedCalls(counted, () => answer(formula)).calls;
 }
 
 describe("each argument calculated once", () => {

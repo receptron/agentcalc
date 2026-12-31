@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 // A1:A2 hold 1 and 2, B1:B2 the answers 10 and 20.
 const STORED_ROWS = [
@@ -17,18 +17,10 @@ type StoredRows = { v: number | string }[][];
 
 /** What `formula` answers below `rows`, and how many times the functions `counted` are called while it is calculated. */
 function calculatedCounting(formula: string, counted: readonly string[], rows: StoredRows): { answer: CellValue; calls: number } {
-  const definitions = counted.map((name) => functionRegistry.get(name));
-  const calls: number[] = [];
-  definitions.forEach((definition) => {
-    assert.ok(definition);
-    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  });
-  try {
+  return withCountedCalls(counted, () => {
     const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...rows, [{ v: formula }]] }]);
-    return { answer: sheet?.data[rows.length]?.[0] ?? null, calls: calls.length };
-  } finally {
-    definitions.forEach((definition) => definition && functionRegistry.register(definition));
-  }
+    return sheet?.data[rows.length]?.[0] ?? null;
+  });
 }
 
 /** What `formula` answers below the stored rows, and how many times SPARKLINE is called while it is calculated. */

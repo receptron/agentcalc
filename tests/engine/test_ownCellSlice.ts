@@ -5,8 +5,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import { isOwnCellSlice, writesOwnCellSlice, type SliceReading } from "../../src/engine/ownCellSlice.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 // A1:A5 hold 2, 5, 7, 11, 13; the formula sits in C1 of sheet S, beside a sheet T.
 const VALUES = [2, 5, 7, 11, 13];
@@ -23,17 +23,8 @@ function answerOf(formula: string, iterate = false): CellValue {
 
 /** What `formula` answers and how many times RAND and RANDBETWEEN are called while it is calculated. */
 function drawnAnswer(formula: string, iterate = false): { answer: CellValue; draws: number } {
-  const definitions = DRAWS.map((name) => functionRegistry.get(name));
-  const calls: number[] = [];
-  definitions.forEach((definition) => {
-    assert.ok(definition);
-    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  });
-  try {
-    return { answer: answerOf(formula, iterate), draws: calls.length };
-  } finally {
-    definitions.forEach((definition) => definition && functionRegistry.register(definition));
-  }
+  const { answer, calls } = withCountedCalls(DRAWS, () => answerOf(formula, iterate));
+  return { answer, draws: calls };
 }
 
 // Own-cell slices: each source holds C1.

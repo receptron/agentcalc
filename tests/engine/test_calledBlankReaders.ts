@@ -5,9 +5,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type CellValue, type SheetData, type StoredCellValue } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import { reachesOwnCell, slicesWrittenRange } from "../../src/engine/ownCellReach.ts";
 import { valuesOn } from "./formulaAnswers.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const STORED = [5, 0, 7, 9];
 
@@ -111,20 +111,13 @@ describe("a slice the call is handed as its reference", () => {
   });
 
   it("calculates a count once, however deep counts nest", () => {
-    const max = functionRegistry.get("MAX");
-    assert.ok(max);
-    const calls = { count: 0 };
-    functionRegistry.register({ ...max, handler: (args, context) => ((calls.count += 1), max.handler(args, context)) });
     const nested = (range: string, depth: number): string => (depth === 0 ? "1" : `MAX(TAKE(${range},${nested(range, depth - 1)}))`);
     const callsIn =
       (range: string, rows: StoredCellValue[][]) =>
-      (depth: number): number => ((calls.count = 0), answersOf([...rows, [`=${nested(range, depth)}`]]), calls.count);
-    try {
-      assert.deepEqual(NESTING_DEPTHS.map(callsIn("A1:A2", [[1], [2]])), NESTING_DEPTHS);
-      assert.deepEqual(NESTING_DEPTHS.map(callsIn("A1:A5", [[1], [2], [3], [4]])), NESTING_DEPTHS);
-    } finally {
-      functionRegistry.register(max);
-    }
+      (depth: number): number =>
+        withCountedCalls("MAX", () => answersOf([...rows, [`=${nested(range, depth)}`]])).calls;
+    assert.deepEqual(NESTING_DEPTHS.map(callsIn("A1:A2", [[1], [2]])), NESTING_DEPTHS);
+    assert.deepEqual(NESTING_DEPTHS.map(callsIn("A1:A5", [[1], [2], [3], [4]])), NESTING_DEPTHS);
   });
 
   it("is left to the function where it reads the place only when it needs it", () => {

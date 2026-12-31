@@ -5,17 +5,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
-import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-
-const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
-const measured = (formula: string, script: readonly number[] = SCRIPT): [CellValue, number] => {
-  const { answer: value, draws } = withScriptedDraws(script, () => answer(`=${formula}`));
-  return [value, draws];
-};
+import { assertFormulaAsOracle, measured } from "./scriptedAnswers.ts";
 
 const LOOKUP = "A1:A2,A1:A2";
 const TRAILING = '&"|"&RAND()';
@@ -102,7 +93,6 @@ const WRAPPERS = ["@", '@&"x"', "ISREF(@)", "ISBLANK(@)", "ROW(@)", "ROWS(@)", "
 const GENERATED_FORMULAS = 40;
 const SCRIPT_LENGTH = 6;
 const baseSeed = Number(process.env["XLOOKUP_SELECTOR_SEED"] ?? Date.now() % 1_000_000);
-const ERROR_ANSWERS: readonly unknown[] = SPREADSHEET_ERRORS;
 const MISSED = "MISSED";
 
 /** A drawn value written as the literal it reads as. */
@@ -138,15 +128,6 @@ function selectorFirst(wrap: (call: string) => string, lookup: Lookup, displacem
   return `IF(LEN(${drawn.map((part) => `(${part})`).join('&"|"&')})>=0,${wrap(written(lookup, key, modes, value))})`;
 }
 
-/** `formula` answers as `oracle` and draws as often; where the answer is an error, which may stop a later draw, no more. */
-function assertSelectorFirst(formula: string, oracle: string, script: readonly number[]): void {
-  const [[value, draws], [expected, expectedDraws]] = [measured(formula, script), measured(oracle, script)];
-  const message = `seed ${baseSeed}: ${formula}`;
-  assert.deepEqual(value, expected, message);
-  if (ERROR_ANSWERS.includes(expected)) assert.ok(draws <= expectedDraws, message);
-  else assert.equal(draws, expectedDraws, message);
-}
-
 /** Generated match and search modes, a search mode written only after a match mode. */
 function generatedModes(random: () => number): string[] {
   const [match, search] = [pick(random, MATCH_MODES), pick(random, SEARCH_MODES)];
@@ -165,7 +146,7 @@ describe(`a lookup draws its selectors first, then the fallback a miss reads (se
       const trailing = wrapper.startsWith("ROW(") ? "" : pick(random, ["", TRAILING]);
       const script = Array.from({ length: SCRIPT_LENGTH }, () => random());
       const wrap = (call: string): string => `${wrapper.replace("@", call)}${trailing}`;
-      assertSelectorFirst(wrap(written(lookup, lookup.key, lookup.modes, displacement)), selectorFirst(wrap, lookup, displacement, script), script);
+      assertFormulaAsOracle(wrap(written(lookup, lookup.key, lookup.modes, displacement)), selectorFirst(wrap, lookup, displacement, script), script, baseSeed);
     });
   });
 });

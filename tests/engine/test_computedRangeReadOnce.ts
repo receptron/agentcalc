@@ -7,6 +7,7 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { rangeArgumentPlaces } from "../../src/engine/rangeArguments.ts";
 import { formulaValue, shownChart, spilledBeside } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 describe("computed lookup tables", () => {
   [
@@ -20,22 +21,7 @@ describe("computed lookup tables", () => {
       const formula = `=${lookup}(${before}${table}${after})`;
       it(`calculates ${table} once in ${formula}`, () => {
         const counted = table.replace(/^\(/, "").split("(")[0] ?? "";
-        const definition = functionRegistry.get(counted);
-        assert.ok(definition);
-        const calls: string[] = [];
-        functionRegistry.register({
-          ...definition,
-          handler: (args, context) => {
-            calls.push(counted);
-            return definition.handler(args, context);
-          },
-        });
-        try {
-          formulaValue(formula);
-          assert.deepEqual(calls, [counted]);
-        } finally {
-          functionRegistry.register(definition);
-        }
+        assert.equal(withCountedCalls(counted, () => formulaValue(formula)).calls, 1);
       });
     }),
   );
@@ -210,16 +196,7 @@ describe("a computed range that passes a function by name", () => {
   });
 
   it("keeps a value whose quoted text only looks like a call", () => {
-    const definition = functionRegistry.get("CONCAT");
-    assert.ok(definition);
-    const calls: string[] = [];
-    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push("CONCAT"), definition.handler(args, context)) });
-    try {
-      formulaValue('=ROWS(CONCAT("SPARKLINE(","x"))');
-      assert.deepEqual(calls, ["CONCAT"]);
-    } finally {
-      functionRegistry.register(definition);
-    }
+    assert.equal(withCountedCalls("CONCAT", () => formulaValue('=ROWS(CONCAT("SPARKLINE(","x"))')).calls, 1);
   });
 });
 

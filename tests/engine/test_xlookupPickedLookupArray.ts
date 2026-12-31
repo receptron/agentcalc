@@ -4,8 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
+import { withCountedCalls } from "./countedCalls.ts";
+import { answersBelowOnS } from "./lookupRows.ts";
 
 // A1:A4 hold 1, "x", #N/A and a blank; B1:B4 the answers.
 const STORED_ROWS = [
@@ -17,23 +17,12 @@ const STORED_ROWS = [
 
 /** What each formula answers, one per row below the stored rows of sheet S, so a bare reference names S's cells. */
 function answersOnS(formulas: readonly string[]): CellValue[] {
-  const data = [...STORED_ROWS, ...formulas.map((formula) => [{ v: formula }])];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
+  return answersBelowOnS(STORED_ROWS, formulas);
 }
 
 /** How many times `name` is called while `formula` is calculated on S. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    answersOnS([formula]);
-  } finally {
-    functionRegistry.register(definition);
-  }
-  return calls.length;
+  return withCountedCalls(name, () => answersOnS([formula])).calls;
 }
 
 // Wrappers naming A1 that also write, or may build, a reference on a sheet the workbook does not have.

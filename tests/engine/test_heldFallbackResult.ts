@@ -4,17 +4,11 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer, spilledAnswer } from "./passedReferenceSheet.ts";
+import { spilledAnswer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
-import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-
-const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
-const measured = (formula: string, script: readonly number[] = SCRIPT): [CellValue, number] => {
-  const { answer: value, draws } = withScriptedDraws(script, () => answer(`=${formula}`));
-  return [value, draws];
-};
+import { SCRIPT, assertMeasuredAsOracle, measured } from "./scriptedAnswers.ts";
 
 const LOOKUP = "A1:A2,A1:A2";
 const TRAILING = '&"|"&RAND()';
@@ -92,7 +86,6 @@ const COMPUTED_SHARE = 0.5;
 const GENERATED_FORMULAS = 40;
 const SCRIPT_LENGTH = 6;
 const baseSeed = Number(process.env["HELD_RESULT_SEED"] ?? Date.now() % 1_000_000);
-const ERROR_ANSWERS: readonly unknown[] = SPREADSHEET_ERRORS;
 const DRAW = "RAND()";
 
 /** A generated calculated fallback: an aggregate over references and ranges, or a one-cell reference computed with a number. */
@@ -140,11 +133,7 @@ describe(`a calculated fallback is calculated only where its call reads it (seed
       const script = Array.from({ length: SCRIPT_LENGTH }, () => random());
       const wrap = (call: string): string => `${wrapper.replace("@", call)}${trailing}`;
       const formula = wrap(generated.call(fallback));
-      const [[value, draws], [expected, expectedDraws]] = [measured(formula, script), readOnlyOnMiss(wrap, generated, fallback, script)];
-      const message = `seed ${baseSeed}: ${formula}`;
-      assert.deepEqual(value, expected, message);
-      if (ERROR_ANSWERS.includes(expected)) assert.ok(draws <= expectedDraws, message);
-      else assert.equal(draws, expectedDraws, message);
+      assertMeasuredAsOracle(measured(formula, script), readOnlyOnMiss(wrap, generated, fallback, script), `seed ${baseSeed}: ${formula}`);
     });
   });
 });

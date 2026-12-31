@@ -4,22 +4,19 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { randomCallsMade } from "../../src/engine/randomCalls.ts";
 import { isDrawnTable } from "../../src/engine/drawnTable.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
 
 /** What `formula` (no `=`) answers on passedReferenceSheet, RAND answering SCRIPT, and the draws that one run took. */
-const measured = (formula: string): [unknown, number] => {
-  const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [answered, draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 /** Each drawn table (a text that calls a draw and can answer no reference), and what SUMIF and XLOOKUP answer and draw
  *  with it before a later #REF!. */

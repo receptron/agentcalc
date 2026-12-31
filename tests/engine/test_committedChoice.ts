@@ -3,21 +3,17 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
 import { committedChoice, type ChoiceReading } from "../../src/engine/committedChoice.ts";
 import { NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
 import "../../src/engine/index.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 
 /** RAND's answers in turn: a first draw of 0.3 decides `RAND()<0.5` TRUE, a second of 0.8 FALSE. */
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
 
 /** What `formula` (no `=`) answers with RAND scripted, and the draws it takes. */
-const measured = (formula: string): [unknown, number] => {
-  const run = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [run.answer, run.draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 describe("a choice decided by a draw, read by a function inspecting one value", () => {
   it("keeps the blank cell it picks, from one draw, as LET binding the decider", () => {

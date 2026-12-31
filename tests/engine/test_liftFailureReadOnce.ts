@@ -27,18 +27,12 @@ import {
 } from "../../src/engine/readAheadValues.ts";
 import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
 import { liftDrawHolding } from "../../src/engine/liftDrawReading.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 /** How many times the handler of `name` runs while `formula` is calculated, and what the formula answers. */
 function handlerRuns(name: string, formula: string): { answer: unknown; runs: number } {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition, name);
-  const runs = { count: 0 };
-  functionRegistry.register({ ...definition, handler: (args, context) => ((runs.count += 1), definition.handler(args, context)) });
-  try {
-    return { answer: answer(formula), runs: runs.count };
-  } finally {
-    functionRegistry.register(definition);
-  }
+  const counted = withCountedCalls(name, () => answer(formula));
+  return { answer: counted.answer, runs: counted.calls };
 }
 
 const nested = (depth: number, name: string, inner: string): string => Array.from({ length: depth }).reduce<string>((text) => `${name}(${text})`, inner);

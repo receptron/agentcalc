@@ -4,16 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
-import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
-
-const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
-const measured = (formula: string, script: readonly number[] = SCRIPT): [unknown, number] => {
-  const { answer: value, draws } = withScriptedDraws(script, () => answer(`=${formula}`));
-  return [value, draws];
-};
+import { SCRIPT, assertFormulaAsOracle, measured } from "./scriptedAnswers.ts";
 
 const OFFSET_FALLBACK = "OFFSET(A1,@,0)";
 const filter = (bound: string, displacement: string, fallback = OFFSET_FALLBACK): string =>
@@ -129,18 +121,6 @@ function writtenOrder(wrapper: string, parts: readonly Part[], trailing: string)
   return read.length === 0 ? body : `LET(${read.join(",")},${body})`;
 }
 
-const ERROR_ANSWERS: readonly unknown[] = SPREADSHEET_ERRORS;
-
-/** `formula` answers as `oracle` and draws as often; where the answer is an error, which stops an operator before it
- *  draws its later operands while the oracle drew every fallback first, it draws no more. */
-function assertWrittenOrder(formula: string, oracle: string, script: readonly number[]): void {
-  const [[value, draws], [expected, expectedDraws]] = [measured(formula, script), measured(oracle, script)];
-  const message = `seed ${baseSeed}: ${formula}`;
-  assert.deepEqual(value, expected, message);
-  if (ERROR_ANSWERS.includes(expected)) assert.ok(draws <= expectedDraws, message);
-  else assert.equal(draws, expectedDraws, message);
-}
-
 describe(`fallbacks FILTER reads draw in the order written, those it does not read draw nothing (seed ${baseSeed})`, () => {
   it("over generated wrappers, fallbacks and scripts", () => {
     const random = seededRandom(baseSeed);
@@ -155,7 +135,7 @@ describe(`fallbacks FILTER reads draw in the order written, those it does not re
       const trailing = parts.every(({ fallback }) => fallback === OFFSET_FALLBACK) ? pick(random, ["", TRAILING]) : "";
       const script = Array.from({ length: SCRIPT.length }, () => random());
       const formula = `${filled(wrapper, parts, ({ displacement }) => displacement)}${trailing}`;
-      assertWrittenOrder(formula, writtenOrder(wrapper, parts, trailing), script);
+      assertFormulaAsOracle(formula, writtenOrder(wrapper, parts, trailing), script, baseSeed);
     });
   });
 });
