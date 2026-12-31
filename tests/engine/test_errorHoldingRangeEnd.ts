@@ -81,7 +81,24 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     );
     const twoErrors: StoredCellValue[][] = [["=1/0"], [2], ["=1/0"], [4]];
     assert.deepEqual(valueBelow(twoErrors, "=ROWS(LET(x,A2,LET (y,A1,A3)):A4)"), valueBelow(twoErrors, "=LET(x,A2,LET (y,A1,A3))"));
-    ["=ROWS(LET(x,IFNA(B3,A1),x):A5)", "=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)"].forEach((formula) => assert.equal(shownBelow(formula), "#DIV/0!", formula));
+    // A decision written with its name spaced from its bracket, or given a count it does not take, fails by its writing.
+    ["=ROWS(LET(x,IF (TRUE,B3,A1),x):A5)", "=ROWS(LET(x,IF(TRUE,B3,A1,A2),x):A5)", "=ROWS(LET(x,IFS(TRUE,B3,FALSE),x):A5)"].forEach((formula) =>
+      assert.notEqual(shownBelow(formula), 3, formula),
+    );
+    assert.equal(shownBelow("=ROWS(LET(x,IF(TRUE,B3,A1),x):A5,1)"), shownBelow("=ROWS(B3:A5,1)"));
+  });
+
+  it("answers a LET deciding a well-written call as the cell it decides, though that cell holds an error (#984)", () => {
+    [
+      ["=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(LET(x,IFNA(B3,A1),x):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(A1:LET(x,IF(TRUE,B3,A1),x))", "=ROWS(A1:B3)"],
+      ["=COUNT(LET(x,CHOOSE(2,A1,B3),x):A5)", "=COUNT(B3:A5)"],
+      ["=ROWS(LET(x,IFS(FALSE,A1,TRUE,B3),y,x,y):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(LET(x,SWITCH(2,1,A1,B3),x):A5)", "=ROWS(B3:A5)"],
+      ["=SUM(LET(x,IF(TRUE,B3,A1),x):A5)", "=SUM(B3:A5)"],
+    ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
+    assert.equal(shownBelow("=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)"), 3);
   });
 
   it("still reads the error where the range's cells are read", () => {
@@ -177,10 +194,14 @@ const PERMITTED_READERS = ["ROWS(A1:#)", "ROWS(#:A1)", "COLUMNS(#:F1)", "COUNT(B
 const READERS = [...PERMITTED_READERS, "COUNTBLANK(#:A12)", "ISREF(#:A1)"];
 const SAMPLES = 120;
 
-/** A call that passes `target`, as Excel reads it, written in one of the permitted forms. */
-function passing(target: string, random: Random): string {
+/** A call that passes `target`, as Excel reads it, written in one of the permitted forms; a LET deciding a call only
+ *  beside a reader that permits writing its names in place (`decides`). */
+function passing(target: string, random: Random, decides: boolean): string {
+  const decoy = pick(random, DECOYS);
   const forms = [`LET(x,${target},x)`, `LET(x,${pick(random, NO_ERRORS)},y,${target},y)`, `IFERROR(${pick(random, CAUGHT_CELLS)},${target})`];
-  if (!NOT_AVAILABLE.includes(target)) forms.push(`IFNA(${target},${pick(random, DECOYS)})`);
+  if (decides) forms.push(`LET(x,IF(TRUE,${target},${decoy}),x)`, `LET(x,CHOOSE(2,${decoy},${target}),x)`, `LET(x,IFS(FALSE,${decoy},TRUE,${target}),x)`);
+  if (!NOT_AVAILABLE.includes(target)) forms.push(`IFNA(${target},${decoy})`);
+  if (decides && !NOT_AVAILABLE.includes(target)) forms.push(`LET(x,IFNA(${target},${decoy}),x)`);
   if (NO_ERRORS.includes(target))
     forms.push(`IFERROR(${target},${pick(random, DECOYS)})`, `IFERROR(${pick(random, CAUGHT_CALCULATIONS)},${target})`, `IFNA(NA(),${target})`);
   return pick(random, forms);
@@ -193,7 +214,7 @@ describe(`a generated call passing a cell beside the range operator, the cell ho
     const pairs = Array.from({ length: SAMPLES }, (): [string, string] => {
       const target = pick(random, targets);
       const reader = pick(random, NO_ERRORS.includes(target) ? READERS : PERMITTED_READERS);
-      return [reader.replace("#", passing(target, random)), reader.replace("#", target)];
+      return [reader.replace("#", passing(target, random, PERMITTED_READERS.includes(reader))), reader.replace("#", target)];
     });
     const values = engineValues([...new Set(pairs.flat())]);
     pairs.forEach(([through, direct]) => assert.deepEqual(values.get(through), values.get(direct), `seed ${baseSeed}: ${through}`));

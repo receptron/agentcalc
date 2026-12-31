@@ -57,6 +57,7 @@ function recordingReader(): { reader: PassingReader; evaluated: string[] } {
     liftsOverTable: () => false,
     holdsWrittenValues: () => true,
     passesErrors: false,
+    passesDecidedErrors: false,
     passesPlainLetsUnread: false,
   };
   return { reader, evaluated };

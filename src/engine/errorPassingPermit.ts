@@ -4,6 +4,11 @@
 import { callsBack, rangeOperatorsBesideCalls, writesDrawingName, writesOnlyPlainNames } from "./chosenRangeChainReaders";
 import { CHAIN_NAMES } from "./chainNames";
 import { writesWholeReference } from "./wholeReferences";
+import { callsTakeTheirCounts } from "./plainDecision";
+import { blankedLiterals } from "./percentOperator";
+
+// A name spaced from its bracket, which the evaluator reads as no call though a choice's reading takes it for one.
+const SPACED_BRACKET = /[\w.]\s+\(/;
 
 /** Whether `around`, the cell's formula with the call written as one cell, permits passing a reference holding an
  *  error: null where the range is not the whole formula or a whole argument of a plain reader held by no other call
@@ -21,3 +26,10 @@ export const passesErrorsAround = (around: string | null, cellFormula: string): 
   !writesDrawingName(around) &&
   !callsBack(around) &&
   writesOnlyPlainNames(around, CHAIN_NAMES);
+
+/** Whether a LET deciding a call beside `:`, `call` as the cell's formula writes it, may pass the cell it is decided to
+ *  answer though that cell holds an error (passedReference.ts `passesDecidedErrors`), where `passesErrorsAround` holds:
+ *  it writes no name spaced from its bracket and gives every call a count it takes, so neither the LET nor a call in it
+ *  fails by its writing with an error the decided cell's equal error would hide. */
+export const writesCallsAsTaken = (call: string, takesArguments: (name: string, count: number) => boolean): boolean =>
+  call !== "" && !SPACED_BRACKET.test(blankedLiterals(call)) && callsTakeTheirCounts(call, takesArguments);

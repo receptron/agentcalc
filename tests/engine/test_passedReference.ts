@@ -73,6 +73,7 @@ const STUB_READER: PassingReader = {
   // C3:C4 and E8:E9 hold only written values; B2:C3 holds a formula.
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
   passesErrors: true,
+  passesDecidedErrors: true,
   passesPlainLetsUnread: false,
 };
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
@@ -228,7 +229,7 @@ describe("directlyPassed with a calculated first argument", () => {
 });
 
 describe("directlyPassed where the cell's formula does not permit passing an error", () => {
-  const strict = { ...STUB_READER, passesErrors: false };
+  const strict = { ...STUB_READER, passesErrors: false, passesDecidedErrors: false };
 
   it("passes a plain first cell, its fallback or a plain LET only where its cells hold no error, as before", () => {
     const read: string[] = [];
