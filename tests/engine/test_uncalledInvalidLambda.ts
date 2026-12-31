@@ -120,8 +120,8 @@ describe("a LET written in place with a choice binding a LAMBDA with an invalid 
 describe("an uncalled LAMBDA with an invalid parameter", () => {
   it("is #CALC! for a parameter written as a cell, optional or not, however it is reached", () => {
     ["rc", "[rc]", "I1", "[I1]", "ı1", "[ı1]", "x,[rc]"].forEach((params) =>
-      [`=LAMBDA(${params},1)`, `=ROWS(IF(TRUE,LAMBDA(${params},1),1))`, `=IF(TRUE,LAMBDA(${params},1),1)`, `=ROWS(LAMBDA(${params},1))`].forEach(
-        (formula) => assert.equal(drawn(formula).answer, CALC, formula),
+      [`=LAMBDA(${params},1)`, `=ROWS(IF(TRUE,LAMBDA(${params},1),1))`, `=IF(TRUE,LAMBDA(${params},1),1)`, `=ROWS(LAMBDA(${params},1))`].forEach((formula) =>
+        assert.equal(drawn(formula).answer, CALC, formula),
       ),
     );
   });
