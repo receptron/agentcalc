@@ -120,7 +120,8 @@ const SETTLED_SHAPE = 1;
 
 /** Whether A's spread in x is under `HELD_SPACINGS` doubles' spacings while its logit spread is too narrow to place (`PLACED_SPACINGS`). */
 const isUnheld = (a: BetaShape): boolean => spreadOf(a) > 0 && placedSpacingsInX(a) < HELD_SPACINGS && placedSpacings(a) < PLACED_SPACINGS;
-const hasSettledTail = (b: BetaShape): boolean => Math.min(b.alpha, b.beta) >= SETTLED_SHAPE;
+/** The only B the bracket reads: both shapes finite and at least `SETTLED_SHAPE`. */
+const hasSettledTail = ({ alpha, beta }: BetaShape): boolean => [alpha, beta].every((shape) => Number.isFinite(shape) && shape >= SETTLED_SHAPE);
 
 /** A's logit centre ln(α/β) and the size its rounding scales with: through the ratio where that is a normal double, so
  *  comparable shapes keep their centre to ε·(1 + |centre|), else from ln α − ln β, which carries ε·(|ln α| + |ln β|). */
@@ -139,12 +140,16 @@ function outerLogits(a: BetaShape): [number, number] {
 }
 
 /** P(pB > pA) for an unheld A, from `tail`, P(pB > x): it falls with x, so its values at A's outer logits bracket the
- *  answer. Their mean where they are so ordered and agree to the quadrature's relative tolerance; else NaN, as no point
- *  can place A. */
+ *  answer. Their mean where `agree` accepts them; else NaN, as no point can place A. */
 export function bracketedUpperTail(a: BetaShape, tail: (point: UnitPoint) => number): number {
-  const [upper, lower] = outerLogits(a).map((t) => tail(pointAtLogit(t)));
-  const ordered = upper !== undefined && lower !== undefined && 0 <= lower && lower <= upper && upper <= 1;
-  return ordered && upper - lower <= RELATIVE_TOLERANCE * upper ? (upper + lower) / 2 : Number.NaN;
+  const [upper = Number.NaN, lower = Number.NaN] = outerLogits(a).map((t) => tail(pointAtLogit(t)));
+  return agree(lower, upper) ? (upper + lower) / 2 : Number.NaN;
+}
+
+/** The only ends accepted: ordered within [0, 1], and equal or both normal with a relative gap within the tolerance. */
+function agree(lower: number, upper: number): boolean {
+  if (!(0 <= lower && lower <= upper && upper <= 1)) return false;
+  return lower === upper || (lower >= SMALLEST_NORMAL && (upper - lower) / upper <= RELATIVE_TOLERANCE);
 }
 
 /** Arms whose means lie within this many of their summed spreads keep the product's peak among their own breaks. */

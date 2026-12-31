@@ -17,10 +17,10 @@ value past 1 that the caller clamps to 1. In a seeded sweep of equal arms the an
 
 For P(pB > pA) only, on the large-count route, an A whose spread in x is under one spacing (`placedSpacingsInX`, a
 placement heuristic) and which is not placed over t (`isUnheld`) is no longer integrated, beside a B whose shapes are
-both at least 1 (`hasSettledTail`). P(pB > x) falls with x, so its values at A's outermost logit spreads bracket the
+both finite and at least 1 (`hasSettledTail`). P(pB > x) falls with x, so its values at A's outermost logit spreads bracket the
 answer. Those spreads are widened past the rounding of A's centre, taken through α/β where that ratio is a normal
-double, and of the points read there. Where the two values are ordered within [0, 1] and agree to the quadrature's
-relative tolerance, the answer is their mean; otherwise it is `NaN` (`#NUM!`), as the ordinary route answers for an
+double, and of the points read there. The only ends accepted (`agree`) are ordered within [0, 1] and either equal or
+both normal with a relative gap, taken by division, within the quadrature's tolerance; the answer is then their mean; otherwise it is `NaN` (`#NUM!`), as the ordinary route answers for an
 arm it cannot place.
 
 - Equal or near-equal unheld arms now answer `#NUM!` (main: 0).
@@ -31,8 +31,16 @@ arm it cannot place.
 
 - Probability only, as #1031 asks. The expected loss and the lift interval still integrate an unheld A as before.
   Their integrands are monotone too, so a bracket could serve them, but that is a separate change.
-- A B with a shape below 1 keeps the integral: the large-count route's distribution there is the series whose
-  accuracy is not established, and it does lose such tails on main as well, beside a placed A too.
+- A B with a shape below 1, or one past the largest double, keeps the integral: the large-count route's distribution
+  for a shape below 1 is the series whose accuracy is not established, and it loses such tails on main as well, beside
+  a placed A too. An all-success B with a prior β below 1 beside an unheld A so keeps main's 0 where 1 is right.
+- The bracket is conservative. Its window is A's outermost spreads, wide so that the mass it leaves out stays
+  negligible beside small answers; unheld arms whose centres lie inside it answer `#NUM!` even where they are many
+  combined spreads apart, such as `=BAYES.ABTEST(2E31,4E31,2E31,3.99999999999999E31)` (main: a clamped 1) and
+  `=BAYES.ABTEST(0,1E40,0,1.0000000000001E40,1E300,1)` (main: 0). Ends that differ but are subnormal answer `#NUM!`
+  too, as no relative gap can be read from them.
+- Where B's tail underflows at both ends, the bracket answers what the tail evaluator reads there:
+  `=BAYES.ABTEST(1E40,1E80,10000,1.43575E44,1,1)` answers 0 whose truth is the smallest subnormal, as main does.
 - The ordinary route is unchanged: it already answers `#NUM!` where it cannot place an arm.
 - Unheld arms whose logit centres lie within the rounding of each other's, though many spreads apart, answer `#NUM!`:
   no point a double reads separates them. Main answered 0 there whichever arm was the higher, as it does for every
@@ -44,8 +52,9 @@ arm it cannot place.
 
 - `tests/engine/test_bayesExtremePriors.ts`: the issue's rows, equal 1E40 and 1E300 arms and equal arms just under one
   spacing answer `#NUM!`; unheld arms far apart answer 0 and 1 either way round, comparable shapes included; a
-  subnormal bracket past the tolerance answers `#NUM!`; `bracketedUpperTail` refuses ends out of order or outside
-  [0, 1].
+  subnormal bracket past the tolerance answers `#NUM!`; `bracketedUpperTail` refuses ends out of order, outside
+  [0, 1], distinct and subnormal, or just past the tolerance, and answers the mean just within it; a B past the
+  largest double keeps main's answer.
 - `tests/tools/generate_bayes_extreme_prior_reference.py`: an unheld A at ½ beside Beta(3.5, 5.5), whose bracket ends
   differ in their last digits, against P(pB > ½) by mpmath (fixture regenerated).
 - `tests/engine/test_bayes.ts`: `1E40,2E40,1E40,2E40` leaves the "as before" pins; equal arms just past one spacing,

@@ -16,6 +16,7 @@ import {
   ORDINARY_COUNT_QUADRATURE,
   pointAtLogit,
   pointAtX,
+  RELATIVE_TOLERANCE,
   SPREADS,
   TAIL_E_FOLDS,
   type BetaQuadrature,
@@ -163,6 +164,20 @@ describe("the bracket over an unheld A", () => {
     assert.ok(Number.isNaN(bracketedUpperTail(unheld, ends(-0.5, -0.5))));
     assert.ok(Number.isNaN(bracketedUpperTail(unheld, ends(0.3, 0.2))));
     assert.equal(bracketedUpperTail(unheld, ends(0.25, 0.25)), 0.25);
+  });
+  it("answers the mean of distinct ends within the relative tolerance and NaN just past it", () => {
+    const ends = (low: number, high: number) => (point: UnitPoint) => (point.x < 1 / 2 ? low : high);
+    const within = 0.25 * (1 + RELATIVE_TOLERANCE / 2);
+    assert.equal(bracketedUpperTail(unheld, ends(within, 0.25)), (within + 0.25) / 2);
+    assert.ok(Number.isNaN(bracketedUpperTail(unheld, ends(0.25 * (1 + 2 * RELATIVE_TOLERANCE), 0.25))));
+  });
+  it("answers NaN for distinct subnormal ends, however close, and equal ones as they are", () => {
+    const ends = (low: number, high: number) => (point: UnitPoint) => (point.x < 1 / 2 ? low : high);
+    assert.ok(Number.isNaN(bracketedUpperTail(unheld, ends(1e-310 + 5e-324, 1e-310))));
+    assert.equal(bracketedUpperTail(unheld, ends(1e-310, 1e-310)), 1e-310);
+  });
+  it("keeps main's integral beside a B whose shape overflows past the largest double", () => {
+    assert.deepEqual(answers("=BAYES.ABTEST(0,1E40,1E308,1.5E308,1E308,1)"), [0]);
   });
 });
 
