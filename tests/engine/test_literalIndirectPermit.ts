@@ -121,6 +121,12 @@ const DRAWING_ELSEWHERE = [
   'LET(e,0+INDIRECT("A1"),IF(RAND()<0.5,A1,A2))',
   'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LET(g,IF(REDUCE(1,{100},RANDBETWEEN)<50,A1,A2),SUM(g:A4))+INDIRECT("A1"))',
   'LET(d,IF(RAND()<0.5,A2,A3),e,MAP({1},RAND),SUM(d:A4)+INDIRECT("A1"))',
+  'LET(f,RANDBETWEEN,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LET(g,IF(REDUCE(1,{100},f)<50,A1,A2),SUM(g:A4))+INDIRECT("A1"))',
+  'LET(MAX,REDUCE,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LET(g,IF(MAX(1,{100},RANDBETWEEN)<50,A1,A2),SUM(g:A4))+INDIRECT("A1"))',
+  'LET(NA,RAND,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+SUM(NA(),IF(NA()<0.5,A1,A2))+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LAMBDA(NA,x,SUM(NA(),IF(NA()<0.5,A1,A2)))(RAND,1)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LAMBDA(x,x)(1)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),e,randarray,SUM(d:A4)+INDIRECT("A1"))',
   'LET(d,IFERROR(1/(RAND()>0.5),A2:A3),SUM(d:A4)+INDIRECT("A1"))',
   'LET(d,IF(RAND()<0.5,LET(g,A1,g),A2),SUM(d:A4)+INDIRECT("A1"))',
   'LET(d,IFERROR(1/(RAND()>0.5),CHOOSE(1,SUM,A2)),SUM(d:A4)+INDIRECT("A1"))',
@@ -163,11 +169,14 @@ describe("letHoldsBesideLiteralIndirects", () => {
   it("refuses a formula drawing in its calculation or in more than one bound value, or beside INDIRECT", () =>
     DRAWING_ELSEWHERE.forEach((formula) => assert.equal(permits(formula), false, formula)));
 
-  it("refuses a formula deeper than the evaluator reads, and admits one within it", () => {
+  it("refuses a formula deeper than the evaluator reads before walking it, and admits one within it", () => {
     const catchers = (depth: number): string => `${"IFNA(".repeat(depth)}RAND()${",A1)".repeat(depth)}`;
     const shallow = "LET(d," + catchers(DEPTH_WITHIN) + ',SUM(d:A4)+INDIRECT("A1"))';
     const deep = "LET(d," + catchers(DEPTH_BEYOND) + ',SUM(d:A4)+INDIRECT("A1"))';
-    assert.deepEqual([permits(shallow), permits(deep)], [true, false]);
+    const walked: string[] = [];
+    const counting: PermitReader = { mayHold: () => true, isBuiltIn: (name) => walked.push(name) > 0 };
+    const deepPermits = letHoldsBesideLiteralIndirects({ source: deep, resolved: deep, written: deep }, counting);
+    assert.deepEqual([permits(shallow), deepPermits, walked], [true, false, []]);
   });
 
   it("refuses a formula with no INDIRECT, or one not literal", () =>

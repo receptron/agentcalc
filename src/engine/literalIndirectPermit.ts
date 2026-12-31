@@ -9,6 +9,7 @@ import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { isGridCellWord } from "./excelGrid";
 import { wholeCall } from "./heldDecisions";
 import { internalLiterals } from "./stringLiterals";
+import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { drawsNothing, isPlainDrawnChoice } from "./plainDrawnChoice";
 import { deepestBracket } from "./aggregateDrawnValues";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
@@ -89,6 +90,19 @@ export interface PermitReader {
   readonly isBuiltIn: (name: string) => boolean;
 }
 
+// A drawing function handed on by name, or a LAMBDA whose parameter may stand for one, draws where no text calls it.
+const DRAWING_NAME = /^(?:RAND|RANDBETWEEN|RANDARRAY)$/i;
+const LAMBDA_NAME = "LAMBDA";
+
+/** Whether `evaluatorForm` (in the evaluator's form) writes no LAMBDA and no drawing function other than called. */
+function callsEveryDraw(evaluatorForm: string): boolean {
+  const tokens = evaluatorFormTokens(evaluatorForm);
+  return tokens.every(({ kind, text }, at) => {
+    if (kind !== "word") return true;
+    return text.toUpperCase() !== LAMBDA_NAME && (!DRAWING_NAME.test(text) || isOther(tokens[at + 1], "("));
+  });
+}
+
 /** Whether the LET `evaluatorForm` is (in the evaluator's form) draws in at most one bound value, a drawn choice
  *  `isPlainDrawnChoice` admits, its other values and its calculation answering alike each time they are read; false
  *  where it is no LET call whole. The formula itself keeps the veto, so the evaluator no longer holds a decision there
@@ -103,7 +117,7 @@ function drawsInOneBinding(evaluatorForm: string, reader: PermitReader): boolean
 }
 
 /** Whether a cell's LET bindings may hold drawn decisions: its formula writes no defined name or table and is one LET
- *  call drawing in one bound value at most (`drawsInOneBinding`) within the bracket depth the evaluator reads; every INDIRECT in it is `INDIRECT("ref")` of one cell
+ *  call drawing in one bound value at most (`drawsInOneBinding`) within the bracket depth the evaluator reads, calling every draw it writes (`callsEveryDraw`); every INDIRECT in it is `INDIRECT("ref")` of one cell
  *  on its own sheet read by arithmetic (`literalCallAt`); and with each written as that reference the
  *  cell may hold decisions. */
 export function letHoldsBesideLiteralIndirects(forms: CellFormulaForms, reader: PermitReader): boolean {
@@ -113,6 +127,6 @@ export function letHoldsBesideLiteralIndirects(forms: CellFormulaForms, reader: 
   if (excelForm === null || written === null) return false;
   const evaluatorForm = internalLiterals(forms.source);
   // The depth veto first: the LET's catchers are walked one nested call at a time.
-  if (deepestBracket(blankedLiterals(evaluatorForm)) > MAX_BRACKET_DEPTH) return false;
+  if (deepestBracket(blankedLiterals(evaluatorForm)) > MAX_BRACKET_DEPTH || !callsEveryDraw(evaluatorForm)) return false;
   return drawsInOneBinding(evaluatorForm, reader) && reader.mayHold(excelForm, written);
 }

@@ -39,6 +39,9 @@ cell may not hold decisions otherwise:
   end: there the call and the reference it names read alike. This is a deliberately small shape: spaces around the
   operator, a left operand ending in `}` or `%`, and every other placement (beside `:`, a space or `@`, inside a call
   such as SUM or ISREF, bound alone) read as on main;
+- it writes no LAMBDA and no RAND, RANDBETWEEN or RANDARRAY other than called directly: a drawing function handed on
+  by name, through a LET name or a LAMBDA parameter (`LET(f,RANDBETWEEN,…REDUCE(…,f))`, `LET(NA,RAND,…NA()…)`),
+  draws where no text calls it, so "draws nothing" cannot be read from the text;
 - its brackets nest no deeper than the evaluator reads (`MAX_BRACKET_DEPTH`), checked after the linear INDIRECT
   rewrite and before the LET is walked, so a cell the permit refuses costs no walk of nested catchers;
 - with each such call written as its reference, the cell may hold decisions (`cellMayHoldDecisions`).
@@ -57,7 +60,8 @@ Round 3 found a LET name standing for a function in the drawing value and a cell
 the drawing value was narrowed to cells, logicals and built-in calls. Round 4 found draws deferred inside the
 drawing value, a one-cell range named in text and lookalike spellings of built-ins; the drawing value was narrowed to
 the fixed grammar above and the literal to one cell. Round 5 found a draw handed to a helper by name passing as
-drawing nothing, and the walk of nested catchers running before the depth veto; both were closed.
+drawing nothing, and the walk of nested catchers running before the depth veto; both were closed. Round 6
+found drawing functions passed by name through aliases; the formula now writes no LAMBDA and calls every draw.
 
 ## Left open (part of #990)
 
@@ -82,6 +86,6 @@ drawing nothing, and the walk of nested catchers running before the depth veto; 
   formulas outside the permit pinned to main's answer, and a seeded generated check.
 - `tests/engine/test_literalIndirectPermit.ts`: the permit in both directions. Dropping the LET-only scope, either LET
   gate, the whole-LET, one-drawing-value or calculation condition, any condition of the plain drawn choice grammar,
-  the arithmetic placement, handed-draw, depth, ASCII, name, one-cell literal or veto re-check condition, or the cell
+  the arithmetic placement, handed-draw, called-draw, LAMBDA, depth (including its order before the walk), ASCII, name, one-cell literal or veto re-check condition, or the cell
   scope's restore,
   each turns a test red on its own.
