@@ -18,12 +18,13 @@ the integrand spread over so wide a span reaches the subnormal range and loses d
 - `logitBreaks` takes an optional ceiling: the upper bound stops there, and the centre with it where that lies past.
 - Both quadratures' `overBetaUpperTail` integrate up to FAR_LOGIT and add the closed form wherever A's tail bound
   reaches it; the lifted retry lifts it with the integrand. The loss and the lift interval keep their bound as before.
-- Wherever the ceiling cuts A's upper bound (measured from the shapes each route measures it from), both routes'
-  P(pB > pA) break below it also at the logit spreads of the product Beta(αA + αB, βA + βB), where A's density meets
+- Wherever the ceiling cuts A's upper bound (measured from the shapes each route measures it from) and B's logit
+  centre lies below A's, both routes' P(pB > pA) break below it also at the logit spreads of the product Beta(αA + αB, βA + βB), where A's density meets
   g's tail (`belowCeilingLogits`). The breaks from A's centre need not place it, nor the large-count route's x
   breaks where both means round to 1. Its centre and spread are taken from halves where αA + αB or βA + βB
   overflows though each term does not. Breaks at B's own spreads were tried alongside and changed no answer tested.
-  Where the ceiling does not cut, the breaks are main's.
+  With B's centre at or above A's, g is near flat over A's mass and the breaks are main's, as they are where the
+  ceiling does not cut. A centre the ceiling would hide as infinite still gives no breaks, as on main.
 - A decay `(βA + βB)·FAR_LOGIT` past the largest double gives a closed form of 0, not ∞ − ∞.
 - Where ln B(αA, βA) is past −ln of the smallest normal double, A's density over t is subnormal everywhere: both logit
   integrands lift it by that factor before exponentiating and return the integral by it before adding the closed form.

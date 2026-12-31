@@ -140,7 +140,7 @@ export function logitBreaks(a: BetaShape, interior: readonly number[], placedSha
   const reach = reachLogits(extra.reach ?? []);
   const low = Math.min(centre, 0, ...reach) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
   const high = Math.min(upperTailBound(a, reach), extra.ceiling ?? Number.POSITIVE_INFINITY);
-  if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
+  if (![centre, low, high].every(Number.isFinite)) return [];
   const around = placedShapes.flatMap(aroundLogit);
   const steps = (end: number): number[] =>
     Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
@@ -213,11 +213,12 @@ const overBetaUpperTail = (a: BetaShape, b: BetaShape): number =>
 /** ln(p + q), from halves where the sum overflows though each term does not. */
 const logSum = (p: number, q: number): number => (Number.isFinite(p + q) ? Math.log(p + q) : Math.log(p / 2 + q / 2) + Math.LN2);
 
-/** Where the ceiling cuts A's upper bound, measured from `reach` as `logitBreaks` measures it, the logit spreads of the
- *  product Beta(αA + αB, βA + βB): below the ceiling the integrand follows it where A's density meets g's tail, which
- *  the breaks from A's centre need not place, nor x breaks where the means round to 1. Elsewhere none. */
+/** Where the ceiling cuts A's upper bound, measured from `reach` as `logitBreaks` measures it, and B's centre lies
+ *  below A's, the logit spreads of the product Beta(αA + αB, βA + βB): there A's mass meets g's tail, where the
+ *  integrand follows the product, which neither A's breaks nor x breaks with both means rounding to 1 need place.
+ *  With B's centre at or above A's, g is near flat over A's mass and A's breaks place the integrand. Elsewhere none. */
 export function belowCeilingLogits(a: BetaShape, b: BetaShape, reach: readonly BetaShape[] = []): number[] {
-  if (!(upperTailBound(a, reachLogits(reach)) > FAR_LOGIT)) return [];
+  if (!(logitCentreOf(b) < logitCentreOf(a)) || !(upperTailBound(a, reachLogits(reach)) > FAR_LOGIT)) return [];
   const centre = logSum(a.alpha, b.alpha) - logSum(a.beta, b.beta);
   const spread = Math.sqrt(1 / (a.alpha + b.alpha) + 1 / (a.beta + b.beta));
   return SPREADS.map((k) => centre + k * spread);

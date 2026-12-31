@@ -10,7 +10,14 @@ import { isObject } from "./referenceTableCase.ts";
 import { expectedLossOfB } from "../../src/engine/functions/ab-test-math.ts";
 import { lossBelowMean, MAX_TERMS, termsToSettle } from "../../src/engine/functions/beta-loss-series-math.ts";
 import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
-import { ORDINARY_COUNT_QUADRATURE, pointAtLogit, pointAtX, type BetaQuadrature, type UnitPoint } from "../../src/engine/functions/beta-quadrature-math.ts";
+import {
+  belowCeilingLogits,
+  ORDINARY_COUNT_QUADRATURE,
+  pointAtLogit,
+  pointAtX,
+  type BetaQuadrature,
+  type UnitPoint,
+} from "../../src/engine/functions/beta-quadrature-math.ts";
 import { LIFT_BELOW, liftedIntegral, liftFor, ZERO_LIFT } from "../../src/engine/functions/lifted-integral-math.ts";
 import { integrate } from "../../src/engine/functions/quadrature.ts";
 
@@ -99,6 +106,9 @@ describe("BAYES.ABTEST where no double can place an arm", () => {
     });
   });
 
+  // P(A < 3/4) and P(B > 3/4) bound it, each far below the smallest double.
+  it("answers 0 for 1000,1000,0,1000,0.5,1E-310's P(B > A)", () => assert.equal(answers("=BAYES.ABTEST(1000,1000,0,1000,0.5,1E-310)")[0], 0));
+
   // Only the integrated arm must be placed: the exact sum, and a B read only through its distribution, answer.
   it("answers where only an arm that is not integrated is unplaceable", () => {
     assert.ok(relativelyClose(answers("=BAYES.ABTEST(1,1,1,1,1,1E-310)")[0], 0.5, FORMULA_AGREEMENT));
@@ -108,6 +118,23 @@ describe("BAYES.ABTEST where no double can place an arm", () => {
   it("counts the failures before adding a prior that a trial would round away", () => {
     const [found] = answers("=BAYES.ABTEST(1,1,1,2,0.5,1E-20)");
     assert.ok(typeof found === "number" && found > 0, String(found));
+  });
+});
+
+describe("the product's breaks below the ceiling", () => {
+  const tinyBetaA = { alpha: 1e9, beta: 1e-97 };
+  it("places them where B's centre lies below A's and the ceiling cuts A's bound", () => {
+    assert.equal(belowCeilingLogits(tinyBetaA, { alpha: 50000, beta: 50 }).length > 0, true);
+  });
+  it("places none where B's centre is at or above A's", () => {
+    assert.deepEqual(belowCeilingLogits({ alpha: 1.7e308, beta: 2400 }, { alpha: 1.7e308, beta: 2400 }), []);
+    assert.deepEqual(belowCeilingLogits(tinyBetaA, { alpha: 1e9, beta: 1e-98 }), []);
+  });
+  it("places none where the ceiling does not cut A's bound", () => {
+    assert.deepEqual(belowCeilingLogits({ alpha: 1e9, beta: 0.5 }, { alpha: 50, beta: 50 }), []);
+  });
+  it("keeps the product's centre where its α sum overflows", () => {
+    assert.equal(belowCeilingLogits({ alpha: 1e308, beta: 1e-200 }, { alpha: 1e308, beta: 50 }).every(Number.isFinite), true);
   });
 });
 

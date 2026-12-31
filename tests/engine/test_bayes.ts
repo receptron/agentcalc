@@ -440,6 +440,10 @@ describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
   it("answers 0 where that closed form's decay passes the largest double", () => {
     assert.equal(answers("=BAYES.ABTEST(0,0,0,1.4E308,1.4E308,0.01)")[0], 0);
   });
+
+  it("answers #NUM! where A's shape overflows, though the ceiling bounds its tail", () => {
+    assert.equal(answers("=BAYES.ABTEST(1E308,1E308,0,0,1E308,0.01)")[0], "#NUM!");
+  });
 });
 
 describe("BAYES.ABTEST on each side of LARGE_COUNT trials", () => {
