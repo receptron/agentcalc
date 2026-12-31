@@ -186,6 +186,12 @@ describe("a whole line passed where the formula is not permitted", () => {
     assert.deepEqual(answers(["=COLUMNS(IFNA(A2,2:2):B2)", "=COLUMNS(IFERROR(A2,2:2):B2)"]), ["#VALUE!", "#VALUE!"]);
   });
 
+  it("is read as on main for a catcher whose first argument is calculated", () => {
+    assert.deepEqual(answers(["=ROWS(IFERROR(NA(),B:B):B3)", "=ROWS(IFNA(1/0,B:B):B3)"]), [SHEET.length + 2, "#DIV/0!"]);
+  });
+});
+
+describe("a passed whole line at the layout cap", () => {
   it("passes rows as whole lines while they lay out, and bounds past that to the data alone", () => {
     const passedRows = (last: number): ReadonlyMap<string, string> => {
       const formula = `COLUMNS(LET(x,1:${last},x):B1)`;
@@ -204,10 +210,6 @@ describe("a whole line passed where the formula is not permitted", () => {
     const last = indexToColumn(LAID_OUT_COLUMNS);
     assert.deepEqual([...passedColumns(LAID_OUT_COLUMNS)], [[`B1:${last}14`, `B1:${last}1048576`]]);
     assert.deepEqual([...passedColumns(LAID_OUT_COLUMNS + 1)], []);
-  });
-
-  it("is read as on main for a catcher whose first argument is calculated", () => {
-    assert.deepEqual(answers(["=ROWS(IFERROR(NA(),B:B):B3)", "=ROWS(IFNA(1/0,B:B):B3)"]), [SHEET.length + 2, "#DIV/0!"]);
   });
 });
 
