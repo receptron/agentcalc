@@ -6,23 +6,21 @@
  */
 
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
-import { isGridCellWord, isOnExcelGrid } from "./excelGrid";
+import { isGridCellWord } from "./excelGrid";
 import { wholeCall } from "./heldDecisions";
 import { internalLiterals } from "./stringLiterals";
-import { evaluatorFormTokens } from "./evaluatorFormTokens";
+import { isPlainDrawnChoice } from "./plainDrawnChoice";
 import { evaluatesAlike } from "./answersAlike";
 
 const NAMING_CALL = "INDIRECT";
-// A cell, or a bounded range of cells, in A1 style with no sheet: `"A1"`, `"$B$2:C3"`.
-const LITERAL_REFERENCE = /^"(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?"$/i;
+// One cell, no range: `INDIRECT("A1:A1")` reads otherwise than `A1:A1` in COUNTIF.
+const LITERAL_CELL = /^"([^"]*)"$/;
 const CALL_TOKENS = 4;
 
-/** The reference a text token names where it is a literal `LITERAL_REFERENCE` permits on Excel's grid, or null. */
+/** The cell a text token names where it is a literal of one A1 cell on Excel's grid with no sheet, or null. */
 function literalReference(token: FormulaToken | undefined): string | null {
-  const match = token?.kind === "text" ? LITERAL_REFERENCE.exec(token.text) : null;
-  if (match === null || match === undefined) return null;
-  const cells = [match[1] ?? "", ...(match[2] === undefined ? [] : [match[2]])];
-  return cells.every((cell) => isOnExcelGrid(cell)) ? cells.join(":") : null;
+  const cell = token?.kind === "text" ? LITERAL_CELL.exec(token.text)?.[1] : undefined;
+  return cell !== undefined && isGridCellWord(cell) ? cell : null;
 }
 
 // Binary arithmetic reads a reference's value alike written or named in text; beside `:`, a space, `@` or a reader of
@@ -89,22 +87,8 @@ export interface PermitReader {
   readonly isBuiltIn: (name: string) => boolean;
 }
 
-// A LAMBDA reads its body under the veto the formula keeps; a nested LET is refused already by the name it binds.
-const BINDING_CALL = /^LAMBDA$/i;
-const LOGICAL = /^(?:TRUE|FALSE)$/i;
-
-/** Whether the word at `at` among `tokens` (in the evaluator's form) may stand in a drawing value: a call of a built-in
- *  other than LAMBDA or INDIRECT, or else a cell on the grid or a logical. Any other word may name a function, or a
- *  LET name standing for one, whose choice LET binds unread (`drawnChoiceBinding` keeps the veto). */
-function standsInDrawingValue(tokens: readonly FormulaToken[], at: number, isBuiltIn: (name: string) => boolean): boolean {
-  const token = tokens[at];
-  if (token?.kind !== "word") return true;
-  if (!isOther(tokens[at + 1], "(")) return isGridCellWord(token.text) || LOGICAL.test(token.text);
-  return isBuiltIn(token.text) && !BINDING_CALL.test(token.text) && !foldsToIndirect(token);
-}
-
-/** Whether the LET `evaluatorForm` is (in the evaluator's form) draws in at most one bound value, whose every word
- *  `standsInDrawingValue` permits, its other values and its calculation answering alike each time they are read; false
+/** Whether the LET `evaluatorForm` is (in the evaluator's form) draws in at most one bound value, a drawn choice
+ *  `isPlainDrawnChoice` admits, its other values and its calculation answering alike each time they are read; false
  *  where it is no LET call whole. The formula itself keeps the veto, so the evaluator no longer holds a decision there
  *  ahead of the LET as with the reference written; a drawing value held in its own binding is held as there. */
 function drawsInOneBinding(evaluatorForm: string, reader: PermitReader): boolean {
@@ -113,13 +97,12 @@ function drawsInOneBinding(evaluatorForm: string, reader: PermitReader): boolean
   const drawing = call.args.flatMap((arg, at) => (evaluatesAlike(arg, reader.isBuiltIn) ? [] : [at]));
   const [only] = drawing;
   if (only === undefined) return true;
-  const tokens = evaluatorFormTokens(call.args[only] ?? "");
-  return drawing.length === 1 && only !== call.args.length - 1 && tokens.every((_, at) => standsInDrawingValue(tokens, at, reader.isBuiltIn));
+  return drawing.length === 1 && only !== call.args.length - 1 && isPlainDrawnChoice(call.args[only] ?? "", reader.isBuiltIn);
 }
 
 /** Whether a cell's LET bindings may hold drawn decisions: its formula writes no defined name or table and is one LET
- *  call drawing in one bound value at most (`drawsInOneBinding`); every INDIRECT in it is `INDIRECT("ref")` of a cell
- *  or bounded range on its own sheet read by arithmetic (`literalCallAt`); and with each written as that reference the
+ *  call drawing in one bound value at most (`drawsInOneBinding`); every INDIRECT in it is `INDIRECT("ref")` of one cell
+ *  on its own sheet read by arithmetic (`literalCallAt`); and with each written as that reference the
  *  cell may hold decisions. */
 export function letHoldsBesideLiteralIndirects(forms: CellFormulaForms, reader: PermitReader): boolean {
   if (forms.resolved !== forms.source || !drawsInOneBinding(internalLiterals(forms.source), reader)) return false;

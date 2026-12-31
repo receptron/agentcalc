@@ -65,13 +65,14 @@ describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
     [
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,CHOOSE(1+(RAND()>0.5),A2,A3),ROWS(d:A4)+INDIRECT("$A$1"))',
-      'LET(d,IFNA(IF(RAND()<0.5,NA(),A2),A3),ISBLANK(d)+SUM(0+INDIRECT("A1:A2")))',
+      'LET(d,IFNA(IF(RAND()<0.5,NA(),A2),A3),ISBLANK(d)+SUM(0+INDIRECT("A2")))',
       'LET(d,IFNA(IF(RAND()<0.5,NA(),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
       'LET(e,0+INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),SUM(A1:d)+e)',
       '(LET(d,IF(RAND()<0.5,A3,A1),COUNTBLANK(d)+INDIRECT("A2")))',
       'LET(d,IF(RAND()<0.5,A1,A2),TRANSPOSE(d:A4)*INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A2,LOG10),SUM(d:A4)+INDIRECT("A1"))',
-      'LET(d,IF(RAND()<0.5,A1,A2),d:A4-INDIRECT("A1:A4"))',
+      'LET(d,IFNA(IF(RAND()<0.5,#N/A,A2),A3),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A1,A2),d:A4-INDIRECT("A4"))',
       'LET(d,IF(RAND()<0.5,(A1,A2),A3),SUM(d)+INDIRECT("A1"))',
       'LET(e,1*INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),f,A1,SUM(d:A4)+e+f)',
       'LET(d,IF(RAND()<0.5,A2,A1),SUM(d:A4)+INDIRECT("A1")+LEN("\\"))',
@@ -103,6 +104,9 @@ describe("a formula outside the permit", () => {
     ['LET(e,INDIRECT("A1"):A2,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(e))', 1],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(@INDIRECT("A1")))', 1],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+SUM(INDIRECT("A1:A3") A2:A4))', 1],
+    // A one-cell range named in text, and a draw the choice defers.
+    ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+COUNTIF(0+INDIRECT("A1:A1"),1))', 1],
+    ['LET(d,IF(IF(TRUE,IFERROR(SUM(RAND(),IF(RAND()<0.5,A1,A2)),A3),1)>2,A1,A2),SUM(d:A4)+INDIRECT("A1"))', 2],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(+INDIRECT("A1")))', 1],
     ['LET(e,INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+e)', 1],
     // A nested LET or a function chosen in the drawing value.
@@ -149,11 +153,10 @@ const BINDINGS = [
   "SWITCH(RANDBETWEEN(1,2),1,A1,A2)",
   "IF(RAND()<0.5,A3,A1)",
   "IFERROR(IF(RAND()<0.5,1/0,A1),A2)",
-  "IFERROR(1/(RAND()>0.5),A2:A3)",
-  "IF(RAND()<0.5,A1:A2,A3)",
+  "IF(RAND()<0.5,A2)",
 ];
 const BODIES = ["SUM(d:A4)", "ROWS(d:A4)", "SUM(A1:d)", "ISBLANK(d)", "COUNT(d)", "ISREF(d)", "COUNTBLANK(d)", "SUM(d:A4,d)"];
-const INDIRECTS = ['0+INDIRECT("A1")', '1*INDIRECT("$A$1")', 'SUM(0+INDIRECT("A1:A2"))', '2*INDIRECT("A3")'];
+const INDIRECTS = ['0+INDIRECT("A1")', '1*INDIRECT("$A$1")', 'SUM(0+INDIRECT("A2"))', '2*INDIRECT("A3")'];
 const SHAPES: readonly ((binding: string, body: string, indirect: string) => string)[] = [
   (binding, body, indirect) => `LET(d,${binding},${body}+${indirect})`,
   (binding, body, indirect) => `LET(e,${indirect},d,${binding},${body}+e)`,

@@ -24,12 +24,16 @@ cell may not hold decisions otherwise:
 - it draws in at most one bound value; its other values and its calculation answer alike each time they are read
   (`evaluatesAlike`). The formula itself still holds INDIRECT, so the evaluator's pass over it keeps the veto and would
   no longer hold a decision in the calculation or a second value ahead of the LET as the written form does;
-- every word in the drawing value is a call of a built-in other than LAMBDA or INDIRECT, a cell on Excel's grid
-  (`A2`, `$A$2`, `LOG10`) or TRUE / FALSE. Any other bare word may be a function or a LET name standing for one
-  (`LET(f,ABS,z,IF(…,f,A1),…)`), whose choice LET binds unread, so the written form draws where this does not; a
-  piece writing INDIRECT keeps the veto, and a LAMBDA reads its body under it. A nested LET is refused by its name;
+- the drawing value is a plain drawn choice (`plainDrawnChoice.ts`): one IF, IFS, CHOOSE, SWITCH, IFERROR or IFNA
+  spelled in ASCII, whose first argument is a plain expression (cells on Excel's grid such as `A2`, `$A$2`, `LOG10`,
+  numbers, text, errors, TRUE / FALSE, arithmetic and comparison operators, brackets, and calls of RAND, RANDBETWEEN
+  and NA only) or, for IFERROR and IFNA, such a choice; every other argument is a plain expression that draws
+  nothing. A draw anywhere else in it (a branch, a later IFS condition, a nested choice in the decider) runs later
+  under the veto the formula keeps, so in another order than the written form; any other word (a LET name, a
+  function named as a value, LAMBDA, INDIRECT, a sheet, a range, a whole row or column) is refused;
 - every word folding to INDIRECT in it is `INDIRECT("ref")` spelled in ASCII, its name touching its bracket, with one
-  text literal naming a cell or a bounded range of cells in A1 style on Excel's grid, with no sheet;
+  text literal naming one cell in A1 style on Excel's grid, with no sheet. A range is refused: `INDIRECT("A1:A1")`
+  reads otherwise than `A1:A1` in COUNTIF;
 - each such call is the right operand of a binary `+`, `-`, `*` or `/` written against it, the left operand ending in
   a word, number, text, error or `)` written against the operator, and an operator, comma or `)` against the call's
   end: there the call and the reference it names read alike. This is a deliberately small shape: spaces around the
@@ -39,7 +43,7 @@ cell may not hold decisions otherwise:
 
 Where it holds, the LET binding of a catcher (`bindingAfter`) and of a choice of references (`withDecisionHeld`) read as
 in a cell that may hold decisions (`heldDecisionVeto.ts` `mayHoldLetDecisions`). A choice of unions or functions
-(`drawnChoiceBinding`) keeps the veto: widening it changed no answer the permit admits. Every other reading in the cell,
+(`drawnChoiceBinding`) keeps the veto: it binds a chosen function unread, where the written form draws. Every other reading in the cell,
 and every other cell, reads as before.
 
 Review round 1 found the first version (any whole LET) taking draws in another order where the calculation drew,
@@ -48,16 +52,18 @@ literal ends in a backslash; the rule was narrowed to one drawing value rather t
 LET or a chosen function in the drawing value, and INDIRECT calls in places where the call reads otherwise than the
 reference (`:`, a space, `@`, ISREF); the rule was narrowed to plain drawing values and calls read by arithmetic.
 Round 3 found a LET name standing for a function in the drawing value and a cell named like a function (`LOG10`);
-the drawing value was narrowed to cells, logicals and built-in calls.
+the drawing value was narrowed to cells, logicals and built-in calls. Round 4 found draws deferred inside the
+drawing value, a one-cell range named in text and lookalike spellings of built-ins; the drawing value was narrowed to
+the fixed grammar above and the literal to one cell.
 
 ## Left open (part of #990)
 
 - A LET that is not the whole formula (`=LET(d,…,SUM(d:A4))+INDIRECT("A1")`): main draws such a LET ahead of a
   drawn choice written before it, so a bound reference there would answer in another order than the written form.
-- A LET drawing in its calculation or in more than one bound value, and a drawing value writing INDIRECT, LAMBDA, a
-  nested LET, a LET name, a function named as a value, a sheet or a whole column or row.
-- A literal INDIRECT anywhere but the shape above (`SUM(INDIRECT("A1:A2"))`, `INDIRECT("A1"):A4`,
-  `ISREF(INDIRECT("A1"))`, `SUM(d:A4) + INDIRECT("A1")`, `1%+INDIRECT("A1")`).
+- A LET drawing in its calculation or in more than one bound value, and a drawing value outside the plain drawn
+  choice grammar.
+- A literal INDIRECT of a range, or anywhere but the arithmetic shape above (`SUM(INDIRECT("A1"))`,
+  `INDIRECT("A1"):A4`, `ISREF(INDIRECT("A1"))`, `SUM(d:A4) + INDIRECT("A1")`, `1%+INDIRECT("A1")`).
 - Any other INDIRECT (computed text, a cell, a sheet, `A1` style flag, a spaced name, a non-ASCII spelling) and a
   defined name.
 
@@ -70,6 +76,6 @@ the drawing value was narrowed to cells, logicals and built-in calls.
 - `tests/engine/test_letBindingBesideIndirect.ts`: the issue's rows, the forms against their written-in-place form,
   formulas outside the permit pinned to main's answer, and a seeded generated check.
 - `tests/engine/test_literalIndirectPermit.ts`: the permit in both directions. Dropping the LET-only scope, either LET
-  gate, the whole-LET, one-drawing-value, calculation, drawing-INDIRECT, LAMBDA, built-in call, bare cell, logical,
-  arithmetic placement, ASCII, Excel-literal, name, literal, grid or veto re-check condition, or the cell scope's
-  restore, each turns a test red on its own.
+  gate, the whole-LET, one-drawing-value or calculation condition, any condition of the plain drawn choice grammar,
+  the arithmetic placement, ASCII, name, one-cell literal or veto re-check condition, or the cell scope's restore,
+  each turns a test red on its own.
