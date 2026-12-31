@@ -5,7 +5,7 @@
  * cells of hidden rows (Microsoft's SUBTOTAL page).
  */
 
-import { parseRangeBounds } from "./formulaRefs";
+import { parseRangeBounds, type RangeBounds } from "./formulaRefs";
 import { asRange } from "./alignedRange";
 import { splitSheetReference } from "./sheetReference";
 import { sameSheetName } from "./sheetNames";
@@ -69,11 +69,19 @@ const cellName = (sheetPrefix: string, col: number, row: number): string => `${s
  *  (EvaluatorContext.blankPastSheet), asked of the sheet as it stands. */
 export type BlankAt = (rowWithin: number, colWithin: number) => boolean;
 
-/** What tells a reference's places past the sheet: `blankAt`, and the place (a 1-based row and a column) always asked
- *  on its own, the cell being calculated, which is never left out however its row is hidden. */
-export interface PastSheet {
+/** A reference's places past the sheet: `blankAt`, and `pastRow`, the row (counted within the reference) from which no
+ *  row holds anything as written or as calculated, each asked of the sheet as it stands. */
+export interface PlacesPastSheet {
   blankAt: BlankAt;
+  pastRow: () => number;
+}
+
+/** What tells a reference's places past the sheet; the place (a 1-based row and a column) always asked on its own, the
+ *  cell being calculated, which is never left out however its row is hidden; and the last row (1-based) of the run of
+ *  rows hidden as the row of a cell named is. */
+export interface PastSheet extends PlacesPastSheet {
   apart: { row: number; col: number } | null;
+  hidingRunEnd: (cellRef: string) => number;
 }
 
 /** Columns `first` to `last` of a row, asked once, at `first`. */
@@ -114,31 +122,87 @@ function rowSpans(row: number, startRow: number, startCol: number, endCol: numbe
   return [...inside, ...around.filter(({ first, last }) => first <= last)];
 }
 
-/** The runs of kept cells along one row, as ranges. */
-function rowRuns(sheetPrefix: string, row: number, spans: Span[], isSkipped: (ref: string) => boolean): string[] {
-  const skipped = spans.map((span) => cellName(sheetPrefix, span.first, row)).map(isSkipped);
+/** The runs of kept cells along a part's rows, as ranges: a whole part's rows all cut as its first row is. */
+function partRuns(sheetPrefix: string, part: Part, spans: Span[], isSkipped: (ref: string) => boolean): string[] {
+  const skipped = spans.map((span) => cellName(sheetPrefix, span.first, part.first)).map(isSkipped);
   const runs: Span[][] = [];
   spans.forEach((span, index) => {
     if (skipped[index] === true) return runs.push([]);
     const last = runs.at(-1);
     return last === undefined ? runs.push([span]) : last.push(span);
   });
-  return runs.filter((run) => run.length > 0).map((run) => `${cellName(sheetPrefix, run[0]?.first ?? 0, row)}:${indexToColumn(run.at(-1)?.last ?? 0)}${row}`);
+  const named = (run: Span[]): string => `${cellName(sheetPrefix, run[0]?.first ?? 0, part.first)}:${indexToColumn(run.at(-1)?.last ?? 0)}${part.last}`;
+  return runs.filter((run) => run.length > 0).map(named);
+}
+
+/** Rows `first` to `last` of a reference: one row asked span by span, or, `whole`, rows past the sheet hidden alike, asked
+ *  once. */
+interface Part {
+  first: number;
+  last: number;
+  whole: boolean;
+}
+
+/** Whether the row `offset` rows into the reference and every row below it hold nothing and no table can spill into
+ *  them, asked when the scan reaches the row: a check of a row above may have calculated a table that spilled. */
+function pastFrom(offset: number, { endCol, startCol }: RangeBounds, pastSheet: PastSheet): boolean {
+  return offset >= pastSheet.pastRow() && pastSheet.blankAt(offset, 0) && pastSheet.blankAt(offset, endCol - startCol);
+}
+
+/** The last offset of the part starting at `offset`, its run of rows hidden alike ending at `runEnd`: the row of the cell
+ *  being calculated, `apart`, on its own. */
+const partEnd = (offset: number, runEnd: number, apart: number | null): number => {
+  if (apart === null || offset === apart) return apart === null ? runEnd : offset;
+  return apart > offset && apart <= runEnd ? apart - 1 : runEnd;
+};
+
+/** Visits rows `from` rows into the reference to its end, past the sheet, cut where their hiding changes, until `visit`
+ *  answers true, and whether it did: a check of a place there answers by its row's hiding alone, as the first of a run
+ *  does. Each part is cut as it is visited, so a sheet hiding every other row holds no list of them. */
+function someRestParts(from: number, bounds: RangeBounds, pastSheet: PastSheet, visit: (part: Part) => boolean): boolean {
+  const { sheetPrefix, startRow, startCol, endCol, endRow } = bounds;
+  const apart = pastSheet.apart !== null && pastSheet.apart.col >= startCol && pastSheet.apart.col <= endCol ? pastSheet.apart.row - startRow : null;
+  // A loop, not recursion, as a sheet may hide every other row; at least the row itself, whatever the spans hold.
+  for (let offset = from; offset <= endRow - startRow;) {
+    const runEnd = Math.max(offset, Math.min(endRow, pastSheet.hidingRunEnd(cellName(sheetPrefix, startCol, startRow + offset))) - startRow);
+    const last = partEnd(offset, runEnd, apart);
+    if (visit({ first: startRow + offset, last: startRow + last, whole: offset !== apart })) return true;
+    offset = last + 1;
+  }
+  return false;
+}
+
+/** Visits the reference's parts in reading order until `visit` answers true, and whether it did: each row on its own
+ *  until the scan reaches the rows past the sheet. Offsets, not rows: past the integers a double holds, a row plus one
+ *  is the row itself. */
+function someParts(bounds: RangeBounds, pastSheet: PastSheet | null, visit: (part: Part) => boolean): boolean {
+  for (let offset = 0; offset <= bounds.endRow - bounds.startRow; offset += 1) {
+    if (pastSheet !== null && pastFrom(offset, bounds, pastSheet)) return someRestParts(offset, bounds, pastSheet, visit);
+    const row = bounds.startRow + offset;
+    if (visit({ first: row, last: row, whole: false })) return true;
+  }
+  return false;
 }
 
 /** `ref` as ranges that leave out the cells `isSkipped` names: the reference itself when none is
  *  skipped (or it is no plain reference), else the kept runs row by row, perhaps none. `pastSheet` tells the places
- *  past the sheet, asked once per span of them; null asks every place. The checks run directly under the scans,
- *  as a skip may calculate a chain of cells, each a frame deeper. */
+ *  past the sheet, asked once per span of them, and the rows wholly past it once per run of rows hidden alike; null
+ *  asks every place. The checks run directly under the scans, as a skip may calculate a chain of cells, each a frame
+ *  deeper. */
 export function rangesWithout(ref: string, isSkipped: (cellRef: string) => boolean, pastSheet: PastSheet | null = null): string[] {
   const bounds = parseRangeBounds(asRange(ref));
   if (bounds === null) return [ref];
-  const { sheetPrefix, startCol, endCol, startRow, endRow } = bounds;
-  const rows = Array.from({ length: endRow - startRow + 1 }, (_, index) => startRow + index);
-  const spansOf = (row: number): Span[] => rowSpans(row, startRow, startCol, endCol, pastSheet);
-  const firstsOf = (row: number): string[] => spansOf(row).map((span) => cellName(sheetPrefix, span.first, row));
-  const anySkipped = rows.some((row) => firstsOf(row).some(isSkipped));
-  return anySkipped ? rows.flatMap((row) => rowRuns(sheetPrefix, row, spansOf(row), isSkipped)) : [ref];
+  const { sheetPrefix, startCol, endCol, startRow } = bounds;
+  const spansOf = (part: Part): Span[] => (part.whole ? [{ first: startCol, last: endCol }] : rowSpans(part.first, startRow, startCol, endCol, pastSheet));
+  const firstsOf = (part: Part): string[] => spansOf(part).map((span) => cellName(sheetPrefix, span.first, part.first));
+  if (!someParts(bounds, pastSheet, (part) => firstsOf(part).some(isSkipped))) return [ref];
+  const kept: string[] = [];
+  someParts(bounds, pastSheet, (part) => {
+    // One run at a time: spreading a row's thousands of runs into push needs stack the checks have used.
+    partRuns(sheetPrefix, part, spansOf(part), isSkipped).forEach((run) => kept.push(run));
+    return false;
+  });
+  return kept;
 }
 
 /** The references SUBTOTAL and AGGREGATE were written, without those written empty: the function they
