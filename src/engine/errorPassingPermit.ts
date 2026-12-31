@@ -83,3 +83,10 @@ export function isPermittedDecidedLet(call: string, takes: TakesArguments): bool
   if (let_ === null || let_.name !== "LET" || let_.args.length % ARGUMENTS_PER_BINDING !== 1 || !takes(let_.name, let_.args.length)) return false;
   return bindsPermittedTerms(let_.args, takes);
 }
+
+/** For a catcher whose range is a first argument always read (decidingRangeEnd.ts), replaced out of the choosing call
+ *  holding it: `passesErrorsAround`, and `cellFormula`, the catcher included, writes only plain names (so no `$` or quoted
+ *  sheet), calls nothing back and writes no name that answers anew (`writesDrawingName`): a drawn decision is held and
+ *  decided apart from the cell's formula (heldDecisions.ts), where this permit cannot see it. */
+export const passesDecidingErrorsAround = (around: string, cellFormula: string): boolean =>
+  passesErrorsAround(around, cellFormula) && !writesDrawingName(cellFormula) && !callsBack(cellFormula) && writesOnlyPlainNames(cellFormula, CHAIN_NAMES);
