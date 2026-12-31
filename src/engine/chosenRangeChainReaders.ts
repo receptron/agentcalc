@@ -105,11 +105,14 @@ export function writesOnlyPlainNames(text: string, names: FunctionNames): boolea
 
 /** How many range operators `text` writes beside a call outside its literals (`A1:IFERROR(A3,A3)`, `INDEX(…):A3`):
  *  each may stand for a chain. */
-export function rangeOperatorsBesideCalls(text: string): number {
+export const rangeOperatorsBesideCalls = (text: string): number => rangeOperatorsBesideCallsAt(text).length;
+
+/** Where each range operator `text` writes beside a call outside its literals stands (`rangeOperatorsBesideCalls`). */
+export function rangeOperatorsBesideCallsAt(text: string): number[] {
   const blanked = blankedLiterals(text);
-  return Array.from(blanked.matchAll(RANGE_OPERATOR)).filter(({ index = 0 }) => {
-    return CLOSES_BEFORE.test(blanked.slice(0, index)) || CALL_AFTER.test(blanked.slice(index + 1));
-  }).length;
+  return Array.from(blanked.matchAll(RANGE_OPERATOR), ({ index }) => index).filter(
+    (index) => CLOSES_BEFORE.test(blanked.slice(0, index)) || CALL_AFTER.test(blanked.slice(index + 1)),
+  );
 }
 
 /** Whether `text` calls LAMBDA or a helper that calls a function or formula text back (`CALLS_BACK`), outside its
