@@ -137,6 +137,7 @@ describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})
       ["IFNA(IF(IF(Sheet2!A1,B2),RAND()),B2)", ["IF(Sheet2!A1,B2)"], ["IF(Sheet2!A1,B2)", "RAND()"]],
       ["IFERROR(IF(IF(SUM(B2),7),IF(A11,A11,RAND())),A11)", ["IF(SUM(B2),7)"], ["IF(SUM(B2),7)", "A11", "A11"]],
       ["IFNA(IF(7,IF(8,RAND())),B2)", ["7"], ["7", "8", "RAND()"]],
+      ["IFERROR(IF(RAND(),Sheet2!A1,7),B2)", ["RAND()", "7"], ["RAND()", "Sheet2!A1"]],
     ];
     cases.forEach(([call, ...reads]) =>
       reads.forEach((expected, answer) => {
