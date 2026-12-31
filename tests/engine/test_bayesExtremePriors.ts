@@ -9,12 +9,15 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { expectedLossOfB } from "../../src/engine/functions/ab-test-math.ts";
 import { lossBelowMean, MAX_TERMS, termsToSettle } from "../../src/engine/functions/beta-loss-series-math.ts";
+import { FAR_LOGIT } from "../../src/engine/functions/beta-far-tail-math.ts";
 import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
 import {
   belowCeilingLogits,
   ORDINARY_COUNT_QUADRATURE,
   pointAtLogit,
   pointAtX,
+  SPREADS,
+  TAIL_E_FOLDS,
   type BetaQuadrature,
   type UnitPoint,
 } from "../../src/engine/functions/beta-quadrature-math.ts";
@@ -136,6 +139,14 @@ describe("the product's breaks below the ceiling", () => {
   });
   it("places none where the ceiling does not cut A's bound", () => {
     assert.deepEqual(belowCeilingLogits({ alpha: 1e9, beta: 0.5 }, { alpha: 50, beta: 50 }), []);
+    const atCeiling = TAIL_E_FOLDS / FAR_LOGIT;
+    assert.deepEqual(belowCeilingLogits({ alpha: atCeiling, beta: atCeiling }, { alpha: atCeiling, beta: atCeiling + 1 }), []);
+  });
+  it("measures the cut from the reach it is given", () => {
+    const a = { alpha: 1e10, beta: 0.5 };
+    const b = { alpha: 1e-4, beta: 0.5 };
+    assert.deepEqual(belowCeilingLogits(a, b), []);
+    assert.equal(belowCeilingLogits(a, b, [b]).length, SPREADS.length);
   });
   it("keeps the product's centre where its α sum overflows", () => {
     const logits = belowCeilingLogits({ alpha: 1e308, beta: 1e-200 }, { alpha: 1e308, beta: 50 });
