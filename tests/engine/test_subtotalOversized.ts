@@ -27,6 +27,8 @@ const SHEET_ROWS = 262_144;
 const FRAGMENTED_MS = 60_000;
 // Every other row of the sheet, hidden by hand or by a filter: as many spans as the reference has rows to check.
 const EVERY_OTHER_ROW = Array.from({ length: SHEET_ROWS / 2 }, (_, index) => ({ first: 2 * index, last: 2 * index }));
+// Every row hidden by hand, each its own span: runs of them adjoin, and the filter above cuts them row by row.
+const EVERY_ROW = Array.from({ length: SHEET_ROWS }, (_, index) => ({ first: index, last: index }));
 
 const FORMULAS = [
   "SUBTOTAL(9,@V)",
@@ -74,12 +76,19 @@ describe("SUBTOTAL and AGGREGATE over a reference too large to lay out (#936)", 
       [
         answerOn(empty({ hiddenRows: EVERY_OTHER_ROW }), `=SUBTOTAL(109,${HUGE})`),
         answerOn(empty({ filteredRows: EVERY_OTHER_ROW }), `=AGGREGATE(9,5,${HUGE})`),
+        answerOn(empty({ hiddenRows: EVERY_ROW, filteredRows: EVERY_OTHER_ROW }), `=SUBTOTAL(109,${HUGE})`),
       ],
-      [0, 0],
+      [0, 0, 0],
     );
     assert.ok(Date.now() - started < FRAGMENTED_MS, `took ${Date.now() - started} ms`);
   });
 
+  it("answer stored cells, nested totals and hidden rows as the same cells laid out", () => {
+    storedAgreesWithLaidOut(BASE_SEED, SEEDS, FORMULAS, hidingSheet);
+  });
+});
+
+describe("SUBTOTAL and AGGREGATE over the rows past the sheet and a sheet that does not exist (#936)", () => {
   it("answer over the whole sheet, a few stored cells and hidden rows on it, at once", () => {
     const started = Date.now();
     const sheet: SheetData = {
@@ -106,8 +115,14 @@ describe("SUBTOTAL and AGGREGATE over a reference too large to lay out (#936)", 
     assert.ok(Date.now() - started < QUICK_MS, `took ${Date.now() - started} ms`);
   });
 
-  it("answer stored cells, nested totals and hidden rows as the same cells laid out", () => {
-    storedAgreesWithLaidOut(BASE_SEED, SEEDS, FORMULAS, hidingSheet);
+  it("answer at once where a hidden span's bounds are fractional, as the whole rows between them", () => {
+    const fractional = (spans: Partial<SheetData>): SheetData[] => [{ name: "S", data: [[1], [2]], ...spans }];
+    const wholeRows = { hiddenRows: [{ first: 3, last: 4 }] };
+    ["=SUBTOTAL(109,S!A1:A6)", "=AGGREGATE(9,5,S!A1:XFD1048576)", "=SUBTOTAL(9,S!A1:A9)"].forEach((formula) => {
+      const filtered = { filteredRows: [{ first: 2.5, last: 4 }] };
+      assert.equal(answerOn(fractional({ hiddenRows: [{ first: 2.5, last: 4 }] }), formula), answerOn(fractional(wholeRows), formula), formula);
+      assert.equal(answerOn(fractional(filtered), formula), answerOn(fractional({ filteredRows: wholeRows.hiddenRows }), formula), formula);
+    });
   });
 });
 

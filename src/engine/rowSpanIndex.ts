@@ -32,20 +32,28 @@ export function isInJoined(joined: readonly RowSpan[], row: number): boolean {
   return candidate !== undefined && row <= candidate.last;
 }
 
-/** The last row of the spans of `joined` from `index` on that follow one another with no row between. */
-function lastAdjoining(joined: readonly RowSpan[], index: number): number {
-  let last = index;
-  // A loop, not recursion: a sheet may hide row after row, each a span of its own.
-  while (joined[last + 1]?.first === (joined[last]?.last ?? 0) + 1) last += 1;
-  return joined[last]?.last ?? 0;
+/** The rows `spans` hold as the fewest runs of whole rows, in order: a span holds the whole rows between its bounds, and
+ *  spans that overlap or adjoin are one run. */
+export function wholeRowRuns(spans: readonly RowSpan[]): RowSpan[] {
+  const runs: RowSpan[] = [];
+  spans
+    .map(({ first, last }) => ({ first: Math.ceil(first), last: Math.floor(last) }))
+    .filter(({ first, last }) => first <= last)
+    .toSorted((a, b) => a.first - b.first)
+    .forEach(({ first, last }) => {
+      const previous = runs.at(-1);
+      if (previous !== undefined && first <= previous.last + 1) previous.last = Math.max(previous.last, last);
+      else runs.push({ first, last });
+    });
+  return runs;
 }
 
-/** The last row of the run `row` begins in `joined`: through the spans holding it, or up to the next span; Infinity
- *  past every span. */
-export function runEndInJoined(joined: readonly RowSpan[], row: number): number {
-  const index = lastStartingBy(joined, row, 0, joined.length - 1);
-  const holding = joined[index];
-  if (holding !== undefined && row <= holding.last) return lastAdjoining(joined, index);
-  const next = joined[index + 1];
+/** The last row of the run of rows `runs` (from `wholeRowRuns`) hold or leave alike from whole row `row`: through the run
+ *  holding it, or up to the next run; Infinity past every run. */
+export function runEndIn(runs: readonly RowSpan[], row: number): number {
+  const index = lastStartingBy(runs, row, 0, runs.length - 1);
+  const holding = runs[index];
+  if (holding !== undefined && row <= holding.last) return holding.last;
+  const next = runs[index + 1];
   return next === undefined ? Infinity : next.first - 1;
 }

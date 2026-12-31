@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isInJoined, joinedSpans, runEndInJoined } from "../../src/engine/rowSpanIndex.ts";
+import { isInJoined, joinedSpans, runEndIn, wholeRowRuns } from "../../src/engine/rowSpanIndex.ts";
 import { isRowHiddenIn } from "../../src/engine/hiddenRows.ts";
 import type { RowSpan } from "../../src/engine/types.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
@@ -58,26 +58,44 @@ function scannedRunEnd(spans: RowSpan[], row: number): number {
   return differs === undefined ? Infinity : differs - 1;
 }
 
-describe("runEndInJoined", () => {
-  it("ends a held row's run with its span and a free row's before the next span", () => {
-    const joined = joinedSpans([
-      { first: 2, last: 4 },
+describe("wholeRowRuns and runEndIn", () => {
+  it("ends a held row's run with the spans holding it, adjoining ones too, and a free row's before the next span", () => {
+    const runs = wholeRowRuns([
+      { first: 2, last: 3 },
+      { first: 4, last: 4 },
       { first: 8, last: 8 },
     ]);
     assert.deepEqual(
-      [0, 2, 4, 5, 8, 9].map((row) => runEndInJoined(joined, row)),
+      [0, 2, 4, 5, 8, 9].map((row) => runEndIn(runs, row)),
       [1, 4, 4, 7, 8, Infinity],
     );
-    assert.equal(runEndInJoined([], 3), Infinity);
+    assert.equal(runEndIn([], 3), Infinity);
   });
 
-  it(`ends every row's run as a scan of the spans does (seeds 0–${SEEDS - 1})`, () => {
+  it("holds the whole rows between a span's bounds, so a fractional bound neither stalls nor shifts a run", () => {
+    assert.deepEqual(wholeRowRuns([{ first: 2.5, last: 4 }]), [{ first: 3, last: 4 }]);
+    assert.deepEqual(
+      [0, 3].map((row) => runEndIn(wholeRowRuns([{ first: 2.5, last: 4 }]), row)),
+      [2, 4],
+    );
+    assert.deepEqual(
+      wholeRowRuns([
+        { first: 2.2, last: 2.8 },
+        { first: Number.NaN, last: 3 },
+      ]),
+      [],
+    );
+  });
+
+  it(`ends every whole row's run, at or after the row, as a scan of the spans does (seeds 0–${SEEDS - 1})`, () => {
     Array.from({ length: SEEDS }, (_, seed) => seed).forEach((seed) => {
-      const spans = generatedSpans(seededRandom(seed)).filter(({ first, last }) => Number.isInteger(first) && Number.isInteger(last));
-      const joined = joinedSpans(spans);
-      ROWS.filter((row) => row >= 0).forEach((row) =>
-        assert.equal(runEndInJoined(joined, row), scannedRunEnd(spans, row), `seed ${seed} row ${row} ${JSON.stringify(spans)}`),
-      );
+      const spans = generatedSpans(seededRandom(seed));
+      const runs = wholeRowRuns(spans);
+      ROWS.filter((row) => row >= 0).forEach((row) => {
+        const end = runEndIn(runs, row);
+        assert.ok(end >= row, `seed ${seed} row ${row}`);
+        assert.equal(end, scannedRunEnd(spans, row), `seed ${seed} row ${row} ${JSON.stringify(spans)}`);
+      });
     });
   });
 });

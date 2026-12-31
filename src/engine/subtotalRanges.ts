@@ -158,7 +158,8 @@ function restParts(row: number, bounds: RangeBounds, pastSheet: PastSheet): Part
   const parts: Part[] = [];
   // A loop, not recursion: a sheet may hide every other row.
   for (let first = row; first <= endRow; first = (parts.at(-1)?.last ?? endRow) + 1) {
-    const runEnd = Math.min(endRow, pastSheet.hidingRunEnd(cellName(sheetPrefix, startCol, first)));
+    // At least the row itself, so the scan moves on whatever the sheet's spans hold.
+    const runEnd = Math.max(first, Math.min(endRow, pastSheet.hidingRunEnd(cellName(sheetPrefix, startCol, first))));
     if (first === apart) parts.push({ first, last: first, whole: false });
     else parts.push({ first, last: apart !== null && apart > first && apart <= runEnd ? apart - 1 : runEnd, whole: true });
   }

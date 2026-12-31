@@ -35,7 +35,7 @@ where `SUM` answers at once. A reference to a sheet that does not exist is still
   past the sheet, asked of the sheet as it stands; on a sheet that does not exist, every place from the first row.
   Exposed on `EvaluatorContext`.
 - `hiddenRows.ts` `rowHidingRunEndReader`: the last row of the run of rows hidden as a cell's row is, from the sheet's
-  joined spans (`rowSpanIndex.ts` `runEndInJoined`); `rowHidingReader` shares its sheet lookup. Exposed on
+  runs of whole rows (`rowSpanIndex.ts` `wholeRowRuns`, `runEndIn`: fractional bounds hold the whole rows between them, adjoining spans are one run); `rowHidingReader` shares its sheet lookup. Exposed on
   `EvaluatorContext` as `rowHidingRunEnd`.
 - `subtotalRanges.ts` `rangesWithout`: scans row by row as before until it reaches the rows past the sheet, which it
   cuts into runs of rows hidden alike, each asked once and handed on as one range.
