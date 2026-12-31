@@ -137,6 +137,9 @@ describe(`a whole line passed beside a range operator (seed ${baseSeed})`, () =>
       [1048576, 16384, 1048576, 3],
     );
   });
+  it("passes a whole line a LET answers directly", () => {
+    assert.deepEqual(answers(["=COLUMNS(LET(x,B1,1:1):B3)"]), [16384]);
+  });
 });
 
 describe("a whole line passed where the formula is not permitted", () => {
