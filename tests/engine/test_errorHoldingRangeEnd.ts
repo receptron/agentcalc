@@ -116,8 +116,9 @@ describe("a plain LET beside `:` over a cell holding an error, by how its text i
       assert.notDeepEqual(valueBelow(nameErrorAtA1, `=ROWS(${call}:A4)`), valueBelow(nameErrorAtA1, "=ROWS(A1:A4)"), call);
     });
     const numbers: StoredCellValue[][] = [[1, "", "", "", "", "", "", "", 7], [2], [3], [4]];
-    ["\u01311", "\u01f0", "\u0390"].forEach((name) => assert.equal(valueBelow(numbers, `=ROWS(LET(${name},A3,${name}):A4)`), 2, name));
-    assert.equal(valueBelow(numbers, "=ROWS(LET(\u01311,A3,S!I1:I2):A4)"), valueBelow(numbers, "=ROWS(S!I1:I2:A4)"));
+    // `ı1` upper-cases to a cell, so LET binds it no more: only names that do not stay positive here.
+    ["\u01f0", "\u0390"].forEach((name) => assert.equal(valueBelow(numbers, `=ROWS(LET(${name},A3,${name}):A4)`), 2, name));
+    assert.equal(valueBelow(numbers, "=ROWS(LET(\u01f0,A3,S!I1:I2):A4)"), valueBelow(numbers, "=ROWS(S!I1:I2:A4)"));
   });
 
   it("passes a plain LET spaced by ASCII whitespace controls over a cell holding an error", () => {
