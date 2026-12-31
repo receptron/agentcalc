@@ -9,6 +9,11 @@ import "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { takesArgumentCount } from "../../src/engine/functionArity.ts";
 import { takesOwnCount } from "../../src/engine/heldDecisions.ts";
+import { MAX_BRACKET_DEPTH } from "../../src/engine/drawingFallback.ts";
+
+const DEEP_ENOUGH_TO_EXHAUST_A_RECURSIVE_WALK = 10_000;
+/** `SUM(`, `IF(` and the end's own `IF(` around the grouping brackets. */
+const BRACKETS_AROUND_THE_GROUPS = 3;
 
 const takes = (name: string, count: number): boolean => {
   const definition = functionRegistry.get(name);
@@ -137,6 +142,14 @@ describe("a chain not written as it is read", () => {
 });
 
 describe("writesChainAsRead", () => {
+  it("finds the chain up to the bracket bound and refuses it past the bound", () => {
+    const grouped = (depth: number): string => `=SUM(IF(TRUE,A1:A3,${"(".repeat(depth)}A1:IF(TRUE,A3)${")".repeat(depth)}))`;
+    const atBound = MAX_BRACKET_DEPTH - BRACKETS_AROUND_THE_GROUPS;
+    assert.equal(writesChainAsRead("A1:IF(TRUE,A3)", grouped(atBound)), true);
+    assert.equal(writesChainAsRead("A1:IF(TRUE,A3)", grouped(atBound + 1)), false);
+    assert.equal(writesChainAsRead("A1:IF(TRUE,A3)", grouped(DEEP_ENOUGH_TO_EXHAUST_A_RECURSIVE_WALK)), false);
+  });
+
   it("finds the chain as the whole argument the formula writes around its one range beside a call", () => {
     [
       ["A1:IF(true,A3)", "=SUM(IF(TRUE,A1:IF(TRUE,A3),1))"],

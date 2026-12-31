@@ -16,6 +16,8 @@ import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { parseFunctionArgs } from "./expressionText";
 import { rangeOperatorsBesideCallsAt } from "./chosenRangeChainReaders";
 import { blankedLiterals } from "./percentOperator";
+import { deepestBracket } from "./aggregateDrawnValues";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 
 /** Whether a call written as a chain operand passes a reference by its text. */
 export type PassesByText = (call: string) => boolean;
@@ -84,6 +86,8 @@ export function passedRange(answer: string, passes: PassesByText, resolve: (text
  *  operand the evaluator rewrote (`+A3`, a LET name inlined), a sign or space before it, or a formula with no or several
  *  such operators is not. */
 export function writesChainAsRead(answer: string, cellFormula: string): boolean {
+  // The argument walk recurses once per grouping bracket, so a deeper formula is refused before it could exhaust the stack.
+  if (deepestBracket(blankedLiterals(cellFormula)) > MAX_BRACKET_DEPTH) return false;
   const [at, ...others] = unplainRangeOperators(cellFormula);
   if (at === undefined || others.length > 0) return false;
   const written = argumentAround(cellFormula, blankedLiterals(cellFormula), at).replace(FORMULA_MARK, "");
