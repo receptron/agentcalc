@@ -13,19 +13,30 @@ import { isWrittenSheetPrefix } from "./sheetReference";
 import { argumentStarts } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
 import { enclosingCalls, isSpace, spokenTokens, type EnclosingCall } from "./tokenCallees";
+import { withPlainLetsWritten } from "./plainLetsWritten";
+import { functionRegistry } from "./registry";
+import { takesArgumentCount } from "./functionArity";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
- *  cell, a sheet's name naming a cell, and only literals in an array constant. Anything else (an unknown or workbook function, a defined name, a LET or LAMBDA, an error
- *  literal, a word run into another token) may hide what the text calls, so the call keeps its turn; this rejects some
- *  calls that would spread safely. */
+ *  cell, a sheet's name naming a cell, and only literals in an array constant; a LET passing a plain reference by its
+ *  text is read as that reference (plainLetsWritten.ts). Anything else (an unknown or workbook function, a defined name,
+ *  any other LET or a LAMBDA, an error literal, a word run into another token) may hide what the text calls, so the call
+ *  keeps its turn; this rejects some calls that would spread safely. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
-  if (spacesSplitAName(call)) return false;
-  const tokens = spokenTokens(call);
+  const scanned = withPlainLetsWritten(call, takesLetArguments);
+  if (spacesSplitAName(scanned)) return false;
+  const tokens = spokenTokens(scanned);
   const depths = braceDepths(tokens);
   if (depths === null) return false;
   const scan: Scan = { tokens, depths, callees: enclosingCalls(tokens), isBuiltIn };
   return tokens.every((_, at) => isPermittedToken(scan, at)) && tokens.some((_, at) => namesDraw(tokens, at));
+}
+
+/** Whether LET takes `count` arguments, as it is registered. */
+function takesLetArguments(count: number): boolean {
+  const definition = functionRegistry.get("LET");
+  return definition !== undefined && takesArgumentCount(definition, count);
 }
 
 /** A call's tokens, how deep in array constants each stands and the call whose bracket holds each. */

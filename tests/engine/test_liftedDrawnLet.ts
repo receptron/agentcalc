@@ -1,0 +1,66 @@
+// A call over arrays whose one scalar operand is an aggregate of a drawn choice answering a LET that passes a plain
+// reference by its text draws that operand once, as the formula with the reference written in place does (#1000). A LET
+// doing anything more is read as before.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+
+// A1:A3 hold 1, 2 and 7.
+const STORED_ROWS = [[{ v: 1 }], [{ v: 2 }], [{ v: 7 }]];
+
+/** What `formula` answers with RAND answering `draws` in turn, and how many times RAND was called. */
+function drawnAnswer(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
+  const rand = functionRegistry.get("RAND");
+  assert.ok(rand);
+  const taken: number[] = [];
+  functionRegistry.register({ ...rand, handler: () => (taken.push(1), draws[(taken.length - 1) % draws.length] ?? 0) });
+  try {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }]);
+    return { answer: sheet?.data[STORED_ROWS.length]?.[0] ?? null, draws: taken.length };
+  } finally {
+    functionRegistry.register(rand);
+  }
+}
+
+const RANGE_FIRST = [0.2, 0.8];
+const ONE_FIRST = [0.8, 0.2];
+const RANGE = "A1:A3";
+// Where each formula is written with the reference or a LET passing it.
+const PLACE = "@";
+
+describe("a lifted aggregate of a drawn choice answering a LET passing a reference", () => {
+  it("is drawn once, as the formula with the reference written in place", () => {
+    assert.deepEqual(drawnAnswer("=SUM(SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1))+A1:A2)", RANGE_FIRST), { answer: 23, draws: 1 });
+    assert.deepEqual(drawnAnswer("=SUM(SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1))+A1:A2)", ONE_FIRST), { answer: 5, draws: 1 });
+    const lets = ["LET(x,A1:A3,x)", "LET(x,A1:A3,y,x,y)", "LET( x , A1:A3 , x )", "let(x,A1:A3,x)", "LET(x,A1:A3,A1:A3)"];
+    const formulas = [
+      "=SUM(SUM(IF(RAND()<0.5,@,1))+A1:A2)",
+      "=SUM(IF(RAND()<0.5,@,1))+{1;2}",
+      "=ROUND(AVERAGE(IF(RAND()<0.5,@,1)),{0;1})",
+      "=MAX(SUM(CHOOSE(1+INT(2*RAND()),@,5))*A1:A3)",
+    ];
+    formulas.forEach((formula) =>
+      lets.forEach((written) =>
+        [RANGE_FIRST, ONE_FIRST].forEach((draws) => {
+          const letForm = formula.replaceAll(PLACE, written);
+          const expected = drawnAnswer(formula.replaceAll(PLACE, RANGE), draws);
+          assert.deepEqual(drawnAnswer(letForm, draws), expected, letForm);
+          assert.equal(expected.draws, 1, letForm);
+        }),
+      ),
+    );
+  });
+
+  it("is read as before where the LET does more than pass a reference", () => {
+    [
+      "=SUM(SUM(IF(RAND()<0.5,LET(x,A1:A3,x+0*RAND()),1))+A1:A2)",
+      "=SUM(SUM(LET(x,A1:A3,IF(RAND()<0.5,x,1)))+A1:A2)",
+      "=SUM(SUM(IF(RAND()<0.5,LET(x,1,A1:A3),1))+A1:A2)",
+    ].forEach((formula) =>
+      assert.equal(drawnAnswer(formula, RANGE_FIRST).draws > 1, true, formula),
+    );
+  });
+});
