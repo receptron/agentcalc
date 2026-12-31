@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isExactlyIdentified, isIdentificationAffordable, type IvDesign } from "../../src/engine/functions/iv-identification-math.ts";
+import { ivInputs } from "../../src/engine/functions/iv-exact-scores-math.ts";
 import { ivSummary } from "../../src/engine/functions/iv2sls-math.ts";
 import type { PanelCovariance } from "../../src/engine/functions/full-rank-fit-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -107,6 +108,31 @@ describe("isExactlyIdentified", () => {
     const tiny = 2 ** -1074;
     assert.equal(isExactlyIdentified({ exog: [], endog: [[2 ** 1000, tiny, -(2 ** 1000), -tiny]], instruments: [[1, 1, 1, 1]] }), false);
     assert.equal(isExactlyIdentified({ exog: [], endog: [[2 ** 1000, tiny, -(2 ** 1000), 0]], instruments: [[1, 1, 1, 1]] }), true);
+  });
+});
+
+describe("how the IV decisions read their columns", () => {
+  it("reads columns a design inherits, and each column field once", () => {
+    const issue: IvDesign = { exog: [], endog: [[BIG, 1, -BIG, -1]], instruments: [[1, 1, 1, 1]] };
+    assert.equal(isExactlyIdentified(Object.create(issue)), false);
+    const reads = { endog: 0 };
+    const changing = {
+      exog: [],
+      instruments: [[1, 1, 1, 1]],
+      get endog(): number[][] {
+        reads.endog += 1;
+        return reads.endog === 1 ? [[BIG, 1, -BIG, -2]] : issue.endog.map((column) => [...column]);
+      },
+    };
+    assert.equal(isExactlyIdentified(changing), true);
+    assert.equal(reads.endog, 1);
+  });
+
+  it("gives ivInputs the same answer for columns a record inherits", () => {
+    const design = { exog: [], endog: [[1, 2]], instruments: [[1, 2]] };
+    const inherited = Object.assign(Object.create(design), { ys: [1, 2] });
+    assert.deepEqual(ivInputs(inherited, 2), ivInputs({ ...design, ys: [1, 2] }, 2));
+    assert.notEqual(ivInputs(inherited, 2), null);
   });
 });
 

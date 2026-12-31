@@ -48,7 +48,8 @@ export function isRankAffordable(rows: readonly (readonly bigint[])[], width: nu
 /** One fraction-free step: every row below the pivot's combined with it, divided exactly by the previous pivot. */
 export function eliminateBelow(rows: bigint[][], at: number, column: number, previous: bigint): void {
   const pivotRow = rows[at] ?? [];
-  rows.slice(at + 1).forEach((row) => combineWithPivot(row, pivotRow, column, previous));
+  const pivot = pivotRow[column] ?? 0n;
+  rows.slice(at + 1).forEach((row) => combineWithPivot(row, pivotRow, column, pivot, previous));
 }
 
 /** The rank of whole-number rows, by fraction-free elimination: each entry stays a minor, so every division is exact. */

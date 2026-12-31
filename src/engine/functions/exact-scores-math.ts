@@ -60,9 +60,8 @@ export const sumOfProducts = (left: readonly bigint[], right: readonly bigint[])
   left.reduce((sum, value, at) => sum + value * (right[at] ?? 0n), 0n);
 
 /** `row` times the pivot less the pivot row times `row`'s entry in `column`, divided exactly by the previous pivot:
- *  one row of a fraction-free elimination step. */
-export function combineWithPivot(row: bigint[], pivotRow: readonly bigint[], column: number, previous: bigint): void {
-  const pivot = pivotRow[column] ?? 0n;
+ *  one row of a fraction-free elimination step, the pivot read once per step by its caller. */
+export function combineWithPivot(row: bigint[], pivotRow: readonly bigint[], column: number, pivot: bigint, previous: bigint): void {
   const lead = row[column] ?? 0n;
   row.forEach((value, j) => {
     row[j] = (pivot * value - lead * (pivotRow[j] ?? 0n)) / previous;
@@ -73,8 +72,9 @@ export function combineWithPivot(row: bigint[], pivotRow: readonly bigint[], col
  *  previous pivot. */
 function eliminateAround(rows: bigint[][], k: number, previous: bigint): void {
   const pivotRow = rows[k] ?? [];
+  const pivot = pivotRow[k] ?? 0n;
   rows.forEach((row, at) => {
-    if (at !== k) combineWithPivot(row, pivotRow, k, previous);
+    if (at !== k) combineWithPivot(row, pivotRow, k, pivot, previous);
   });
 }
 

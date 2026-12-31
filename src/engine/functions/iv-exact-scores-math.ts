@@ -26,8 +26,8 @@ export interface IvColumns extends IvDesign {
 
 /** Whether both stages are within the work budget: ZᵀZ reduced, then H's Gram and the refit, H's entries as wide as
  *  Z's times adj(ZᵀZ)'s times ZᵀX's, and the factors carrying det(ZᵀZ) besides. */
-function isAffordable({ ys, ...design }: IvColumns, sumRows: number): boolean {
-  const [z, x] = instrumentsAndRegressors(design);
+function isAffordable({ ys, exog, endog, instruments }: IvColumns, sumRows: number): boolean {
+  const [z, x] = instrumentsAndRegressors({ exog, endog, instruments });
   const [zBits, xBits, count] = [widestOf(z), widestOf(x), ys.length];
   const sumBits = bitLength(BigInt(count + 1));
   const firstStage = { size: z.length, count, widest: zBits, weightBits: 0, factorBits: xBits, refitted: false };
@@ -60,8 +60,8 @@ function scaledProjections(z: readonly WholeColumn[], x: readonly WholeColumn[],
 /** The exact scores' inputs: null past the work budget for `sumRows` rows of sums, or where ZᵀZ or HᵀH is singular. */
 export function ivInputs(data: IvColumns, sumRows: number): ExactScoreInputs | null {
   if (!isAffordable(data, sumRows)) return null;
-  const [zColumns, xColumns] = instrumentsAndRegressors(data);
-  const [z, x] = [zColumns.map(wholeColumn), xColumns.map(wholeColumn)];
+  const z = [...data.exog, ...data.instruments].map(wholeColumn);
+  const x = [...data.exog, ...data.endog].map(wholeColumn);
   const instruments = exactDesign(z);
   if (instruments === null) return null;
   const count = data.ys.length;
