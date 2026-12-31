@@ -68,7 +68,7 @@ describe("a catcher range end as an outer choice's deciding argument", () => {
     assert.deepEqual(spilled("=IFERROR(IFNA(1/0,A1):A2,5)"), [[5]]);
   });
 
-  it("keeps a calculated first's fallback holding an error unpassed, as at the top level", () => {
+  it("keeps a calculated first's fallback holding an error unpassed: the outer choice would spill it, which a cell read earlier may miss", () => {
     assert.deepEqual(spilled("=IFNA(IFERROR(1/0,A1):A2,5)", NA_FIRST), [[5]]);
     assert.deepEqual(spilled("=SUM(IFERROR(1/0,A1):A2)", NA_FIRST), [["#N/A"]]);
   });

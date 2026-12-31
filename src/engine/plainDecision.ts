@@ -45,12 +45,26 @@ export function isPlainDecision(parts: { name: string; args: readonly string[] }
  *  touching both, and the range is the whole formula or a whole argument of a listed reader, so no intersection, union,
  *  chain, percent or name is glued to it. */
 export function endsBesideOneCell(text: string, start: number, end: number): boolean {
+  const span = rangeBesideOneCell(text, start, end);
+  return span !== null && standsAlone(text, span.from, span.to);
+}
+
+/** `endsBesideOneCell`, the range a whole argument of a listed reader rather than the whole formula: the reader answers
+ *  one value whatever the range's shape, so the range spills nothing. */
+export function endsInReaderArgument(text: string, start: number, end: number): boolean {
+  const span = rangeBesideOneCell(text, start, end);
+  return span !== null && enclosingOpen(blankedLiterals(text), span.from) !== -1 && standsAlone(text, span.from, span.to);
+}
+
+/** Where the range the call at `start` to `end` (exclusive) of `text` ends, its other end one cell touching the
+ *  operator, starts and ends (exclusive); null where there is no such range. */
+function rangeBesideOneCell(text: string, start: number, end: number): { from: number; to: number } | null {
   if (text[end] === ":") {
     const cell = CELL_AFTER.exec(text.slice(end + 1))?.[0];
-    return cell !== undefined && standsAlone(text, start, end + 1 + cell.length);
+    return cell === undefined ? null : { from: start, to: end + 1 + cell.length };
   }
   const cell = text[start - 1] === ":" ? CELL_BEFORE.exec(text.slice(0, start - 1))?.[0] : undefined;
-  return cell !== undefined && standsAlone(text, start - 1 - cell.length, end);
+  return cell === undefined ? null : { from: start - 1 - cell.length, to: end };
 }
 
 /** Whether `text` from `start` to `end` (exclusive) is the whole formula, or a whole argument of a call `READERS` lists
