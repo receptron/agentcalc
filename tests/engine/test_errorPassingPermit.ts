@@ -39,7 +39,8 @@ describe("passesErrorsAround", () => {
 
 // The counts each call takes, as the registry and IFS's pairs give them, for the calls these cases write.
 const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
-  LET: (count) => count >= 3 && count % 2 === 1,
+  // As registered: the handler, not the bounds, refuses an even count.
+  LET: (count) => count >= 3,
   IF: (count) => count >= 2 && count <= 3,
   IFS: (count) => count >= 2 && count % 2 === 0,
   CHOOSE: (count) => count >= 2,
@@ -69,6 +70,7 @@ describe("writesCallsAsTaken", () => {
       "LET(x,IFS(TRUE,B3,FALSE),x)",
       "LET(x,IFNA(B3),x)",
       "LET(x,IF(TRUE,B3),x,1)",
+      "LET(x,IF(TRUE,A3,LET(y,A1,y,1)),x)",
       "LET(x,FOO(B3),x)",
       "",
     ].forEach((call) => assert.equal(writesCallsAsTaken(call, takesArguments), false, JSON.stringify(call)));

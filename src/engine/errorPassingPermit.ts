@@ -9,6 +9,7 @@ import { blankedLiterals } from "./percentOperator";
 
 // A name spaced from its bracket, which the evaluator reads as no call though a choice's reading takes it for one.
 const SPACED_BRACKET = /[\w.]\s+\(/;
+const ARGUMENTS_PER_BINDING = 2;
 
 /** Whether `around`, the cell's formula with the call written as one cell, permits passing a reference holding an
  *  error: null where the range is not the whole formula or a whole argument of a plain reader held by no other call
@@ -27,9 +28,15 @@ export const passesErrorsAround = (around: string | null, cellFormula: string): 
   !callsBack(around) &&
   writesOnlyPlainNames(around, CHAIN_NAMES);
 
+/** Whether a LET takes `count` arguments by its pairs: its registered bounds admit an even count its handler refuses. */
+const pairsLetArguments = (name: string, count: number): boolean => name !== "LET" || count % ARGUMENTS_PER_BINDING === 1;
+
 /** Whether a LET deciding a call beside `:`, `call` as the cell's formula writes it, may pass the cell it is decided to
  *  answer though that cell holds an error (passedReference.ts `passesDecidedErrors`), where `passesErrorsAround` holds:
- *  it writes no name spaced from its bracket and gives every call a count it takes, so neither the LET nor a call in it
- *  fails by its writing with an error the decided cell's equal error would hide. */
+ *  it writes no name spaced from its bracket and gives every call a count it takes (`takesArguments`, a LET's in pairs
+ *  besides), so neither the LET nor a call in it fails by its writing with an error the decided cell's equal error
+ *  would hide. */
 export const writesCallsAsTaken = (call: string, takesArguments: (name: string, count: number) => boolean): boolean =>
-  call !== "" && !SPACED_BRACKET.test(blankedLiterals(call)) && callsTakeTheirCounts(call, takesArguments);
+  call !== "" &&
+  !SPACED_BRACKET.test(blankedLiterals(call)) &&
+  callsTakeTheirCounts(call, (name, count) => takesArguments(name, count) && pairsLetArguments(name, count));

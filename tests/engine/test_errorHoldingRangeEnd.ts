@@ -92,9 +92,12 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
 
 describe("a LET deciding a call beside `:` over a cell holding an error", () => {
   it("reads one whose call is spaced from its bracket or given a count it does not take as before, failing by its writing", () => {
-    ["=ROWS(LET(x,IF (TRUE,B3,A1),x):A5)", "=ROWS(LET(x,IF(TRUE,B3,A1,A2),x):A5)", "=ROWS(LET(x,IFS(TRUE,B3,FALSE),x):A5)"].forEach((formula) =>
-      assert.notEqual(shownBelow(formula), 3, formula),
-    );
+    [
+      ["=ROWS(LET(x,IF (TRUE,B3,A1),x):A5)", "#DIV/0!"],
+      ["=ROWS(LET(x,IF(TRUE,B3,A1,A2),x):A5)", "#ERROR!"],
+      ["=ROWS(LET(x,IFS(TRUE,B3,FALSE),x):A5)", "#ERROR!"],
+      ["=ROWS(LET(x,IF(TRUE,B3,LET(y,A1,y,1)),x):A5)", "#DIV/0!"],
+    ].forEach(([formula = "", before = ""]) => assert.equal(shownBelow(formula), before, formula));
   });
 
   it("decides from the LET as written, whatever the formula around it writes", () => {
@@ -167,6 +170,8 @@ describe("a reference holding an error beside `:` where the cell's formula does 
     assert.equal(shownBelow("=COUNT(LET(x,B3,x):A5,RAND())"), 1);
     assert.equal(countWithName("=COUNT(LET(x,B3,x):A5,D)"), 1);
     assert.equal(countWithName("=COUNT(B3:A5,D)"), 4);
+    // A `$` is outside the cell's permit, so a LET deciding a call keeps strict agreement there too.
+    assert.equal(shownBelow("=COUNT(LET(x,IF(TRUE,B3,A1),x):A5,$A$1)"), 1);
   });
 
   it("reads as before where the formula holds another range end beside a call, each end decided alike", () => {
