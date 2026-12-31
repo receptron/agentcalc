@@ -23,12 +23,12 @@ errorPassingPermit.ts); the calculated-first paths in passedReference.ts (`calcu
 
 - Generated differential (scratch): IFERROR / IFNA, calculated firsts (caught, uncaught, drawn, past the doubles),
   fallbacks of one cell, `$` cells, ranges and the formula's own cell, A3 holding errors, formulas, values, blanks and
-  text, under readers, spills, brackets, choices, LET, a sibling draw, a clock read, whole columns and sheet names.
+  text, under readers, spills, brackets, choices (the catcher in their deciding argument included), LET, a sibling draw, a clock read, whole columns and sheet names.
   Every changed answer equals the formula with the fallback written in place, drawing the first's draws once more than
   the written form; no answer that matched the written form on main stops matching.
 - Tests: `test_passedReference.ts` pins both sides of `passesErrors` for both paths, read order included;
   `test_errorHoldingRangeEnd.ts` adds the issue's rows and calculated firsts to its generated check (red on main);
-  `test_catcherDrawnRangeEnd.ts` now expects the written form for a past-doubles fallback (main answered #NUM!).
+  `test_catcherDrawnRangeEnd.ts` and `test_catcherRangeFallback.ts` now expect the written form for a past-doubles fallback (main answered #NUM! or #VALUE!); `test_catcherDecidingRangeEnd.ts` expects the written form for such a catcher as an outer choice's deciding argument (#1020's permit), where main kept it unpassed.
 
 ## Out of scope (rest of #991)
 
