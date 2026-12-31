@@ -7,7 +7,7 @@
 import { stripOuterParens } from "./outerParens";
 import { bracketedOperand } from "./numberOperand";
 import { parseFunctionArgs, renderOperand } from "./expressionText";
-import { isAcceptedLetBinding, parseLambda, substituteNames, type Binding } from "./nameBinding";
+import { hasInvalidParameter, isAcceptedLetBinding, parseLambda, substituteName, type Binding } from "./nameBinding";
 import { chooseOutcome, ifOutcome, ifsOutcome, switchOutcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
@@ -72,14 +72,23 @@ function chosenInPlace(written: string, evaluate: Evaluate, inPlace: InPlaceWrit
   return chosen === null ? null : stripOuterParens(chosen);
 }
 
+/** A name a choice binds to a LAMBDA with a parameter that is no valid name: LET binds it, but it has no text to write in. */
+interface UnwritableLambda {
+  name: string;
+  unwritableLambda: true;
+}
+
+type BindingReading = Binding | UnwritableLambda | null;
+
 /** What a LET name stands for while its calculation is read, or null when it cannot be written: a
  *  LAMBDA, inlined where called; a reference or union as written; any other value evaluated once and
  *  written as its number, logical value or text, so `LET(x,RAND(),x=x)` reads one draw, as LET does. */
-function bindingOf(name: string, written: string, evaluate: Evaluate, inPlace?: InPlaceWriting, mayAnswer: MayAnswerUnion = ANY_TEXT): Binding | null {
+function bindingOf(name: string, written: string, evaluate: Evaluate, inPlace?: InPlaceWriting, mayAnswer: MayAnswerUnion = ANY_TEXT): BindingReading {
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };
   if (inPlace && isSoleReference(stripOuterParens(written))) return { name, text: stripOuterParens(written) };
   const chosen = inPlace ? chosenInPlace(written, evaluate, inPlace) : null;
+  if (chosen !== null && hasInvalidParameter(chosen)) return { name, unwritableLambda: true };
   if (chosen !== null) return bindingOf(name, chosen, evaluate, inPlace, mayAnswer);
   const reference = answeredReference(written, inPlace);
   if (reference !== null) return { name, text: reference };
@@ -96,13 +105,29 @@ function letCalculation(args: string[], evaluate: Evaluate, inPlace?: InPlaceWri
   if (args.length < 3 || args.length % 2 === 0) return null;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index] ?? "", written: args[2 * index + 1] ?? "" }));
   if (!pairs.every(isAcceptedLetBinding)) return null;
-  const bindings: Binding[] = [];
+  const bound: BoundName[] = [];
   const allWritten = pairs.every(({ name, written }) => {
-    const binding = bindingOf(name, substituteNames(written, bindings), evaluate, inPlace, mayAnswer);
-    if (binding !== null) bindings.push(binding);
+    const text = writtenAlike(written, bound);
+    const binding = text === null ? null : bindingOf(name, text, evaluate, inPlace, mayAnswer);
+    if (binding !== null) bound.push(binding);
     return binding !== null;
   });
-  return allWritten ? substituteNames(args.at(-1) ?? "", bindings) : null;
+  return allWritten ? writtenAlike(args.at(-1) ?? "", bound) : null;
+}
+
+type BoundName = Binding | UnwritableLambda;
+
+// Every LAMBDA bound to a name is written into the same places, so a text this one leaves unchanged any other leaves too.
+const PROBE_LAMBDA = { params: [], body: "0" };
+
+/** `text` with the bound names written in, the latest first, or null where an unwritable LAMBDA would be written into it
+ *  at its turn, before an older name could write the same text over it. */
+function writtenAlike(text: string, bound: readonly BoundName[]): string | null {
+  return bound.toReversed().reduce<string | null>((written, binding) => {
+    if (written === null) return null;
+    if (!("unwritableLambda" in binding)) return substituteName(written, binding);
+    return substituteName(written, { name: binding.name, lambda: PROBE_LAMBDA }) === written ? written : null;
+  }, text);
 }
 
 /** The LET call `text` is, with its names written into its calculation as they read in place
