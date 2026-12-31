@@ -14,13 +14,14 @@ import { DEFERRED_CALL } from "./boundNames";
 import { handedForCall, handedForPick } from "./handedArgumentsKept";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
-import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
+import { alikeReferenceOf, cellFormulaAnswersAlike, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference, namesMissingSheet } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
+import { takesOwnCount } from "./heldDecisions";
 import { isFormulaError } from "./formulaError";
 import type { PassingReader } from "./passedReference";
 import { withSplicedReferencesOnSheets, type TextSpan } from "./rangeOperandBrackets";
@@ -28,7 +29,8 @@ import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
 import { namesHandedAlone, readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { SAMPLERS } from "./streamSeedSlot";
-import { answersAlikeReadAhead } from "./referenceCalls";
+import { answersAlikeReadAhead, ownFormula } from "./referenceCalls";
+import { writesWholeReference } from "./wholeReferences";
 import { catchesUntold as cellCatchesUntold } from "./untoldCatchScope";
 import { blankedLiterals } from "./percentOperator";
 import { answersAnew } from "./answersAlike";
@@ -186,10 +188,16 @@ function takesLetArguments(count: number): boolean {
   return definition !== undefined && takesArgumentCount(definition, count);
 }
 
+/** Whether the choosing function `name` takes `count` arguments, as it is registered and as IFS takes them in pairs. */
+function takesChoiceArguments(name: string, count: number): boolean {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesArgumentCount(definition, count) && takesOwnCount(name, count);
+}
+
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
 const passingReader = (
   context: EvaluatorContext,
-  ahead: { anew: boolean; value: boolean; lets: boolean },
+  ahead: { anew: boolean; value: boolean; picks: boolean; lets: boolean },
   holdsWrittenValues: (text: string) => boolean,
 ): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
@@ -200,9 +208,12 @@ const passingReader = (
   answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
   readsAnewAhead: ahead.anew,
   readsValueAhead: ahead.value,
+  readsPicksAhead: ahead.picks,
+  takesChoiceArguments,
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
+  passesPlainLetsUnread: ahead.lets && !writesWholeReference(ownFormula(context)) && cellFormulaAnswersAlike(context),
 });
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,
@@ -324,7 +335,17 @@ function slicedArgument(name: string, place: number, arg: string, context: Evalu
   return readsArgumentWhenNeeded(name, place) ? null : slicedReferenceBy(arg, context);
 }
 
-export { blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, callArgumentsAsReferences, handingArguments, passingReader, referencedOperands };
+export {
+  blankAnswerFor,
+  blankChosenBy,
+  boundReferenceOf,
+  calledReferenceOf,
+  callArgumentsAsReferences,
+  handingArguments,
+  passingReader,
+  referencedOperands,
+  takesChoiceArguments,
+};
 
 // Names a catching cell may not write anywhere, called or not: a binding may stand for a built-in whose arguments the
 // alike reading takes as unread, and a draw or sampler may run where an enclosing call is refused only after lifting.

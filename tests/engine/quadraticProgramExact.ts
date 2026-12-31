@@ -4,7 +4,7 @@
 
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { hasExactlyFeasiblePoint } from "./exactFeasibility.ts";
-import { atMostRational, exactSolution, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+import { atMostRational, exactFractionSolution, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 
 /** One constraint as normal·x ≤ rhs, or = rhs for an equality; a box side is a unit normal. */
 export interface ConstraintRow {
@@ -39,15 +39,20 @@ export const exactObjective = (problem: QuadraticProgramSpec, x: readonly Ration
   return plus(times(HALF, curvature), exactDot(problem.c, x));
 };
 
-/** The point and multipliers of the KKT system [Q Aᵀ; A 0]·[x; μ] = [−c; b] for the rows in `active`; null when the
- *  system is singular (dependent normals, or Q not definite on their null space). */
-function activeSetPoint(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], active: readonly number[]): { x: Rational[]; mu: Rational[] } | null {
+/** The point and multipliers of the KKT system [Q Aᵀ; A 0]·[x; μ] = [−c; b + shifts] for the rows in `active`; null
+ *  when the system is singular (dependent normals, or Q not definite on their null space). */
+function activeSetPoint(
+  problem: QuadraticProgramSpec,
+  rows: readonly ConstraintRow[],
+  active: readonly number[],
+  shifts: readonly Rational[] = [],
+): { x: Rational[]; mu: Rational[] } | null {
   const n = problem.c.length;
   const normals = active.map((at) => rows[at]?.normal ?? []);
   const top = problem.q.map((row, i) => [...row, ...normals.map((normal) => normal[i] ?? 0)]);
   const bottom = normals.map((normal) => [...normal, ...normals.map(() => 0)]);
-  const rhs = [...problem.c.map((value) => [-value]), ...active.map((at) => [rows[at]?.rhs ?? 0])];
-  const solved = exactSolution([...top, ...bottom], rhs);
+  const sides = active.map((at, k) => [plus(rationalOf(rows[at]?.rhs ?? 0), shifts[k] ?? ZERO)]);
+  const solved = exactFractionSolution([...top, ...bottom], [...problem.c.map((value) => [rationalOf(-value)]), ...sides]);
   if (solved === null) return null;
   const values = solved.map((entry) => entry[0] ?? ZERO);
   return { x: values.slice(0, n), mu: values.slice(n) };
@@ -68,13 +73,16 @@ export interface CertifiedOptimum {
   mu: Rational[];
 }
 
+/** Whether every active inequality's multiplier is ≥ 0. */
+const isSigned = (rows: readonly ConstraintRow[], active: readonly number[], mu: readonly Rational[]): boolean =>
+  mu.every((value, at) => rows[active[at] ?? 0]?.isEquality === true || atMostRational(ZERO, value));
+
 /** The active set's KKT point when it is a certified optimum: exactly feasible, every inequality's multiplier ≥ 0. A
  *  convex program's KKT point is a global minimiser. */
 function certifiedPoint(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], active: number[]): CertifiedOptimum | null {
   const point = activeSetPoint(problem, rows, active);
   if (point === null || !isExactlyFeasible(rows, point.x)) return null;
-  const signed = point.mu.every((value, at) => rows[active[at] ?? 0]?.isEquality === true || atMostRational(ZERO, value));
-  return signed ? { x: point.x, active, mu: point.mu } : null;
+  return isSigned(rows, active, point.mu) ? { x: point.x, active, mu: point.mu } : null;
 }
 
 /** Every subset of `items` with at most `largest` members, smaller ones first. */
@@ -113,3 +121,13 @@ export function certifiedOptimum(problem: QuadraticProgramSpec, nearlyActive: re
 /** certifiedOptimum's x. */
 export const exactOptimum = (problem: QuadraticProgramSpec, nearlyActive: readonly number[] = []): Rational[] | null =>
   certifiedOptimum(problem, nearlyActive)?.x ?? null;
+
+/** The KKT point of `optimum`'s active set once each active row's right side moves by its entry of `shifts`, when it
+ *  is the shifted program's certified optimum: every other row met exactly, every inequality's multiplier ≥ 0. */
+export function shiftedOptimum(problem: QuadraticProgramSpec, optimum: CertifiedOptimum, shifts: readonly Rational[]): CertifiedOptimum | null {
+  const rows = constraintRows(problem);
+  const point = activeSetPoint(problem, rows, optimum.active, shifts);
+  if (point === null) return null;
+  const others = rows.filter((_, at) => !optimum.active.includes(at));
+  return isSigned(rows, optimum.active, point.mu) && isExactlyFeasible(others, point.x) ? { x: point.x, active: optimum.active, mu: point.mu } : null;
+}
