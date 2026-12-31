@@ -32,17 +32,24 @@ const REFUSED_FORMULAS = [
   "CHOOSE(3,A1,A2):A3",
   "IF(TRUE,A1,1):A3",
   "IF(TRUE,1):A2",
-  "IFERROR(A1,NA()):A2",
-  // a range over one cell, whichever the call passes
+  // a catcher, which may pass its first cell's error and no reference
+  "IFERROR(A3,A1):A2",
+  "A2:IFNA(A3,A1)",
+  "IFNA(A1,A3):IF(TRUE,A2)",
+  "(IFNA(A1,A3):A2)",
+  // a range over one cell, however it is spelled
   "IF(TRUE,A1):A1",
-  "IFERROR(A1,A2):$A$2",
   "IF(TRUE,A1):IF(1,A1)",
+  "IF(TRUE,A01):A1",
+  "IF(TRUE,$a$1):A001",
   // a cell-shaped word off the grid, which is a name; whitespace, which the evaluator may keep as text; a number not held exactly
   "IF(TRUE,XFE1):A1",
   "IF(TRUE,A1):A1048577",
   "IF(TRUE,A1):\tA2",
   "IF(TRUE,A1): A2",
-  "IFERROR( A3 , A1 ):A2",
+  "IF(TRUE,A1) : A2",
+  // an intersection, which leaves text beside the colon
+  "IF(TRUE,A1):(@A2)",
   `IF(${"9".repeat(310)},A1):A2`,
   "CHOOSE(99999999999999999999,A1):A2",
   // other calls, spellings and places
@@ -64,19 +71,17 @@ const REFUSED_FORMULAS = [
 ];
 
 describe("isSureRangeEndFormula", () => {
-  it("accepts one range over several cells whose end is a call that surely passes a cell", () => {
+  it("accepts one range over two cells whose end is an IF or CHOOSE choosing a cell by a written value", () => {
     [
-      "IFERROR(A3,A1):A2",
-      "A2:IFERROR(A3,A1)",
-      "IFNA(A1,B1):A3",
       "IF(TRUE,A1,A2):A3",
       "IF(0,A1,A2):A3",
       "IF(1,A1):A2",
       "A3:CHOOSE(2,A2,A1)",
-      "iferror($A$3,A1):B$2",
+      "if(true,$A$3):B$2",
+      "A3:choose(1,a1)",
       "(IF(TRUE,A1)):A2",
       "((IF(TRUE,A1):A2))",
-      "IF(TRUE,A1):IFERROR(A2,A3)",
+      "IF(TRUE,A1):CHOOSE(2,A1,A2)",
       "IF(TRUE,A1):(A2)",
       "(A1):IF(TRUE,A2)",
       "IF(9007199254740991,A1):A2",
@@ -96,8 +101,8 @@ describe("isSureRangeEndFormula", () => {
 
 describe("a cell reading where a choosing call's range spills", () => {
   it("reads the spilled table, as with the range written out", () => {
-    ["=IFERROR(A1,A3):A2", "=IF(TRUE,A1):A2", "=A2:CHOOSE(1,A1)", "=(IFNA(A1,A3)):A2", "=IF(0,A3,A1):A2", "=IF(TRUE,A1):(A2)", "=(A1):IF(TRUE,A2)"].forEach(
-      (formula) => assert.deepEqual(beside(formula), beside("=A1:A2"), formula),
+    ["=IF(TRUE,A1):A2", "=A2:CHOOSE(1,A1)", "=(IF(1,A1)):A2", "=IF(0,A3,A1):A2", "=IF(TRUE,A1):(A2)", "=(A1):IF(TRUE,A2)"].forEach((formula) =>
+      assert.deepEqual(beside(formula), beside("=A1:A2"), formula),
     );
   });
 
@@ -111,7 +116,7 @@ describe("a cell reading where a choosing call's range spills", () => {
         ["", "=SUM(IFERROR(1/0,C2:C3):C4)", ""],
       ]);
     assert.equal(withReader("=IF(TRUE,A1):A3")[3]?.[1], 5);
-    assert.equal(withReader("=IFERROR(A2,A1):A3")[3]?.[1], 3);
+    assert.equal(withReader("=CHOOSE(1,A2):A3")[3]?.[1], 3);
   });
 
   it("schedules an accepted range end as its range written out, competing tables and blank sketches included", () => {
@@ -150,7 +155,7 @@ describe("a cell reading where a choosing call's range spills", () => {
   });
 
   it("reports a loop through the spilled table, as with the range written out", () => {
-    assert.deepEqual(beside("=A2:IFERROR(A3,A1)", "=C2+10"), beside("=A2:A3", "=C2+10"));
+    assert.deepEqual(beside("=A2:IF(TRUE,A3)", "=C2+10"), beside("=A2:A3", "=C2+10"));
     assert.deepEqual(beside("=A2:IF(TRUE,A3)", "=C2+10"), beside("=A2:A3", "=C2+10"));
   });
 });

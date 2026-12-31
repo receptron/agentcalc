@@ -51,8 +51,8 @@ interface SpillSources {
   isArrayFormulaAnchor: (row: number, col: number) => boolean;
 }
 
-/** How a formula may answer a table, read from its text: as written, or as one range whose end is a choosing call that
- *  surely passes a cell (rangeEndChoices.ts), which the evaluator replaces by that cell only as it calculates it. */
+/** How a formula may answer a table, read from its text: as written, or as one range whose end is an IF or CHOOSE decided
+ *  by a written value (rangeEndChoices.ts), which the evaluator replaces by the chosen cell only as it calculates it. */
 type Candidacy = "written" | "rangeEnd";
 
 /** How the formula `formula` written at `cell` may answer a table, or null where its text says it answers none. */
@@ -60,7 +60,7 @@ function candidacyOf(formula: string, cell: CellCoordinates): Candidacy | null {
   const written = withIntersectionsResolved(withRangeColonSpacesClosed(lineBreaksAsSpaces(formula.substring(1))), cell);
   const scanned = spillCandidateText(withUppercaseReferences(written));
   if (arrayOperands(scanned, CALL_NAMES).length > 0) return "written";
-  return isSureRangeEndFormula(scanned) ? "rangeEnd" : null;
+  return isSureRangeEndFormula(formula.substring(1)) ? "rangeEnd" : null;
 }
 
 /** The spills of the opened sheet `sources` describes. */
