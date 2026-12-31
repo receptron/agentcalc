@@ -81,11 +81,24 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     );
     const twoErrors: StoredCellValue[][] = [["=1/0"], [2], ["=1/0"], [4]];
     assert.deepEqual(valueBelow(twoErrors, "=ROWS(LET(x,A2,LET (y,A1,A3)):A4)"), valueBelow(twoErrors, "=LET(x,A2,LET (y,A1,A3))"));
-    // A decision written with its name spaced from its bracket, or given a count it does not take, fails by its writing.
+  });
+
+  it("still reads the error where the range's cells are read", () => {
+    assert.equal(shownBelow("=SUM(LET(x,B3,x):A5)"), "#DIV/0!");
+    assert.equal(shownBelow("=SUM(IFNA(B3,A1):A5)"), "#DIV/0!");
+    assert.equal(shownBelow("=SUM(IFERROR(1/0,B3):A5)"), "#DIV/0!");
+  });
+});
+
+describe("a LET deciding a call beside `:` over a cell holding an error", () => {
+  it("reads one whose call is spaced from its bracket or given a count it does not take as before, failing by its writing", () => {
     ["=ROWS(LET(x,IF (TRUE,B3,A1),x):A5)", "=ROWS(LET(x,IF(TRUE,B3,A1,A2),x):A5)", "=ROWS(LET(x,IFS(TRUE,B3,FALSE),x):A5)"].forEach((formula) =>
       assert.notEqual(shownBelow(formula), 3, formula),
     );
-    assert.equal(shownBelow("=ROWS(LET(x,IF(TRUE,B3,A1),x):A5,1)"), shownBelow("=ROWS(B3:A5,1)"));
+  });
+
+  it("decides from the LET as written, whatever the formula around it writes", () => {
+    assert.equal(shownBelow("=COUNT(LET(x,IF(TRUE,B3,A1),x):A5,IF (TRUE,1))"), shownBelow("=COUNT(B3:A5,IF (TRUE,1))"));
   });
 
   it("answers a LET deciding a well-written call as the cell it decides, though that cell holds an error (#984)", () => {
@@ -99,12 +112,6 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
       ["=SUM(LET(x,IF(TRUE,B3,A1),x):A5)", "=SUM(B3:A5)"],
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
     assert.equal(shownBelow("=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)"), 3);
-  });
-
-  it("still reads the error where the range's cells are read", () => {
-    assert.equal(shownBelow("=SUM(LET(x,B3,x):A5)"), "#DIV/0!");
-    assert.equal(shownBelow("=SUM(IFNA(B3,A1):A5)"), "#DIV/0!");
-    assert.equal(shownBelow("=SUM(IFERROR(1/0,B3):A5)"), "#DIV/0!");
   });
 });
 
