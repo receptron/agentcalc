@@ -8,6 +8,7 @@
 import { stripOuterParens } from "./outerParens";
 import { endOfStringLiteral } from "./expressionText";
 import { parseLambda, writtenLambda } from "./nameBinding";
+import { isPlainLiteral } from "./drawnChoiceDecider";
 import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
@@ -348,9 +349,17 @@ export function isBareFunctionName(text: string, isFunctionName: IsFunctionName)
 export const isFunctionValueText = (text: string, isFunctionName: IsFunctionName): boolean =>
   isBareFunctionName(text, isFunctionName) || parseLambda(stripOuterParens(text)) !== null;
 
-/** Whether `text` is a function value or a LAMBDA whose parameter is no valid name, whose call is #NAME? when chosen. */
+/** Whether `text` is a LAMBDA a choice may be called as: a valid one, or one whose parameter is no valid name and whose
+ *  body is a plain literal. Its call is #NAME? where the valid twin's is that literal, both values no argument reaches;
+ *  any other body could answer a reference the twin's call keeps, so it reads as no LAMBDA, as before. */
+export function isChoosableLambda(text: string): boolean {
+  const lambda = writtenLambda(text);
+  return lambda !== null && (parseLambda(text) !== null || isPlainLiteral(lambda.body));
+}
+
+/** Whether `text` is a function value or a choosable LAMBDA (`isChoosableLambda`). */
 export const isCallableText = (text: string, isFunctionName: IsFunctionName): boolean =>
-  isFunctionValueText(text, isFunctionName) || writtenLambda(stripOuterParens(text)) !== null;
+  isFunctionValueText(text, isFunctionName) || isChoosableLambda(stripOuterParens(text));
 
 /** Whether `text` is a cell on Excel's grid (`A1`, `$B$2`, `LOG10`): a reference, though a function may have its name. */
 const isGridCell = (text: string): boolean => CELL_ONLY.test(text) && isOnExcelGrid(text);
@@ -358,10 +367,9 @@ const isGridCell = (text: string): boolean => CELL_ONLY.test(text) && isOnExcelG
 /** Whether `text` is a name that is not a reference or a logical (`SUM`, `f`, `XYZ1`). */
 const isPlainName = (text: string): boolean => isNameSpelling(text) && !LOGICAL.test(text) && !isGridCell(text);
 
-/** Whether a choice of IF or CHOOSE can be called by writing the call after it: a name or a LAMBDA, whose call is #NAME?
- *  when a parameter is no valid name, as one written alone is. */
+/** Whether a choice of IF or CHOOSE can be called by writing the call after it: a name or a choosable LAMBDA. */
 function isCallableChoice(choice: string): boolean {
-  return isPlainName(choice) || writtenLambda(choice) !== null;
+  return isPlainName(choice) || isChoosableLambda(choice);
 }
 
 /** A choice of IF or CHOOSE called: a name or LAMBDA with the call written after it, a reference #REF!, a value that

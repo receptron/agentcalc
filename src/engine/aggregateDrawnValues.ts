@@ -12,14 +12,13 @@ import { takesArgumentCount } from "./functionArity";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { closingBrackets } from "./referenceCalls";
-import { choosesCallables } from "./functionValues";
+import { choosesCallables, isChoosableLambda } from "./functionValues";
 import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { letBoundParts } from "./letBoundParts";
 import { writesUnion } from "./unionArguments";
 import { drawnChoiceParts, isPlainLiteral, type DrawnChoice } from "./drawnChoiceDecider";
 import { mayHoldDecisions } from "./heldDecisionVeto";
-import { writtenLambda } from "./nameBinding";
 import { isValueOnlyHelper } from "./valueOnlyHelper";
 import { mayAnswerReference } from "./aggregateArguments";
 import { isSoleReference } from "./spillCandidate";
@@ -218,7 +217,7 @@ function soleCallbackHelperAt(args: readonly string[], first: number, choices: r
  *  Null for any other text. */
 function callableChoiceOf(arg: string): DrawnChoice | null {
   const choice = drawnChoiceParts(arg);
-  const isLambda = (answer: string): boolean => writtenLambda(answer) !== null;
+  const isLambda = (answer: string): boolean => isChoosableLambda(answer);
   const definition = choice === null ? undefined : functionRegistry.get(choice.name);
   if (choice === null || definition === undefined || !takesArgumentCount(definition, choice.rest.length + 1)) return null;
   if (!choice.rest.every((answer) => isPlainLiteral(answer) || isLambda(answer))) return null;

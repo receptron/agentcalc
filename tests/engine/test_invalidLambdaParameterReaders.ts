@@ -1,6 +1,7 @@
-// A LAMBDA whose parameter is no valid name (#1009) is still a LAMBDA to every reader: a call handed over IF's or
-// CHOOSE's choices calls the chosen one, which is #NAME? as a direct call is; an unchosen one changes nothing; a LET
-// binding one takes no draw for the union probe; CURVEFIT and the symbolic functions answer #NAME?.
+// A LAMBDA whose parameter is no valid name (#1009): one whose body is a plain literal is a LAMBDA to the choice readers,
+// so a call handed over IF's or CHOOSE's choices calls the chosen one, #NAME? as a direct call is, and an unchosen one
+// changes nothing; one with any other body reads there as before. A LET binding one takes no draw for the union probe;
+// CURVEFIT and the symbolic functions answer #NAME?.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,14 +15,17 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 const NAME = "#NAME?";
 // The first draw below one half, the second past it.
 const SCRIPT = [0.3, 0.8, 0.6];
-// Each invalid LAMBDA beside a valid twin that differs only in its parameter's name.
+// Each invalid LAMBDA whose body is a plain literal beside a valid twin that differs only in its parameter's name.
 const INVALID_AND_TWIN: readonly (readonly [string, string])[] = [
   ["LAMBDA(rc,1)", "LAMBDA(zz,1)"],
   ["LAMBDA(I1,1)", "LAMBDA(zi,1)"],
   ["LAMBDA(ı1,1)", "LAMBDA(zj,1)"],
   ["LAMBDA([rc],1)", "LAMBDA([zz],1)"],
-  ["LAMBDA(x,rc,x*rc)", "LAMBDA(x,zz,x*zz)"],
+  ["LAMBDA(x,rc,TRUE)", "LAMBDA(x,zz,TRUE)"],
+  ['LAMBDA(rc,"t")', 'LAMBDA(zz,"t")'],
 ];
+// Invalid LAMBDAs whose body could answer a reference, a union or a sheet the twin's call would keep.
+const OTHER_BODIES = ["LAMBDA(x,rc,x*rc)", "LAMBDA(rc,A1)", "LAMBDA(rc,(A1,B1))", "LAMBDA(rc,Missing!A1)"];
 const OTHER_CHOICES = ["LAMBDA(q,q*2)", "LAMBDA([q],q)", "LAMBDA(q,a,a*q)", "ABS", "1", "A1"];
 
 const shown = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? value.code : value);
@@ -49,6 +53,7 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
   it("answers #NAME? where it is the chosen one, as a direct call does", () => {
     INVALID_AND_TWIN.forEach(([invalid]) => {
       assert.equal(drawn(`=${invalid}(3)`).answer, NAME, invalid);
+      assert.deepEqual(drawn(`=IF(RAND()<0.5,${invalid},ABS)(RAND())`), { answer: NAME, draws: 1 }, "the call's argument is not drawn");
       [...OTHER_CHOICES, invalid].forEach((other) => choiceCalls(invalid, other).forEach((formula) => assert.equal(drawn(formula).answer, NAME, formula)));
     });
   });
@@ -58,6 +63,14 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
       OTHER_CHOICES.forEach((chosen) =>
         choiceCalls(chosen, invalid).forEach((formula) => assert.deepEqual(drawn(formula), drawn(formula.replaceAll(invalid, twin)), formula)),
       ),
+    );
+  });
+
+  it("reads as before where its body is no plain literal", () => {
+    OTHER_BODIES.forEach((invalid) =>
+      ["=IF(FALSE,INVALID,ABS)(-5)", "=SUM(RAND(),IF(RAND()<1,ABS,INVALID)(3))"]
+        .map((template) => template.replace("INVALID", invalid))
+        .forEach((formula) => assert.equal(drawn(formula).answer, "#CALC!", formula)),
     );
   });
 

@@ -17,10 +17,15 @@
 
 Two questions, each answered in one place:
 
-- "Is this a LAMBDA?" is `writtenLambda` (the shape, whatever the parameters are named). The choice readers use it, so
-  an invalid LAMBDA is a callable choice; calling it writes the direct call, which is `#NAME?` as `=LAMBDA(rc,1)(3)` is.
-  `isCallableText` (functionValues.ts) is that question for a choice, shared by `choosesCallables` and the drawn-decision
-  reader (`decisionReader.namesFunction`), so a choice holding one is held, or not, as one holding a valid LAMBDA is.
+- "May a choice be called as this LAMBDA?" is `isChoosableLambda` (functionValues.ts): a valid LAMBDA, or one with an
+  invalid parameter whose body is a plain literal (number, text, logical). The choice readers (`isCallableChoice`,
+  `isCallableText` shared by `choosesCallables` and `decisionReader.namesFunction`, `answersAlikeWhenChosen`,
+  `callableChoiceOf`) ask it. Calling the chosen one writes the direct call, `#NAME?` as `=LAMBDA(rc,1)(3)` is; its valid
+  twin's call is the literal, so both are values no argument reaches and every reader of shape sees them alike.
+  Any other body is read as no LAMBDA there, as on main: the inliner turns an invalid call into `#NAME?` text at once,
+  where the twin's call keeps a reference, union or sheet (`LAMBDA(zz,A1)(3)` is `(A1)`), so AGGREGATE, the union probe
+  and missing-sheet handling would read the two apart (review round 2). This is the permitted form after a third
+  finding on the choice rule, not a patch per body shape.
   `isFunctionValueText` stays valid-only for the information functions.
 - "Does LET accept this binding?" is `isAcceptedLetBinding` (nameBinding.ts): a valid name, bound to no LAMBDA with an
   invalid parameter. `let-lambda.ts`, `letDrawsHeld.ts` and `unionCalls.ts` all ask it, so the probe refuses exactly
@@ -34,9 +39,10 @@ LAMBDA as on main.
 
 ## Verification
 
-- Old and new engines over a generated grid of formulas (each invalid LAMBDA and its valid twin among other choices,
-  in IF, CHOOSE, LET, AGGREGATE, CURVEFIT, DERIV.TEXT, TAYLOR, MAP and the union probe): every formula without an
-  invalid LAMBDA answers and draws alike; every changed answer matches the valid twin's except where the invalid
-  LAMBDA is the one called, bound by LET or read by a function, which is `#NAME?`.
+- Old and new engines over a generated grid of formulas (each invalid LAMBDA, literal and reference bodies, among other
+  choices, in IF, CHOOSE, nested distribution, LET, AGGREGATE, ROWS, CURVEFIT, DERIV.TEXT, TAYLOR, MAP and the union
+  probe): every formula without an invalid LAMBDA answers and draws alike; every changed answer matches the formula
+  with its literal-body invalid LAMBDAs renamed valid, except where one of them is the one called, a LET binds an
+  invalid LAMBDA, or a function reads one, which is `#NAME?`.
 - `tests/engine/test_invalidLambdaParameterReaders.ts` keeps the generator (invalid/twin pairs × other choices ×
   templates) and the property (chosen → `#NAME?`, unchosen or uncalled → as the twin).

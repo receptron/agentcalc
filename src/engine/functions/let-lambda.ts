@@ -10,17 +10,7 @@ import { FUNCTION_NAME_SOURCE } from "../functionName";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import {
-  bareName,
-  hasInvalidParameter,
-  isAcceptedLetBinding,
-  parseLambda,
-  substituteName,
-  substituteNames,
-  writtenLambda,
-  type Binding,
-  type Lambda,
-} from "../nameBinding";
+import { bareName, hasInvalidParameter, isAcceptedLetBinding, parseLambda, substituteName, substituteNames, type Binding, type Lambda } from "../nameBinding";
 import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, matchesCellReference, OMITTED_ARGUMENT } from "../boundNames";
 import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
@@ -59,7 +49,7 @@ import {
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, arrayOperands, combinedShape } from "../arrayExpression";
 import { refusedOversizedTable } from "../hugeTableAnswer";
-import { choosesCallables } from "../functionValues";
+import { choosesCallables, isChoosableLambda } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
@@ -283,7 +273,7 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
 }
 
 // A function written whole is made, not run, so a draw in its body is not taken where the choice is bound.
-const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, isFunctionValueName) || writtenLambda(arg) !== null;
+const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, isFunctionValueName) || isChoosableLambda(arg);
 
 /** What a name bound to a choice that may answer a union or a function stands for, when it is one `drawnChoiceParts`
  *  permits and every other argument is handed on as written (`answersAsWritten`) or is a LAMBDA: its decider held in the binding's turn, as a name bound just before
