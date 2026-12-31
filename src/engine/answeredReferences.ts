@@ -249,7 +249,7 @@ function takesChoiceArguments(name: string, count: number): boolean {
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
 const passingReader = (
   context: EvaluatorContext,
-  ahead: { anew: boolean; value: boolean; picks: boolean; lets: boolean; errors: boolean; decidedErrors: boolean },
+  ahead: { anew: boolean; value: boolean; picks: boolean; lets: boolean; errors: boolean; decidedErrors: boolean; readerErrors: boolean },
   holdsWrittenValues: (text: string) => boolean,
 ): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
@@ -258,6 +258,7 @@ const passingReader = (
   letReference: (text) => (ahead.lets ? decidedLetReference(text, context) : null),
   passesErrors: ahead.errors,
   passesDecidedErrors: ahead.decidedErrors,
+  passesCalculatedErrors: ahead.readerErrors,
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
   answersValue: (text) => answersValueByGrammar(text, isPublicBuiltIn),
   readsAnewAhead: ahead.anew,

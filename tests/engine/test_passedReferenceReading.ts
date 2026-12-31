@@ -61,6 +61,7 @@ function recordingReader(answer: CellValue = 0): { reader: PassingReader; evalua
     holdsWrittenValues: () => true,
     widened: (reference) => reference,
     passesErrors: false,
+    passesCalculatedErrors: false,
     passesDecidedErrors: false,
     passesPlainLetsUnread: false,
   };
