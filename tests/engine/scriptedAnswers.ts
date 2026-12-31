@@ -23,3 +23,9 @@ export function assertMeasuredAsOracle([value, draws]: [CellValue, number], [exp
   if (ERROR_ANSWERS.includes(expected)) assert.ok(draws <= expectedDraws, message);
   else assert.equal(draws, expectedDraws, message);
 }
+
+/** `formula` (no `=`) measured under `script` against `oracle` measured under it, by `assertMeasuredAsOracle`, each
+ *  failure naming the seed that generated it. */
+export function assertFormulaAsOracle(formula: string, oracle: string, script: readonly number[], seed: number): void {
+  assertMeasuredAsOracle(measured(formula, script), measured(oracle, script), `seed ${seed}: ${formula}`);
+}

@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { pick, seededRandom } from "./seededRandom.ts";
-import { assertMeasuredAsOracle, measured } from "./scriptedAnswers.ts";
+import { assertFormulaAsOracle, measured } from "./scriptedAnswers.ts";
 
 const LOOKUP = "A1:A2,A1:A2";
 const TRAILING = '&"|"&RAND()';
@@ -128,11 +128,6 @@ function selectorFirst(wrap: (call: string) => string, lookup: Lookup, displacem
   return `IF(LEN(${drawn.map((part) => `(${part})`).join('&"|"&')})>=0,${wrap(written(lookup, key, modes, value))})`;
 }
 
-/** `formula` answers as `oracle` and draws as often; where the answer is an error, which may stop a later draw, no more. */
-function assertSelectorFirst(formula: string, oracle: string, script: readonly number[]): void {
-  assertMeasuredAsOracle(measured(formula, script), measured(oracle, script), `seed ${baseSeed}: ${formula}`);
-}
-
 /** Generated match and search modes, a search mode written only after a match mode. */
 function generatedModes(random: () => number): string[] {
   const [match, search] = [pick(random, MATCH_MODES), pick(random, SEARCH_MODES)];
@@ -151,7 +146,7 @@ describe(`a lookup draws its selectors first, then the fallback a miss reads (se
       const trailing = wrapper.startsWith("ROW(") ? "" : pick(random, ["", TRAILING]);
       const script = Array.from({ length: SCRIPT_LENGTH }, () => random());
       const wrap = (call: string): string => `${wrapper.replace("@", call)}${trailing}`;
-      assertSelectorFirst(wrap(written(lookup, lookup.key, lookup.modes, displacement)), selectorFirst(wrap, lookup, displacement, script), script);
+      assertFormulaAsOracle(wrap(written(lookup, lookup.key, lookup.modes, displacement)), selectorFirst(wrap, lookup, displacement, script), script, baseSeed);
     });
   });
 });

@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { pick, seededRandom } from "./seededRandom.ts";
-import { SCRIPT, assertMeasuredAsOracle, measured } from "./scriptedAnswers.ts";
+import { SCRIPT, assertFormulaAsOracle, measured } from "./scriptedAnswers.ts";
 
 const OFFSET_FALLBACK = "OFFSET(A1,@,0)";
 const xlookup = (key: string, displacement: string, fallback = OFFSET_FALLBACK): string => `XLOOKUP(${key},A1:A2,A1:A2,${fallback.replace("@", displacement)})`;
@@ -99,12 +99,6 @@ function writtenOrder(wrapper: string, parts: readonly Part[], trailing: string,
   return `IF(LEN(${drawn})>=0,${filled(wrapper, parts, ({ key }) => (misses(key) ? drawnValue() : "0"))}${trailing})`;
 }
 
-/** `formula` answers as `oracle` and draws as often; where the answer is an error, which stops an operator before it
- *  draws its later operands while the oracle drew every fallback first, it draws no more. */
-function assertWrittenOrder(formula: string, oracle: string, script: readonly number[]): void {
-  assertMeasuredAsOracle(measured(formula, script), measured(oracle, script), `seed ${baseSeed}: ${formula}`);
-}
-
 /** A part over a generated key and fallback, its displacement drawn as that fallback is moved. */
 function generatedPart(random: () => number, fallbacks: readonly string[]): Part {
   const fallback = pick(random, fallbacks);
@@ -122,7 +116,7 @@ describe(`fallbacks XLOOKUP reads draw in the order written, those it does not r
       const trailing = wrapper.startsWith("ROW(") ? "" : pick(random, ["", TRAILING]);
       const script = Array.from({ length: SCRIPT.length }, () => random());
       const formula = `${filled(wrapper, parts, ({ displacement }) => displacement)}${trailing}`;
-      assertWrittenOrder(formula, writtenOrder(wrapper, parts, trailing, script), script);
+      assertFormulaAsOracle(formula, writtenOrder(wrapper, parts, trailing, script), script, baseSeed);
     });
   });
 });

@@ -9,12 +9,6 @@ import { withCountedCalls } from "./countedCalls.ts";
 
 const DEPTH = 12;
 
-/** What `formula` answers, and how many times the handler of `name` ran while it was calculated. */
-function handlerRuns(name: string, formula: string): { answer: unknown; runs: number } {
-  const counted = withCountedCalls(name, () => answer(formula));
-  return { answer: counted.answer, runs: counted.calls };
-}
-
 const nested = (wrapper: string, core: string): string => `${`${wrapper}(`.repeat(DEPTH)}${core}${")".repeat(DEPTH)}`;
 
 const FORMULAS: readonly ((wrapper: string) => string)[] = [
@@ -47,7 +41,10 @@ describe("a failing calculation over a held decider's choice of references, nest
     [...FORMULAS, BOUND, BOUND_ANSWER].forEach((formulaOf) => {
       const formula = formulaOf(wrapper);
       it(`${formula.slice(0, 60)}… runs ${wrapper} once a level`, () => {
-        assert.deepEqual(handlerRuns(wrapper, formula), { answer: "#VALUE!", runs: DEPTH });
+        assert.deepEqual(
+          withCountedCalls(wrapper, () => answer(formula)),
+          { answer: "#VALUE!", calls: DEPTH },
+        );
       });
     }),
   );
