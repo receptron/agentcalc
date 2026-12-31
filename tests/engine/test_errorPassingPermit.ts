@@ -38,7 +38,7 @@ describe("passesErrorsAround", () => {
 });
 
 const LET_MOST_ARGUMENTS = 253;
-// The counts each call takes, as the registry gives them and IFS's pairs, for the calls these cases write.
+// The counts each call takes, as the registry gives them and IFS's pairs, so only the permit's own list refuses a call.
 const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
   LET: (count) => count >= 3 && count <= LET_MOST_ARGUMENTS,
   IF: (count) => count >= 2 && count <= 3,
@@ -47,6 +47,9 @@ const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
   SWITCH: (count) => count >= 3,
   IFNA: (count) => count === 2,
   IFERROR: (count) => count === 2,
+  AND: (count) => count >= 1,
+  OR: (count) => count >= 1,
+  NOT: (count) => count === 1,
 };
 const takesArguments = (name: string, count: number): boolean => COUNTS[name]?.(count) ?? false;
 const permits = (call: string): boolean => isPermittedDecidedLet(call, takesArguments);
@@ -78,7 +81,8 @@ describe("isPermittedDecidedLet", () => {
       "LET(x,(B1),y,IF(x,B3,A1),y)",
       "LET(x,IF(A1=0,B3,A1),x)",
       "LET(x,IF(AND(TRUE,TRUE),B3,A1),x)",
-      "LET(x,IF(TRUE,B3,LET(y,A1,y)),x)",
+      "LET(y,A1,x,IF(TRUE,B3,LET(y,A1,y)),x)",
+      "LET(x,IF(NOT(FALSE),B3,A1),x)",
       "LET(x,x,x)",
       "LET(x,IF(TRUE,B3,A1),y)",
       "LET(A2,B3,A2)",
