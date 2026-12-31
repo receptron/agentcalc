@@ -134,6 +134,8 @@ describe("a LET deciding a call beside `:` over a cell holding an error", () => 
       ["=ROWS(LET(x,SWITCH(2,1,A1,B3),x):A5)", "=ROWS(B3:A5)"],
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
     assert.equal(shownBelow("=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)"), 3);
+    // References written in lower case read alike, so the formula counts as unchanged.
+    ["=ROWS(LET(x,IF(TRUE,b3,A1),x):A5)", "=ROWS(LET(x,IF(TRUE,B3,A1),x):a5)"].forEach((formula) => assert.equal(shownBelow(formula), 3, formula));
     // A1's #N/A comes first in the range, so SUM tells the range from the LET's #DIV/0! read as one value.
     const naAtA1: StoredCellValue[][] = [["=NA()"], [2], [3, "=1/0"], [4], [5]];
     assert.equal(shownBelow("=SUM(A1:LET(x,IF(TRUE,B3,A1),x))", naAtA1), "#N/A");

@@ -64,6 +64,7 @@ import { answersValueByGrammar } from "./valueGrammar";
 import { rangeOrCellArea } from "./formulaRefs";
 import { withEndIntersectionsWritten } from "./endIntersections";
 import { indexToColumn } from "./parser";
+import { withUppercaseReferences } from "./referenceCase";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -252,9 +253,10 @@ function decidesPickAhead({ written, start, opening }: CallAt): boolean {
 export const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
   context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
 
-/** Whether `formula` is the cell's own formula exactly as the user wrote it (`ownFormula`), no rewrite applied. */
+/** Whether `formula` is the cell's own formula as the user wrote it (`ownFormula`), no rewrite applied but its
+ *  references upper-cased, which changes no reading. */
 const writtenUnchanged = (formula: string, context: EvaluatorContext): boolean =>
-  ownFormula(context).replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
+  withUppercaseReferences(ownFormula(context).replace(/^=/, "").trim()) === formula.replace(/^=/, "").trim();
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
  *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.

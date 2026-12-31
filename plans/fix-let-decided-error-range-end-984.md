@@ -22,6 +22,10 @@ patching what is not. Some safe LETs are refused with it, deliberately: a name s
 the grid (`XFE1`), or a LET deeper than `MAX_BRACKET_DEPTH`. Everything outside the permit reads as on main: strict
 agreement.
 
+The permit reads the LET as the user wrote it: it holds only where the formula the resolver reads is the cell's own
+formula with its references upper-cased and nothing else rewritten (`@B3`, `SINGLE(B3)`, an intersection, a name written
+in or a line break read as a space each keep strict agreement).
+
 The permit reaches the reader as `passesDecidedErrors` beside `passesErrors`; `letPassed` uses it for a decided LET and
 keeps `passesErrors` for a plain-reference LET.
 
