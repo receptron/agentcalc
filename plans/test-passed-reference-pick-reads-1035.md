@@ -39,7 +39,9 @@ never makes (an unpicked written side), so it was narrowed to the side picked.
 ## Tests (`tests/engine/test_passedReferenceReading.ts`)
 
 - The seed's call pinned, with the other shapes the same rule refused on other seeds (a bracketed cell, a nested
-  pick, a pick choosing a pick, a written value on the false side): the exact reads where every text answers 0, then 1.
+  pick, a pick choosing a pick, a written value on the false side, a bracketed cell picked): the exact reads where every text answers 0, then 1.
 - Refused: a pick's argument in a catcher's second argument, under an IF outside a catcher, inside another call in the
   first, beside a range fallback, in a first that does not draw, an unpicked side, a pick holding an argument it may not
-  pick or an IF of a count it does not take, and a catcher of three arguments.
+  pick or an IF of a count it does not take, a catcher of three arguments, a catcher in place of the IF, and a picked
+  bracketed cell as written (it is read bracket-free).
+- Each guard of the permit has a pin that fails without it.

@@ -87,7 +87,7 @@ function ifArguments(text: string): string[] | null {
 function pickReads(text: string, answer: CellValue): string[] {
   const cell = stripOuterParens(text).trim();
   if (isPlainCell(cell)) return [cell];
-  const args = answersValue(text) ? null : ifArguments(text);
+  const args = ifArguments(text);
   if (args === null) return [text.trim()];
   const [condition = "", ...sides] = args;
   const picked = sides[answer === 0 ? 1 : 0];
@@ -100,7 +100,7 @@ function drawnPickReads(call: string, answer: CellValue): string[] {
   const parts = wholeCall(call);
   const [first = "", second = ""] = parts?.args ?? [];
   if (parts === null || !CATCHERS.has(parts.name) || parts.args.length !== 2 || !isPlainCell(second)) return [];
-  return !isPlainReference(first) && first.includes("RAND") ? pickReads(first, answer) : [];
+  return first.includes("RAND") ? pickReads(first, answer) : [];
 }
 
 /** Whether reading `call`, every text answering `answer`, may evaluate `text`. */
@@ -138,6 +138,7 @@ describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})
       ["IFERROR(IF(IF(SUM(B2),7),IF(A11,A11,RAND())),A11)", ["IF(SUM(B2),7)"], ["IF(SUM(B2),7)", "A11", "A11"]],
       ["IFNA(IF(7,IF(8,RAND())),B2)", ["7"], ["7", "8", "RAND()"]],
       ["IFERROR(IF(RAND(),Sheet2!A1,7),B2)", ["RAND()", "7"], ["RAND()", "Sheet2!A1"]],
+      ["IFNA(IF(RAND(),(B2),7),B2)", ["RAND()", "7"], ["RAND()", "B2"]],
     ];
     cases.forEach(([call, ...reads]) =>
       reads.forEach((expected, answer) => {
@@ -148,19 +149,22 @@ describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})
   });
 
   it("permits a pick's condition and the side it picks only in a catcher's drawing first argument", () => {
-    const refused: readonly (readonly [string, number])[] = [
-      ["IFNA(B2,IF(7,RAND()))", 0],
-      ["IF(IF(7,RAND()),B2)", 0],
-      ["IFNA(SUM(IF(7,RAND())),B2)", 0],
-      ["IFNA(IF(7,RAND()),B2:C3)", 0],
-      ["IFNA(IF(7,A11),F8)", 0],
-      ["IFERROR(IF(RAND(),7,Sheet2!A1),B2)", 0],
-      ["IFERROR(IF(RAND(),Sheet2!A1,7),B2)", 1],
-      ["IFNA(IF(RAND(),A11:B2,7),B2)", 0],
-      ["IFNA(IF(RAND(),IF(B2),7),B2)", 0],
-      ["IFNA(IF(7,RAND()),B2,C3)", 1],
+    // Each: the call, what the recording reader answers, and the text refused.
+    const refused: readonly (readonly [string, number, string])[] = [
+      ["IFNA(B2,IF(7,RAND()))", 0, "7"],
+      ["IF(IF(7,RAND()),B2)", 0, "7"],
+      ["IFNA(SUM(IF(7,RAND())),B2)", 0, "7"],
+      ["IFNA(IFNA(7,RAND()),B2)", 0, "7"],
+      ["IFNA(IF(7,RAND()),B2:C3)", 0, "7"],
+      ["IFNA(IF(7,A11),F8)", 0, "7"],
+      ["IFERROR(IF(RAND(),7,Sheet2!A1),B2)", 0, "7"],
+      ["IFERROR(IF(RAND(),Sheet2!A1,7),B2)", 1, "7"],
+      ["IFNA(IF(RAND(),A11:B2,7),B2)", 0, "7"],
+      ["IFNA(IF(RAND(),IF(B2),7),B2)", 0, "7"],
+      ["IFNA(IF(7,RAND()),B2,C3)", 1, "7"],
+      ["IFNA(IF(RAND(),(B2),7),B2)", 1, "(B2)"],
     ];
-    refused.forEach(([call, answer]) => assert.equal(mayEvaluate(call, "7", answer), false, `${call} answering ${answer}`));
+    refused.forEach(([call, answer, text]) => assert.equal(mayEvaluate(call, text, answer), false, `${call} answering ${answer}: ${text}`));
     assert.equal(mayEvaluate("IFERROR(IF(RAND(),7,Sheet2!A1),B2)", "7", 1), true);
   });
 });
