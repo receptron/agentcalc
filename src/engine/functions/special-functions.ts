@@ -68,6 +68,10 @@ export function logGamma(x: number): number {
   return lanczosLogGamma(x);
 }
 
+/** ln Γ(x) minus Stirling's formula for x > 0: below STIRLING_FROM, where the truncated series loses digits, from ln Γ itself. */
+export const stirlingRemainder = (x: number): number =>
+  x >= STIRLING_FROM ? stirlingCorrection(x) : logGamma(x) - (LN_SQRT_2PI + (x - HALF) * Math.log(x) - x);
+
 /** ln B(a, b) for a, b > 0. With the smaller shape below 10 and the larger from it (the t distribution's df / 2 beside ½)
  *  ln Γ(q) − ln Γ(p + q) is split by Stirling's series (as SLATEC's DLBETA does): the two cancel once both are large and alike. */
 export function logBeta(a: number, b: number): number {
