@@ -7,8 +7,7 @@
 import { stripOuterParens } from "./outerParens";
 import { bracketedOperand } from "./numberOperand";
 import { parseFunctionArgs, renderOperand } from "./expressionText";
-import { parseLambda, substituteNames, type Binding } from "./nameBinding";
-import { isValidName } from "./boundNames";
+import { isAcceptedLetBinding, parseLambda, substituteNames, type Binding } from "./nameBinding";
 import { chooseOutcome, ifOutcome, ifsOutcome, switchOutcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
@@ -96,7 +95,7 @@ function bindingOf(name: string, written: string, evaluate: Evaluate, inPlace?: 
 function letCalculation(args: string[], evaluate: Evaluate, inPlace?: InPlaceWriting, mayAnswer: MayAnswerUnion = ANY_TEXT): string | null {
   if (args.length < 3 || args.length % 2 === 0) return null;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index] ?? "", written: args[2 * index + 1] ?? "" }));
-  if (!pairs.every(({ name }) => isValidName(name))) return null;
+  if (!pairs.every(isAcceptedLetBinding)) return null;
   const bindings: Binding[] = [];
   const allWritten = pairs.every(({ name, written }) => {
     const binding = bindingOf(name, substituteNames(written, bindings), evaluate, inPlace, mayAnswer);

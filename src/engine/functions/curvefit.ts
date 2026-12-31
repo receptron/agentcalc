@@ -5,11 +5,11 @@
  * curvefit-math.ts.
  */
 
-import { parseLambda } from "../nameBinding";
+import { hasInvalidParameter, parseLambda } from "../nameBinding";
 import { isRangeNumber } from "../numericCoercion";
 import { stripOuterParens } from "../outerParens";
 import { functionRegistry, isFunctionValueName, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NAME_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { curveFitTable } from "./curvefit-math";
 import { curveAt, CURVE_MODELS, MODEL_NAMES, type ModelName } from "./curvefit-models";
@@ -76,9 +76,11 @@ const namedModel = (name: ModelName, data: CurveData): FittedModel => ({
 });
 
 /** The model argument: a LAMBDA of x and at least one parameter, or one of the model names in any case. A
- *  function's name, which says nothing of its parameters, is #VALUE!, as one is where a value is read. */
+ *  function's name, which says nothing of its parameters, is #VALUE!, as one is where a value is read; a LAMBDA with a
+ *  parameter that is no valid name is #NAME?, as its call is. */
 function modelArg(args: string[], context: FunctionContext, data: CurveData): Read<FittedModel> {
   const written = stripOuterParens(requiredArg(context, args, MODEL_INDEX).trim());
+  if (hasInvalidParameter(written)) return NAME_ERROR;
   const lambda = parseLambda(written);
   if (lambda) {
     const [, ...parameters] = lambda.params.map(({ name }) => name);
