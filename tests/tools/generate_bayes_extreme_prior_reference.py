@@ -273,6 +273,13 @@ def u_shaped_a_loss(arm_a, arm_b):
     return a / (a + b) * arm_b[1] / (1 + arm_b[1])
 
 
+def next_beta_half_probability(arm_a, arm_b):
+    # Equal αs far past βA², βB = βA + 1, both whole: 1 - p is Gamma(β) / α, so P(pB > pA) = I_1/2(βA + 1, βA),
+    # which is P(Bin(2 βA, 1/2) > βA) = 1/2 - C(2 βA, βA) / 2^(2 βA + 1).
+    n = arm_a[1]
+    return mp.mpf(1) / 2 - mp.binomial(2 * n, n) / mp.mpf(2) ** (2 * n + 1)
+
+
 def equal_arms_half(arm_a, arm_b):
     return mp.mpf(1) / 2
 
@@ -382,6 +389,9 @@ def main():
         # Large counts, A's β at or just past 1 and B far below: settled at the integrand's rounding, not halved on it.
         formula_case((1e10, 1e10, 0, 800), (1.79e308, one), "prob_b_better", wide_whole_beta_a_probability),
         formula_case((1e10, 1e10, 0, 800), (1.79e308, 1.00000000000001), "prob_b_better", whole_beta_b_probability),
+        # Concentrated arms with large βs, whose density near the mean takes Stirling's form: they settle as before.
+        formula_case((1e10, 1e10, 1e10, 1e10), (1e30, 1e8), "prob_b_better", equal_arms_half),
+        formula_case((1e10, 1e10, 0, 1), (1e200, 4e7), "prob_b_better", next_beta_half_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
