@@ -3,8 +3,8 @@
  * `CHOOSE(1,A1:LET(x,A3,x),1)`): once chosen, it is the range the chain bounds, as a range written there is (#992).
  * Permitted: the whole answer, outer brackets allowed, is one range chain of two operands, each a plain
  * reference or an unbracketed call written against its bracket that the injected test passes (passingCall.ts: IFERROR
- * or IFNA of a plain cell and a plain reference, or a LET plainLetReference.ts reads). Anything else is read as on
- * main. Pure: nothing is evaluated here.
+ * or IFNA of a plain cell and a plain reference, a LET plainLetReference.ts reads, a pick deciding by written cells
+ * alone, or a plain INDEX, OFFSET or INDIRECT). Anything else is read as on main. Pure: nothing is evaluated here.
  */
 
 import { formulaTokens, type FormulaToken } from "./formulaTokens";

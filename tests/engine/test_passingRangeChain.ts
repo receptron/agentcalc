@@ -5,10 +5,16 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isPassingRangeChain, isPlainCatcher, passedRange } from "../../src/engine/passingRangeChain.ts";
 import { passesByText } from "../../src/engine/passingCall.ts";
+import "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { takesArgumentCount } from "../../src/engine/functionArity.ts";
+import { takesOwnCount } from "../../src/engine/heldDecisions.ts";
 
-const LET_MOST_ARGUMENTS = functionRegistry.get("LET")?.maxArgs ?? 0;
-const passes = passesByText((count) => count <= LET_MOST_ARGUMENTS);
+const takes = (name: string, count: number): boolean => {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesArgumentCount(definition, count) && takesOwnCount(name, count);
+};
+const passes = passesByText(takes);
 
 describe("isPlainCatcher", () => {
   it("permits IFERROR or IFNA of a plain cell and a plain reference", () => {
@@ -47,6 +53,14 @@ describe("isPassingRangeChain", () => {
       "(A1:IFERROR(A3,A3))",
       " A1 : IFERROR(A3,A3) ",
       "S!A1:IFERROR(S!A3,S!A3)",
+      "A1:IF(TRUE,A3)",
+      "IF(A1,A3,B3):A1",
+      "A1:CHOOSE(2,B1,A3)",
+      "A1:INDEX(A1:A5,3)",
+      "A1:INDEX(A1:B3,3,1)",
+      "A1:OFFSET(A1,2,0)",
+      "A1:OFFSET(B1,1,0,2,1)",
+      'A1:INDIRECT("A3")',
     ].forEach((answer) => assert.equal(isPassingRangeChain(answer, passes), true, answer));
   });
 
@@ -56,8 +70,21 @@ describe("isPassingRangeChain", () => {
       "IFERROR(A3,A3)",
       "A1:IFERROR(1/0,A3)",
       "A1:IFERROR(RAND()/0,A3)",
-      "A1:IF(TRUE,A3)",
-      "A1:INDEX(A1:A5,3)",
+      "A1:IF(A1=1,A3)",
+      "A1:IF(TRUE,A3,B1,B2)",
+      "A1:INDEX(A1:A5,1+2)",
+      "A1:INDEX(A1:A5,-1)",
+      "A1:INDEX(A1:A5)",
+      "A1:INDEX (A1:A5,3)",
+      "A1:INDEX(A1:A5,3)+0",
+      "A1:OFFSET(A1:A2,1,0)",
+      "A1:OFFSET(A1,-1,0)",
+      "A1:OFFSET(A1)",
+      'A1:INDIRECT("A"&3)',
+      'A1:INDIRECT("A3",TRUE)',
+      'A1:INDIRECT("S!A3")',
+      "A1:INDIRECT(B1)",
+      "A1:XLOOKUP(1,A1:A3,A1:A3)",
       "A1:LET(x,A3,x+0)",
       "A1:LET(x,1,A3)",
       "A1:(IFERROR(A3,A3))",
@@ -75,6 +102,13 @@ describe("isPassingRangeChain", () => {
     assert.equal(
       isPassingRangeChain("A1:LET(x,A3,x)", () => false),
       false,
+    );
+  });
+
+  it("refuses a call given a count its function does not take", () => {
+    const refusing = passesByText(() => false);
+    ["A1:IF(TRUE,A3)", "A1:INDEX(A1:A5,3)", "A1:OFFSET(A1,2,0)", 'A1:INDIRECT("A3")', "A1:LET(x,A3,x)"].forEach((answer) =>
+      assert.equal(isPassingRangeChain(answer, refusing), false, answer),
     );
   });
 });

@@ -9,11 +9,13 @@ import { closingBracket } from "./referenceCalls";
 import { parseFunctionArgs } from "./expressionText";
 import { deepestBracket } from "./aggregateDrawnValues";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
+import { isGridCellWord } from "./excelGrid";
 
 // The choosing calls a decided LET may write: its in-place reading decides each by the handler the evaluator calls.
 const PICKS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFNA", "IFERROR"]);
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const CONSTANT = /^(?:TRUE|FALSE|\d+)$/i;
+const CELL_WORD = /\$?[A-Z]+\$?\d+/gi;
 const BOUND_NAME = /^[A-Z_][\w.]*$/i;
 const CALL_OPENING = /^([A-Z][\w.]*)\(/i;
 const ARGUMENTS_PER_BINDING = 2;
@@ -38,7 +40,7 @@ export const passesErrorsAround = (around: string | null, cellFormula: string): 
   writesOnlyPlainNames(around, CHAIN_NAMES);
 
 /** `text` as one call written against its bracket: its upper-cased name and its arguments; null for anything else. */
-function writtenCall(text: string): { name: string; args: string[] } | null {
+export function writtenCall(text: string): { name: string; args: string[] } | null {
   const opening = CALL_OPENING.exec(text);
   const open = opening === null ? -1 : opening[0].length - 1;
   if (opening === null || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
@@ -53,6 +55,15 @@ function isPermittedTerm(arg: string, bound: ReadonlySet<string>, takes: TakesAr
   const call = writtenCall(text);
   if (call === null || !PICKS.has(call.name) || !takes(call.name, call.args.length)) return false;
   return call.args.every((inner) => isPermittedTerm(inner, bound, takes));
+}
+
+/** Whether `call` is one pick (`PICKS`) written against its bracket, given a count it takes (`takes`), whose every
+ *  argument is a cell on the grid, a logical, a whole number or such a pick: it decides by written cells alone. */
+export function isPermittedPick(call: string, takes: TakesArguments): boolean {
+  const pick = writtenCall(call.trim());
+  if (pick === null || !PICKS.has(pick.name) || !isPermittedTerm(call, new Set<string>(), takes)) return false;
+  // Past the grid a cell-shaped word (`XFE1`) is a name, which a LET around the answer may bind.
+  return Array.from(call.matchAll(CELL_WORD)).every(([word]) => isGridCellWord(word));
 }
 
 /** Whether a LET's `args` bind names, each to a permitted term of the names bound before it, and calculate one. */
