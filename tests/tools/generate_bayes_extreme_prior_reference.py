@@ -395,9 +395,24 @@ def main():
         # Large counts, A's β at or just past 1 and B far below: settled at the integrand's rounding, not halved on it.
         formula_case((1e10, 1e10, 0, 800), (1.79e308, one), "prob_b_better", wide_whole_beta_a_probability),
         formula_case((1e10, 1e10, 0, 800), (1.79e308, 1.00000000000001), "prob_b_better", whole_beta_b_probability),
-        # A's β past `SMOOTH_SHAPE`: settled at QUADPACK's 50ε as before, as the integrand's rounding floor loses digits there.
+        # A's β from `SMOOTH_SHAPE` past 100 and B far below: A's density by Stirling's form, whose exponent does not
+        # round at β·ln α, so the quadrature is not halved on that rounding until its budget runs out.
         formula_case((1e10, 1e10, 0, 800), (1.79e308, 92), "prob_b_better", wide_whole_beta_a_probability),
         formula_case((1e10, 1e10, 0, 800), (1.79e308, 97), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 800), (1.79e308, 3), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 400), (1.79e308, 6), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 400), (1e300, 10), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 700), (1e300, 12), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 1202), (1.687e308, 100), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 1200), (1.79e308, 102), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 1300), (1.79e308, 110), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((0, 40, 1e10, 1e10), (1.79e308, 30), "prob_b_better", whole_beta_b_probability),
+        # B's upper tail itself rounds past QUADPACK's 50ε here and still spends the budget: the widest pieces go first.
+        formula_case((1e10, 1e10, 0, 993), (1e300, 48), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 955), (1e300, 46), "prob_b_better", wide_whole_beta_a_probability),
+        # A far narrower, where halving the widest piece first would land further off than depth first.
+        formula_case((1e10, 1e10, 0, 1), (1e300, 7e7), "prob_b_better", next_beta_half_probability),
+        formula_case((1e10, 1e10, 1e10, 1e10), (1.79e308, 4.6e8), "prob_b_better", equal_arms_half),
         formula_case((1e10, 1e10, 1e10, 1e10), (1e30, 1e8), "prob_b_better", equal_arms_half),
         formula_case((1e10, 1e10, 0, 1), (1e200, 4e7), "prob_b_better", next_beta_half_probability),
         # A narrower than a double's spacing at 1/2 beside a B its spread leaves near flat: bracketed, not integrated.
