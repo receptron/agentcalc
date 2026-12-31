@@ -35,6 +35,8 @@ const INTERSECTION_SPACE = " ";
 const SPACES_PARTING_NOTHING = /\s*:\s*|(?<=\()\s+|\s+(?=\))/g;
 // A read wrote an error (`#NULL!` of a missed overlap, `#REF!`, an off-grid `#NAME?`): the first read stands.
 const ERROR_MARK = "#";
+const WRITTEN_WORD = /[A-Za-z0-9$]+/g;
+const ANCHOR = /\$/g;
 
 /** Whether a name is a function's, and the plain readers a permitted formula may call. */
 export interface PermittedFunctions {
@@ -138,10 +140,19 @@ export function mayReadGroupedRangeEndsAgain(written: string, functions: Permitt
   return expressions !== null && expressions.every((expression) => isReferenceExpression(expression, functions.isFunctionName));
 }
 
+/** Whether `text` writes a cell a function is named as (`LOG10`), not before a bracket: a range the read bounds can
+ *  make one from its corners (`LOF10:LOG9` as `LOF9:LOG10`), and a later pass takes it for no cell. */
+export function writesFunctionNamedCell(text: string, isFunctionName: (name: string) => boolean): boolean {
+  return [...text.matchAll(WRITTEN_WORD)].some(
+    ({ 0: word, index }) => text.charAt(index + word.length) !== "(" && isGridCellWord(word) && isFunctionName(word.replaceAll(ANCHOR, "").toUpperCase()),
+  );
+}
+
 /** `firstRead` read again by `readAgain`, so each grouped overlap beside `:` extends its range; the first read where a
- *  read writes an error or a third read would change it again. */
-export function withGroupedRangeEndsRead(firstRead: string, readAgain: (body: string) => string): string {
+ *  read writes an error or a cell a function is named as, or a third read would change it again. */
+export function withGroupedRangeEndsRead(firstRead: string, readAgain: (body: string) => string, isFunctionName: (name: string) => boolean): string {
   if (firstRead.includes(ERROR_MARK)) return firstRead;
   const secondRead = readAgain(firstRead);
-  return secondRead.includes(ERROR_MARK) || readAgain(secondRead) !== secondRead ? firstRead : secondRead;
+  const stands = !secondRead.includes(ERROR_MARK) && !writesFunctionNamedCell(secondRead, isFunctionName);
+  return stands && readAgain(secondRead) === secondRead ? secondRead : firstRead;
 }

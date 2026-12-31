@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { groupsBesideRange, mayReadGroupedRangeEndsAgain, withGroupedRangeEndsRead } from "../../src/engine/groupedRangeEnds.ts";
+import { groupsBesideRange, mayReadGroupedRangeEndsAgain, withGroupedRangeEndsRead, writesFunctionNamedCell } from "../../src/engine/groupedRangeEnds.ts";
 
 const FUNCTIONS = new Set(["SUM", "ROWS", "INDEX", "LET", "LOG10", "IF"]);
 const READERS = new Set(["SUM", "ROWS", "COLUMNS", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"]);
@@ -214,21 +214,38 @@ describe("withGroupedRangeEndsRead", () => {
   const peeled = (body: string): string => body.replace(/^x/, "");
 
   it("answers the second read where a third read changes nothing", () => {
-    assert.equal(withGroupedRangeEndsRead("xa", peeled), "a");
-    assert.equal(withGroupedRangeEndsRead("a", peeled), "a");
-    assert.equal(withGroupedRangeEndsRead("", peeled), "");
+    assert.equal(withGroupedRangeEndsRead("xa", peeled, isFunctionName), "a");
+    assert.equal(withGroupedRangeEndsRead("a", peeled, isFunctionName), "a");
+    assert.equal(withGroupedRangeEndsRead("", peeled, isFunctionName), "");
   });
 
   it("keeps the first read where a third read would change the second", () => {
-    assert.equal(withGroupedRangeEndsRead("xxa", peeled), "xxa");
+    assert.equal(withGroupedRangeEndsRead("xxa", peeled, isFunctionName), "xxa");
   });
 
   it("keeps the first read where it or the second read wrote an error, reading no further after the first", () => {
     const unread = (body: string): string => {
       throw new Error(`read again: ${body}`);
     };
-    ["SUM((#NULL!):A4)", "SUM((A2):A4,#REF!)", "SUM(#NAME?)"].forEach((first) => assert.equal(withGroupedRangeEndsRead(first, unread), first));
+    ["SUM((#NULL!):A4)", "SUM((A2):A4,#REF!)", "SUM(#NAME?)"].forEach((first) => assert.equal(withGroupedRangeEndsRead(first, unread, isFunctionName), first));
     const missed = (body: string): string => (body === "x" ? "#NULL!" : body.replace(/^x/, ""));
-    assert.equal(withGroupedRangeEndsRead("x", missed), "x");
+    assert.equal(withGroupedRangeEndsRead("x", missed, isFunctionName), "x");
+  });
+
+  it("keeps the first read where the second writes a cell a function is named as", () => {
+    const bounded = (body: string): string => body.replace("(LOF10):LOG9:LOF9", "LOF9:LOG10");
+    assert.equal(withGroupedRangeEndsRead("ROWS((LOF10):LOG9:LOF9 (LOG9))", bounded, isFunctionName), "ROWS((LOF10):LOG9:LOF9 (LOG9))");
+  });
+});
+
+describe("writesFunctionNamedCell", () => {
+  it("finds a cell a function is named as, anchored or not, in either case", () => {
+    ["ROWS(LOF9:LOG10)", "SUM(log10)", "SUM($LOG$10:A1)", "LOG10"].forEach((text) => assert.equal(writesFunctionNamedCell(text, isFunctionName), true, text));
+  });
+
+  it("passes a call of that function, other cells, names and numbers", () => {
+    ["LOG10(A1)", "SUM(LOG10(A1),A2:B3)", "ROWS(LOF9:LOG9)", "SUM(10,X)", "SUM(A1:A2,ROWS)", ""].forEach((text) =>
+      assert.equal(writesFunctionNamedCell(text, isFunctionName), false, text),
+    );
   });
 });

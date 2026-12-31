@@ -37,6 +37,8 @@ formula, as written in the sheet, with names and tables writing nothing into it 
   space (a space beside `:` or inside the bracket's padding parts nothing);
 - with no such bracket beside `:` inside another (`((A2:A5 A1:B3):A4 A1:A5):A6`): the read does not unbracket a range
   end standing inside a group beside `:` (`=SUM(A6:(A1:A5 (A3):B4))` typed directly answers `#VALUE!` on main too);
+- the second read writes no cell a function is named as (`LOF10:LOG9` bounded as `LOF9:LOG10`), which a later pass
+  takes for no cell;
 - and no read writes an error (`#NULL!` of a missed overlap anywhere, `#NAME?` of an off-grid reference) and a third
   read changes nothing: else the first read stands.
 

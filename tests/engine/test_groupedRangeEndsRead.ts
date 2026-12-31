@@ -23,6 +23,8 @@ const LONG_INTERSECTION_OPERANDS = 25_000;
 const LONGEST_PERMITTED_BODY = 1024;
 // Grouped range ends chained far past the most `:` the permit reads.
 const MANY_GROUPED_ENDS = 126;
+// The extended range's rows and one past it.
+const SPILL_CHECKED = 4;
 
 const shown = (answer: CellValue | undefined): CellValue | undefined => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
@@ -30,6 +32,12 @@ const shown = (answer: CellValue | undefined): CellValue | undefined => (isSprea
 function answer(formula: string): CellValue | undefined {
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...ROWS, [], [{ v: formula }]] }]);
   return shown(sheet?.data[FORMULA_ROW]?.[0]);
+}
+
+/** The first `count` cells `formula` answers down its column, its spill included. */
+function spilledDown(formula: string, count: number): (CellValue | undefined)[] {
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...ROWS, [], [{ v: formula }]] }]);
+  return Array.from({ length: count }, (_, below) => shown(sheet?.data[FORMULA_ROW + below]?.[0]));
 }
 
 /** What `formula` answers while RAND answers a half, and how many draws it took. */
@@ -49,6 +57,10 @@ describe("a grouped intersection ending a range", () => {
       ["=ROWS(A1:B2 (A2:A5 A1:B3):A4)", "=ROWS(A1:B2 A2:A4)", 1],
       ["=ROWS(A1:B2 ((A2:A5 A1:B3)):A4)", "=ROWS(A1:B2 A2:A4)", 1],
     ]);
+  });
+
+  it("spills a bare grouped range end through the extended range", () => {
+    assert.deepEqual(spilledDown("=(A2:A5 A1:B3):A4", SPILL_CHECKED), [2, 3, 4, undefined]);
   });
 
   it("extends the range under each plain reader", () => {
@@ -124,6 +136,8 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
       ["=SUM((A2:A5 A1:B3):A4,MAX(A1:A2))", 2],
       ["=ROWS((A2:A5 A1:B3):A4 ())", 2],
       ["=SUM((A2:A5 A1:B3):A4,LOG10)", 0],
+      ["=ROWS((LOF10 LOF10):LOG9:LOF9 (LOG9))", 1],
+      ["=ROWS((LOF10 LOF10):LOG9:LOF9 (A1))", 1],
       ["=SUM((A2:A5 A1:B3):A4 (A2:A3,A5))", 0],
       ["=SUM((A2:A3,A5) (A2:A5 A1:B3):A4)", 0],
       ["=SUM((A2:A5 A1:B3):A4,(A1,A2))", 3],
@@ -158,7 +172,8 @@ describe("a grouped intersection ending a range, nested, erring or long, read as
     const paddedTo = (length: number): string => `=SUM((A2:A5 A1:B3):A4${" ".repeat(length - "SUM((A2:A5 A1:B3):A4)".length)})`;
     assert.equal(answer(paddedTo(LONGEST_PERMITTED_BODY)), 9);
     assert.equal(answer(paddedTo(LONGEST_PERMITTED_BODY + 1)), 0);
-    assert.equal(answer(`=ROWS(${Array.from({ length: MANY_GROUPED_ENDS }, () => "(B1 B1)").join(":")})`), 1);
+    const manyGroups = Array.from({ length: MANY_GROUPED_ENDS }, (_, at) => (at === MANY_GROUPED_ENDS - 1 ? "(B2 B2)" : "(B1 B1)"));
+    assert.equal(answer(`=ROWS(${manyGroups.join(":")})`), 1);
   });
 });
 

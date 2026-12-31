@@ -356,9 +356,9 @@ function openSheet(
   /** A cell's first read, read once more where its written formula groups an intersection beside `:`
    *  (groupedRangeEnds.ts), names and tables writing nothing. */
   const cellReadAgain = (firstRead: string, formulaText: string, source: string, resolved: string): string => {
-    const permitted =
-      resolved === source && mayReadGroupedRangeEndsAgain(formulaText, { isFunctionName: (name) => functionRegistry.hasFunction(name), readers: READERS });
-    return permitted ? withGroupedRangeEndsRead(firstRead, readAsExcel) : firstRead;
+    const isFunctionName = (name: string): boolean => functionRegistry.hasFunction(name);
+    const permitted = resolved === source && mayReadGroupedRangeEndsAgain(formulaText, { isFunctionName, readers: READERS });
+    return permitted ? withGroupedRangeEndsRead(firstRead, readAsExcel, isFunctionName) : firstRead;
   };
 
   /** A drawn INDEX area's value as the cell's formula would read it, a failure as its error. */
