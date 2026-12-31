@@ -60,6 +60,8 @@ import {
 import type { CellArea } from "./cellArea";
 import { answersValueByGrammar } from "./valueGrammar";
 import { rangeOrCellArea } from "./formulaRefs";
+import { withEndIntersectionsWritten } from "./endIntersections";
+import { indexToColumn } from "./parser";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -355,5 +357,16 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
       resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain, written: cellFormula ?? undefined }, isBracketed, context, cellFormula),
     ahead,
   );
-  return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
+  if (resolved === formula) return formula;
+  return withEndIntersectionsWritten(withSheetNamedOnceInEvaluatorForm(resolved), writtenCellFormula(context), context.currentSheet, (name) =>
+    functionRegistry.hasFunction(name),
+  );
+}
+
+/** The cell's formula as written in the sheet, read only while a cell's own formula is evaluated: the text handed to the
+ *  evaluator has its whole columns and rows already bounded to the data, which an intersection must not see. */
+function writtenCellFormula(context: EvaluatorContext): string | undefined {
+  const { rootFormula, currentCell, cellFormula } = context;
+  if (rootFormula === undefined || currentCell === undefined) return undefined;
+  return cellFormula?.(`${indexToColumn(currentCell.col)}${currentCell.row + 1}`) ?? undefined;
 }

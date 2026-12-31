@@ -22,7 +22,7 @@ const WRITTEN_NAME = /(?<![\w.$])\$?[A-Za-z_\\][\w.$]*/g;
 const ANCHOR = /\$/g;
 // Around the LET a range is permitted, and an array, whose commas would pass for a reader's argument boundaries, is not.
 const REFUSED_AROUND = /[!"{+\-*/^%&]|[^\x20-\x7e]/;
-const PERMITTED_AROUND = new Set([...PERMITTED_CALLS, ...READERS]);
+export const PERMITTED_AROUND = new Set([...PERMITTED_CALLS, ...READERS]);
 const CELL_RANGE = /(?<![\w.$])\$?[A-Za-z]{1,3}\$?\d+:\$?[A-Za-z]{1,3}\$?\d+(?![\w.$(])/g;
 // CHOOSE's index coerces a cell's text to a number, a date against the clock's year: only a written number is permitted.
 const CHOOSE_BY_NUMBER = /(?<![\w.$])CHOOSE\s*\(\s*\d+\s*,/gi;
@@ -41,7 +41,7 @@ function namesBoundIn(text: string): Set<string> {
 }
 
 /** Whether every CHOOSE in `text` is indexed by a written number. */
-const choosesByNumbers = (text: string): boolean => [...text.matchAll(CHOOSE_CALL)].length === [...text.matchAll(CHOOSE_BY_NUMBER)].length;
+export const choosesByNumbers = (text: string): boolean => [...text.matchAll(CHOOSE_CALL)].length === [...text.matchAll(CHOOSE_BY_NUMBER)].length;
 
 /** Whether the name at `start` (`length` long) of `text` is permitted: a permitted call, or a bare cell, logical or
  *  bound name that is no function's (a function handed by name may be called back). */
