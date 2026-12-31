@@ -106,6 +106,12 @@ export interface FunctionContext {
   isBlankReference?: ((arg: string) => boolean) | undefined;
   /** A call's arguments as the evaluator hands them to its handler (answeredReferences.ts `pickedArguments`, as `callArgumentsAsReferences` hands the call). */
   argumentsAsHanded?: ((name: string, args: string[]) => string[]) | undefined;
+  /** The argument at `place` of a picking call written with `args`, a place the call reads only when needed, as the
+   *  evaluator hands it once the pick reads it (answeredReferences.ts `pickedWhenNeeded`). */
+  pickedArgumentWhenNeeded?: ((name: string, args: string[], place: number) => string) | undefined;
+  /** The handler's argument at `place`, given as `given`, as the evaluator hands it once the call reads it where the call
+   *  reads that place only when needed (answeredReferences.ts `calledWhenNeeded`); `given` for any other place. */
+  calledArgumentWhenNeeded?: ((place: number, given: string) => string) | undefined;
   /** Read an ambiguous `01/02/2020` as day-first, as the sheet's own dates are. */
   preferDDMMYYYY?: boolean | undefined;
   /** Read formula date text month first, as en-US Excel does (timeText.ts `DateOrderFlags`). */
