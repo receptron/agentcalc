@@ -229,7 +229,9 @@ const NOT_AVAILABLE = ["E8"];
 const OTHER_ERRORS = ["F8"];
 const NO_ERRORS = ["B2", "C3", "A11"];
 const CAUGHT_CELLS = ["F8", "E8"];
-const CAUGHT_CALCULATIONS = ["1/0", "NA()", "RAND()/0", "B2/0"];
+// A calculated first reading a cell passes an error-holding fallback as before, so only a target holding none takes it.
+const CELL_FREE_CALCULATIONS = ["1/0", "NA()", "RAND()/0"];
+const CAUGHT_CALCULATIONS = [...CELL_FREE_CALCULATIONS, "B2/0"];
 const DECOYS = ["B1", "D5", "1"];
 // Readers the cell-level permit lets pass an error-holding reference (plainDecision.ts READERS), then two it does not.
 const PERMITTED_READERS = ["ROWS(A1:#)", "ROWS(#:A1)", "COLUMNS(#:F1)", "COUNT(B3:#)", "SUM(A1:#)"];
@@ -244,13 +246,13 @@ function passing(target: string, random: Random, decides: boolean): string {
     `LET(x,${target},x)`,
     `LET(x,${pick(random, NO_ERRORS)},y,${target},y)`,
     `IFERROR(${pick(random, CAUGHT_CELLS)},${target})`,
-    `IFERROR(${pick(random, CAUGHT_CALCULATIONS)},${target})`,
+    `IFERROR(${pick(random, CELL_FREE_CALCULATIONS)},${target})`,
     `IFNA(NA(),${target})`,
   ];
   if (decides) forms.push(`LET(x,IF(TRUE,${target},${decoy}),x)`, `LET(x,CHOOSE(2,${decoy},${target}),x)`, `LET(x,IFS(FALSE,${decoy},TRUE,${target}),x)`);
   if (!NOT_AVAILABLE.includes(target)) forms.push(`IFNA(${target},${decoy})`);
   if (decides && !NOT_AVAILABLE.includes(target)) forms.push(`LET(x,IFNA(${target},${decoy}),x)`);
-  if (NO_ERRORS.includes(target)) forms.push(`IFERROR(${target},${pick(random, DECOYS)})`);
+  if (NO_ERRORS.includes(target)) forms.push(`IFERROR(${target},${pick(random, DECOYS)})`, `IFERROR(${pick(random, CAUGHT_CALCULATIONS)},${target})`);
   return pick(random, forms);
 }
 

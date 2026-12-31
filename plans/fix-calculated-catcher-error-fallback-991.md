@@ -18,6 +18,10 @@ errorPassingPermit.ts); the calculated-first paths in passedReference.ts (`calcu
   value, so passing changes no spill; where the answer would spill, a cell calculated earlier may already have read the
   area the new spill covers (round 1: B1 `=C2` read C2 blank before C1 spilled into it). The plain-first form has that
   defect on main and is left as it is.
+- The first reads no cell: numbers and operators with only `NA`, `SQRT`, `RAND` or `RANDBETWEEN` (`readsNoCell`, the
+  issue's own shapes). A first reading a cell can close a loop through its own cell, which the engine calculates on a
+  provisional answer that the catcher then catches, so cells depending on it draw (round 2: `=ROWS(IFERROR(B1/0,A1):A2)`
+  in B1).
 - There, where the call catches the first's one value, the fallback is passed unread, as the plain-cell path's `settled`
   passes it. The first is still read once, ahead, as before; a first the call does not catch answers as before.
 - A fallback range still has to be one `holdsWrittenValues` admits (no formula cells), so a range of formulas holding an

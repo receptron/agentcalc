@@ -71,4 +71,17 @@ describe("a range a catcher ends, as a whole argument of a plain reader", () => 
     assert.deepEqual(earlierReader("=IFERROR(RAND()/0,A1):A2"), { answer: ["#N/A", 0, "#N/A", 0, 0], draws: 1 });
     assert.deepEqual(earlierReader("=ROWS(IFERROR(1/0,A1):A2)"), { answer: ["#N/A", 0, 2, 0, 0], draws: 0 });
   });
+
+  it("leaves a first argument reading a cell to main's reading, where a loop through it would answer provisionally", () => {
+    // B1 loops through its first argument, directly or through D1; C1 draws only where B1 answered 2 meanwhile.
+    ["B1/0", "D1/0"].forEach((first) => {
+      const rows: StoredCellValue[][] = [
+        ["=NA()", `=ROWS(IFERROR(${first},A1):A2)`, "=IF(B1=2,RAND(),0)", "=B1"],
+        [2, "", "", ""],
+      ];
+      const data = rows.map((row) => row.map((v) => ({ v })));
+      const run = withScriptedDraws([0.5], () => (new SpreadsheetEngine().calculate({ name: "S", data }).data[0] ?? []).map(shown));
+      assert.deepEqual(run, { answer: ["#N/A", "#REF!", "#REF!", "#REF!"], draws: 0 }, first);
+    });
+  });
 });

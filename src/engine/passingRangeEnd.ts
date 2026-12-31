@@ -34,7 +34,7 @@ const CELL_WORD = /^[A-Z]{1,3}\$?\d+$/i;
 const SPACES = /\s+/g;
 
 /** The words of `text` outside its calls' names, when every call it names is in `permitted`; else null. */
-function wordsBesideCalls(text: string, permitted: ReadonlySet<string>): string[] | null {
+export function wordsBesideCalls(text: string, permitted: ReadonlySet<string>): string[] | null {
   const blanked = blankedLiterals(text);
   const calls = Array.from(blanked.matchAll(CALL_NAMED), (match) => (match[1] ?? "").toUpperCase());
   if (!calls.every((name) => permitted.has(name))) return null;

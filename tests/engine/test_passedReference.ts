@@ -233,6 +233,7 @@ describe("directlyPassed with a calculated first argument's fallback holding an 
     assert.equal(directlyPassed("IFERROR(RAND()/0,E8:E9)", recording), "E8:E9");
     assert.equal(directlyPassed("IFNA(1/0,E8:E9)", recording), "#DIV/0!");
     assert.deepEqual(read, ["1/0", "NA()", "RAND()/0", "RAND()/0", "1/0"]);
+    assert.equal(directlyPassed("IFERROR(B2/0,F8)", reader), "#DIV/0!");
   });
 
   it("reads the fallback once where the cell's formula does not permit passing an error, an erroneous one included", () => {
