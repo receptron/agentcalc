@@ -17,20 +17,20 @@ The breaks place the integrand's peak; they were not the fault.
 
 ## Change
 
-- `beta-quadrature-large-count-math.ts`: for P(pB > pA), where A has a shape at most TOMS 708's least
-  (`hasLargeShapes`, now exported from `largeShapeBeta.ts`), the logit branch of `integratedOverBeta` passes
-  `DENSITY_ROUNDOFF` (now exported from `beta-quadrature-math.ts`) to `integrate`, as the ordinary route does. There A's
-  density over t is e^E at every point and never Stirling's form, and B's distribution beside it is a gamma function
-  of a large shape, so the integrand rounds past QUADPACK's 50ε.
+- `beta-quadrature-large-count-math.ts`: for P(pB > pA), where A has a shape below `SMOOTH_SHAPE` (the shapes the
+  integral is taken over t alone for), the logit branch of `integratedOverBeta` passes `DENSITY_ROUNDOFF` (now exported
+  from `beta-quadrature-math.ts`) to `integrate`, as the ordinary route does.
 
 ## Scope
 
 - Only P(pB > pA), and only the large-count route's logit branch. Its x branches (`takesX`, `asBefore`) integrate
   the density in x, not as e^E over t, and are left as they are.
-- An A whose shapes are both large keeps the default. Codex review found that the looser stopping rule settles some of
-  those pieces while both rules still miss the narrow density, moving concentrated arms with βs in the millions past the
-  suite's agreement where main was within it. Their density near the mean takes Stirling's form, which does not round
-  this way.
+- Only A with a shape below `SMOOTH_SHAPE`, which covers the issue's β at and just past 1. Codex review found that
+  the looser stopping rule, applied more widely, moved rows that pass on main past the suite's agreement: concentrated
+  arms with βs in the millions, and A near 1 with β from the tens to about a hundred. A sweep over whole βA showed the
+  floor still helping most rows there, while moving some further. Those rows, many of which main has off well past
+  rounding, are left as they are and filed as #1039, whose fix is a better use of the interval budget rather than a
+  looser rule.
 - The expected loss and the lift interval keep the large route's stopping rule. Passing it to them too moved their
   fixture answers at rounding level in both directions against the references, which this issue does not need.
 
@@ -44,5 +44,7 @@ The breaks place the integrand's peak; they were not the fault.
 - A third seeded sweep of concentrated arms with equal αs and prior βs from hundreds to billions, against
   I_1/2(βB, βA) by mpmath quadrature: identical to main.
 - The issue's row, and βA just past 1, go into `tests/tools/generate_bayes_extreme_prior_reference.py` beside #1017's
-  concentrated rows; both fail on main. Codex's two rows with βs in the millions go in beside them, and fail where the
-  looser rule is applied to every A. The fixture is regenerated.
+  concentrated rows; both fail on main. Codex's rows with βs in the millions, and with βA at 92 and 97, go in beside
+  them, and fail where the looser rule is applied to every A. The fixture is regenerated.
+- A sweep over whole βA from 1 to 100 beside B far below, against Miller's sum: the rows with βA below `SMOOTH_SHAPE`
+  move by less than the quadrature's tolerance or closer; the rest are identical to main.
