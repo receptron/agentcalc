@@ -18,15 +18,19 @@
 Two questions, each answered in one place:
 
 - "May a choice be called as this LAMBDA?" is `isChoosableLambda` (functionValues.ts): a valid LAMBDA, or one with an
-  invalid parameter whose body is a plain literal (number, text, logical). The choice readers (`isCallableChoice`,
-  `isCallableText` shared by `choosesCallables` and `decisionReader.namesFunction`, `answersAlikeWhenChosen`,
-  `callableChoiceOf`) ask it. Calling the chosen one writes the direct call, `#NAME?` as `=LAMBDA(rc,1)(3)` is; its valid
-  twin's call is the literal, so both are values no argument reaches and every reader of shape sees them alike.
-  Any other body is read as no LAMBDA there, as on main: the inliner turns an invalid call into `#NAME?` text at once,
-  where the twin's call keeps a reference, union or sheet (`LAMBDA(zz,A1)(3)` is `(A1)`), so AGGREGATE, the union probe
-  and missing-sheet handling would read the two apart (review round 2). This is the permitted form after a third
-  finding on the choice rule, not a patch per body shape.
+  invalid parameter whose parameters are each spelled as a name (`rc`, `[I1]`) and whose body is a literal (number,
+  TRUE/FALSE, one double-quoted text in either text form). The choice readers (`isCallableChoice`, `isCallableText`
+  shared by `choosesCallables` and `decisionReader.namesFunction`, `answersAlikeWhenChosen`, `callableChoiceOf`) ask it.
+  Calling the chosen one writes the direct call, `#NAME?` as `=LAMBDA(rc,1)(3)` is; its valid twin's call is the
+  literal, so both are values no argument reaches.
+  Anything else reads as no LAMBDA there, as on main. A reference, union or sheet body: the inliner turns an invalid
+  call into `#NAME?` text at once where the twin's call keeps `(A1)`, so AGGREGATE, the union probe and missing-sheet
+  handling read the two apart (review round 2, #1014). A parameter holding a sheet or union (`LAMBDA(Missing!A1,1)`):
+  the sheet veto and the union probe scan the parameter text (review round 3). These are the permitted forms after a
+  third finding on the choice rule, not patches per shape.
   `isFunctionValueText` stays valid-only for the information functions.
+  Out of scope (#1015): the in-place LET reader and an uncalled LAMBDA's error already treat an invalid LAMBDA apart
+  from its twin on main; a distributed call now answers as the chosen call written directly, so it shows them too.
 - "Does LET accept this binding?" is `isAcceptedLetBinding` (nameBinding.ts): a valid name, bound to no LAMBDA with an
   invalid parameter. `let-lambda.ts`, `letDrawsHeld.ts` and `unionCalls.ts` all ask it, so the probe refuses exactly
   the LETs LET refuses and draws nothing for them.
@@ -39,7 +43,7 @@ LAMBDA as on main.
 
 ## Verification
 
-- Old and new engines over a generated grid of formulas (each invalid LAMBDA, literal and reference bodies, among other
+- Old and new engines over a generated grid of formulas (each invalid LAMBDA, literal and reference bodies, sheet and union parameters, among other
   choices, in IF, CHOOSE, nested distribution, LET, AGGREGATE, ROWS, CURVEFIT, DERIV.TEXT, TAYLOR, MAP and the union
   probe): every formula without an invalid LAMBDA answers and draws alike; every changed answer matches the formula
   with its literal-body invalid LAMBDAs renamed valid, except where one of them is the one called, a LET binds an

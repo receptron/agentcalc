@@ -1,7 +1,7 @@
-// A LAMBDA whose parameter is no valid name (#1009): one whose body is a plain literal is a LAMBDA to the choice readers,
-// so a call handed over IF's or CHOOSE's choices calls the chosen one, #NAME? as a direct call is, and an unchosen one
-// changes nothing; one with any other body reads there as before. A LET binding one takes no draw for the union probe;
-// CURVEFIT and the symbolic functions answer #NAME?.
+// A LAMBDA whose parameter is no valid name (#1009): one whose parameters are each spelled as a name and whose body is a
+// literal is a LAMBDA to the choice readers, so a call handed over IF's or CHOOSE's choices calls the chosen one, #NAME?
+// as a direct call is, and an unchosen one changes nothing; any other reads there as before. A LET binding one takes no
+// draw for the union probe; CURVEFIT and the symbolic functions answer #NAME?.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,7 +15,7 @@ import { withScriptedDraws } from "./scriptedDraws.ts";
 const NAME = "#NAME?";
 // The first draw below one half, the second past it.
 const SCRIPT = [0.3, 0.8, 0.6];
-// Each invalid LAMBDA whose body is a plain literal beside a valid twin that differs only in its parameter's name.
+// Each choosable invalid LAMBDA beside a valid twin that differs only in its parameter's name.
 const INVALID_AND_TWIN: readonly (readonly [string, string])[] = [
   ["LAMBDA(rc,1)", "LAMBDA(zz,1)"],
   ["LAMBDA(I1,1)", "LAMBDA(zi,1)"],
@@ -23,9 +23,8 @@ const INVALID_AND_TWIN: readonly (readonly [string, string])[] = [
   ["LAMBDA([rc],1)", "LAMBDA([zz],1)"],
   ["LAMBDA(x,rc,TRUE)", "LAMBDA(x,zz,TRUE)"],
   ['LAMBDA(rc,"t")', 'LAMBDA(zz,"t")'],
+  ['LAMBDA(rc,"a""b")', 'LAMBDA(zz,"a""b")'],
 ];
-// Invalid LAMBDAs whose body could answer a reference, a union or a sheet the twin's call would keep.
-const OTHER_BODIES = ["LAMBDA(x,rc,x*rc)", "LAMBDA(rc,A1)", "LAMBDA(rc,(A1,B1))", "LAMBDA(rc,Missing!A1)"];
 const OTHER_CHOICES = ["LAMBDA(q,q*2)", "LAMBDA([q],q)", "LAMBDA(q,a,a*q)", "ABS", "1", "A1"];
 
 const shown = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? value.code : value);
@@ -66,12 +65,35 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
     );
   });
 
-  it("reads as before where its body is no plain literal", () => {
-    OTHER_BODIES.forEach((invalid) =>
-      ["=IF(FALSE,INVALID,ABS)(-5)", "=SUM(RAND(),IF(RAND()<1,ABS,INVALID)(3))"]
-        .map((template) => template.replace("INVALID", invalid))
-        .forEach((formula) => assert.equal(drawn(formula).answer, "#CALC!", formula)),
-    );
+  it("reads as before where a parameter is spelled otherwise than as a name or the body is no literal", () => {
+    // Answers and draws recorded from origin/main.
+    const asBefore: readonly (readonly [string, CellValue, number])[] = [
+      ["=IF(FALSE,LAMBDA(x,rc,x*rc),ABS)(-5)", "#CALC!", 0],
+      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc))(3))", "#CALC!", 2],
+      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(x,rc,x*rc)))", 1.8, 4],
+      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc)),RAND())", 0.8, 2],
+      ["=IF(FALSE,LAMBDA(rc,A1),ABS)(-5)", "#CALC!", 0],
+      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,A1))(3))", "#CALC!", 2],
+      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,A1)))", 1.8, 4],
+      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,A1)),RAND())", 0.8, 2],
+      ["=IF(FALSE,LAMBDA(rc,(A1,B1)),ABS)(-5)", "#CALC!", 0],
+      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,(A1,B1)))(3))", "#CALC!", 2],
+      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,(A1,B1))))", "#VALUE!", 2],
+      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,(A1,B1))),RAND())", 0.6, 3],
+      ["=IF(FALSE,LAMBDA(rc,Missing!A1),ABS)(-5)", "#CALC!", 0],
+      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,Missing!A1))(3))", "#CALC!", 2],
+      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,Missing!A1)))", 1.8, 4],
+      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,Missing!A1)),RAND())", 0.8, 2],
+      ["=IF(FALSE,LAMBDA(Missing!A1,1),ABS)(-5)", "#CALC!", 0],
+      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(Missing!A1,1))(3))", "#CALC!", 2],
+      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(Missing!A1,1)))", 1.8, 4],
+      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(Missing!A1,1)),RAND())", 0.8, 2],
+      ["=IF(FALSE,LAMBDA((A1,B1),1),ABS)(-5)", "#CALC!", 0],
+      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA((A1,B1),1))(3))", "#CALC!", 2],
+      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA((A1,B1),1)))", "#VALUE!", 2],
+      ["=LET(f,IF(RAND()<1,ABS,LAMBDA((A1,B1),1)),RAND())", 0.6, 3],
+    ];
+    asBefore.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
   });
 
   it("is bound, held or handed on uncalled as its valid twin is, answer and draws", () => {
