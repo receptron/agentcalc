@@ -32,7 +32,7 @@ import { isCellArray } from "./cellArray";
 import { isWrittenValue } from "./writtenValue";
 import { takesOwnCount, wholeCall } from "./heldDecisions";
 import { mentionsMissingSheet } from "./sheetMentions";
-import { callsTakeTheirCounts, endsBesideOneCell, isPlainDecision } from "./plainDecision";
+import { callsTakeTheirCounts, endsBesideOneCell, endsInReaderArgument, isPlainDecision } from "./plainDecision";
 import { functionRegistry, isPublicBuiltIn } from "./registry";
 import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
@@ -125,6 +125,8 @@ interface ReadAhead {
   errors: boolean;
   /** `errors`, and a LET deciding a call may pass its decided cell holding an error (errorPassingPermit.ts). */
   decidedErrors: boolean;
+  /** `errors`, and the range is a whole argument of a plain reader (`endsInReaderArgument`), so passing changes no spill. */
+  readerErrors: boolean;
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
@@ -234,7 +236,13 @@ function drawsAValue(call: string): boolean {
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
  *  INDIRECT it chooses where the call may be read ahead and draws nothing, and an argument answering anew where it may
  *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
-function readAhead(text: string, blanked: string, at: CallAt, close: number, deciding: boolean): Omit<ReadAhead, "lets" | "errors" | "decidedErrors"> {
+function readAhead(
+  text: string,
+  blanked: string,
+  at: CallAt,
+  close: number,
+  deciding: boolean,
+): Omit<ReadAhead, "lets" | "errors" | "decidedErrors" | "readerErrors"> {
   const { start, opening, inChain } = at;
   const permitted =
     at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain, deciding);
@@ -281,7 +289,9 @@ function rewrittenAt(text: string, at: CallAt, isBracketed: () => boolean, conte
     ...readAhead(text, blanked, at, close, deciding !== null),
     ...cellPermits(around, cellFormula?.slice(start, close + 1) ?? "", cellFormula, context),
   };
-  const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
+  // A spill an outer choice or the whole formula would newly answer is one an earlier cell may already have read past.
+  const readerErrors = ahead.errors && deciding === null && cellFormula !== null && endsInReaderArgument(cellFormula, start, close + 1);
+  const cell = chosenCell(call, caughtEvaluate(context), context, { ...ahead, readerErrors }, around);
   if (cell === null) return null;
   const joined = joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
   return { before: text, joined, close, readsOn: at.inChain && isSoleReference(cell) };

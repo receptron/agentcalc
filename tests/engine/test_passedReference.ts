@@ -74,6 +74,7 @@ const STUB_READER: PassingReader = {
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
   widened: (reference) => reference,
   passesErrors: true,
+  passesCalculatedErrors: true,
   passesDecidedErrors: true,
   passesPlainLetsUnread: false,
 };
@@ -236,7 +237,7 @@ describe("directlyPassed with a calculated first argument's fallback holding an 
 
   it("reads the fallback once where the cell's formula does not permit passing an error, an erroneous one included", () => {
     const read: string[] = [];
-    const strict = { ...reader, passesErrors: false, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    const strict = { ...reader, passesCalculatedErrors: false, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
     assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", strict), "#N/A");
     assert.equal(directlyPassed("IFERROR(1/0,F8)", strict), "#DIV/0!");
     assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", strict), "B2");
@@ -245,7 +246,7 @@ describe("directlyPassed with a calculated first argument's fallback holding an 
 });
 
 describe("directlyPassed where the cell's formula does not permit passing an error", () => {
-  const strict = { ...STUB_READER, passesErrors: false, passesDecidedErrors: false };
+  const strict = { ...STUB_READER, passesErrors: false, passesDecidedErrors: false, passesCalculatedErrors: false };
 
   it("passes a plain first cell, its fallback or a plain LET only where its cells hold no error, as before", () => {
     const read: string[] = [];
@@ -287,7 +288,7 @@ describe("directlyPassed with a fallback of several cells", () => {
 
   it("reads a fallback of several cells before the first and passes nothing, the first unread, where it holds an error the formula does not permit", () => {
     const read: string[] = [];
-    const recording = { ...reader, passesErrors: false, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    const recording = { ...reader, passesCalculatedErrors: false, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
     assert.equal(directlyPassed("IFERROR(RAND()/0,E8:E9)", recording), null);
     assert.deepEqual(read, ["E8:E9"]);
     read.length = 0;
@@ -663,6 +664,7 @@ describe("passedThrough over a passed whole line", () => {
   const widening: PassingReader = {
     ...STUB_READER,
     passesErrors: false,
+    passesCalculatedErrors: false,
     widened: (reference) => ({ "C3:C4": "C1:C1048576", "E8:E9": "E1:E1048576" })[reference] ?? reference,
   };
   const evaluate = (): FormulaValue => 0;

@@ -8,7 +8,7 @@
  *   not know) or answers a value, never a reference, by its grammar (valueGrammar.ts), and whose second is one plain
  *   cell, where the reader may read it ahead (`readsAnewAhead`) and lifted over no operand that may answer a table: the
  *   first is read once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches
- *   its one value, the second when it holds no error (or unread, where `passesErrors`); else the error the range end then answers (the call's own error,
+ *   its one value, the second when it holds no error (or unread, where `passesCalculatedErrors`); else the error the range end then answers (the call's own error,
  *   #NUM! past the doubles, else #VALUE!), so the first is never read again. A drawing first that is a pick (an IF,
  *   IFS, CHOOSE or SWITCH given a count it takes, each of whose arguments is a plain cell, perhaps bracketed, a written
  *   value, answers a value by its grammar or is a pick) is read, where `readsPicksAhead` holds (the call ends a range
@@ -16,7 +16,7 @@
  *   handler does (choiceOutcome.ts), and reading the argument it picks so: a picked cell the call does not catch is
  *   passed, one on a sheet the workbook does not have read as its value. Any other first is read as one value.
  * - The same with a first that answers a value by its grammar, drawing or not, and a second that is a plain range
- *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error (unread, where `passesErrors`), all
+ *   reference (`A1:A1` included) `holdsWrittenValues` admits and that holds no error (unread, where `passesCalculatedErrors`), all
  *   told before the first is calculated: where the call catches the first's one value, the second.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts): that
  *   reference, read nowhere, where the reader permits it (`passesPlainLetsUnread`) and its name touches its bracket.
@@ -26,8 +26,9 @@
  *   another reference than written): a plain reference where `passesErrors` permits, a decided one where
  *   `passesDecidedErrors` does, the call written so that no error of its own writing can equal the cell's.
  * Where `passesErrors` permits (errorPassingPermit.ts: the range is the whole formula or a whole argument of a plain
- * reader, and nothing in the formula draws or hides behind a name), a reference a catcher with a plain cell or calculated
- * first or a plain-reference LET passes is the call's answer whatever its cells hold: an error in them is read only where the
+ * reader, and nothing in the formula draws or hides behind a name), a reference a catcher with a plain cell first or a
+ * plain-reference LET passes is the call's answer whatever its cells hold (a calculated first's fallback only where
+ * `passesCalculatedErrors`: the range a whole argument of a plain reader, so passing changes no spill): an error in them is read only where the
  * range's cells are (`ROWS(IFNA(B3,A1):A5)` is `ROWS(B3:A5)` beside B3 holding #DIV/0!), as an IF in the call's place
  * reads it. Elsewhere such a reference passes only where its cells hold no error, as on main.
  * Each is a call only with its name written against its bracket: `IFERROR (B2,1)` is a name, no call, as the evaluator
@@ -92,6 +93,10 @@ export interface PassingReader {
   /** `passesErrors`, and a LET deciding a call may pass its decided cell holding an error: the LET as written is one
    *  errorPassingPermit.ts `isPermittedDecidedLet` lists. */
   passesDecidedErrors: boolean;
+  /** `passesErrors`, and the range is a whole argument of a plain reader, neither the whole formula nor an outer choice's
+   *  deciding argument: a catcher with a calculated first may pass its fallback holding an error only there, since a
+   *  spill it would newly answer is one an earlier cell may already have read past. */
+  passesCalculatedErrors: boolean;
   /** Whether a plain LET (plainLetReference.ts) may pass its reference unread: it stands where a LET's names may be
    *  written in place (writtenLetEnd.ts `mayWriteLetBeside`, beside one cell, a whole argument of a plain reader, the
    *  formula around it calling only plain readers and choices, in ASCII), and the cell's own formula writes no whole
@@ -142,7 +147,7 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
 
 /** For a first argument that may answer anew or answers a value by its grammar, read once (`readFirst`), and a second
  *  that is one plain cell: as `uncaughtEnd` where the call does not catch the first's one value; else that second cell,
- *  unread where `passesErrors`, else when it holds no error, else its error code. Every answer involved is then one cell or one value, so nothing in place
+ *  unread where `passesCalculatedErrors`, else when it holds no error, else its error code. Every answer involved is then one cell or one value, so nothing in place
  *  of the call loses a table's shape (the first argument's, as `liftsOverTable` rules out its lift). Null, decided
  *  before anything is read, where it may not be read ahead, where the call is lifted over a table, and for a first
  *  answering alike that may answer a reference (`(B2)`, `IF(…)`, `INDEX(…)`): read as a value, the reference it passes
@@ -151,18 +156,18 @@ function calculatedFallbackPassed(name: string, first: string, second: string, r
   if (!readsFirstAhead(name, first, second, reader)) return null;
   const uncaught = uncaughtEnd(name, readFirst(first, reader));
   if (uncaught !== null) return uncaught;
-  if (reader.passesErrors) return second.trim();
+  if (reader.passesCalculatedErrors) return second.trim();
   const fallback = reader.evaluateKeepingTables(second);
   return holdsNoError(fallback) ? second.trim() : endErrorCode(fallback);
 }
 
 /** As `calculatedFallbackPassed`, for a second that is a range of written values (`holdsWrittenValues`) and a first
  *  answering a value by its grammar, a draw included (one answering a reference would lose it): null unless
- *  `passesErrors` or the second's cells hold no error, read before the first, so no read of the first is ever discarded; else the second
+ *  `passesCalculatedErrors` or the second's cells hold no error, read before the first, so no read of the first is ever discarded; else the second
  *  where the call catches the first's one value, and the error code the range end answers where it does not. */
 function calculatedRangeFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
   if (!reader.answersValue(first) || !readsFirstAhead(name, first, second, reader)) return null;
-  if (!reader.passesErrors && !holdsNoError(reader.evaluateKeepingTables(second))) return null;
+  if (!reader.passesCalculatedErrors && !holdsNoError(reader.evaluateKeepingTables(second))) return null;
   const value = reader.evaluateKeepingTables(first);
   return value === null || isCellArray(value) || !catches(name, value) ? endErrorCode(value) : second.trim();
 }
