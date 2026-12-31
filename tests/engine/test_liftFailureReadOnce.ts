@@ -92,8 +92,9 @@ describe("a nest of lifted calls over an operand that fails", () => {
     ].forEach(([formula, expected]) => assert.deepEqual(answer(String(formula)), expected, String(formula)));
   });
 
-  it("hands an operand read before another one failed its own reading", () =>
-    assert.deepEqual(handlerRuns("LET", '=ROUND(LET(x,1/0,x),INT(SEQUENCE(1)&"!"))'), { answer: "#DIV/0!", runs: 1 }));
+  // Drawing nothing, the cell is read keeping the one-cell table, then again as before after that lift's error (#979).
+  it("hands an operand read before another one failed its own reading, once per reading", () =>
+    assert.deepEqual(handlerRuns("LET", '=ROUND(LET(x,1/0,x),INT(SEQUENCE(1)&"!"))'), { answer: "#DIV/0!", runs: 2 }));
 
   it("hands the failure to the call's early error checks too", () =>
     assert.deepEqual(handlerRuns("INT", '=EDATE(INT(LET(x,1,x)&"!"),)'), { answer: "#VALUE!", runs: 1 }));

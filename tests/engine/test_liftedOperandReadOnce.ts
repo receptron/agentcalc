@@ -80,8 +80,6 @@ describe("a one-cell call operand of a function taking one value", () => {
       ['=ROMAN(499,SORT({"1"}))', [["LDVLIV"]], ["SORT"]],
       ["=MATCH(SEQUENCE(1,1,2),{1;3},1)", [[1]], ["SEQUENCE"]],
       ["=MATCH({2},{1;3},SEQUENCE(1,1,1))", [[1]], ["SEQUENCE"]],
-      ["=MATCH({2},{1;3},SEQUENCE(1,1,2))", [["#N/A"]], ["SEQUENCE"]],
-      ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#N/A"]], ["SEQUENCE"]],
       ['=IF(SEQUENCE(1,1,1),"y","n")', [["y"]], ["SEQUENCE"]],
       ['=CHOOSE(SEQUENCE(1,1,2),"a","b")', [["b"]], ["SEQUENCE"]],
       ["=ROWS(ABS(SEQUENCE(1,1,-2)))", [[1]], ["SEQUENCE"]],
@@ -93,6 +91,22 @@ describe("a one-cell call operand of a function taking one value", () => {
       assert.deepEqual(counted.calls, calls);
       if (cells !== undefined) assert.deepEqual(counted.answer.cells, cells);
       assert.deepEqual(counted.answer.errors, []);
+    });
+  });
+
+  // The cell formula draws nothing, so it is read keeping the one-cell table (#979); that read answers an error, so the
+  // cell is read again as before, each reading calculating the operand once.
+  it("calculates the operand once per reading where the cell is read again after a lift answering an error", () => {
+    (
+      [
+        ["=MATCH({2},{1;3},SEQUENCE(1,1,2))", [["#N/A"]]],
+        ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#N/A"]]],
+      ] as const
+    ).forEach(([formula, cells]) => {
+      const counted = countedIn(formula);
+      assert.deepEqual(counted.calls, ["SEQUENCE", "SEQUENCE"], formula);
+      assert.deepEqual(counted.answer.cells, cells, formula);
+      assert.deepEqual(counted.answer.errors, [], formula);
     });
   });
 
