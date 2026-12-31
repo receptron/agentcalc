@@ -13,10 +13,9 @@ import { CALL_NAMES, isPublicBuiltIn } from "./registry";
 import { keepReadAhead, readsAheadFor, keptReadAheadFor, takeReadAhead } from "./readAheadValues";
 import { choiceKey, choiceKeyParts } from "./choiceKey";
 import { isHandedAcross, type KeptOperand } from "./operandAlone";
-import { lastUnreadPlace } from "./readsNothingBefore";
-import { callParts } from "./unionCalls";
-import { keepsDrawnArgument, keepsOperand, keptKey } from "./computedRangeReads";
-import { evaluatesAlike } from "./answersAlike";
+import { keepsOperand } from "./computedRangeReads";
+import { oneCellReading } from "./oneCellReading";
+import { cellFormulaTexts } from "./cellFormulaTexts";
 
 /** An operand a decision calculated: where it is written in the choice, its text, and its value. */
 export interface NotedOperand {
@@ -102,31 +101,13 @@ export function noteDirectOperands(
 
 /** Keeps the operands a decision of `choice` noted, for its own calculation element by element to take. A one-cell table
  *  of a call written with more than literals falls back to the choice's own reading, so it is kept only where that
- *  reading takes it as the lift did (`readsOneCellAlike`). */
+ *  reading takes it as the lift did (oneCellReading.ts). */
 export function keepDecidingOperands(cell: CellCoordinates | undefined, noted: readonly NotedOperand[], choice: string): void {
   const written = choice.trim();
   const readsAlike = oneCellReading(written);
   const permitted = noted.filter(({ place, text, value }) => !isOneCellOfCalls(value, text) || readsAlike(place, text));
   permitted.forEach(({ place, text, value }) => keepReadAhead(cell, choiceKey(written, place, text), value, choice));
 }
-
-/** Whether `choice`'s own reading reads a one-cell call at a place in it as its decision did. PERMITTED only where
- *  nothing stands read before the call (readsNothingBefore.ts: the decision may skip or reorder what does) and the call
- *  is a whole drawing argument whose drawn value the reading keeps (`keepsDrawnArgument`), beside arguments that each
- *  answer alike (`evaluatesAlike`). A handed value turns away the hold liftDrawHold.ts would take of a drawing sibling,
- *  and a call that draws nothing saves no draw, so either is calculated again, as is anything else. The choice is scanned once, however many calls it notes. */
-function oneCellReading(choice: string): (place: number, text: string) => boolean {
-  const scanned: { call?: ReturnType<typeof callParts>; last?: number } = {};
-  return (place, text) => {
-    scanned.call ??= callParts(choice);
-    scanned.last ??= lastUnreadPlace(choice);
-    return scanned.call !== null && place <= scanned.last && handsOnlyDraw(scanned.call.name, scanned.call.args, text);
-  };
-}
-
-/** Whether the call `name` over `args` keeps `text`, a whole drawing argument, and draws in no other argument. */
-const handsOnlyDraw = (name: string, args: readonly string[], text: string): boolean =>
-  keepsDrawnArgument(name, args, text) && args.every((arg) => keptKey(arg) === keptKey(text) || evaluatesAlike(arg, isPublicBuiltIn));
 
 const isOneCellOfCalls = (value: FormulaValue, text: string): boolean =>
   isCellArray(value) && value.length === 1 && value[0]?.length === 1 && !hasLiteralArgumentsOnly(text);
@@ -150,6 +131,6 @@ export function handedOperandsOf(cell: CellCoordinates | undefined, call: string
   const written = call.trim();
   return keptReadAheadFor(cell, call).flatMap(([key, values]) => {
     const parts = choiceKeyParts(key);
-    return parts?.choice === written && isHandedAcross(written, parts.place, values) ? [{ place: parts.place, text: parts.text }] : [];
+    return parts?.choice === written && isHandedAcross(written, parts, values, cellFormulaTexts()) ? [{ place: parts.place, text: parts.text }] : [];
   });
 }

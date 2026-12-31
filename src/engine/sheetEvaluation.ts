@@ -3,6 +3,7 @@
  * and a cell formula's answer with why its table cannot spill.
  */
 import { enterCellFormula } from "./drawingOffsetBase";
+import { enterCellFormulaTexts } from "./cellFormulaTexts";
 import { isPermittedOffsetFormula } from "./permittedOffsetFormula";
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
 import type { CellValue, FormulaValue, RowHiding, SourceCell, SpreadsheetCell } from "./types";
@@ -209,6 +210,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     // Both the written source and the formula as evaluated must permit it, so no rewrite ahead changes what was permitted;
     // the cell's calculation ends it (cellFormulaDepth).
     enterCellFormula(writtenSource !== null && isPermittedOffsetFormula(writtenSource) && isPermittedOffsetFormula(standing));
+    enterCellFormulaTexts(writtenSource === null ? [] : [writtenSource, standing]);
     // Every reading while this cell calculates sees its passed lines, and a cell it reads sees its own.
     passedLinesOfCells.push(passedLines);
     try {
