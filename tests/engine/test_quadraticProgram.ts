@@ -8,11 +8,12 @@ import assert from "node:assert/strict";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
-import { forTrials, type Random } from "./seededRandom.ts";
+import { forTrials, seededRandom, type Random } from "./seededRandom.ts";
 import { dot, drawn, generatedProblem, small, transposed } from "./quadraticProgramGenerator.ts";
 import { boundedLeastSquares } from "../../src/engine/functions/bounded-least-squares-math.ts";
 import { assertClose, objective, scaleOf, SLACK } from "./quadraticProgramChecks.ts";
-import { checkAgainstExact } from "./quadraticProgramVerdict.ts";
+import { checkAgainstExact, GENERATED_CHECKS } from "./quadraticProgramVerdict.ts";
+import { roundedVertex, roundedVertexPoint } from "./quadraticProgramFixtures.ts";
 import {
   solveQuadraticProgram,
   type QuadraticOptimum,
@@ -33,6 +34,8 @@ const TRIALS = 200;
 const AS_QUADPROG: SolveOptions = { certifyRoundingRelease: true };
 // How far a generated optimum may leave a constraint, break a KKT condition, or lose to a sampled point, per unit scale.
 const SAMPLED_POINTS = 20;
+// The seed roundedVertex was drawn from.
+const ROUNDED_VERTEX_SEED = 925807;
 
 interface ReferenceCase {
   label: string;
@@ -240,14 +243,14 @@ function spec(q: number[][], c: number[], lower: number[], upper: number[]): Qua
   };
 }
 
-function checkOptimal(problem: QuadraticProgramSpec, point: number[], optimum: QuadraticOptimum, random: Random): void {
+function checkOptimal(problem: QuadraticProgramSpec, point: number[], optimum: QuadraticOptimum, random: Random, seed = SEED): void {
   const scale = scaleOf(problem, [...optimum.x, ...point]);
-  checkAgainstExact(problem, optimum.x, `seed ${SEED}`);
-  assert.ok(Math.abs(objective(problem, optimum.x) - optimum.fun) <= SLACK * scale * scale, `seed ${SEED} objective is that of x`);
+  checkAgainstExact(problem, optimum.x, `seed ${seed}`, GENERATED_CHECKS);
+  assert.ok(Math.abs(objective(problem, optimum.x) - optimum.fun) <= SLACK * scale * scale, `seed ${seed} objective is that of x`);
   Array.from({ length: SAMPLED_POINTS }).forEach(() => {
     const share = random();
     const between = optimum.x.map((value, at) => value + share * ((point[at] ?? 0) - value));
-    assert.ok(optimum.fun <= objective(problem, between) + SLACK * scale * scale, `seed ${SEED} a feasible point does better`);
+    assert.ok(optimum.fun <= objective(problem, between) + SLACK * scale * scale, `seed ${seed} a feasible point does better`);
   });
 }
 
@@ -610,6 +613,12 @@ describe("QUADPROG skips a step of rounding only where x is then its answer", ()
 });
 
 describe(`QUADPROG over generated programs (seed ${SEED})`, () => {
+  it("passes the generated check at QUADPROG_SEED=925807's vertex, which five rows fix through an ill-conditioned system", () => {
+    const optimum = solveQuadraticProgram(roundedVertex, AS_QUADPROG);
+    assert.ok(!isSpreadsheetErrorValue(optimum), JSON.stringify(optimum));
+    checkOptimal(roundedVertex, roundedVertexPoint, optimum, seededRandom(ROUNDED_VERTEX_SEED), ROUNDED_VERTEX_SEED);
+  });
+
   it("stays feasible, reaches the exact optimal value, and beats feasible points", () =>
     forTrials(SEED, TRIALS, (random) => {
       const { problem, point } = generatedProblem(random);

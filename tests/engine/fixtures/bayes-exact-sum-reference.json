@@ -78,6 +78,33 @@
       "expected": [0.04545454545454525]
     },
     {
+      "formula": "=BAYES.ABTEST(3,5,0,1E9,1E-16,1)",
+      "expected": [1.9999999790000005e-42]
+    },
+    {
+      "formula": "=BAYES.ABTEST(3,5,0,1E9,1E-16,1.5)",
+      "expected": [2.887499962101563e-42]
+    },
+    {
+      "formula": "=BAYES.ABTEST(3,5,0,1E15,1E-16,1)",
+      "expected": [1.9999999999999792e-60],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(9,1E6,0,4E9,1E-16,1)",
+      "expected": [4.229826946365015e-50]
+    },
+    {
+      "formula": "=BAYES.ABTEST(9,1E6,0,1E10,1E-16,1)",
+      "expected": [1.110171556153074e-53],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(700,1E50,0,1.5E50,1E-16,1)",
+      "expected": [6.581610874842233e-298],
+      "largeCountQuadrature": true
+    },
+    {
       "formula": "=BAYES.ABTEST(1,1,0,0,1E-320,1E-307)",
       "expected": [4.9999443359129155e-14]
     },
@@ -347,6 +374,167 @@
     {
       "formula": "=BAYES.ABTEST(7238,6222717783,56206,48329430725,3,0.25)",
       "expected": [0.48478682569528037]
+    },
+    {
+      "formula": "=BAYES.ABTEST(60,924,0,85508,1E-16,1)",
+      "expected": [1.3319882533699616e-137]
+    },
+    {
+      "formula": "=BAYES.ABTEST(30,1716,0,123,1E-30,1)",
+      "expected": [4.456021703262652e-32]
+    },
+    {
+      "formula": "=BAYES.ABTEST(15,24928,0,106,1E-300,4)",
+      "expected": [2.2408572856176925e-300]
+    },
+    {
+      "formula": "=BAYES.ABTEST(33,7941,0,7026740384,1E-30,0.5)",
+      "expected": [1.6019640423776157e-228],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(49,11056,0,9605,1E-30,1.5)",
+      "expected": [2.01400550566027e-45]
+    },
+    {
+      "formula": "=BAYES.ABTEST(49,23780,0,87113818,1E-30,1.5)",
+      "expected": [4.499750919662729e-207]
+    },
+    {
+      "formula": "=BAYES.ABTEST(44,72,0,12,1E-30,0.5)",
+      "expected": [4.523686971120224e-36]
+    },
+    {
+      "formula": "=BAYES.ABTEST(37,39,0,1772506,1E-16,4)",
+      "expected": [2.0058860192516915e-200]
+    },
+    {
+      "formula": "=BAYES.ABTEST(35,225319,0,41462325,1E-16,0.5)",
+      "expected": [1.2726585826077637e-97]
+    },
+    {
+      "formula": "=BAYES.ABTEST(46,53,0,22,1E-300,1)",
+      "expected": [8.51882554e-315]
+    },
+    {
+      "formula": "=BAYES.ABTEST(15,125,0,479566,1E-30,1)",
+      "expected": [4.8253835822875866e-86]
+    },
+    {
+      "formula": "=BAYES.ABTEST(29,1570,0,10934,1E-16,1.5)",
+      "expected": [2.310325137861091e-44]
+    },
+    {
+      "formula": "=BAYES.ABTEST(60,5934045,0,209316127509,1E-30,4)",
+      "expected": [2.365344591947793e-305],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(28,2872,0,15405470427,1E-30,1)",
+      "expected": [1.1742531399095093e-220],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(18,1290,0,1543,1E-30,4)",
+      "expected": [6.480734802043814e-38]
+    },
+    {
+      "formula": "=BAYES.ABTEST(5,77711,0,661076028,1E-30,1)",
+      "expected": [4.4865948099575936e-51]
+    },
+    {
+      "formula": "=BAYES.ABTEST(23,536,0,1.12587089610993E+15,1E-16,0.5)",
+      "expected": [1.017142811925381e-301],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(57,268,0,95,1E-30,0.5)",
+      "expected": [2.9690781469217576e-40]
+    },
+    {
+      "formula": "=BAYES.ABTEST(56,70,0,322,1E-16,1.5)",
+      "expected": [1.782697385360715e-72]
+    },
+    {
+      "formula": "=BAYES.ABTEST(14,206,0,10999788091638,1E-30,1)",
+      "expected": [2.9679079478727543e-182],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(32,34,0,23646326,1E-30,4)",
+      "expected": [3.92603179709857e-227]
+    },
+    {
+      "formula": "=BAYES.ABTEST(37,1622972,0,2943,1E-300,0.5)",
+      "expected": [2.203970680644871e-300]
+    },
+    {
+      "formula": "=BAYES.ABTEST(21,155919,0,5472063,1E-30,1.5)",
+      "expected": [9.601771897907455e-65]
+    },
+    {
+      "formula": "=BAYES.ABTEST(44,109,0,13,1E-30,0.5)",
+      "expected": [2.917092897805997e-34]
+    },
+    {
+      "formula": "=BAYES.ABTEST(33,4.36953826214164E+29,0,8.45003293814518E+30,1E-16,1.5)",
+      "expected": [2.129102442554774e-61],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(341,1.62376191110046E+42,0,2.72762358501794E+42,1E-16,1)",
+      "expected": [4.846833981207651e-165],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(884,5.50019496770371E+45,0,6.46031538348207E+45,1E-16,1.5)",
+      "expected": [1.2136915e-317],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(277,1.00308935394574E+49,0,1.05501732790861E+49,1E-16,4)",
+      "expected": [2.4362524017813913e-105],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(565,4792627428576,0,10673555196111,1E-16,1)",
+      "expected": [8.537558054241136e-307],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(121,36152292968,0,250731575134,1E-16,0.5)",
+      "expected": [1.3402794851221762e-127],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(264,13827725056,0,45032859792,1E-16,1.5)",
+      "expected": [4.1561849786385964e-185],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(53,2640715867,0,71319568827,1E-16,4)",
+      "expected": [3.8507085857914266e-95],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(727,4.99795085999563E+22,0,6.18454568401987E+22,1E-16,1.5)",
+      "expected": [1.3467852144931385e-273],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(26,3.33189283284086E+25,0,8.1886127960674E+25,1E-16,1.5)",
+      "expected": [5.231004826902086e-32],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(216,9.70121153542057E+41,0,1.41634301457123E+42,1E-16,1.5)",
+      "expected": [2.8191390609213985e-103],
+      "largeCountQuadrature": true
+    },
+    {
+      "formula": "=BAYES.ABTEST(193,1.10856045520268E+49,0,5.9710357583183E+49,1E-16,0.5)",
+      "expected": [2.3708769873346364e-174],
+      "largeCountQuadrature": true
     },
     {
       "formula": "=BAYES.ABTEST(17,17,29859,29874,2,1E-300)",

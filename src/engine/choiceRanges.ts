@@ -3,7 +3,8 @@
  * `A1:IFERROR(B2,1)` in the forms passedReference.ts permits) answers a reference there, as in Excel: the call is
  * replaced by the cell it passes before the formula is read, as an INDEX call there is. One inside a choosing,
  * LET or LAMBDA call is left as written, so a branch never taken is never decided; that piece is read this way
- * when it is evaluated on its own.
+ * when it is evaluated on its own. Calls are replaced last first, after any drawing catcher that may be read ahead
+ * before the drawn choices written after it (`readsBeforeLaterChoices`), so its draw keeps its written turn.
  */
 
 import { stripOuterParens } from "./outerParens";
@@ -16,6 +17,7 @@ import {
   holdsHeldReferenceCall,
   indexCallReference,
   joinedAtRangeOperator,
+  ownFormula,
   readsReferenceCallsAhead,
   referenceCallAnswer,
 } from "./referenceCalls";
@@ -34,6 +36,7 @@ import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
+import { passesErrorsAround } from "./errorPassingPermit";
 import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredReferences";
 import { reachesOwnCell } from "./ownCellReach";
 import { namesMissingSheet } from "./rangeArguments";
@@ -41,7 +44,9 @@ import { isLiteralMemberCall } from "./unionSliceMembers";
 import { writesOwnCellSlice, type SliceReading } from "./ownCellSlice";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
-import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
+import { computesAnOffsetBase, heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
+import { laterRangeChoices } from "./laterRangeChoices";
+import { choosesDrawnCell } from "./drawnCellChoice";
 import { mayWriteLetBeside } from "./writtenLetEnd";
 import {
   boxHolds,
@@ -56,10 +61,15 @@ import {
 } from "./catcherRangePartner";
 import type { CellArea } from "./cellArea";
 import { answersValueByGrammar } from "./valueGrammar";
+import { rangeOrCellArea } from "./formulaRefs";
+import { withEndIntersectionsWritten } from "./endIntersections";
+import { indexToColumn } from "./parser";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
 const PLACE_HELD = "A1";
+// The bracket touches the name: `IFERROR (` is no call, so it is never read ahead (heldDecisions.ts).
+const CATCHER_CALL = /(?<![\w.$])(?:IFERROR|IFNA)\(/gi;
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
 
 /** A choosing call by position: where its name starts, its name and bracket as written, and whether it ends a range
@@ -68,6 +78,10 @@ interface CallAt {
   start: number;
   opening: string;
   inChain: boolean;
+  /** Whether a catcher is read ahead before the range-ending choosing calls written after it (`readsBeforeLaterChoices`). */
+  beforeLater?: boolean;
+  /** The cell's own formula as written, where the call stands in it unmoved; elsewhere no pick is read ahead. */
+  written?: string;
 }
 
 /** One choosing call replaced by its cell: the text before and after, where the call closed, and whether the next
@@ -97,16 +111,20 @@ interface ReadAhead {
   calls: boolean;
   anew: boolean;
   value: boolean;
+  /** Whether a drawing pick may be decided ahead (`decidesPickAhead`). */
+  picks: boolean;
   /** Whether a LET's names may be written in place: only where the call ends a range beside one cell in the cell's own
    *  formula, nothing glued to it (no intersection, union or chain), with only plain readers around it (writtenLetEnd.ts). */
   lets: boolean;
+  /** Whether a reference holding an error may be passed (errorPassingPermit.ts). */
+  errors: boolean;
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
  *  that INDEX, a catcher or a drawn decision's value answers; null when it chooses no single cell. What is read ahead is
  *  as `ahead` permits. */
 function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead, around: string | null): string | null {
-  const reader = passingReader(context, ahead);
+  const reader = passingReader(context, ahead, holdsWrittenValues(context));
   const answer = passedThrough(text, reader, evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
@@ -116,6 +134,14 @@ function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext,
     around !== null && reader.answersAlike(around) && callsTakeTheirCounts(around, takesArgumentCount) && !mentionsMissingSheet(text, context.sheetNames);
   return settled ? decidedValueEnd(text, chosen, reader) : null;
 }
+
+/** Whether the plain reference `reference`, naming no sheet, covers a box `holdsOnlyValues` admits. */
+export const holdsWrittenValues =
+  (context: EvaluatorContext) =>
+  (reference: string): boolean => {
+    const box = reference.includes("!") ? null : rangeOrCellArea(reference);
+    return box !== null && holdsOnlyValues(context)(box);
+  };
 
 /** The reference a TAKE or DROP of a written reference at literal positions answers (`TAKE(A1:A2,1)` → `A1`), as a
  *  union member or a range end written so reads it; null for any other text, and for one on a missing sheet. */
@@ -174,14 +200,46 @@ function readsCallAhead(text: string, blanked: string, start: number, close: num
   return readsReferenceCallsAhead(heldAround(text, { start, close }, later, PLACE_HELD));
 }
 
+/** Whether the catcher from `start` to `close`, drawing, may be read ahead before the choosing calls written after it
+ *  that end a range, which the pass decides first: its first argument answers a value by its grammar, nothing before
+ *  it draws, every such call that draws always answers one of its written cells (drawnCellChoice.ts), at least one of
+ *  them, it stands in no argument read only when needed, no reference call is held back and no OFFSET base is
+ *  computed. Every draw after it is then taken after it. */
+function readsBeforeLaterChoices(text: string, blanked: string, start: number, close: number): boolean {
+  if (!drawsAValue(text.slice(start, close + 1)) || !answersAlikeAhead(text.slice(0, start))) return false;
+  if (heldBackPositions(blanked)[start] === true || holdsHeldReferenceCall(blanked, start, close)) return false;
+  if (computesAnOffsetBase(blankedLiterals(heldAround(text, { start, close }, [], PLACE_HELD)))) return false;
+  const later = laterRangeChoices(blanked, close)?.map((span) => text.slice(span.start, span.close + 1));
+  const drawing = later?.filter((call) => !answersAlikeAhead(call)) ?? [];
+  return drawing.length > 0 && drawing.every(choosesDrawnCell);
+}
+
+/** Whether the catcher `call` of two arguments draws and its first answers a value, never a reference, by its grammar:
+ *  read ahead as a value, a reference it chose would be lost. */
+function drawsAValue(call: string): boolean {
+  const args = wholeCall(call)?.args ?? [];
+  return args.length === 2 && !answersAlikeAhead(call) && answersValueByGrammar(args[0] ?? "", isPublicBuiltIn);
+}
+
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
  *  INDIRECT it chooses where the call may be read ahead and draws nothing, and an argument answering anew where it may
  *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
-function readAhead(text: string, blanked: string, at: CallAt, close: number): Omit<ReadAhead, "lets"> {
+function readAhead(text: string, blanked: string, at: CallAt, close: number): Omit<ReadAhead, "lets" | "errors"> {
   const { start, opening, inChain } = at;
-  const permitted = readsCallAhead(text, blanked, start, close, inChain);
+  const permitted = at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain);
   const anew = permitted && !/\s\($/.test(opening);
-  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value: anew && !standsUnread(blanked, start) };
+  const value = anew && !standsUnread(blanked, start);
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, picks: value && decidesPickAhead(at) };
+}
+
+/** Whether the call at `at` may have a drawing pick decided ahead: in the cell's own formula as written it ends a
+ *  range beside one cell with nothing glued to it (`endsBesideOneCell`), and nothing else written there draws. The
+ *  calls after it are already replaced by their cells, their draws taken, and a piece is read after draws outside it,
+ *  so only the whole formula as written tells whether deciding it now keeps every draw in its written turn. */
+function decidesPickAhead({ written, start, opening }: CallAt): boolean {
+  const close = written === undefined ? -1 : closingBracket(blankedLiterals(written), start + opening.length - 1);
+  if (written === undefined || close === -1 || !endsBesideOneCell(written, start, close + 1)) return false;
+  return answersAlikeAhead(`${written.slice(0, start)}${PLACE_HELD}${written.slice(close + 1)}`);
 }
 
 /** Whether `formula` is the cell's whole formula as written, not a piece of it read on its own: a reference call or a
@@ -207,7 +265,7 @@ function rewrittenAt(text: string, at: CallAt, isBracketed: () => boolean, conte
       ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
       : null;
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
-  const ahead = { ...readAhead(text, blanked, at, close), lets };
+  const ahead = { ...readAhead(text, blanked, at, close), lets, errors: passesErrorsAround(around, ownFormula(context)) };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   if (cell === null) return null;
   const joined = joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
@@ -248,26 +306,71 @@ const MOST_BOX_CELLS = 1024;
 /** Whether `box` is small, away from the formula's own cell, and written only as values or blanks no table could spill
  *  into, told without calculating anything: a formula there could read the formula's own cell, which a catcher
  *  reaching it would then read in a loop. */
-const holdsOnlyValues =
-  (context: EvaluatorContext) =>
+export const holdsOnlyValues =
+  (context: Pick<EvaluatorContext, "currentCell" | "writtenValuesOnly">) =>
   (box: CellArea): boolean => {
     const { currentCell, writtenValuesOnly } = context;
     if (currentCell === undefined || writtenValuesOnly === undefined || boxHolds(box, currentCell)) return false;
     return boxSize(box) <= MOST_BOX_CELLS && writtenValuesOnly(boxReference(box));
   };
 
-/** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
+/** `formula` with each drawing catcher that ends a range, in written order, replaced by its cell where it may be read
+ *  ahead before the range-ending choosing calls written after it (`readsBeforeLaterChoices`), so it draws first. */
+function catchersBeforeLaterChoices(formula: string, isBracketed: () => boolean, context: EvaluatorContext): string {
+  let text = formula;
+  let at = catcherFrom(text, 0);
+  while (at !== null) {
+    const step = readsBefore(text, at, context) ? rewrittenAt(text, at, isBracketed, context, null) : null;
+    text = step?.joined ?? text;
+    at = catcherFrom(text, at.start + 1);
+  }
+  return text;
+}
+
+/** Whether the catcher at `at` of `text` passes `readsBeforeLaterChoices` and falls back on a reference holding only
+ *  written values away from the formula's cell, so nothing else replaces it here: reading any other fallback ahead may
+ *  read the formula's own cell. */
+function readsBefore(text: string, at: CallAt, context: EvaluatorContext): boolean {
+  const blanked = blankedLiterals(text);
+  const close = closingBracket(blanked, at.start + at.opening.length - 1);
+  if (close === -1 || !readsBeforeLaterChoices(text, blanked, at.start, close)) return false;
+  const fallback = wholeCall(text.slice(at.start, close + 1))?.args[1] ?? "";
+  return holdsWrittenValues(context)(fallback.trim());
+}
+
+/** The first catcher, its bracket touching its name, starting at or after `from` of `text`; null for none. */
+function catcherFrom(text: string, from: number): CallAt | null {
+  const match = matchesStartingNames(blankedLiterals(text), CATCHER_CALL).find(({ index = 0 }) => index >= from);
+  return match === undefined ? null : { start: match.index ?? 0, opening: match[0], inChain: false, beforeLater: true };
+}
+
+/** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first, after any drawing
+ *  catcher read ahead before the choosing calls written after it (`catchersBeforeLaterChoices`). */
 export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;
-  const starts = matchesStartingNames(blankedLiterals(formula), CHOOSING_CALL);
   const known: { bracketed?: boolean } = {};
   // Read from the formula as received: a rewrite on another sheet writes brackets of its own.
   const isBracketed = (): boolean => (known.bracketed ??= holdsBracketedRangeOperand(formula));
-  const cellFormula = isCellFormula(formula, context) ? formula : null;
-  const inChain = cellFormula !== null && isCatcherChainFormula(cellFormula, (text) => answersValueByGrammar(text, isPublicBuiltIn), holdsOnlyValues(context));
-  const resolved = starts.reduceRight(
-    (text, match) => resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain }, isBracketed, context, cellFormula),
-    formula,
+  const asWritten = isCellFormula(formula, context) ? formula : null;
+  const inChain = asWritten !== null && isCatcherChainFormula(asWritten, (text) => answersValueByGrammar(text, isPublicBuiltIn), holdsOnlyValues(context));
+  const ahead = inChain ? formula : catchersBeforeLaterChoices(formula, isBracketed, context);
+  // The text around a call is read from the cell's formula by position, which a catcher read ahead has moved.
+  const cellFormula = ahead === formula ? asWritten : null;
+  const resolved = matchesStartingNames(blankedLiterals(ahead), CHOOSING_CALL).reduceRight(
+    (text, match) =>
+      resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain, written: cellFormula ?? undefined }, isBracketed, context, cellFormula),
+    ahead,
   );
-  return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
+  if (resolved === formula) return formula;
+  return withEndIntersectionsWritten(withSheetNamedOnceInEvaluatorForm(resolved), writtenCellFormula(context), context.currentSheet, (name) =>
+    functionRegistry.hasFunction(name),
+  );
+}
+
+/** The cell's formula as written in the sheet, read only while a cell's own formula is evaluated: the text handed to the
+ *  evaluator has its whole columns and rows already bounded to the data, which an intersection must not see. */
+function writtenCellFormula(context: EvaluatorContext): string | undefined {
+  const { rootFormula, currentCell, cellFormula } = context;
+  if (rootFormula === undefined || currentCell === undefined) return undefined;
+  return cellFormula?.(`${indexToColumn(currentCell.col)}${currentCell.row + 1}`) ?? undefined;
 }

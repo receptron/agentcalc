@@ -14,6 +14,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { A1_B2, GRID, ROWS } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { takesChoiceArguments } from "../../src/engine/answeredReferences.ts";
 
 const baseSeed = Number(process.env["PASSED_REFERENCE_SEED"] ?? Date.now() % 1_000_000);
 const takes = (): boolean => true;
@@ -51,7 +52,12 @@ function recordingReader(): { reader: PassingReader; evaluated: string[] } {
     answersValue: answersValue,
     readsAnewAhead: true,
     readsValueAhead: true,
+    readsPicksAhead: true,
+    takesChoiceArguments,
     liftsOverTable: () => false,
+    holdsWrittenValues: () => true,
+    passesErrors: false,
+    passesPlainLetsUnread: false,
   };
   return { reader, evaluated };
 }

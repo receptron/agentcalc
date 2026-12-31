@@ -40,6 +40,7 @@ import {
   type FunctionDefinition,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
+import { readsChosenRangeChains } from "./chosenRangeChainReaders";
 import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankElement } from "./blankElement";
 
 // "s": a line break kept in a text literal or quoted sheet name is part of the arguments.
@@ -117,6 +118,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { liftDrawHolding } from "./liftDrawReading";
 import { enterUndecidingReader, isUndecidedArgument, leaveUndecidingReader, type ReaderCell } from "./undecidedReaders";
 import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
 import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
@@ -566,18 +568,14 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       if (rewrittenOverArray !== null)
         return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(rewrittenOverArray) };
       const liftFailures: KeptFailures = new Map();
+      const liftHolding = lifted.length > 0 ? liftDrawHolding(operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures)) : null;
       const liftedValue =
-        lifted.length > 0
-          ? evaluateCallOverArrays(
-              call,
-              lifted,
-              context,
-              errorElementsFor(normalizedFuncName),
-              blankAnswerFor(normalizedFuncName, context),
-              operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures),
-            )
-          : null;
+        liftHolding === null
+          ? null
+          : evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep);
       if (liftedValue !== null) return { answer: liftedValue };
+      const heldAnswer = liftHolding?.answer({ name: funcName, argsStr, call }, lifted, context, () => standingFor(isCellPart(), context)) ?? null;
+      if (heldAnswer !== null) return { answer: heldAnswer };
 
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
@@ -638,6 +636,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       // The handler is called where the reading returns to (`evaluateNamed`). Only a function that says it may answer a table answers one.
       const handed: FunctionContext = {
         functionName: normalizedFuncName,
+        readsChosenRangeChains: readsChosenRangeChains(normalizedFuncName),
         getCellValue: context.getCellValue,
         getRangeValues: readers.getRangeValues,
         getRangeValuesRaw: readers.getRangeValuesRaw,

@@ -29,6 +29,10 @@ PEAK_REACH = 3
 QUANTILE_BISECTIONS = 200
 SMALLEST_NORMAL = mp.mpf(2) ** -1022
 GAMMA_BREAK_STEP = 4
+# Units of ln pB below B's logarithmic centre, and of its spread about it, that b_log_probability's breaks span, and
+# its breaks per unit: at the grid's density the 60-digit quadrature stops short of the answer's last digits.
+B_LOG_REACH = 50
+B_LOG_BREAKS_PER_UNIT = 64
 DEFAULT_LEVEL = "0.95"
 # Beside shapes past 1E300 the log-betas of the equal-arm loss cancel past 300 digits.
 EQUAL_ARMS_DIGITS = 400
@@ -119,6 +123,38 @@ def beta_one_loss(arm_a, arm_b):
 def gamma_probability(arm_a, arm_b):
     # P(G_B > G_A) = P(G_A / (G_A + G_B) < 1/2), G_A / (G_A + G_B) ~ Beta(a_A, a_B).
     return mp.betainc(arm_a[0], arm_b[0], 0, mp.mpf(1) / 2, regularized=True)
+
+
+def gamma_ratio_probability(arm_a, arm_b):
+    # Both betas huge: each arm is Gamma(alpha) / beta, so P(pB > pA) = P(G_A / (G_A + G_B) < bA / (bA + bB)).
+    (aa, ba), (ab, bb) = arm_a, arm_b
+    return mp.betainc(aa, ab, 0, ba / (ba + bb), regularized=True)
+
+
+def b_log_probability(arm_a, arm_b):
+    # Beside a B far below A, P(pB > x) is too deep a tail for mpmath's betainc where A's density weights it; the
+    # integral of I_y(aA, bA) against B's density over u = ln y needs only A's distribution near 0, which is not.
+    (aa, ba), (ab, bb) = arm_a, arm_b
+    log_beta_b = mp.log(mp.beta(ab, bb))
+    f = lambda u: mp.exp(ab * u + (bb - 1) * mp.log1p(-mp.exp(u)) - log_beta_b) * mp.betainc(aa, ba, 0, mp.exp(u), regularized=True)
+    centre, spread = mp.log(ab / (ab + bb)), mp.sqrt(1 / ab + 1 / (ab + bb))
+    per = B_LOG_BREAKS_PER_UNIT
+    grid = [mp.mpf(k) / per for k in range(int(centre - B_LOG_REACH) * per, 0)]
+    near = [centre + spread * k / per for k in range(-B_LOG_REACH * per, B_LOG_REACH * per + 1)]
+    return mp.quad(f, [-mp.inf] + sorted(set(grid + [u for u in near if u < 0])) + [0])
+
+
+def whole_beta_a_probability(arm_a, arm_b):
+    # A's second shape whole: reflected (p -> 1 - p), P(pB > pA) = P(pA' > pB') for A' = (bB, aB) and B' = (bA, aA),
+    # whose first shape is whole, so Miller's finite sum over it is exact.
+    (aa, ba), (ab, bb) = arm_a, arm_b
+    q, p, r = bb, ab, aa
+    term = mp.exp(mp.loggamma(p + r) + mp.loggamma(q + p) - mp.loggamma(p) - mp.loggamma(q + p + r))
+    total = mp.mpf(0)
+    for i in range(int(ba)):
+        total += term
+        term = term * (q + i) * (r + i) / ((q + p + r + i) * (1 + i))
+    return total
 
 
 def beta_quantile(a, b, p):
@@ -241,6 +277,23 @@ def main():
         formula_case((3, 3, 240, 1133), (0.028653479729479386, 1e200), "lift_interval", gamma_lift),
         formula_case((74, 88, 2, 2), (0.01278171750978006, 1.0900087300692756e154), "lift_interval", gamma_lift),
         formula_case((17, 18, 473, 673), (6.998068624357226e-280, 3.8033984948694374e106), "expected_loss", gamma_loss),
+        # B far below A on the quadrature route: P(pB > pA)'s integrand lies where A's density near 0 meets B's tail.
+        formula_case((3, 5, 0, 1000000000), (0.001, one), "prob_b_better", b_log_probability),
+        formula_case((3, 5, 0, 1000000000000), (0.01, 1.5), "prob_b_better", b_log_probability),
+        formula_case((3, 5, 0, 1000000000000000), (0.001, one), "prob_b_better", b_log_probability),
+        formula_case((20, 30, 0, 100000000), (0.1, one), "prob_b_better", b_log_probability),
+        formula_case((50, 60, 0, 1000000), (1.5, one), "prob_b_better", b_log_probability),
+        formula_case((10, 12, 0, 145987), (0.5, one), "prob_b_better", b_log_probability),
+        formula_case((4, 7, 0, 23759022), (0.001, 0.001), "prob_b_better", b_log_probability),
+        formula_case((9, 1000000, 0, 4000000000), (1e-8, one), "prob_b_better", whole_beta_a_probability),
+        formula_case((700, 1e50, 0, 1.5e50), (0.5, one), "prob_b_better", gamma_ratio_probability),
+        # Both means near 1: the breaks for B far below A must not be placed there.
+        formula_case((4000000000, 4000000000, 4000000000, 4000001000), (0.5, 3), "prob_b_better", whole_beta_a_probability),
+        formula_case((100000000, 100000000, 100000000, 100000150), (0.5, 3), "prob_b_better", whole_beta_a_probability),
+        # The product's mean exactly twice B's: the boundary of B's gamma tail, where the breaks are placed.
+        formula_case((4, 8, 1, 8), (0.5, 0.5), "prob_b_better"),
+        # A prior β below the smallest normal double: A's tail past FAR_LOGIT is taken in closed form.
+        formula_case((1, 1, 1, 1), (0.5, 1e-310), "prob_b_better", equal_arms_half),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
@@ -256,6 +309,11 @@ def main():
     deep_tails = [
         formula_case((0, 89, 17999, 17999), (one, one), "expected_loss", beta_one_loss),
         formula_case((0, 119, 5999, 6000), (one, one), "expected_loss", beta_one_loss),
+    ]
+    # Second shapes whose sum overflows though each arm's does not: the gamma limit, to the suite's agreement.
+    deep_tails += [
+        formula_case((200, 3e307, 0, 1.6e308), (1e-16, one), "prob_b_better", gamma_ratio_probability),
+        formula_case((200, 3e307, 0, 1.6e308), (0.5, one), "prob_b_better", gamma_ratio_probability),
     ]
     for case in deep_tails:
         case["deepTail"] = True

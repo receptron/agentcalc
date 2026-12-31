@@ -69,6 +69,15 @@ LISTED_ARMS = [
     ("10000", "1E308", "0", "1E303", "9E-13", "1"),
     # A's β of 1E-309 puts its tail out where no double holds the logit: the quadrature takes that part in closed form.
     ("1", "1", "0", "0", "1E-310", "1E-309"),
+    # B's α tiny beside a huge β: P(pB > x) falls on the scale 1/βB, far below A's bulk, where A's density meets it.
+    ("3", "5", "0", "1E9", "1E-16", "1"),
+    ("3", "5", "0", "1E9", "1E-16", "1.5"),
+    ("3", "5", "0", "1E15", "1E-16", "1"),
+    # A's mean small enough that its breaks below the mean straddle that region far apart, at both count regimes.
+    ("9", "1E6", "0", "4E9", "1E-16", "1"),
+    ("9", "1E6", "0", "1E10", "1E-16", "1"),
+    # A's second shape as large as B's: A's own decay sets where that region lies as much as B's.
+    ("700", "1E50", "0", "1.5E50", "1E-16", "1"),
     # A's β near the smallest double: its tail's bound over t overflows, or its integrand reaches the subnormal range.
     ("1", "1", "0", "0", "1E-320", "1E-307"),
     ("0", "0", "10000", "10001", "1", "1E-307"),
@@ -101,6 +110,20 @@ MIRRORED_PRIORS = [(1.0, 1.0), (1.0, 0.5), (2.0, 3.0), (1.0, 50.0), (3.0, 0.25)]
 MIRRORED_B_SUCCESSES = (EXACT_TERMS, 6 * EXACT_TERMS)
 MIRRORED_RATE_DECADES = (-6, -0.05)
 MIRRORED_Z_SCORES = (-9, 1)
+# Mirrored arms whose B has no successes beside a prior α that rounds away against A's: B's α tiny, its β up to past
+# LARGE_COUNT, so P(pB > pA) lies where A's density near 0 meets B's distribution.
+TAIL_PRODUCT_SEED = 973
+TAIL_PRODUCT_CASES = 24
+TAIL_PRODUCT_PRIOR_ALPHAS = (1e-16, 1e-30, 1e-300)
+TAIL_PRODUCT_PRIOR_BETAS = (1.0, 1.5, 0.5, 4.0)
+TAIL_PRODUCT_A_COUNTS = 60
+TAIL_PRODUCT_A_FAILURE_DECADES = (0, 7)
+TAIL_PRODUCT_B_DECADES = (1, 16)
+COMPARABLE_DECAY_SEED = 9731
+COMPARABLE_DECAY_CASES = 12
+COMPARABLE_DECAY_A_COUNTS = 1000
+COMPARABLE_DECAY_A_FAILURE_DECADES = (6, 50)
+COMPARABLE_DECAY_B_RATIO_DECADES = (0, 1.5)
 # Mirrored arms with A's β a prior β far below 1, so much of A's mass lies past where a double holds the logit; B's α is
 # a prior that rounds away against A's, or past EXACT_TERMS.
 FAR_TAIL_SEED = 972
@@ -169,6 +192,22 @@ def mirrored_arms(rng):
     return tuple(text(float(value)) for value in (sa, round(sa / rate_a), sb, max(sb, round(sb / rate_b)), pa, pb))
 
 
+def tail_product_arms(rng):
+    pa, pb = rng.choice(TAIL_PRODUCT_PRIOR_ALPHAS), rng.choice(TAIL_PRODUCT_PRIOR_BETAS)
+    sa = rng.randint(1, TAIL_PRODUCT_A_COUNTS)
+    na = sa + round(10 ** rng.uniform(*TAIL_PRODUCT_A_FAILURE_DECADES))
+    nb = round(10 ** rng.uniform(*TAIL_PRODUCT_B_DECADES))
+    return tuple(text(float(value)) for value in (sa, na, 0, nb, pa, pb))
+
+
+def comparable_decay_arms(rng):
+    pb = rng.choice(TAIL_PRODUCT_PRIOR_BETAS)
+    sa = rng.randint(1, COMPARABLE_DECAY_A_COUNTS)
+    na = sa + round(10 ** rng.uniform(*COMPARABLE_DECAY_A_FAILURE_DECADES))
+    nb = round(na * 10 ** rng.uniform(*COMPARABLE_DECAY_B_RATIO_DECADES))
+    return tuple(text(float(value)) for value in (sa, na, 0, nb, TAIL_PRODUCT_PRIOR_ALPHAS[0], pb))
+
+
 def far_tail_arms(rng):
     pa, pb = rng.choice(FAR_TAIL_PRIOR_ALPHAS), rng.choice(FAR_TAIL_PRIOR_BETAS)
     sa = rng.randint(1, FAR_TAIL_COUNTS)
@@ -218,6 +257,8 @@ def main():
     seeded = (
         seeded_batch(SEED, SEEDED_CASES, seeded_arms)
         + seeded_batch(MIRRORED_SEED, MIRRORED_CASES, mirrored_arms)
+        + seeded_batch(TAIL_PRODUCT_SEED, TAIL_PRODUCT_CASES, tail_product_arms)
+        + seeded_batch(COMPARABLE_DECAY_SEED, COMPARABLE_DECAY_CASES, comparable_decay_arms)
         + seeded_batch(FAR_TAIL_SEED, FAR_TAIL_CASES, far_tail_arms)
     )
     OUT.write_text(json.dumps({"cases": [entry for entry in cases if entry] + seeded}, indent=1) + "\n")

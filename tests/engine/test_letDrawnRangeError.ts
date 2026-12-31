@@ -226,9 +226,13 @@ describe("a padded call", () => {
       ["IFERROR(Missing!A1,LET(x,RAND(),x)) ", "#REF!", 0],
       ["IF(TRUE,LET(x,RAND(),x),Missing!A1) ", "#REF!", 0],
       ["LET(x,RAND(),IF(TRUE,x,Missing!A1)) ", "#REF!", 0],
-      ["IFERROR(Missing!A1,2) ", "#REF!", 0],
       ["SUM(LET(x,RAND(),x/0)) ", "#DIV/0!", 1],
     ].forEach(([formula, answered, draws]) => assert.deepEqual(measured(String(formula)), [answered, draws], JSON.stringify(formula)));
+  });
+
+  // caughtMissingCells.ts reads the caught cell as its #REF!, so the call answers its fallback, padded or not.
+  it("answers a padded IFERROR over a missing sheet's cell as over a cell holding its #REF!", () => {
+    assert.deepEqual(measured("IFERROR(Missing!A1,2) "), [2, 0]);
   });
 });
 
