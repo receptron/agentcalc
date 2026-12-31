@@ -3,23 +3,16 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answersTable, functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { answersTable, functionRegistry } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const DEPTH = 12;
 
 /** What `formula` answers, and how many times the handler of `name` ran while it was calculated. */
 function handlerRuns(name: string, formula: string): { answer: unknown; runs: number } {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const runs = { count: 0 };
-  const counted: FunctionDefinition = { ...definition, handler: (args, context) => ((runs.count += 1), definition.handler(args, context)) };
-  functionRegistry.register(counted);
-  try {
-    return { answer: answer(formula), runs: runs.count };
-  } finally {
-    functionRegistry.register(definition);
-  }
+  const counted = withCountedCalls(name, () => answer(formula));
+  return { answer: counted.answer, runs: counted.calls };
 }
 
 const nested = (wrapper: string, core: string): string => `${`${wrapper}(`.repeat(DEPTH)}${core}${")".repeat(DEPTH)}`;
