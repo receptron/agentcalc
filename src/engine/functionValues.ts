@@ -352,13 +352,15 @@ export const isFunctionValueText = (text: string, isFunctionName: IsFunctionName
   isBareFunctionName(text, isFunctionName) || parseLambda(stripOuterParens(text)) !== null;
 
 /** Whether `text` is a LAMBDA a choice may be called as: a valid one, or one whose parameters are each spelled as a name
- *  (`rc`, `[I1]`) though not valid and whose body is a literal or a constant calculation (`isConstantCalculation`). Its
- *  call is #NAME? where the valid twin's is that value, both values no argument reaches; a parameter holding a sheet or a
- *  union, or any other body, could be read where the twin's is not, so such a LAMBDA reads as no LAMBDA, as before. */
-function isChoosableLambda(text: string): boolean {
+ *  (`rc`, `[I1]`) though not valid and whose body is a literal, or, `besideFunction`, a constant calculation
+ *  (`isConstantCalculation`). Its call is #NAME? where the valid twin's is that value, both values no argument reaches; a
+ *  parameter holding a sheet or a union, or any other body, could be read where the twin's is not, so such a LAMBDA reads
+ *  as no LAMBDA, as before. */
+function isChoosableLambda(text: string, besideFunction: boolean): boolean {
   const lambda = writtenLambda(text);
   if (lambda === null) return false;
-  return parseLambda(text) !== null || (lambda.params.every(isSpelledAsName) && (isLiteralBody(lambda.body.trim()) || isConstantCalculation(lambda.body)));
+  if (parseLambda(text) !== null) return true;
+  return lambda.params.every(isSpelledAsName) && (isLiteralBody(lambda.body.trim()) || (besideFunction && isConstantCalculation(lambda.body)));
 }
 
 const OPTIONAL_SPELLING = /^\[\s*(.*?)\s*\]$/s;
@@ -381,8 +383,18 @@ function isCallableChoice(choice: string): boolean {
 }
 
 /** Whether a choice of IF or CHOOSE with the call written straight after it is called: one `isCallableChoice` takes,
- *  or a choosable LAMBDA. A choice read any other way, bound or held uncalled, takes only what `isCallableChoice` does. */
-const isWrittenCallChoice = (choice: string): boolean => isCallableChoice(choice) || isChoosableLambda(choice);
+ *  or a choosable LAMBDA, `besideFunction` telling whether another choice is a function's name nothing binds there. A
+ *  choice read any other way, bound or held uncalled, takes only what `isCallableChoice` does. */
+const isWrittenCallChoice =
+  (besideFunction: boolean): IsCallable =>
+  (choice) =>
+    isCallableChoice(choice) || isChoosableLambda(choice, besideFunction);
+
+/** Whether a choice of the IF or CHOOSE at `called` is a function's name no LET or LAMBDA around it binds. */
+function isBesideFunction(scanned: Scanned, called: Bracket, choices: readonly string[], isFunctionName: IsFunctionName): boolean {
+  // Its call stays written as `NAME(...)`, a bracket as deep as the twin's `(constant)` where #NAME? holds none; readers cap bracket depth.
+  return choices.some((choice) => isBareFunctionName(choice, isFunctionName) && !isBoundAt(scanned, called.open, stripOuterParens(choice)));
+}
 
 /** Which choices a call is handed to as written. */
 type IsCallable = (choice: string) => boolean;
@@ -442,7 +454,7 @@ function rewrittenSite(scanned: Scanned, site: CallSite, isFunctionName: IsFunct
   const callText = text.slice(site.call.open, site.call.close + 1);
   if (!site.called) return REF_ERROR_TEXT;
   const { called } = site;
-  const chosen = called.callee === null ? null : choicesCalled(text, called, callText, isFunctionName);
+  const chosen = called.callee === null ? null : choicesCalled(scanned, called, callText, isFunctionName);
   if (chosen !== null) return chosen;
   const inner = stripOuterParens(text.slice(called.callee === null ? called.open : site.start, called.close + 1));
   if (called.callee === null && isUnbracketable(inner, isFunctionName)) return `${inner}${callText}`;
@@ -453,10 +465,11 @@ function rewrittenSite(scanned: Scanned, site: CallSite, isFunctionName: IsFunct
 }
 
 /** IF or CHOOSE of functions called: the call handed to each choice; null when `called` is not one. */
-function choicesCalled(text: string, called: Bracket, callText: string, isFunctionName: IsFunctionName): string | null {
+function choicesCalled(scanned: Scanned, called: Bracket, callText: string, isFunctionName: IsFunctionName): string | null {
   const callee = called.callee ?? "";
-  const args = argumentTexts(text, called);
-  const choices = calledChoices(callee, args, callText, isFunctionName, isWrittenCallChoice);
+  const args = argumentTexts(scanned.text, called);
+  const besideFunction = isBesideFunction(scanned, called, choicesOf(calleeKey(callee), args) ?? [], isFunctionName);
+  const choices = calledChoices(callee, args, callText, isFunctionName, isWrittenCallChoice(besideFunction));
   return choices === null ? null : `${callee}(${[(args[0] ?? "").trim(), ...choices].join(", ")})`;
 }
 

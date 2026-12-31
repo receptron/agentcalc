@@ -14,16 +14,25 @@ even where the invalid arm is never chosen.
 ## Rule
 
 Extend `isChoosableLambda` (functionValues.ts) by one permitted form, and nothing else: `isConstantCalculation`
-(operatorLambdaBody.ts), a body that is a calculation of value operators alone over literals, naming no parameter.
+(operatorLambdaBody.ts), a body that is a calculation of value operators alone over literals, naming no parameter, where
+another choice of the same IF or CHOOSE is a function's name no LET or LAMBDA around it binds.
 
 - The body is read once as a stream of tokens, and only these are permitted: a number, a double-quoted text closed as
   the evaluator closes one (a doubled quote in the formula reaches it as an escaped quote), TRUE or FALSE, a value
-  operator (`+ - * / ^ & = <> < > <= >= %`, the longest read first) and a space. Anything else, a parameter, a
-  backslash outside a text, an unclosed text or a bracket among them, refuses the body.
+  operator (`+ - * / ^ & = <> < > <= >=`, the longest read first) and a space. Anything else, a parameter, a
+  backslash outside a text, an unclosed text, a bracket or a percent among them, refuses the body. A percent is written
+  as a bracketed division before readers see it, so its twin's call would sit deeper than `(body)` (review round 7).
 - The tokens form one well-formed calculation, with no two operands side by side. A space between operands intersects.
 
+- Another choice is a function's name nothing binds there (`ABS`, `SUM`). Its call stays written as `NAME(...)`, a
+  bracket as deep as the twin's `(constant)`, so the formula's deepest bracket is the same with `#NAME?` in the
+  constant's place, and readers capping bracket depth read the two alike. Beside a reference, an empty choice, a value,
+  a LAMBDA (whose call can be written as a bare error) or a name a LET or LAMBDA binds, the constant reads as on main
+  (review round 7). The rule reads only the call site's own text, so a reader evaluating any part of the formula holding
+  the call decides alike.
+
 The twin's call is then that constant, bracketed once as a literal body's is, whatever the call writes: no reference,
-union, sheet, call or draw, and no bracket deeper than the literal path already adds.
+union, sheet, call or draw. Where the constant arm is chosen it answers as main's literal body does in the same place.
 
 ## Left out: a body naming a parameter (`rc*2`)
 

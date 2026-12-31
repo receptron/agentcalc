@@ -1,7 +1,7 @@
 // A LAMBDA whose parameter is no valid name (#1009). A call handed over IF's or CHOOSE's choices calls the chosen one,
 // answering as that call written directly, where the invalid LAMBDA's parameters are each spelled as a name and its body
-// is a literal or a calculation of value operators over literals naming no parameter: #NAME? when it is chosen, and
-// nothing changed when it is not. Every other reader of a choice, and any other invalid LAMBDA, reads as before. A LET binding one takes no draw for the union probe; CURVEFIT and the symbolic
+// is a literal, or a calculation of value operators over literals naming no parameter beside a function's name:
+// #NAME? when it is chosen, and nothing changed when it is not. Every other reader of a choice, and any other invalid LAMBDA, reads as before. A LET binding one takes no draw for the union probe; CURVEFIT and the symbolic
 // functions answer #NAME?.
 
 import assert from "node:assert/strict";
@@ -27,8 +27,13 @@ const INVALID_AND_TWIN: readonly (readonly [string, string])[] = [
   ["LAMBDA(x,rc,TRUE)", "LAMBDA(x,zz,TRUE)"],
   ['LAMBDA(rc,"t")', 'LAMBDA(zz,"t")'],
   ['LAMBDA(rc,"a""b")', 'LAMBDA(zz,"a""b")'],
+];
+// Each invalid LAMBDA whose body is a constant calculation, choosable beside a function's name.
+const CONSTANT_AND_TWIN: readonly (readonly [string, string])[] = [
   ["LAMBDA(rc,1+2)", "LAMBDA(zz,1+2)"],
   ['LAMBDA(rc,"a""b"&"c")', 'LAMBDA(zz,"a""b"&"c")'],
+  ["LAMBDA(x,rc,1+2)", "LAMBDA(x,zz,1+2)"],
+  ["LAMBDA([I1],2^-1)", "LAMBDA([zi],2^-1)"],
 ];
 // Each invalid LAMBDA whose body names a parameter, which is no choice a call is handed to.
 const PARAMETER_BODIES = ["LAMBDA(rc,rc*2)", "LAMBDA(I1,-I1)", "LAMBDA([ı1],ı1+1%)", 'LAMBDA(rc,"a""b"&rc)', "LAMBDA(x,rc,x*rc)", "LAMBDA(q,[rc],rc*2)"];
@@ -36,6 +41,14 @@ const PARAMETER_BODIES = ["LAMBDA(rc,rc*2)", "LAMBDA(I1,-I1)", "LAMBDA([ı1],ı1
 const SURROUNDING_DEPTHS = [0, 60, 61, 62, 63, 64];
 const CALLABLE_CHOICES = ["LAMBDA(q,q*2)", "LAMBDA([q],q)", "LAMBDA(q,a,a*q)", "ABS"];
 const OTHER_CHOICES = [...CALLABLE_CHOICES, "1", "A1"];
+const FUNCTION_CHOICES = ["ABS", "SUM", "(ABS)"];
+// Each choice a constant body is not called beside: a value, a reference, a LAMBDA, a function's name a LET binds.
+const NO_FUNCTION_SITES = [
+  "IF(TRUE,A1,LAMBDA(rc,1+2))(2)",
+  "CHOOSE(1,A1,LAMBDA(rc,1+2))(2)",
+  "IF(TRUE,,LAMBDA(rc,1+2))(2)",
+  "IF(TRUE,LAMBDA(q,1),LAMBDA(x,rc,2^-1))(2,3)",
+];
 
 // Answers and draws recorded from origin/main: an invalid LAMBDA spelled otherwise, or with another body, among choices.
 const OTHER_SPELLINGS_AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
@@ -72,6 +85,7 @@ const OTHER_SPELLINGS_AS_BEFORE: readonly (readonly [string, CellValue, number])
   ["=IF(FALSE,LAMBDA(x,rc,x*rc),SUM)(A1,2)", "#CALC!", 0],
   ["=IF(FALSE,LAMBDA(x,rc,x*rc),SUM)(2,A1)", "#CALC!", 0],
   ["=IF(FALSE,LAMBDA(rc,1,rc*2),SUM)(2,3)", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(rc,1,1+2),SUM)(2,3)", "#CALC!", 0],
   ["=IF(FALSE,LAMBDA(rc,(rc)*2),ABS)(-5)", "#CALC!", 0],
   ["=IF(FALSE,LAMBDA(rc,(1+2)),ABS)(-5)", "#CALC!", 0],
   [`=AGGREGATE(9,6,RAND(),IF(TRUE,LAMBDA(q,RAND()),LAMBDA(rc,${"1+(".repeat(DEEP_BODY_BRACKETS)}rc*2${")".repeat(DEEP_BODY_BRACKETS)}))(2))`, 0.3, 1],
@@ -97,6 +111,19 @@ const OTHER_SPELLINGS_AS_BEFORE: readonly (readonly [string, CellValue, number])
   ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA((A1,B1),1))(3))", "#CALC!", 2],
   ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA((A1,B1),1)))", "#VALUE!", 2],
   ["=LET(f,IF(RAND()<1,ABS,LAMBDA((A1,B1),1)),RAND())", 0.6, 3],
+];
+// Answers and draws recorded from origin/main: a constant body beside no function's name nothing binds.
+const NO_FUNCTION_AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
+  ["=IF(TRUE,A1,LAMBDA(rc,1+2))(2)", "#REF!", 0],
+  ["=CHOOSE(1,A1,LAMBDA(rc,1+2))(2)", "#REF!", 0],
+  ["=IF(TRUE,,LAMBDA(rc,1+2))(2)", "#VALUE!", 0],
+  ["=IF(TRUE,LAMBDA(rc,1+2),A1)(2)", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(rc,1),LAMBDA(rc,1+2))(2)", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(rc,1+2),LAMBDA(q,q))(7)", "#CALC!", 0],
+  ["=CHOOSE(2,LAMBDA(rc,1+2),LAMBDA(q,q))(7)", "#CALC!", 0],
+  ["=LET(ABS,LAMBDA(q,1),IF(FALSE,LAMBDA(rc,1+2),ABS)(-5))", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(rc,1+2%),ABS)(-5)", "#CALC!", 0],
+  ["=IF(TRUE,LAMBDA(q,1),LAMBDA(x,rc,1+2))(2,3)", "#CALC!", 0],
 ];
 // Answers and draws recorded from origin/main: a choice holding a choosable invalid LAMBDA, bound, bracketed or read, with
 // no call written straight after it.
@@ -213,12 +240,44 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
   });
 });
 
+describe("a LAMBDA with an invalid parameter whose body is a constant calculation", () => {
+  it("answers #NAME? where it is the chosen one beside a function's name, as a direct call does", () => {
+    CONSTANT_AND_TWIN.forEach(([invalid]) => {
+      assert.equal(drawn(`=${invalid}(3)`).answer, NAME, invalid);
+      assert.deepEqual(drawn(`=IF(RAND()<0.5,${invalid},ABS)(RAND())`), { answer: NAME, draws: 1 }, "the call's argument is not drawn");
+      FUNCTION_CHOICES.forEach((other) => choiceCalls(invalid, other).forEach((formula) => assert.equal(drawn(formula).answer, NAME, formula)));
+    });
+  });
+
+  it("changes nothing where it is not chosen beside a function's name: as the chosen call written in place, and as with its valid twin", () => {
+    CONSTANT_AND_TWIN.forEach(([invalid, twin]) =>
+      FUNCTION_CHOICES.forEach((other) => {
+        distributedInPlace(other, invalid).forEach(([formula, inPlace]) => assert.deepEqual(drawn(formula), drawn(inPlace), formula));
+        choiceCalls(other, invalid).forEach((formula) => assert.deepEqual(drawn(formula), drawn(formula.replaceAll(invalid, twin)), formula));
+      }),
+    );
+  });
+
+  it("reads as before beside no function's name, or beside one a LET or LAMBDA binds", () => {
+    NO_FUNCTION_AS_BEFORE.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
+  });
+});
+
 describe("an unchosen LAMBDA with an invalid parameter nested deep in brackets", () => {
-  it("answers and draws as with its valid twin at every depth", () => {
+  it("answers and draws as with its valid twin at every depth beside a function's name", () => {
     const nestedCall = (depth: number, unchosen: string): string =>
-      `=AGGREGATE(9,6,RAND(),RAND()+${"1+(".repeat(depth)}IF(RAND()<1,LAMBDA(q,1),${unchosen})(2)${")".repeat(depth)})`;
-    INVALID_AND_TWIN.forEach(([invalid, twin]) =>
+      `=AGGREGATE(9,6,RAND(),RAND()+${"1+(".repeat(depth)}IF(RAND()<1,ABS,${unchosen})(2)${")".repeat(depth)})`;
+    [...INVALID_AND_TWIN, ...CONSTANT_AND_TWIN].forEach(([invalid, twin]) =>
       SURROUNDING_DEPTHS.forEach((depth) => assert.deepEqual(drawn(nestedCall(depth, invalid)), drawn(nestedCall(depth, twin)), `${invalid} at ${depth}`)),
+    );
+  });
+
+  it("reads a constant body as before beside no function's name, at every depth", () => {
+    SURROUNDING_DEPTHS.filter((depth) => depth > 0).forEach((depth) =>
+      NO_FUNCTION_SITES.forEach((site) => {
+        const formula = `=AGGREGATE(9,6,RAND(),RAND()+${"1+(".repeat(depth)}${site}${")".repeat(depth)})`;
+        assert.deepEqual(drawn(formula), { answer: 0.8, draws: 3 }, `${site} at ${depth}`);
+      }),
     );
   });
 });
@@ -243,11 +302,14 @@ describe("a LET binding a LAMBDA with an invalid parameter", () => {
 
 describe("a function reading a LAMBDA argument itself", () => {
   it("answers #NAME? for one with an invalid parameter, as a called one is", () => {
-    [...INVALID_AND_TWIN.map(([invalid]) => invalid), ...PARAMETER_BODIES].forEach((invalid) => {
-      [`=DERIV.TEXT(${invalid})`, `=INTEG.TEXT(${invalid})`, `=TAYLOR(${invalid},0,2)`, `=DERIV.TEXT((${invalid}))`].forEach((formula) =>
-        assert.equal(drawn(formula).answer, NAME, formula),
-      );
-    });
+    [...INVALID_AND_TWIN, ...CONSTANT_AND_TWIN]
+      .map(([invalid]) => invalid)
+      .concat(PARAMETER_BODIES)
+      .forEach((invalid) => {
+        [`=DERIV.TEXT(${invalid})`, `=INTEG.TEXT(${invalid})`, `=TAYLOR(${invalid},0,2)`, `=DERIV.TEXT((${invalid}))`].forEach((formula) =>
+          assert.equal(drawn(formula).answer, NAME, formula),
+        );
+      });
     ["LAMBDA(rc,a,a*rc)", "LAMBDA(x,rc,x*rc)", "(LAMBDA(rc,a,a*rc))", "LAMBDA(x,[I1],x)"].forEach((model) =>
       assert.equal(drawn(`=CURVEFIT({1;2;3},{2;4;6},${model})`).answer, NAME, model),
     );

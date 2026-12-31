@@ -1,10 +1,10 @@
 /**
- * Whether a LAMBDA's body is a calculation of value operators alone over literals (`1+2`, `-1`, `"a"&"b"`, `2%`), naming
+ * Whether a LAMBDA's body is a calculation of value operators alone over literals (`1+2`, `-1`, `"a"&"b"`, `2^-1`), naming
  * none of its parameters, so that its call answers a value whatever the call writes. The body is read once as a stream
  * of tokens, and these are the only tokens permitted: a number, a double-quoted text closed as the evaluator closes one,
- * TRUE or FALSE, a value operator (`+ - * / ^ & = <> < > <= >= %`, the longest read first) and a space. They read as one
- * well-formed calculation, two operands never side by side (a space between them intersects). Anything else, a parameter
- * or a bracket among them, refuses the body.
+ * TRUE or FALSE, a value operator (`+ - * / ^ & = <> < > <= >=`, the longest read first) and a space. They read as one
+ * well-formed calculation, two operands never side by side (a space between them intersects). Anything else, a parameter,
+ * a bracket or a percent among them, refuses the body.
  * Pure.
  */
 
@@ -18,10 +18,10 @@ interface Token {
 const TOKEN_KINDS: readonly TokenKind[] = ["space", "operand", "word", "operator"];
 const NUMBER = String.raw`(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?`;
 const EVALUATOR_TEXT = String.raw`"(?:[^"\\]|\\.)*"`;
-// No parameter and no bracket: the valid twin's call brackets an argument and keeps brackets where #NAME? holds none,
-// and readers cap bracket depth.
+// No parameter, bracket or percent (written as a bracketed division): the twin's call would be deeper than its
+// `(body)`, where #NAME? holds none, and readers cap bracket depth.
 const TOKEN = new RegExp(
-  String.raw`(?<space>\s+)|(?<operand>${NUMBER}|${EVALUATOR_TEXT})|(?<word>[\p{L}_][\p{L}\p{N}_.]*)|(?<operator><>|<=|>=|[-+*/^&=<>%])`,
+  String.raw`(?<space>\s+)|(?<operand>${NUMBER}|${EVALUATOR_TEXT})|(?<word>[\p{L}_][\p{L}\p{N}_.]*)|(?<operator><>|<=|>=|[-+*/^&=<>])`,
   "iuy",
 );
 const SIGNS = new Set(["+", "-"]);
@@ -54,14 +54,11 @@ const isOperand = (token: Token): boolean => token.kind === "operand" || (token.
 const canFollow = (afterOperand: boolean, token: Token): boolean =>
   afterOperand ? token.kind === "operator" : isOperand(token) || (token.kind === "operator" && SIGNS.has(token.text));
 
-/** Whether an operand ends the calculation once `token` is read after it. */
-const endsWithOperand = (afterOperand: boolean, token: Token): boolean => (afterOperand ? token.text === "%" : isOperand(token));
-
 /** Whether `body` is a calculation of value operators alone over literals. */
 export function isConstantCalculation(body: string): boolean {
   const tokens = bodyTokens(body);
   const end = tokens?.reduce<boolean | null>(
-    (afterOperand, token) => (afterOperand === null || !canFollow(afterOperand, token) ? null : endsWithOperand(afterOperand, token)),
+    (afterOperand, token) => (afterOperand === null || !canFollow(afterOperand, token) ? null : isOperand(token)),
     false,
   );
   return end === true;
