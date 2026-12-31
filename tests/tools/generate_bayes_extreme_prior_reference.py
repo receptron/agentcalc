@@ -201,6 +201,12 @@ def whole_beta_a_probability(arm_a, arm_b):
     return total
 
 
+def wide_whole_beta_a_probability(arm_a, arm_b):
+    # whole_beta_a_probability beside shapes near the largest double, whose log-gammas cancel past 60 digits.
+    with mp.workdps(WHOLE_BETA_B_DIGITS):
+        return whole_beta_a_probability(arm_a, arm_b)
+
+
 def whole_beta_b_probability(arm_a, arm_b):
     # B's second shape whole: P(pB > pA) = 1 - P(pA > pB), the latter Miller's sum with the arms' roles exchanged.
     with mp.workdps(WHOLE_BETA_B_DIGITS):
@@ -265,6 +271,13 @@ def u_shaped_a_loss(arm_a, arm_b):
     # else 0, so the loss is that probability times E[1 - pB] = b / (1 + b).
     a, b = arm_a
     return a / (a + b) * arm_b[1] / (1 + arm_b[1])
+
+
+def next_beta_half_probability(arm_a, arm_b):
+    # Equal αs far past βA², βB = βA + 1, both whole: 1 - p is Gamma(β) / α, so P(pB > pA) = I_1/2(βA + 1, βA),
+    # which is P(Bin(2 βA, 1/2) > βA) = 1/2 - C(2 βA, βA) / 2^(2 βA + 1).
+    n = arm_a[1]
+    return mp.mpf(1) / 2 - mp.binomial(2 * n, n) / mp.mpf(2) ** (2 * n + 1)
 
 
 def equal_arms_half(arm_a, arm_b):
@@ -373,6 +386,14 @@ def main():
         # Concentrated arms, B just below A, past the ceiling's reach only through A's centre: main's breaks place them.
         formula_case((0, 0, 0, 1), (1.7e308, 2800), "prob_b_better", whole_beta_b_probability),
         formula_case((1e10, 1e10, 0, 1), (1.79e308, 1500), "prob_b_better", whole_beta_b_probability),
+        # Large counts, A's β at or just past 1 and B far below: settled at the integrand's rounding, not halved on it.
+        formula_case((1e10, 1e10, 0, 800), (1.79e308, one), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 800), (1.79e308, 1.00000000000001), "prob_b_better", whole_beta_b_probability),
+        # A's β past `SMOOTH_SHAPE`: settled at QUADPACK's 50ε as before, as the integrand's rounding floor loses digits there.
+        formula_case((1e10, 1e10, 0, 800), (1.79e308, 92), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 800), (1.79e308, 97), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 1e10, 1e10), (1e30, 1e8), "prob_b_better", equal_arms_half),
+        formula_case((1e10, 1e10, 0, 1), (1e200, 4e7), "prob_b_better", next_beta_half_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
