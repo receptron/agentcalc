@@ -24,6 +24,7 @@ export const passesErrorsAround = (around: string | null, cellFormula: string): 
 
 /** For a catcher whose range is a first argument always read (decidingRangeEnd.ts), replaced out of the choosing call
  *  holding it: `passesErrorsAround`, and `cellFormula`, the catcher included, writes only plain names (so no `$` or quoted
- *  sheet) and calls nothing back, so the catcher's own text adds nothing the text around it was checked without. */
+ *  sheet), calls nothing back and draws, samples or reads the clock nowhere: a drawn decision is held and decided apart
+ *  from the cell's formula (heldDecisions.ts), where this permit cannot see it. */
 export const passesDecidingErrorsAround = (around: string, cellFormula: string): boolean =>
-  passesErrorsAround(around, cellFormula) && !callsBack(cellFormula) && writesOnlyPlainNames(cellFormula, CHAIN_NAMES);
+  passesErrorsAround(around, cellFormula) && !writesDrawingName(cellFormula) && !callsBack(cellFormula) && writesOnlyPlainNames(cellFormula, CHAIN_NAMES);

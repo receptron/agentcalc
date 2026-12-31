@@ -25,17 +25,18 @@ written in, is refused), every choosing call around the catcher is given a count
 call refused for its count reads nothing),
 the rest of the formula, with the catcher written as one cell, passes the existing error-passing permit
 (`errorPassingPermit.ts`: no whole row or column, no other range operator beside a call, no draw, no callback, only
-plain names), and the whole formula, the catcher included, writes only plain names and calls nothing back
-(`passesDecidingErrorsAround`). The catcher's first argument, a drawing pick included, may then be read ahead, since
-it is the first thing the formula evaluates. Anything outside reads as on main.
+plain names), and the whole formula, the catcher included, writes only plain names, calls nothing back and draws,
+samples or reads the clock nowhere (`passesDecidingErrorsAround`). The catcher's calculated first argument may then be
+read ahead, since it is the first thing the formula evaluates. Anything outside reads as on main.
 
 ## Left out
 
 - A calculated first argument whose fallback holds an error still answers the error, as at the top level (#991):
   `=IFNA(IFERROR(1/0,A1):A2,5)` with A1 `=NA()` answers 5, not 5, 2. So this is part of #983.
 - An inner IF, CHOOSE or another choosing call that is no catcher, in the same place, still answers #VALUE!.
-- A drawing pick that may answer a table (`IF(RANDBETWEEN(1,1),A1,SEQUENCE(2))` as the catcher's first) is read as on
-  main, two draws: the pick read-ahead keeps its existing table guard.
+- A formula that draws, samples or reads the clock anywhere, the catcher's first argument included: a drawn decision
+  is held and decided apart from the cell's formula (`heldDecisions.ts`), where the permit cannot see it, so such a
+  formula reads as on main.
 - `$` or a quoted sheet anywhere in the formula, and a reference call held back elsewhere in it (OFFSET, INDIRECT or
   INDEX in another argument), which keeps a calculated first unread: both read as on main.
 - The spill-candidate scan does not know a catcher range end, so a cell reading such a spill reads 0 and a loop
@@ -48,5 +49,5 @@ it is the first thing the formula evaluates. Anything outside reads as on main.
 - A generated comparison of the old and new engine over outer choices, catchers, first arguments, fallbacks, range
   sides and sheet values: every changed answer equals the range written out, and every form outside the permit
   answers as on main.
-- Unit tests of the permit in both directions, and engine tests of the reported formulas, single draws, refused
-  argument counts (no draw) and the refused shapes as on main.
+- Unit tests of the permit in both directions, and engine tests of the reported formulas, refused argument counts
+  (the formula's own cell left unread) and the refused shapes, drawing formulas among them, as on main.

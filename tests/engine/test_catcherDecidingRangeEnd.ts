@@ -1,6 +1,6 @@
 // An IFERROR or IFNA ending a range that is the whole first argument of an outer IF, IFS, CHOOSE, SWITCH, IFERROR or
-// IFNA (decidingRangeEnd.ts) is read as the range it passes, so the outer call spills over it as over the range
-// written; anywhere else the permit refuses, the formula reads as on main.
+// IFNA (decidingRangeEnd.ts), in a formula that draws nothing, is read as the range it passes, so the outer call spills
+// over it as over the range written; anywhere else the permit refuses, the formula reads as on main.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -68,13 +68,6 @@ describe("a catcher range end as an outer choice's deciding argument", () => {
     assert.deepEqual(spilled("=IFNA(IFERROR(1/0,A1):A2,5)", NA_FIRST), [[5]]);
     assert.deepEqual(spilled("=SUM(IFERROR(1/0,A1):A2)", NA_FIRST), [["#N/A"]]);
   });
-
-  it("draws a drawing first once, a drawing pick included", () => {
-    assert.deepEqual(drawsWhile("=IFNA(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5)"), { draws: 1, answer: [[1], [2]] });
-    assert.deepEqual(drawsWhile("=IFNA(IFERROR(IF(RANDBETWEEN(1,1),A1,A3),A3):A2,5)"), { draws: 1, answer: [[1], [2]] });
-    assert.deepEqual(drawsWhile("=IFNA(IFERROR(CHOOSE(RANDBETWEEN(1,1),A1,A3),A3):A2,5)"), { draws: 1, answer: [[1], [2]] });
-    assert.deepEqual(drawsWhile('=IF(A1:IFERROR(RANDBETWEEN(1,1)/0,A3),"y","n")'), { draws: 1, answer: [["y"], ["y"], ["y"]] });
-  });
 });
 
 // The outer choices, each with `#` for its first argument, and the values A1 is given; A2 = 2 and A3 = 3.
@@ -130,15 +123,27 @@ describe("a catcher range end the permit refuses reads as on main", () => {
     ].forEach(([formula, answer]) => assert.deepEqual(spilled(String(formula)), answer, String(formula)));
   });
 
-  it("draws nothing inside a choosing call refused for its argument count", () => {
+  it("keeps a formula that draws, samples or reads the clock anywhere, drawing once", () => {
     [
-      "=IFNA(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)",
-      "=IF(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)",
-      "=IFERROR(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5,6)",
-      "=IFNA(IF(IFERROR(RANDBETWEEN(1,1)/0,A1):A2),5)",
-      "=IFS(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,1,2)",
-      "=IFNA(IFS(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,1,2),5)",
-    ].forEach((formula) => assert.deepEqual(drawsWhile(formula), { draws: 0, answer: [["#ERROR!"]] }, formula));
+      "=IFNA(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5)",
+      "=IFNA(IFERROR(IF(RANDBETWEEN(1,1),A1,A3),A3):A2,5)",
+      '=IF(A1:IFERROR(RANDBETWEEN(1,1)/0,A3),"y","n")',
+      "=IF(IFNA(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5),A1,0)",
+      "=IF(IFERROR(IF(RANDBETWEEN(1,1),A1,A3),A1):A2,A1,0)",
+    ].forEach((formula) => assert.deepEqual(drawsWhile(formula), { draws: 1, answer: [["#VALUE!"]] }, formula));
+    assert.deepEqual(spilled("=IFNA(IFERROR(NOW()/0,A1):A2,5)"), [["#VALUE!"]]);
+  });
+
+  it("reads nothing inside a choosing call refused for its argument count", () => {
+    // Written in C1, the catcher's first is the formula's own cell: reading it ahead would loop.
+    [
+      "=IFNA(IFERROR(C1,A1):A2)",
+      "=IF(IFERROR(C1,A1):A2)",
+      "=IFERROR(IFERROR(C1,A1):A2,5,6)",
+      "=IFNA(IF(IFERROR(C1,A1):A2),5)",
+      "=IFS(IFERROR(C1,A1):A2,1,2)",
+      "=IFNA(IFS(IFERROR(C1,A1):A2,1,2),5)",
+    ].forEach((formula) => assert.deepEqual(spilled(formula), [["#ERROR!"]], formula));
   });
 
   it("keeps an absolute reference in the catcher, and a formula the evaluator rewrites before reading it", () => {

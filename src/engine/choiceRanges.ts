@@ -237,7 +237,7 @@ function readAhead(text: string, blanked: string, at: CallAt, close: number, dec
     at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain, deciding);
   const anew = permitted && !/\s\($/.test(opening);
   const value = anew && !standsUnread(blanked, start);
-  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, picks: value && (deciding || decidesPickAhead(at)) };
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, picks: value && decidesPickAhead(at) };
 }
 
 /** Whether the call at `at` may have a drawing pick decided ahead: in the cell's own formula as written it ends a
@@ -290,7 +290,7 @@ function decidingAround(text: string, at: CallAt, end: number, cellFormula: stri
   const written = ownFormula(context);
   if (cellFormula !== text || written.replace(/^=/, "") !== text.replace(/^=/, "") || !CATCHER_OPENING.test(at.opening)) return null;
   // A choosing call refused for its argument count reads no argument, so nothing in it may be read ahead.
-  if (!endsInDecidingArgument(text, at.start, end, takesItsCount) || standsUnread(blankedLiterals(text), at.start)) return null;
+  if (!endsInDecidingArgument(text, at.start, end, takesItsCount)) return null;
   const around = heldAt(text, at.start, end);
   return passesDecidingErrorsAround(around, written) ? around : null;
 }
