@@ -4,7 +4,7 @@
 
 With A3 `=IF(RAND()<0.5,7,8)` and the formula in C1, `=SUM(RAND(),A1:IFERROR(A3,A3))` takes A3's draw before its own
 `RAND()`, where `=SUM(RAND(),A1:A3)` takes it after. The formula-level rewrite (choiceRanges.ts) decides the catcher,
-and so calculates A3, before the formula is read. Both forms draw twice and answer one possible outcome.
+and so calculates A3, before the formula is read. Here both forms draw twice and answer one possible outcome.
 
 ## Decision
 
@@ -19,6 +19,9 @@ equivalence, the issue's alternative, rather than reorder the rewrite.
   `=RAND()+IFERROR(A3,A3)` takes it last, with no range at all.
 - The catcher form already draws as its `LET` form `=LET(d,IFERROR(A3,A3),SUM(RAND(),A1:d))` and as
   `A1:LET(x,A3,x)`.
+- The order moves more than the answer: with A3 `=IF(RAND()<0.5,RAND(),8)`, the catcher form takes three draws where
+  the written form takes two, since A3's first draw decides whether it draws again. The record therefore leaves the
+  answer and the count to the order too, and the test pins the count only where A3 draws once.
 - Excel calculates a cell's precedents before the cell, so there the drawing cell draws first in every form.
 
 ## Changes
