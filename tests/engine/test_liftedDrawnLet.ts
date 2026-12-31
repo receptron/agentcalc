@@ -86,6 +86,8 @@ describe("a lifted aggregate of a drawn choice answering a LET passing a referen
       ["=SUM(IFERROR(SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1/0))+SORT(A1:A2),0))", 11, 4],
       [`=SUM(IF(${drawn}+SEQUENCE(2)<5,1,2))`, 3, 4],
       ["=SUM(IF(ROWS(IF(RAND()<0.5,LET(x,A1:A3,x),1))+A1:A2,A1,1):A3)", "#VALUE!", 15],
+      [`=SUM((${drawn}+A1:A2):A3)`, "#VALUE!", 2],
+      [`=SUM(A1:(${drawn}+A1:A2))`, "#VALUE!", 2],
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawnAnswer(String(formula), CYCLE), { answer, draws }, String(formula)));
   });
 
