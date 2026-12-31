@@ -7,7 +7,9 @@
 
 import { stripOuterParens } from "./outerParens";
 import { endOfStringLiteral } from "./expressionText";
-import { parseLambda } from "./nameBinding";
+import { parseLambda, writtenLambda } from "./nameBinding";
+import { isPlainLiteral } from "./drawnChoiceDecider";
+import { isLoneLiteral } from "./stringLiterals";
 import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
@@ -348,25 +350,50 @@ export function isBareFunctionName(text: string, isFunctionName: IsFunctionName)
 export const isFunctionValueText = (text: string, isFunctionName: IsFunctionName): boolean =>
   isBareFunctionName(text, isFunctionName) || parseLambda(stripOuterParens(text)) !== null;
 
+/** Whether `text` is a LAMBDA a choice may be called as: a valid one, or one whose parameters are each spelled as a name
+ *  (`rc`, `[I1]`) though not valid and whose body is a literal. Its call is #NAME? where the valid twin's is that literal,
+ *  both values no argument reaches; a parameter holding a sheet or a union, or any other body, could be read where the
+ *  twin's is not, so such a LAMBDA reads as no LAMBDA, as before. */
+function isChoosableLambda(text: string): boolean {
+  const lambda = writtenLambda(text);
+  if (lambda === null) return false;
+  return parseLambda(text) !== null || (lambda.params.every(isSpelledAsName) && isLiteralBody(lambda.body.trim()));
+}
+
+const OPTIONAL_SPELLING = /^\[\s*(.*?)\s*\]$/s;
+
+/** Whether a parameter as written, out of an optional one's brackets, is spelled as a name. */
+const isSpelledAsName = (written: string): boolean => isNameSpelling(OPTIONAL_SPELLING.exec(written.trim())?.[1] ?? written.trim());
+
+/** Whether `body` is a number, TRUE or FALSE, or one double-quoted text literal in either text form. */
+const isLiteralBody = (body: string): boolean => isPlainLiteral(body) || (body.startsWith('"') && isLoneLiteral(body));
+
 /** Whether `text` is a cell on Excel's grid (`A1`, `$B$2`, `LOG10`): a reference, though a function may have its name. */
 const isGridCell = (text: string): boolean => CELL_ONLY.test(text) && isOnExcelGrid(text);
 
 /** Whether `text` is a name that is not a reference or a logical (`SUM`, `f`, `XYZ1`). */
 const isPlainName = (text: string): boolean => isNameSpelling(text) && !LOGICAL.test(text) && !isGridCell(text);
 
-/** Whether a choice of IF or CHOOSE can be called by writing the call after it: a name or a LAMBDA. */
+/** Whether a choice of IF or CHOOSE can be called by writing the call after it: a name or a valid LAMBDA. */
 function isCallableChoice(choice: string): boolean {
   return isPlainName(choice) || parseLambda(choice) !== null;
 }
 
+/** Whether a choice of IF or CHOOSE with the call written straight after it is called: one `isCallableChoice` takes,
+ *  or a choosable LAMBDA. A choice read any other way, bound or held uncalled, takes only what `isCallableChoice` does. */
+const isWrittenCallChoice = (choice: string): boolean => isCallableChoice(choice) || isChoosableLambda(choice);
+
+/** Which choices a call is handed to as written. */
+type IsCallable = (choice: string) => boolean;
+
 /** A choice of IF or CHOOSE called: a name or LAMBDA with the call written after it, a reference #REF!, a value that
  *  holds no function LAMBDA.CALLED (its error, else #VALUE!); null for anything else, which may answer a function. */
-function calledChoice(text: string, callText: string, isFunctionName: IsFunctionName): string | null {
+function calledChoice(text: string, callText: string, isFunctionName: IsFunctionName, isCallable: IsCallable): string | null {
   const choice = stripOuterParens(text);
   // An empty choice is the value 0, and calling it is #VALUE!.
   if (choice === "") return VALUE_ERROR_TEXT;
   if (isGridCell(choice)) return REF_ERROR_TEXT;
-  if (isCallableChoice(choice)) return `${choice}${callText}`;
+  if (isCallable(choice)) return `${choice}${callText}`;
   const kind = calledTextKind(choice, isFunctionName);
   return kind === "reference" ? REF_ERROR_TEXT : kind === "value" ? `${CALLED_VALUE}(${choice})` : null;
 }
@@ -379,10 +406,10 @@ function choicesOf(key: string, args: readonly string[]): string[] | null {
 
 /** IF's or CHOOSE's choices each called, when one is a name, cell or LAMBDA; else null, as when a choice
  *  may answer a function some other way. */
-function calledChoices(callee: string, args: readonly string[], callText: string, isFunctionName: IsFunctionName): string[] | null {
+function calledChoices(callee: string, args: readonly string[], callText: string, isFunctionName: IsFunctionName, isCallable: IsCallable): string[] | null {
   const choices = choicesOf(calleeKey(callee), args);
-  if (choices === null || !choices.some((choice) => isGridCell(stripOuterParens(choice)) || isCallableChoice(stripOuterParens(choice)))) return null;
-  const called = choices.map((choice) => calledChoice(choice, callText, isFunctionName));
+  if (choices === null || !choices.some((choice) => isGridCell(stripOuterParens(choice)) || isCallable(stripOuterParens(choice)))) return null;
+  const called = choices.map((choice) => calledChoice(choice, callText, isFunctionName, isCallable));
   return called.every((choice) => choice !== null) ? called.filter((choice) => choice !== null) : null;
 }
 
@@ -428,7 +455,7 @@ function rewrittenSite(scanned: Scanned, site: CallSite, isFunctionName: IsFunct
 function choicesCalled(text: string, called: Bracket, callText: string, isFunctionName: IsFunctionName): string | null {
   const callee = called.callee ?? "";
   const args = argumentTexts(text, called);
-  const choices = calledChoices(callee, args, callText, isFunctionName);
+  const choices = calledChoices(callee, args, callText, isFunctionName, isWrittenCallChoice);
   return choices === null ? null : `${callee}(${[(args[0] ?? "").trim(), ...choices].join(", ")})`;
 }
 
@@ -444,7 +471,7 @@ function handedChoices(text: string, isFunctionName: IsFunctionName): string[] |
   const callee = outer ? scanned.names.find((written) => written.callOpen === outer.open) : undefined;
   if (outer === undefined || callee?.start !== 0) return null;
   const args = argumentTexts(call, outer);
-  return calledChoices(outer.callee ?? "", args, "()", isFunctionName) === null ? null : choicesOf(calleeKey(outer.callee ?? ""), args);
+  return calledChoices(outer.callee ?? "", args, "()", isFunctionName, isCallableChoice) === null ? null : choicesOf(calleeKey(outer.callee ?? ""), args);
 }
 
 /** Whether `text` is nothing but a call of IF or CHOOSE with a function among its choices, the rest ones a call can
