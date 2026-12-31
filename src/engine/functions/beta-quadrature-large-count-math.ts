@@ -13,7 +13,7 @@ import { FAR_LOGIT, upperTailPastFarLogit } from "./beta-far-tail-math";
 import { betaMeanWithoutOverflow } from "./beta-mean-math";
 import { betaDensity, largeShapeLogitDensity } from "./distribution-families-math";
 import { exactLambda } from "./exactLambda";
-import { isNearBetaMean } from "./largeShapeBeta";
+import { hasLargeShapes, isNearBetaMean } from "./largeShapeBeta";
 import { integrate } from "./quadrature";
 import {
   aroundLogit,
@@ -151,13 +151,13 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
   if (placedSpacings(a) >= PLACED_SPACINGS)
-    return integrate(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(far)) / Math.exp(logLift) + pastCeiling(breaks, far);
+    return integrate(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(a, far)) / Math.exp(logLift) + pastCeiling(breaks, far);
   // A shape whose sum overflowed has no spread to integrate across, as before or now.
   return spreadOf(a) > 0 ? asBefore(a, b, g, scale) : Number.NaN;
 }
 
-// P(pB > pA)'s e^E integrand rounds past QUADPACK's 50ε (`DENSITY_ROUNDOFF`); the loss and the lift keep their answers.
-const roundoffOf = (far: number | null): number | undefined => (far === null ? undefined : DENSITY_ROUNDOFF);
+// A small-shape A's e^E integrand for P(pB > pA) rounds past QUADPACK's 50ε; Stirling's form near a large mean does not.
+const roundoffOf = (a: BetaShape, far: number | null): number | undefined => (far === null || hasLargeShapes(a.alpha, a.beta) ? undefined : DENSITY_ROUNDOFF);
 
 /** The integral as taken before A was placed, over x. An unplaced A is a large shape, so only main's x branch is
  *  reached: a shape below `SMOOTH_SHAPE` has a logit spread wide enough to be placed. */

@@ -17,13 +17,20 @@ The breaks place the integrand's peak; they were not the fault.
 
 ## Change
 
-- `beta-quadrature-large-count-math.ts`: for P(pB > pA), the logit branch of `integratedOverBeta` passes
-  `DENSITY_ROUNDOFF` (now exported from `beta-quadrature-math.ts`) to `integrate`, as the ordinary route does.
+- `beta-quadrature-large-count-math.ts`: for P(pB > pA), where A has a shape at most TOMS 708's least
+  (`hasLargeShapes`, now exported from `largeShapeBeta.ts`), the logit branch of `integratedOverBeta` passes
+  `DENSITY_ROUNDOFF` (now exported from `beta-quadrature-math.ts`) to `integrate`, as the ordinary route does. There A's
+  density over t is e^E at every point and never Stirling's form, and B's distribution beside it is a gamma function
+  of a large shape, so the integrand rounds past QUADPACK's 50ε.
 
 ## Scope
 
 - Only P(pB > pA), and only the large-count route's logit branch. Its x branches (`takesX`, `asBefore`) integrate
   the density in x, not as e^E over t, and are left as they are.
+- An A whose shapes are both large keeps the default. Codex review found that the looser stopping rule settles some of
+  those pieces while both rules still miss the narrow density, moving concentrated arms with βs in the millions past the
+  suite's agreement where main was within it. Their density near the mean takes Stirling's form, which does not round
+  this way.
 - The expected loss and the lift interval keep the large route's stopping rule. Passing it to them too moved their
   fixture answers at rounding level in both directions against the references, which this issue does not need.
 
@@ -34,5 +41,8 @@ The breaks place the integrand's peak; they were not the fault.
 - A seeded sweep of large-count arms concentrated near 1 (B separated below A, near-equal, spread out, and the
   arms swapped), equal arms and the issue's rows with βA at and either side of 1, against mpmath references (Miller's
   sum over a whole β, the gamma limit where both αs dwarf the βs' square, ½ for equal arms).
+- A third seeded sweep of concentrated arms with equal αs and prior βs from hundreds to billions, against
+  I_1/2(βB, βA) by mpmath quadrature: identical to main.
 - The issue's row, and βA just past 1, go into `tests/tools/generate_bayes_extreme_prior_reference.py` beside #1017's
-  concentrated rows (fixture regenerated); both fail on main.
+  concentrated rows; both fail on main. Codex's two rows with βs in the millions go in beside them, and fail where the
+  looser rule is applied to every A. The fixture is regenerated.

@@ -28,9 +28,12 @@ interface Coefficients {
   d: number[];
 }
 
+/** Whether both shapes are past TOMS 708's least, so its expansion is taken near a / (a + b). */
+export const hasLargeShapes = (a: number, b: number): boolean => Math.min(a, b) > MIN_SHAPE;
+
 /** Whether TOMS 708 takes the expansion: both shapes large and x near a / (a + b). */
 export function isNearBetaMean(a: number, b: number, lambda: number): boolean {
-  return Math.min(a, b) > MIN_SHAPE && Number.isFinite(lambda) && Math.abs(lambda) <= LAMBDA_FRACTION * Math.min(a, b);
+  return hasLargeShapes(a, b) && Number.isFinite(lambda) && Math.abs(lambda) <= LAMBDA_FRACTION * Math.min(a, b);
 }
 
 /** bᵢ and then cᵢ, dᵢ for order i, from the a0 known so far (TOMS 708's inner loops). */
