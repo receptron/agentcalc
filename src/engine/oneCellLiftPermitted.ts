@@ -6,7 +6,7 @@ import {
   currentEvaluationDepth,
   endOperandRelay,
   liftHeldByReader,
-  type DecidingHold,
+  type InheritingArguments,
   type OperandRead,
   type OperandReadOpen,
 } from "./oneCellLiftNotes";
@@ -64,8 +64,8 @@ export type LiftReading = "holds" | "inherits" | "refuses";
 
 /** Begins reading a formula one depth deeper as `reading` takes a lift in it; one inheriting holds only where its own
  *  formula is held, so a wrapper read by a slice or a chosen arm passes the whole answer on. */
-export const beginHeldRead = (reading: LiftReading, deciding?: DecidingHold): OperandReadOpen =>
-  beginOperandRead(reading === "holds" || (reading === "inherits" && firstCellHeld()), deciding);
+export const beginHeldRead = (reading: LiftReading, inheriting?: InheritingArguments): OperandReadOpen =>
+  beginOperandRead(reading === "holds" || (reading === "inherits" && firstCellHeld()), inheriting);
 
 /** What `beginSameCall` moved one depth deeper with the call answered now: its operand read and its cell's own formula. */
 export interface SameCallRelay {

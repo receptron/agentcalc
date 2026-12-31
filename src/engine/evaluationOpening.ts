@@ -20,8 +20,13 @@ export interface OpenedEvaluation {
  *  as the union reading's probes may read further cells. */
 export function evaluationOpened(reading: { resolved: string; probe: UnionAnswer; context: EvaluatorContext }): OpenedEvaluation {
   enterEvaluationDepth(reading.resolved);
-  const { answer, holdings } = letProbesHolding(reading.resolved, reading.context, reading.probe);
-  return { answer, evaluation: enterHandedEvaluation(), holdings };
+  try {
+    const { answer, holdings } = letProbesHolding(reading.resolved, reading.context, reading.probe);
+    return { answer, evaluation: enterHandedEvaluation(), holdings };
+  } catch (failure) {
+    leaveEvaluationDepth();
+    throw failure;
+  }
 }
 
 /** Releases what the evaluation held and closes it. */

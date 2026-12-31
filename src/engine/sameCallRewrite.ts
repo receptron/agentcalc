@@ -1,13 +1,12 @@
 // A call rewritten into the same call ahead of its evaluation: its IF decisions read ahead, its references read, or
-// its arrays written over, which the evaluator then evaluates as that call one depth deeper.
+// its arrays written over, which the evaluator then evaluates as that call one depth deeper. The reads that may
+// calculate other cells run in the evaluator's frame, so a chain of cells costs no more stack.
 
 import type { ArrayOperand } from "./arrayExpression";
-import { referencedOperands } from "./answeredReferences";
 import { keepsDrawingArguments } from "./computedRangeReads";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
 import { answersAlikeOnce } from "./liftedOnce";
-import { overArrayCall } from "./overArrayCalls";
 import { carryReadAheadThroughRewrite } from "./readAheadValues";
 import { rekeyedCall } from "./rewrittenCallKeys";
 import { isUndecidedArgument, type ReaderCell } from "./undecidedReaders";
@@ -18,7 +17,7 @@ export const readerCell = (context: EvaluatorContext): ReaderCell => ({ sheet: c
 const DECISION_TESTS: DecisionTests = { answersAlike: answersAlikeOnce };
 
 /** `call` with the IF conditions `conditionsDecidedAhead` names calculated now, ahead of its lift over `lifted`. */
-function withIfDecisionsAhead(call: string, lifted: readonly ArrayOperand[], context: EvaluatorContext): string {
+export function withIfDecisionsAhead(call: string, lifted: readonly ArrayOperand[], context: EvaluatorContext): string {
   const spans = isUndecidedArgument(call, readerCell(context)) ? [] : conditionsDecidedAhead(call, lifted, DECISION_TESTS);
   if (spans.length === 0) return call;
   return withConditionsDecided(
@@ -28,27 +27,26 @@ function withIfDecisionsAhead(call: string, lifted: readonly ArrayOperand[], con
   );
 }
 
-/** A call and what was read of it ahead of its rewrites. */
+/** A call and its rewrites, read in the evaluator's own frame: its references read (after its decisions), and its
+ *  arrays written over where nothing else was rewritten. */
 interface RewrittenCall {
   funcName: string;
   argsStr: string;
   call: string;
-  lifted: ArrayOperand[];
+  read: string;
+  overArray: string | null;
   isCellPart: () => boolean;
 }
 
-/** `call` rewritten as the same call (its decisions read ahead, its references read, or written over its arrays), with
- *  whether it stands as the cell's own call, or null where none applies. */
+/** The rewrite of `call` to evaluate as the same call, with whether it stands as the cell's own call, or null where
+ *  none applies. */
 export function sameCallRewrite(
-  { funcName, argsStr, call, lifted, isCellPart }: RewrittenCall,
+  { funcName, argsStr, call, read, overArray, isCellPart }: RewrittenCall,
   context: EvaluatorContext,
 ): { formula: string; standing: boolean } | null {
-  const decided = lifted.length > 0 ? withIfDecisionsAhead(call, lifted, context) : call;
-  const read = decided !== call ? decided : referencedOperands(call, lifted, context);
   if (read !== call) {
     carryReadAheadThroughRewrite(context.currentCell, call, read, rekeyedCall(funcName, argsStr, read));
     return { formula: read, standing: isCellPart() };
   }
-  const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
-  return rewrittenOverArray === null ? null : { formula: rewrittenOverArray, standing: isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray) };
+  return overArray === null ? null : { formula: overArray, standing: isCellPart() && keepsDrawingArguments(argsStr, overArray) };
 }

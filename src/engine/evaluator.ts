@@ -67,10 +67,11 @@ import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefus
 import { readsArguments, spreadScan } from "./callSpreadScan";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
-import { calledAnswer, missingSheetAhead, argumentLiftReading, decidingHoldOf, type HandedCall } from "./handedCall";
+import { calledAnswer, missingSheetAhead, argumentLiftReading, inheritingArgumentsOf, type HandedCall } from "./handedCall";
 import { endOperandRead, notedIf } from "./oneCellLiftNotes";
 import { beginHeldRead, beginSameCall, endSameCall } from "./oneCellLiftPermitted";
-import { readerCell, sameCallRewrite } from "./sameCallRewrite";
+import { readerCell, sameCallRewrite, withIfDecisionsAhead } from "./sameCallRewrite";
+import { overArrayCall } from "./overArrayCalls";
 import { evaluationClosed, evaluationOpened } from "./evaluationOpening";
 import { advancedScan, callFoundAt, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
@@ -340,7 +341,7 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
     if ("answer" in read) return read.answer;
     if ("expr" in read) return referencesEvaluated(read.expr, reading.context);
     let answer: FormulaValue;
-    const argumentsRead = beginHeldRead(argumentLiftReading(read.call), decidingHoldOf(read.call));
+    const argumentsRead = beginHeldRead(argumentLiftReading(read.call), inheritingArgumentsOf(read.call));
     try {
       answer = finiteAnswer(read.call.func.handler(read.call.args, read.call.handed));
     } catch (failure) {
@@ -529,7 +530,10 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
-      const rewrite = sameCallRewrite({ funcName, argsStr, call, lifted, isCellPart }, context);
+      const decided = lifted.length > 0 ? withIfDecisionsAhead(call, lifted, context) : call;
+      const read = decided !== call ? decided : referencedOperands(call, lifted, context);
+      const overArray = read === call && lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
+      const rewrite = sameCallRewrite({ funcName, argsStr, call, read, overArray, isCellPart }, context);
       if (rewrite !== null) {
         const relay = beginSameCall();
         try {
@@ -672,7 +676,14 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
   const operands = rangeAwaitsCall(formula) ? [] : arrayOperands(formula, CALL_NAMES);
   if (operands.length > 0) {
     const withReferences = referencedOperands(formula, operands, context);
-    if (withReferences !== formula) return { answer: evaluateKeepingBlanks(withReferences, context) };
+    if (withReferences !== formula) {
+      const relay = beginSameCall();
+      try {
+        return { answer: evaluateKeepingBlanks(withReferences, context) };
+      } finally {
+        endSameCall(relay);
+      }
+    }
     return {
       answer: evaluateOverArrays(
         formula,

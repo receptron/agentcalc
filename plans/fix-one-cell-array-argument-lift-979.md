@@ -43,8 +43,13 @@ of three ways (`LiftReading`):
   whose calculation is its answer, and an operand read that takes the lift as an array (a call lifted over it, a
   choice's deciding operand, an operator's operand). The cell's own formula holds, and so does a rewrite of a call or
   the call out of its brackets, which is read as that same call (`beginSameCall`, restored on return);
-- a choice's deciding argument (`IF`'s condition) inherits its choice's reader's way, told from its other arguments by
-  its written text (`decidingHoldOf`), so the handler reads a condition as the lift's deciding read did;
+- an argument a refusing handler reads as one value (a choice's decision, a place it lifts over such as `MAKEARRAY`'s
+  sizes, `INDEX`'s row or `XLOOKUP`'s lookup value) inherits the handler's reader's way, told from its other arguments by
+  its written text (`inheritingArgumentsOf`), so the handler reads it again as the lift's probe read it;
+- a choice's arm, read by the lift once a decision before it was lifted over one cell, inherits too, so the arm is read
+  at the decision's size (`armAfterDecision`); after a scalar decision the arm is read whole;
+- an expression whose references are read first (`SEQUENCE({2})+INDEX(A1,1)`) is evaluated again as the same
+  expression, inside `beginSameCall`;
 - it refuses: a slice such as `TAKE`, a choice's chosen argument, `INDEX` with a zero index, `ROWS` and `COLUMNS`. It
   gets the call's whole answer, as on main, and so does anything inheriting under it (`TAKE(SEQUENCE({2},1,2)+0,2)`).
 
@@ -60,7 +65,7 @@ A call lifted over a one-cell array answers its first cell as a value, as every 
 criteria, a cell) has always received it. That it was an array in Excel is noted for the operand reading it
 (`oneCellLiftNotes.ts`, its depth counted where `evaluateNamed` opens an evaluation): the note is taken only at the operand formula's own depth, so a call inside an aggregate
 (`SUM(INDEX(A3:A3,{0}))`) does not make the aggregate an array. A call answering one cell over a range beside a
-one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. So is a call answered through a rewrite of itself, which is evaluated a level deeper as that same call (`beginSameCall`, restored on return), or a blank element. Outside a shape-keeping read a call operand is read as
+one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. So is a call answered through a rewrite of itself, which is evaluated a level deeper as that same call (`beginSameCall`, restored on return; the reads that may calculate another cell run in the evaluator's own frame, so a chained cell holds no more stack), or a blank element. Outside a shape-keeping read a call operand is read as
 it always was, and is an array where it answered a table or its call was noted; only a call `keepsOneCellAnswer`
 names (SORT, SEQUENCE, a slice of an array, LET) is noted where it answers a one-cell table (`calledAnswer`); no
 operand is read with its shape kept outside a shape-keeping read. A choosing function counts only its deciding operands: decided

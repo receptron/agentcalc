@@ -111,7 +111,7 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
 }
 
 /** An operand of a call taken element by element, with the value its choice's decision calculated for it, if any. */
-type HandedOperand = ArrayOperand & { handed?: FormulaValue; holdsLift?: boolean };
+type HandedOperand = ArrayOperand & { handed?: FormulaValue; holdsLift?: boolean; decides?: boolean };
 
 function operandTable({ kind, text, spreadDraw, handed, holdsLift }: HandedOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
   if (kind === "range") return rangeTable(text);
@@ -363,7 +363,7 @@ function holdingLifts(call: string, operands: HandedOperand[]): HandedOperand[] 
   const name = call.slice(0, call.indexOf("(")).trim();
   if (!answersChosenArgument(name)) return operands;
   const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));
-  return operands.map((operand) => ({ ...operand, holdsLift: deciding.has(operand.start) }));
+  return operands.map((operand) => ({ ...operand, holdsLift: deciding.has(operand.start), decides: deciding.has(operand.start) }));
 }
 
 const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
@@ -409,7 +409,9 @@ function cellValue(reference: string, context: EvaluatorContext): FormulaValue |
 function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
   const read: OperandTable[] = [];
   try {
-    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, context, () => calledOperandTable(operand, context, errors, read))));
+    operands.forEach((operand) =>
+      read.push(failureHandedTo(keep, operand, context, () => calledOperandTable(armAfterDecision(operand, operands, read), context, errors, read))),
+    );
     return read;
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
@@ -417,6 +419,16 @@ function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, erro
     read.forEach((table, index) => keepCall(keep, operands[index], table));
     return null;
   }
+}
+
+/** `operand`, a choice's arm, taking a lift as its choice does once a decision read before it was lifted over one
+ *  cell, so the arm is read at the decision's size; read whole otherwise. */
+function armAfterDecision(operand: HandedOperand, operands: readonly HandedOperand[], read: readonly OperandTable[]): HandedOperand {
+  if (operand.holdsLift !== false) return operand;
+  const liftedDecision = read.some(
+    ({ isArray, shape }, place) => operands[place]?.decides === true && isArray === true && shape.rows === 1 && shape.columns === 1,
+  );
+  return liftedDecision ? { ...operand, holdsLift: true } : operand;
 }
 
 /** A call operand's value handed to `keep`, which decides whether it may stand for the call's own reading. */

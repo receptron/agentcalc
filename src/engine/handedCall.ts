@@ -11,7 +11,7 @@ import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { holdsTable } from "./functions/let-lambda";
 import { noteOneCellLift, notedIf } from "./oneCellLiftNotes";
-import type { DecidingHold } from "./oneCellLiftNotes";
+import type { InheritingArguments } from "./oneCellLiftNotes";
 import { firstCellHeld, permitsOneCellLift, type LiftReading } from "./oneCellLiftPermitted";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
@@ -44,12 +44,13 @@ export function argumentLiftReading(call: Pick<HandedCall, "name" | "func" | "ar
   return call.func.spills !== true && !answersChosenArgument(call.name) && !READS_ARGUMENT_SHAPE.has(call.name) ? "holds" : "refuses";
 }
 
-/** A choice's deciding arguments, which inherit its reader's way of reading a lift while its other arguments pass
- *  theirs on whole; none for another call. */
-export function decidingHoldOf(call: Pick<HandedCall, "name" | "args">): DecidingHold | undefined {
-  if (!answersChosenArgument(call.name)) return undefined;
-  const texts = new Set(decidingArgumentPlaces(call.name, call.args.length).map((place) => call.args[place]?.trim() ?? ""));
-  return { texts, holds: firstCellHeld() };
+/** The arguments `call` reads as one value (a choice's decision, a place it lifts over), which inherit its reader's way
+ *  of reading a lift while its other arguments pass theirs on whole; none where there are none. */
+export function inheritingArgumentsOf(call: Pick<HandedCall, "name" | "args">): InheritingArguments | undefined {
+  const deciding = answersChosenArgument(call.name) ? decidingArgumentPlaces(call.name, call.args.length) : [];
+  const places = call.args.flatMap((_, place) => (deciding.includes(place) || liftsArgumentAt(call.name, place) ? [place] : []));
+  if (places.length === 0) return undefined;
+  return { texts: new Set(places.map((place) => call.args[place]?.trim() ?? "")), holds: firstCellHeld() };
 }
 
 /** The call's answer for the handler's `answer`, or the #REF! of a missing sheet among its arguments when it is an error. */

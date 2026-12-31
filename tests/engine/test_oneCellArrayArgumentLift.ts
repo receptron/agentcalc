@@ -437,3 +437,36 @@ describe("a lift read through a wrapper, a rewrite or brackets (#979)", () => {
     );
   });
 });
+
+describe("a lift a handler reads again, a choice's arm and an operator's rewrite (#979)", () => {
+  const TWO_TO_FOUR = [[2], [3], [4]];
+  const answersAsLetForm = (direct: string, letForm: string, expected: CellValue[][]): void => {
+    assert.deepEqual(spilledBlockBeside(direct, TWO_TO_FOUR), expected, direct);
+    assert.deepEqual(spilledBlockBeside(letForm, TWO_TO_FOUR), expected, letForm);
+  };
+
+  it("reads a place a handler takes as one value as the lift read it", () => {
+    answersAsLetForm("=MAKEARRAY(SEQUENCE({2}),1,LAMBDA(i,j,i))", "=LET(h,{2},MAKEARRAY(SEQUENCE(h),1,LAMBDA(i,j,i)))", [[1]]);
+    answersAsLetForm("=INDEX(A1:A3,SEQUENCE({2})+0)", "=LET(h,{2},INDEX(A1:A3,SEQUENCE(h)+0))", [[2]]);
+    answersAsLetForm("=XLOOKUP(SEQUENCE({2})+1,A1:A3,A1:A3)", "=LET(h,{2},XLOOKUP(SEQUENCE(h)+1,A1:A3,A1:A3))", [[2]]);
+    assert.deepEqual(spilledBlockBeside("=INDEX(SEQUENCE({2},1,2)+0,0)", TWO_TO_FOUR), [[2], [3]]);
+  });
+
+  it("reads a choice's arms at the size of a decision lifted over one cell", () => {
+    answersAsLetForm("=IF(SEQUENCE({2})=1,SEQUENCE({2},1,7),0)", "=LET(h,{2},IF(SEQUENCE(h)=1,SEQUENCE(h,1,7),0))", [[7]]);
+    answersAsLetForm("=IFERROR(SEQUENCE({2}),SEQUENCE({2},1,7))", "=LET(h,{2},IFERROR(SEQUENCE(h),SEQUENCE(h,1,7)))", [[1]]);
+    ["=CHOOSE(SEQUENCE({2}),SEQUENCE({2},1,7),0)", "=IFS(SEQUENCE({2})=1,SEQUENCE({2},1,7))", "=SWITCH(SEQUENCE({2}),1,SEQUENCE({2},1,7),0)"].forEach(
+      (formula) => assert.deepEqual(spilledBlockBeside(formula, TWO_TO_FOUR), [[7]], formula),
+    );
+    assert.deepEqual(spilledBlockBeside("=IFNA(SEQUENCE({2}),SEQUENCE({2},1,7))", TWO_TO_FOUR), [[1]]);
+    ["=IF(TRUE,SEQUENCE({2}))", "=IF(A1>0,SEQUENCE({2}),0)"].forEach((formula) =>
+      assert.deepEqual(spilledBlockBeside(formula, TWO_TO_FOUR), [[1], [2]], formula),
+    );
+  });
+
+  it("reads an expression whose references are read first as the expression", () => {
+    answersAsLetForm("=SEQUENCE({2})+INDEX(A1,1)", "=LET(h,{2},SEQUENCE(h)+INDEX(A1,1))", [[3]]);
+    assert.deepEqual(spilledBlockBeside("=SUM(SEQUENCE({2})+INDEX(A1,1))", TWO_TO_FOUR), [[3]]);
+    assert.deepEqual(spilledBlockBeside("=MAX(SEQUENCE(TAKE(SEQUENCE({2})+INDEX(A1,1),2)))", TWO_TO_FOUR), [[1]]);
+  });
+});

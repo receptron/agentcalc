@@ -5,19 +5,20 @@ export interface OperandRead {
   liftedOverOneCell: boolean;
   /** Whether the reader takes a one-cell lift as an array: a call lifted over it, or a choice's deciding operand. */
   holds: boolean;
-  /** A choice's deciding arguments, read as `holds` says where the rest of the choice passes its arguments on whole. */
-  deciding?: DecidingHold;
+  /** The arguments read as the reader's own reader reads a lift, where the reader passes its other arguments on whole. */
+  inheriting?: InheritingArguments;
 }
 
-/** The written deciding arguments of a choice, and whether they take a one-cell lift as an array. */
-export interface DecidingHold {
+/** The written arguments a reader reads as one value (a choice's decision, a size, a lookup value), and whether they
+ *  take a one-cell lift as an array. */
+export interface InheritingArguments {
   readonly texts: ReadonlySet<string>;
   readonly holds: boolean;
 }
 
 const evaluation = { depth: 0 };
 const operandReads: OperandRead[] = [];
-// The formula opened at each depth, so a choice's reader can tell its deciding arguments from the rest.
+// The formula opened at each depth, so a reader can tell the arguments it reads as one value from the rest.
 const openFormulas: string[] = [];
 
 /** Opens the evaluation of `formula`, a depth deeper. */
@@ -39,9 +40,9 @@ export interface OperandReadOpen {
 }
 
 /** Begins reading an operand formula one depth deeper; end it with `endOperandRead` in a finally. */
-export function beginOperandRead(holds: boolean, deciding?: DecidingHold): OperandReadOpen {
+export function beginOperandRead(holds: boolean, inheriting?: InheritingArguments): OperandReadOpen {
   const depth = evaluation.depth;
-  const operand: OperandRead = { depth: depth + 1, liftedOverOneCell: false, holds, deciding };
+  const operand: OperandRead = { depth: depth + 1, liftedOverOneCell: false, holds, inheriting };
   operandReads.push(operand);
   return { operand, depth };
 }
@@ -60,7 +61,7 @@ export const currentEvaluationDepth = (): number => evaluation.depth;
 export function liftHeldByReader(): boolean {
   const operand = operandReads[operandReads.length - 1];
   if (operand === undefined || operand.depth !== evaluation.depth) return false;
-  return operand.holds || (operand.deciding?.holds === true && operand.deciding.texts.has(openFormulas[evaluation.depth] ?? ""));
+  return operand.holds || (operand.inheriting?.holds === true && operand.inheriting.texts.has(openFormulas[evaluation.depth] ?? ""));
 }
 
 /** Notes that the call being answered at the current depth was lifted over a one-cell array. */

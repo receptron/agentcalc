@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { chainedValue, LAST_VALUE, READINGS, type Reading } from "./cellChains.ts";
 
@@ -48,22 +49,39 @@ const LONG_CHAIN = 30;
 const PROBE = "CHAINSTACKPROBE";
 const CHAIN_CHILD = fileURLToPath(new URL("./cellChainChild.ts", import.meta.url));
 
-/** The stack frames held where the last of `cells` chained cells is calculated. */
-function framesAtEnd(cells: number, reading: Reading): number {
+/** The stack frames held where `calculate` reaches the probe. */
+function framesAtProbe(calculate: () => void): number {
   const frames = { count: 0 };
   const limit = Error.stackTraceLimit;
   Error.stackTraceLimit = Infinity;
   const countFrames = (): number => ((frames.count = (new Error().stack ?? "").split("\n").length), LAST_VALUE);
   functionRegistry.register({ name: PROBE, minArgs: 0, maxArgs: 0, internal: true, handler: countFrames });
   try {
-    assert.equal(chainedValue(cells, reading, `=${PROBE}()`), LAST_VALUE);
+    calculate();
     return frames.count;
   } finally {
     Error.stackTraceLimit = limit;
   }
 }
 
+/** The stack frames held where the last of `cells` chained cells is calculated. */
+const framesAtEnd = (cells: number, reading: Reading): number => framesAtProbe(() => assert.equal(chainedValue(cells, reading, `=${PROBE}()`), LAST_VALUE));
+
 const framesPerCell = (reading: Reading): number => (framesAtEnd(LONG_CHAIN, reading) - framesAtEnd(SHORT_CHAIN, reading)) / (LONG_CHAIN - SHORT_CHAIN);
+
+// Calls rewritten as themselves before they read the next cell (`_`), beside a column of ones: the frames per cell each holds.
+const REWRITTEN_CALL_FRAMES: Readonly<Record<string, number>> = {
+  "=MATCH({1},{1},_)": 21,
+  "=ABS(INDEX(B1:B2,_))": 38,
+  "=ABS(TAKE(B1:B2,_))": 38,
+  "=ABS(XLOOKUP(_,B1:B2,B1:B2))": 38,
+};
+
+/** The stack frames held where the last of `cells` cells, each `written` reading the next, is calculated. */
+function rewrittenFramesAtEnd(cells: number, written: string): number {
+  const data = Array.from({ length: cells + 1 }, (_, row) => [{ v: row === cells ? `=${PROBE}()` : written.replaceAll("_", `A${row + 2}`) }, { v: 1 }]);
+  return framesAtProbe(() => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]));
+}
 
 describe("a chain of cells each reading the next", () => {
   Object.entries(READINGS).forEach(([name, reading]) => {
@@ -75,6 +93,15 @@ describe("a chain of cells each reading the next", () => {
     it(`reaches the last cell's value ${name} after another sheet, in a process of its own`, () => {
       const child = spawnSync(process.execPath, ["--import", "tsx", CHAIN_CHILD, name, String(CHAIN_CELLS[name])], { encoding: "utf8" });
       assert.equal(child.stdout, "true", child.stderr.slice(0, 500));
+    });
+  });
+});
+
+describe("a chain of cells through a call rewritten as itself", () => {
+  Object.entries(REWRITTEN_CALL_FRAMES).forEach(([written, ceiling]) => {
+    it(`holds no more frames per cell through ${written}`, () => {
+      const held = (rewrittenFramesAtEnd(LONG_CHAIN, written) - rewrittenFramesAtEnd(SHORT_CHAIN, written)) / (LONG_CHAIN - SHORT_CHAIN);
+      assert.ok(held <= ceiling, `${held} frames per cell`);
     });
   });
 });
