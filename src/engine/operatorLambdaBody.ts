@@ -123,6 +123,13 @@ function calculationWalk(tokens: readonly Token[], parameters: ReadonlySet<strin
 /** Whether every argument a call writes is signs and one literal, unbracketed (`-5`, `"t"`). */
 export const areLiteralArguments = (argumentTexts: readonly string[]): boolean => argumentTexts.every((argument) => LITERAL_ARGUMENT.test(argument));
 
+/** Whether the call with `argumentList` (its brackets left out) writes literals alone, `split` reading the list into
+ *  arguments at most once however often the answer is asked. */
+export function literalArgumentsAsked(argumentList: string, split: (list: string) => readonly string[]): () => boolean {
+  const known: { literal?: boolean } = {};
+  return () => (known.literal ??= areLiteralArguments(split(argumentList)));
+}
+
 /** Whether a call of a LAMBDA with `body` and `parameters` (names as written) is a calculation of value operators alone
  *  over literals once written in; `areLiteralArguments` is asked only of a body naming a parameter. */
 export function isOperatorCall(body: string, parameters: readonly string[], areLiteralArguments: () => boolean): boolean {

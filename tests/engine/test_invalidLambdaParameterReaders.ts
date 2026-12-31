@@ -63,6 +63,7 @@ const OTHER_SPELLINGS_AS_BEFORE: readonly (readonly [string, CellValue, number])
   ["=IF(TRUE,LAMBDA(rc,rc<>=1),ABS)(5)", "#CALC!", 0],
   ["=IF(FALSE,LAMBDA(rc,+(rc*2)),ABS)(5)", "#CALC!", 0],
   ["=IF(FALSE,LAMBDA(x,rc,x*rc),SUM)(A1,2)", "#CALC!", 0],
+  ["=IF(FALSE,LAMBDA(x,rc,x*rc),SUM)(2,A1)", "#CALC!", 0],
   ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(x,rc,x*rc)))", 1.8, 4],
   ["=LET(f,IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc)),RAND())", 0.8, 2],
   ["=IF(FALSE,LAMBDA(rc,A1),ABS)(-5)", "#CALC!", 0],
@@ -202,6 +203,13 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
 });
 
 describe("a LAMBDA with an invalid parameter whose body calculates with operators over its parameters", () => {
+  it("reads every argument of a call writing several", () => {
+    const formula = "=IF(FALSE,LAMBDA(x,rc,x*rc),SUM)(2,3)";
+    assert.deepEqual(drawn(formula), { answer: 5, draws: 0 });
+    assert.deepEqual(drawn(formula), drawn(formula.replaceAll("rc", "zz")));
+    assert.equal(drawn("=IF(TRUE,LAMBDA(x,rc,x*rc),SUM)(2,3)").answer, NAME);
+  });
+
   it("reads a doubled quote in a text argument as one text", () => {
     const formula = '=IF(FALSE,LAMBDA(rc,rc&"x"),ABS)("a""b")';
     assert.deepEqual(drawn(formula), drawn(formula.replaceAll("rc", "zz")));

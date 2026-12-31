@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { areLiteralArguments, isLiteralText, isOperatorCall as isOperatorCallAsked } from "../../src/engine/operatorLambdaBody.ts";
+import { areLiteralArguments, isLiteralText, isOperatorCall as isOperatorCallAsked, literalArgumentsAsked } from "../../src/engine/operatorLambdaBody.ts";
 
 /** `isOperatorCall` with the call's arguments written out. */
 const isOperatorCall = (body: string, parameters: readonly string[], argumentTexts: readonly string[]): boolean =>
@@ -48,6 +48,10 @@ const PARAMETER_BODIES: readonly (readonly [string, readonly string[]])[] = [
   ['rc&"x"', ["rc"]],
   ['"a\\"b"&rc', ["rc"]],
   ["rc<=1", ["rc"]],
+  ["rc>=2", ["rc"]],
+  ["rc<2", ["rc"]],
+  ["rc>2", ["rc"]],
+  ["rc/2", ["rc"]],
   ["rc<>1", ["rc"]],
   ["rc=rc", ["rc"]],
   ["rc+TRUE", ["rc"]],
@@ -137,6 +141,26 @@ describe("isOperatorCall", () => {
     assert.equal(isOperatorCall(`${"(".repeat(LONG_BODY_TERMS)}-rc${")".repeat(LONG_BODY_TERMS)}`, ["rc"], ["5"]), true);
     assert.equal(isOperatorCall("rc*2", ["rc"], [`${"-".repeat(LONG_BODY_TERMS)}5`]), true);
     assert.equal(isOperatorCall("rc*2", ["rc"], [`${"(".repeat(LONG_BODY_TERMS)}5${")".repeat(LONG_BODY_TERMS)}`]), false);
+  });
+});
+
+describe("literalArgumentsAsked", () => {
+  it("reads the call's arguments at most once however often it is asked", () => {
+    [
+      ["5", true],
+      ["A1", false],
+      ["2,-3", true],
+      ["2,A1", false],
+    ].forEach(([list, expected]) => {
+      const reads = { count: 0 };
+      const split = (text: string): string[] => {
+        reads.count += 1;
+        return text.split(",");
+      };
+      const asked = literalArgumentsAsked(String(list), split);
+      assert.deepEqual([asked(), asked(), asked()], [expected, expected, expected], String(list));
+      assert.equal(reads.count, 1, String(list));
+    });
   });
 });
 

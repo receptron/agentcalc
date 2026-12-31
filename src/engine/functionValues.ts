@@ -8,7 +8,7 @@
 import { stripOuterParens } from "./outerParens";
 import { endOfStringLiteral } from "./expressionText";
 import { parseLambda, splitArguments, writtenLambda } from "./nameBinding";
-import { areLiteralArguments, isLiteralText, isOperatorCall } from "./operatorLambdaBody";
+import { isLiteralText, isOperatorCall, literalArgumentsAsked } from "./operatorLambdaBody";
 import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
@@ -382,8 +382,7 @@ function isCallableChoice(choice: string): boolean {
  *  takes, or a choosable LAMBDA. A choice read any other way, bound or held uncalled, takes only what `isCallableChoice` does.
  *  The call's arguments are read at most once however many choices ask. */
 function isWrittenCallChoice(callText: string): IsCallable {
-  const known: { literal?: boolean } = {};
-  const areLiteral = (): boolean => (known.literal ??= areLiteralArguments(splitArguments(callText.slice(1, -1))));
+  const areLiteral = literalArgumentsAsked(callText.slice(1, -1), splitArguments);
   return (choice) => isCallableChoice(choice) || isChoosableLambda(choice, areLiteral);
 }
 
