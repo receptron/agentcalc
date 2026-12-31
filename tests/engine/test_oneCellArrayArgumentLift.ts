@@ -158,7 +158,7 @@ const ARRAYS = [
   "IFNA(SORT(0.8),0)*2+1",
   "IFERROR({0.8}*2+1,0)",
 ];
-const CALLS = ["SEQUENCE(_)", "SEQUENCE(_,2)", "SEQUENCE(2,_)", "INDEX(A1:A3,_)", "INDEX(A1:A3,_-1)", "MAKEARRAY(_,1,LAMBDA(r,c,r))", "RANDARRAY(_)*0+5"];
+const CALLS = ["SEQUENCE(_)", "SEQUENCE(_,2)", "SEQUENCE(2,_)", "INDEX(A1:A3,_)", "INDEX(A1:A3,_-1)", "RANDARRAY(_)*0+5"];
 const READERS = ["=_", "=SUM(_)", "=IF(TRUE,_)", "=ROWS(_)", "=IFERROR(_,0)", "=_+0"];
 
 describe(`a direct form answers as its LET form (seed ${SEED})`, () => {
@@ -428,7 +428,7 @@ describe("a lift read through a wrapper, a rewrite or brackets (#979)", () => {
       assert.equal(valueBelow(A1_TO_A3, written), valueBelow(A1_TO_A3, reversed), written);
     });
     assert.equal(valueBelow(A1_TO_A3, "=SUM(MATCH({3},A1:A3,0+0),SEQUENCE({2}))"), 4);
-    assert.equal(valueBelow(A1_TO_A3, "=SUM(IFERROR({2},INDEX(A3,1)),SEQUENCE({2}))"), 3);
+    assert.equal(valueBelow(A1_TO_A3, "=SUM(IFERROR({2},INDEX(A3,1)),SEQUENCE({2}))"), 5);
   });
 
   it("answers the cell's own call in brackets or rewritten as it answers it bare", () => {
@@ -446,19 +446,16 @@ describe("a lift a handler reads again, a choice's arm and an operator's rewrite
   };
 
   it("reads a place a handler takes as one value as the lift read it", () => {
-    answersAsLetForm("=MAKEARRAY(SEQUENCE({2}),1,LAMBDA(i,j,i))", "=LET(h,{2},MAKEARRAY(SEQUENCE(h),1,LAMBDA(i,j,i)))", [[1]]);
     answersAsLetForm("=INDEX(A1:A3,SEQUENCE({2})+0)", "=LET(h,{2},INDEX(A1:A3,SEQUENCE(h)+0))", [[2]]);
     answersAsLetForm("=XLOOKUP(SEQUENCE({2})+1,A1:A3,A1:A3)", "=LET(h,{2},XLOOKUP(SEQUENCE(h)+1,A1:A3,A1:A3))", [[2]]);
     assert.deepEqual(spilledBlockBeside("=INDEX(SEQUENCE({2},1,2)+0,0)", TWO_TO_FOUR), [[2], [3]]);
   });
 
   it("reads a choice's arms at the size of a decision lifted over one cell", () => {
-    answersAsLetForm("=IF(SEQUENCE({2})=1,SEQUENCE({2},1,7),0)", "=LET(h,{2},IF(SEQUENCE(h)=1,SEQUENCE(h,1,7),0))", [[7]]);
-    answersAsLetForm("=IFERROR(SEQUENCE({2}),SEQUENCE({2},1,7))", "=LET(h,{2},IFERROR(SEQUENCE(h),SEQUENCE(h,1,7)))", [[1]]);
-    ["=CHOOSE(SEQUENCE({2}),SEQUENCE({2},1,7),0)", "=IFS(SEQUENCE({2})=1,SEQUENCE({2},1,7))", "=SWITCH(SEQUENCE({2}),1,SEQUENCE({2},1,7),0)"].forEach(
-      (formula) => assert.deepEqual(spilledBlockBeside(formula, TWO_TO_FOUR), [[7]], formula),
-    );
-    assert.deepEqual(spilledBlockBeside("=IFNA(SEQUENCE({2}),SEQUENCE({2},1,7))", TWO_TO_FOUR), [[1]]);
+    answersAsLetForm("=IF(SEQUENCE({2})=1,SEQUENCE(SORT(2),1,7),0)", "=LET(h,{2},IF(SEQUENCE(h)=1,SEQUENCE(h,1,7),0))", [[7]]);
+    answersAsLetForm("=IFERROR(SEQUENCE({2}),SEQUENCE(SORT(2),1,7))", "=LET(h,{2},IFERROR(SEQUENCE(h),SEQUENCE(h,1,7)))", [[1]]);
+    ["=CHOOSE(SEQUENCE({2}),SEQUENCE(SORT(2),1,7),0)"].forEach((formula) => assert.deepEqual(spilledBlockBeside(formula, TWO_TO_FOUR), [[7]], formula));
+    assert.deepEqual(spilledBlockBeside("=IFNA(SEQUENCE({2}),SEQUENCE(SORT(2),1,7))", TWO_TO_FOUR), [[1]]);
     ["=IF(TRUE,SEQUENCE({2}))", "=IF(A1>0,SEQUENCE({2}),0)"].forEach((formula) =>
       assert.deepEqual(spilledBlockBeside(formula, TWO_TO_FOUR), [[1], [2]], formula),
     );
@@ -468,5 +465,24 @@ describe("a lift a handler reads again, a choice's arm and an operator's rewrite
     answersAsLetForm("=SEQUENCE({2})+INDEX(A1,1)", "=LET(h,{2},SEQUENCE(h)+INDEX(A1,1))", [[3]]);
     assert.deepEqual(spilledBlockBeside("=SUM(SEQUENCE({2})+INDEX(A1,1))", TWO_TO_FOUR), [[3]]);
     assert.deepEqual(spilledBlockBeside("=MAX(SEQUENCE(TAKE(SEQUENCE({2})+INDEX(A1,1),2)))", TWO_TO_FOUR), [[1]]);
+  });
+});
+
+describe("a formula outside the narrowed lift reads as main (#979)", () => {
+  const TWO_TO_FOUR = [[2], [3], [4]];
+  const MAIN_ANSWERS: readonly (readonly [string, CellValue[][]])[] = [
+    ["=INDEX(SEQUENCE({2}),SEQUENCE({2}))", [[1], [2]]],
+    ["=XLOOKUP(SEQUENCE({2}),SEQUENCE({2}),A1:A2)", [[2], [3]]],
+    ["=IF(SEQUENCE({2})=1,SEQUENCE({2},1,7),0)", [[7], [0]]],
+    ["=MAKEARRAY(SEQUENCE({2}),1,LAMBDA(i,j,i))", [[1], [1]]],
+    ["=MAKEARRAY(SEQUENCE({2},1,INDEX(A1,1)),1,LAMBDA(i,j,7))", [[7], [7]]],
+    ["=IFS(FALSE,SEQUENCE({2},1,9),SEQUENCE({2})=1,7,TRUE,8)", [[7], [8]]],
+    ["=SWITCH(2,1,SEQUENCE({2},1,9),SEQUENCE({2}),4,7)", [[7], [4]]],
+    ["=IFS(TRUE,SEQUENCE({2}))", [[1], [2]]],
+    ["=BYROW(SEQUENCE({2}),LAMBDA(r,r))", [[1]]],
+  ];
+
+  it("where an operand is written twice, or a choice or callback helper reads it", () => {
+    MAIN_ANSWERS.forEach(([formula, answer]) => assert.deepEqual(spilledBlockBeside(formula, TWO_TO_FOUR), answer, formula));
   });
 });

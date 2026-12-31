@@ -1,4 +1,5 @@
 import { evaluatesAlike } from "./answersAlike";
+import { HELD_VALUE } from "./boundNames";
 import { cellFormulaDepth } from "./drawingOffsetBase";
 import {
   beginOperandRelay,
@@ -88,8 +89,28 @@ export function endSameCall(relay: SameCallRelay): void {
   if (relay.cell?.rootDepth !== undefined) relay.cell.rootDepth -= 1;
 }
 
-const answersAlikeThroughout = (text: string): boolean =>
-  !DRAWING_NAME.test(blankedLiterals(text)) && !namesWorkbookFunction(text) && evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name));
+// Choices whose later decision may resize an earlier arm, and functions calling back a LAMBDA or a named function: a lift
+// read again through them was found to disagree with its first read, so a formula naming one reads as it always did.
+const NARROWED_NAME =
+  /(?<![\p{L}\p{N}_.\\])(?:IFS|SWITCH|LAMBDA|ISOMITTED|MAP|REDUCE|SCAN|BYROW|BYCOL|MAKEARRAY|GROUPBY|PIVOTBY|CURVEFIT|INTEGRATE2?|ROOT|DERIVATIVE|NSUM|NPRODUCT|INVLAPLACE|ODE\.SOLVE|ODE\.BVP|PERMUTATION\.TEST|DERIV\.TEXT|INTEG\.TEXT|TAYLOR|DIFF|PCTCHANGE|ROLLING|EXPANDING|SOLVE\.SYSTEM|MSOLVE|MINIMIZE(?:\.SCALAR)?|MAXIMIZE(?:\.SCALAR)?)(?![\p{L}\p{N}_.])/iu;
+
+const answersAlikeThroughout = (text: string): boolean => {
+  const code = blankedLiterals(text);
+  return (
+    !DRAWING_NAME.test(code) && !NARROWED_NAME.test(code) && !namesWorkbookFunction(text) && evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))
+  );
+};
+
+const occurrencesIn = (text: string, part: string): number => (part === "" ? 0 : text.split(part).length - 1);
+
+/** Whether `operand` is written exactly once in each form of the cell formula open now, in any case, or reads a LET's held value,
+ *  calculated once whatever reads it; one written twice may be read in two roles that disagree, so a lift over it reads
+ *  as it always did. */
+export function occursOnceInCellFormula(operand: string): boolean {
+  if (operand.toUpperCase().includes(`${HELD_VALUE}(`)) return true;
+  const written = cellsByDepth[cellFormulaDepth() - 1]?.written ?? [];
+  return written.length > 0 && written.every((text) => text !== null && occurrencesIn(text.toUpperCase(), operand.trim().toUpperCase()) === 1);
+}
 
 const REFUSED: CellFormulas = { written: [null], permits: false };
 

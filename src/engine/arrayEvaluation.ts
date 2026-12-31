@@ -11,7 +11,7 @@ import { answerKeepingOneCell } from "./oneCellTables";
 import { endOperandRead, noteOneCellLift } from "./oneCellLiftNotes";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { answersChosenArgument, decidingOperands } from "./registry";
-import { beginHeldRead, permitsOneCellLift } from "./oneCellLiftPermitted";
+import { beginHeldRead, occursOnceInCellFormula, permitsOneCellLift } from "./oneCellLiftPermitted";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
@@ -340,9 +340,9 @@ const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolea
 function liftsOverArray(call: string, operands: ArrayOperand[], tables: OperandTable[]): boolean {
   if (!holdsArray(tables) || !permitsOneCellLift()) return false;
   const name = call.slice(0, call.indexOf("(")).trim();
-  if (!answersChosenArgument(name)) return true;
-  const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));
-  return holdsArray(tables.filter((_table, place) => deciding.has(operands[place]?.start ?? -1)));
+  const deciding = answersChosenArgument(name) ? new Set(decidingOperands(name, call).map(({ start }) => start)) : null;
+  const lifting = operands.filter((operand, place) => tables[place]?.isArray === true && (deciding === null || deciding.has(operand.start)));
+  return lifting.length > 0 && lifting.every(({ text }) => occursOnceInCellFormula(text));
 }
 
 /** Whether an operand is an array in Excel, one cell included. */

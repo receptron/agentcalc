@@ -101,7 +101,8 @@ describe("a chain of cells through a call rewritten as itself", () => {
   Object.entries(REWRITTEN_CALL_FRAMES).forEach(([written, ceiling]) => {
     it(`holds no more frames per cell through ${written}`, () => {
       const held = (rewrittenFramesAtEnd(LONG_CHAIN, written) - rewrittenFramesAtEnd(SHORT_CHAIN, written)) / (LONG_CHAIN - SHORT_CHAIN);
-      assert.ok(held <= ceiling, `${held} frames per cell`);
+      // A chain that stopped reading the next cell would hold no frame per cell, and pass the ceiling alone.
+      assert.ok(held > 0 && held <= ceiling, `${held} frames per cell`);
     });
   });
 });
