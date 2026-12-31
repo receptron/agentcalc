@@ -13,6 +13,7 @@ import { isFormulaError } from "./formulaError";
 import { parseRangeBounds } from "./formulaRefs";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { LAYOUT_REFUSAL, refusesTable } from "./layoutRefusal";
+import { noteLayoutRefusal } from "./layoutRefusalsMet";
 import { SPILL_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 
 /** What asking the sheet for room, and reading a range's cells inside it, needs. */
@@ -44,7 +45,9 @@ export function refusedTableAnswer(
 
 const tableRefusal = (shape: TableShape, context: SpillRoomContext): SpreadsheetError | null => {
   if (context.refusesTable?.(shape) === true) return SPILL_ERROR;
-  return refusesTable(shape) ? LAYOUT_REFUSAL : null;
+  if (!refusesTable(shape)) return null;
+  noteLayoutRefusal();
+  return LAYOUT_REFUSAL;
 };
 
 /** A table a function builds itself, refused as `refusedTableAnswer` refuses it only when it is too large to lay out: a
