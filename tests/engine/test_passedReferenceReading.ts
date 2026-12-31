@@ -1,7 +1,7 @@
 // What reading an IFERROR, IFNA or LET beside `:` evaluates (passedReference.ts): only plain references, a LET whose
-// values are all plain references, and a catcher's first argument that draws or answers a value by its grammar (#712),
-// so a plain nest costs what it costs on main (#277) and a LET-bound one what its IF form costs. Rerun with
-// PASSED_REFERENCE_SEED=<seed>.
+// values are all plain references, a catcher's first argument that draws or answers a value by its grammar (#712), and
+// the arguments of a drawing pick in that first, as its handler reads them (#989), so a plain nest costs what it costs
+// on main (#277) and a LET-bound one what its IF form costs. Rerun with PASSED_REFERENCE_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -15,6 +15,7 @@ import { cellAt } from "./cellAccess.ts";
 import { A1_B2, GRID, ROWS } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { takesChoiceArguments } from "../../src/engine/answeredReferences.ts";
+import { wholeCall } from "../../src/engine/heldDecisions.ts";
 
 const baseSeed = Number(process.env["PASSED_REFERENCE_SEED"] ?? Date.now() % 1_000_000);
 const takes = (): boolean => true;
@@ -37,13 +38,13 @@ function generatedCall(random: Random, depth: number): string {
   return `${name}(${args.join(",")})`;
 }
 
-/** A reader that records each text it is asked to evaluate, answering 0. */
-function recordingReader(): { reader: PassingReader; evaluated: string[] } {
+/** A reader that records each text it is asked to evaluate, answering `answer`. */
+function recordingReader(answer: CellValue = 0): { reader: PassingReader; evaluated: string[] } {
   const evaluated: string[] = [];
   const reader: PassingReader = {
     evaluateKeepingTables: (text) => {
       evaluated.push(text);
-      return 0;
+      return answer;
     },
     takesLetArguments: takes,
     letReference: () => null,
@@ -64,19 +65,60 @@ function recordingReader(): { reader: PassingReader; evaluated: string[] } {
   return { reader, evaluated };
 }
 
+const PICKS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
+const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
+
+/** Each argument of the pick `text` is, and of every pick among them; none for any other text. */
+function pickArguments(text: string): string[] {
+  const parts = wholeCall(text);
+  return parts === null || !PICKS.has(parts.name) ? [] : parts.args.flatMap((arg) => [arg.trim(), ...pickArguments(arg)]);
+}
+
+/** Whether reading `call` may evaluate `text`. A pick's argument is permitted whether or not it decides or is picked:
+ *  which it is depends on values, and the pick suite (test_passedReferencePick.ts) pins the order. */
+function mayEvaluate(call: string, text: string): boolean {
+  if (isPlainReference(text) || plainLetReference(text, takes) !== null || text.includes("RAND") || answersValue(text)) return true;
+  const parts = wholeCall(call);
+  return parts !== null && CATCHERS.has(parts.name) && pickArguments(parts.args[0] ?? "").includes(text.trim());
+}
+
+/** The texts reading `call` evaluates, in order, each answering `answer`. */
+function evaluatedBy(call: string, answer: CellValue = 0): string[] {
+  const { reader, evaluated } = recordingReader(answer);
+  directlyPassed(call, reader);
+  return evaluated;
+}
+
 describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})`, () => {
-  it("is only plain references, a LET whose values are all plain references, and a catcher's first argument that draws or answers a value", () => {
+  it("is only plain references, a LET whose values are all plain references, a catcher's first argument that draws or answers a value, and a drawing pick's arguments there", () => {
     const random = seededRandom(baseSeed);
-    Array.from({ length: SAMPLES }, () => generatedCall(random, CALL_DEPTH)).forEach((call) => {
-      const { reader, evaluated } = recordingReader();
-      directlyPassed(call, reader);
-      evaluated.forEach((text) =>
-        assert.ok(
-          isPlainReference(text) || plainLetReference(text, takes) !== null || text.includes("RAND") || answersValue(text),
-          `seed ${baseSeed}: ${call} evaluates ${text}`,
-        ),
-      );
-    });
+    Array.from({ length: SAMPLES }, () => generatedCall(random, CALL_DEPTH)).forEach((call) =>
+      evaluatedBy(call).forEach((text) => assert.ok(mayEvaluate(call, text), `seed ${baseSeed}: ${call} evaluates ${text}`)),
+    );
+  });
+
+  // PASSED_REFERENCE_SEED=864115 drew the first: a drawing pick's deciding argument is read as its handler reads it.
+  // Each case: the call, and what it evaluates where every text answers 0 (a false deciding argument), then 1.
+  it("reads a drawing pick's deciding arguments once each, then the argument it picks", () => {
+    const cases: readonly (readonly [string, readonly string[], readonly string[]])[] = [
+      ["IFNA(IF(7,RAND()),B2)", ["7"], ["7", "RAND()"]],
+      ["IFNA(IF((B2),RAND()),Sheet2!A1)", ["(B2)"], ["(B2)", "RAND()"]],
+      ["IFNA(IF(IF(Sheet2!A1,B2),RAND()),B2)", ["IF(Sheet2!A1,B2)"], ["IF(Sheet2!A1,B2)", "RAND()"]],
+      ["IFERROR(IF(IF(SUM(B2),7),IF(A11,A11,RAND())),A11)", ["IF(SUM(B2),7)"], ["IF(SUM(B2),7)", "A11", "A11"]],
+      ["IFNA(IF(7,IF(8,RAND())),B2)", ["7"], ["7", "8", "RAND()"]],
+    ];
+    cases.forEach(([call, ...reads]) =>
+      reads.forEach((expected, answer) => {
+        assert.deepEqual(evaluatedBy(call, answer), expected, `${call} answering ${answer}`);
+        expected.forEach((text) => assert.ok(mayEvaluate(call, text), `${call} may evaluate ${text}`));
+      }),
+    );
+  });
+
+  it("permits a pick's argument only inside a catcher's first argument", () => {
+    assert.equal(mayEvaluate("IFNA(B2,IF(7,RAND()))", "7"), false);
+    assert.equal(mayEvaluate("IF(IF(7,RAND()),B2)", "7"), false);
+    assert.equal(mayEvaluate("IFNA(SUM(IF(7,RAND())),B2)", "7"), false);
   });
 });
 
