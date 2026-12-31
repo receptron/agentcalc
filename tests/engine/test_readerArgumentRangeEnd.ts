@@ -62,7 +62,9 @@ describe("a range a catcher ends, as a whole argument of a plain reader", () => 
       ["", ""],
     ].forEach(([before = "", after = ""]) => assert.deepEqual(told(before, after), { beside: false, reader: false }, `${before}…${after}`));
   });
+});
 
+describe("a calculated-first catcher's error-holding fallback among other cells", () => {
   it("leaves a catcher whose answer would spill to main's reading, where a cell read earlier would miss the spill", () => {
     const unpassed = { answer: ["#N/A", 0, "#N/A", 0, 0], draws: 0 };
     assert.deepEqual(earlierReader("=IFERROR(1/0,A1):A2"), unpassed);
@@ -82,6 +84,25 @@ describe("a range a catcher ends, as a whole argument of a plain reader", () => 
       const data = rows.map((row) => row.map((v) => ({ v })));
       const run = withScriptedDraws([0.5], () => (new SpreadsheetEngine().calculate({ name: "S", data }).data[0] ?? []).map(shown));
       assert.deepEqual(run, { answer: ["#N/A", "#REF!", "#REF!", "#REF!"], draws: 0 }, first);
+    });
+  });
+
+  it("leaves a fallback on another sheet to main's reading: joined to the range's other end it reads that end there too", () => {
+    const sheetT = [["=NA()"], [3]].map((row) => row.map((v) => ({ v })));
+    ["=SUM(IFERROR(1/0,T!A1):A2)", "=ROWS(IFNA(NA(),'My Sheet'!$A$1):A2)"].forEach((formula) => {
+      const data = [
+        [1, formula, "=IF(ISNA(B1),1,RAND())"],
+        [2, "", ""],
+      ].map((row) => row.map((v) => ({ v })));
+      const run = withScriptedDraws([0.5], () => {
+        const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+          { name: "S", data },
+          { name: "T", data: sheetT },
+          { name: "My Sheet", data: sheetT },
+        ]);
+        return (sheet?.data[0] ?? []).map(shown);
+      });
+      assert.deepEqual(run, { answer: [1, "#N/A", 1], draws: 0 }, formula);
     });
   });
 });

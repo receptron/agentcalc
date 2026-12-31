@@ -22,6 +22,9 @@ errorPassingPermit.ts); the calculated-first paths in passedReference.ts (`calcu
   issue's own shapes). A first reading a cell can close a loop through its own cell, which the engine calculates on a
   provisional answer that the catcher then catches, so cells depending on it draw (round 2: `=ROWS(IFERROR(B1/0,A1):A2)`
   in B1).
+- The fallback is cells written on the formula's own sheet, naming no sheet (`OWN_SHEET_REFERENCE`): joined to the range's
+  other end, a sheet-qualified fallback reads that end on its sheet too, where the range written reads both there
+  (round 3: `=SUM(IFERROR(1/0,T!A1):A2)`). The plain-first form has that difference on main and is left as it is.
 - There, where the call catches the first's one value, the fallback is passed unread, as the plain-cell path's `settled`
   passes it. The first is still read once, ahead, as before; a first the call does not catch answers as before.
 - A fallback range still has to be one `holdsWrittenValues` admits (no formula cells), so a range of formulas holding an
