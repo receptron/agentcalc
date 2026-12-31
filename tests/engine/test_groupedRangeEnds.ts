@@ -80,6 +80,7 @@ describe("mayReadGroupedRangeEndsAgain: the shapes it refuses", () => {
       "=ROWS((A2:A5 A1:B3):A4 (1))",
       "=SUM((A2:A5 A1:B3):A4,COUNT(A1:(SUM(A1))))",
       "=SUM((A2:A5 A1:B3):A4,1)",
+      "=SUM((A2:A5 A1:B3):A4,A1,1)",
       "=SUM((A2:A5 A1:B3):A4,MAX(A1))",
       "=SUM((A2:A5 A1:B3):A4,)",
       "=SUM(,(A2:A5 A1:B3):A4)",
@@ -93,6 +94,7 @@ describe("mayReadGroupedRangeEndsAgain: the shapes it refuses", () => {
       "=SUM((A2:A5 A1:B3)::A4)",
       "=SUM((A2:A5 A1:B3):A4 ( ))",
       "=SUM((A2:A5 A1:B3):A4 A1A2)",
+      "=SUM((A2:A5 A1:B3):A4,(A1)A1)",
       "=(A2:A5 A1:B3,:(A2:A5 A1:B3)",
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });

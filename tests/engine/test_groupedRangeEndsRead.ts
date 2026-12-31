@@ -139,6 +139,7 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
       ["=ROWS((A2:A5 A1:B3):A4 (1))", 2],
       ["=SUM((A2:A5 A1:B3):A4,COUNT(A1:(SUM(A1))))", 0],
       ["=SUM((A2:A5 A1:B3):A4,1)", 1],
+      ["=SUM((A2:A5 A1:B3):A4,A1,1)", 2],
       ["=SUM((A2:A5 A1:B3):A4,MAX(A1:A2))", 2],
       ["=ROWS((A2:A5 A1:B3):A4 ())", 2],
       ["=SUM((A2:A5 A1:B3):A4,LOG10)", 0],
