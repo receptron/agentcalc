@@ -116,6 +116,10 @@ describe("a LET deciding a call beside `:` over a cell holding an error", () => 
     assert.equal(shownBelow("=ROWS(LET(x,,y,IF(x=0,B3,A1),y):A5)", sameErrors), "#DIV/0!");
   });
 
+  it("reads one the evaluator rewrites before reading it as before, the permit reading the LET only as written", () => {
+    ["@B3", "SINGLE(B3)", "B3 B3", "B2:B3 B3:B4"].forEach((cell) => assert.equal(shownBelow(`=ROWS(LET(x,IF(TRUE,${cell},A1),x):A5)`), "#DIV/0!", cell));
+  });
+
   it("decides from the LET as written, whatever the formula around it writes", () => {
     assert.equal(shownBelow("=COUNT(LET(x,IF(TRUE,B3,A1),x):A5,IF (TRUE,1))"), shownBelow("=COUNT(B3:A5,IF (TRUE,1))"));
   });

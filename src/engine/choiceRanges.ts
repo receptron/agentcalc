@@ -252,6 +252,10 @@ function decidesPickAhead({ written, start, opening }: CallAt): boolean {
 export const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
   context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
 
+/** Whether `formula` is the cell's own formula exactly as the user wrote it (`ownFormula`), no rewrite applied. */
+const writtenUnchanged = (formula: string, context: EvaluatorContext): boolean =>
+  ownFormula(context).replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
+
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
  *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
  *  `cellFormula` is the cell's own formula as written, or null for a piece of it; the text around the call is read
@@ -286,7 +290,9 @@ function cellPermits(
 ): Pick<ReadAhead, "lets" | "errors" | "decidedErrors"> {
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
   const errors = passesErrorsAround(around, ownFormula(context));
-  return { lets, errors, decidedErrors: errors && isPermittedDecidedLet(call, takesCountAsWritten) };
+  // The evaluator may have rewritten the formula (`@B3` to `B3`) before it is read here, so the LET is only taken as written where no rewrite did.
+  const writtenAsRead = cellFormula !== null && writtenUnchanged(cellFormula, context);
+  return { lets, errors, decidedErrors: errors && writtenAsRead && isPermittedDecidedLet(call, takesCountAsWritten) };
 }
 
 /** `text` with the choosing call at `at` replaced by its cell, and in a permitted chain each next catcher read ahead in
