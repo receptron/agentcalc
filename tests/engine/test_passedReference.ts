@@ -73,7 +73,7 @@ const STUB_READER: PassingReader = {
   liftsOverTable: () => false,
   // C3:C4 and E8:E9 hold only written values; B2:C3 holds a formula.
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
-  withinData: (text) => text,
+  widened: (reference) => reference,
   passesPlainLetsUnread: false,
 };
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
@@ -627,26 +627,15 @@ describe(`a reference passed by a generated permitted call beside the range oper
   });
 });
 
-describe("directlyPassed over a reference written out to the grid", () => {
-  it("reads a passed reference written out to the grid within the data, and passes it as written", () => {
-    const read: string[] = [];
-    const gridReader: PassingReader = {
-      ...STUB_READER,
-      evaluateKeepingTables: (text) => {
-        read.push(text);
-        return stubEvaluate(text.replace("C1048576", "C4"));
-      },
-      withinData: (text, reference) => (reference === "C1:C1048576" ? text.replaceAll(reference, "C1:C4") : text),
-      letReference: (text) => (text.startsWith("LET(z,") ? "C1:C1048576" : null),
-    };
-    assert.equal(directlyPassed("IFERROR(F8,C1:C1048576)", gridReader), "C1:C1048576");
-    assert.equal(directlyPassed("LET(x,C1:C1048576,x)", gridReader), "C1:C1048576");
-    assert.deepEqual(read, ["F8", "C1:C4", "LET(x,C1:C4,x)", "C1:C4"]);
-    read.length = 0;
-    directlyPassed("LET(z,IF(TRUE,C1:C1048576),z)", gridReader);
-    assert.deepEqual(read, ["LET(z,IF(TRUE,C1:C1048576),z)", "C1:C1048576"]);
-    read.length = 0;
-    directlyPassed("LET(x,C1:C1048576,y,B1,y)", gridReader);
-    assert.deepEqual(read, ["LET(x,C1:C1048576,y,B1,y)", "B1"]);
+describe("passedThrough over a passed whole line", () => {
+  // C3:C4 stands for the whole column C once passed; E8:E9 holds an error, so a catcher passes no fallback there.
+  const widening: PassingReader = { ...STUB_READER, widened: (reference) => ({ "C3:C4": "C1:C1048576", "E8:E9": "E1:E1048576" })[reference] ?? reference };
+  const evaluate = (): FormulaValue => 0;
+
+  it("widens what a call passes only once it has passed it", () => {
+    assert.equal(passedThrough("LET(x,C3:C4,x)", widening, evaluate), "C1:C1048576");
+    assert.equal(passedThrough("IFERROR(F8,C3:C4)", widening, evaluate), "C1:C1048576");
+    assert.equal(passedThrough("IFERROR(F8,E8:E9)", widening, evaluate), null);
+    assert.equal(passedThrough("IFERROR(B2,C3:C4)", widening, evaluate), "B2");
   });
 });

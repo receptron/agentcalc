@@ -20,8 +20,12 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
   Excel calls a function only then; and the call stands right against a `:` on either side.
 - The line lays out within the engine's cap (`isTooLargeToLayOut`): one past it (`B:EZ`) is refused for its size
   wherever it is read cell by cell, so it is bounded as on main.
-- `wholeReferences.ts` writes such a reference out to the whole grid, as it writes one read from the grid's size
-  (`ROWS(B:B)`), and leaves it out of the size the other whole references share, as the glued written form is.
+- `wholeReferences.ts` `boundWithPassedLines` bounds the formula exactly as main does, and reports each passed line as
+  bounded (the key) and as written out to the grid. The evaluator widens a passed reference to its grid form only once
+  the call has passed it (`passedThrough`, `PassingReader.widened`, the cell's lines on `EvaluatorContext.passedLines`).
+  A call that passes nothing (a plain LET whose line holds an error, a catcher whose fallback does) is read over the
+  bounded text, so its answer is main's (`=SUM(LET(x,1:1,x):A1)` with A1 `=NA()` answers `#N/A`). No line is reported
+  where its bounded text is written anywhere it is not passed, or its sheet is missing.
 - Only where every other whole reference of the formula is read from the grid's size too (passed so, or read for its
   size as `ROWS(C:C)` is): a line bounded to the data beside one spanning the grid would no longer pair with it
   (`SUMPRODUCT(LET(x,B:B,x):B3,C:C)`), so such a formula is bounded as on main.
@@ -35,11 +39,6 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
   written (one the bounding did not read, such as `3:3%`), and is no longer than Excel holds a formula, which bounds
   the plain-name scan's work. Decided once per cell
   formula.
-- `passedReference.ts` reads the passed reference's cells (a plain LET's answer check, a caught fallback's error check)
-  with each grid-wide occurrence of that reference that lays out bounded to its sheet's data (`gridLinesBounded`): past
-  the data every cell is blank, so the answer is alike, and no blank line of the grid is built. No other reference is
-  bounded, since bounding one settles the spills it could hold, which an unread LET binding must not do. A range past the cap is left as
-  written, so an explicit one (`B1:EZ1048576`) keeps its `#NUM!`.
 
 ## Left out (on #987)
 
@@ -50,8 +49,6 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
   written with a space before its bracket (`LET (x,B:B,x):B3`), a LET binding a column its line writes, a line past the
   layout cap, a formula calling INDIRECT, and a formula holding a string literal, a space or a whole line the bounding
   left as written.
-- Where a passed line holds an error, the call reads as on main, but over the grid-wide reference; that reading builds
-  the line, so it costs more than main's bounded one (the answer is main's).
 - A whole reference passed by a LET or catcher that is not beside `:` (`ROWS(LET(x,B:B,x))`): bounded as on main.
 - A formula holding another whole reference bounded to the data (`ROWS(LET(x,B:B,x):B3)+SUM(C:C)`).
 

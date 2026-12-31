@@ -3,7 +3,6 @@
  * rather than its value.
  */
 import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
-import { gridLinesBounded } from "./wholeReferences";
 import { functionRegistry, answersChosenArgument, answersTable, argumentsAsRead, isPublicBuiltIn, liftedOperands, type FunctionContext } from "./registry";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
@@ -214,7 +213,7 @@ const passingReader = (
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
-  withinData: (text, reference) => (context.boundWholeReferences ? gridLinesBounded(text, reference, context.boundWholeReferences) : text),
+  widened: (reference) => context.passedLines?.get(reference.trim().toUpperCase()) ?? reference,
   passesPlainLetsUnread: ahead.lets && !writesWholeReference(ownFormula(context)) && cellFormulaAnswersAlike(context),
 });
 

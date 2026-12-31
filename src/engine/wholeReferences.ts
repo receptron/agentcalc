@@ -5,8 +5,9 @@
  * Everything past a sheet's data is blank, so the cells read are Excel's, two whole references
  * still pair cell for cell, and every reader downstream sees an ordinary `A1:B2` range. A reference
  * answered from the grid's size alone (gridSizedReading.ts: `ROWS(A:A)`, `INDEX(A:A,10)`) is written
- * out to the whole grid instead, as Excel's is: nothing past the data is built from it. So is one a call passes to a range
- * operator beside it (passedWholeLine.ts), where the formula permits it: the range then spans the line as Excel's does.
+ * out to the whole grid instead, as Excel's is: nothing past the data is built from it. One a call passes to a range
+ * operator beside it (passedWholeLine.ts), where the formula permits it, is bounded too, and stands for the whole line only
+ * once the call has passed it (`boundWithPassedLines`), so a call that passes nothing is read as the bounded text says.
  */
 
 import { columnToIndex, indexToColumn } from "./parser";
@@ -144,29 +145,6 @@ function boundedOrWritten(reference: WholeReference, extent: SheetExtent | null,
   return boundedReference(reference, reference.readsGrid ? GRID_SIZE : size);
 }
 
-// A reference written out to the whole grid as `boundedReference` writes one: a column's from row 1 to the last row, a
-// row's from column A to the last column, standing alone as an operand.
-const GRID_LINE = new RegExp(
-  String.raw`(?<=^|${BEFORE_OPERAND})((?:${SHEET_PREFIX})?)(?:([A-Z]{1,3})1:([A-Z]{1,3})${EXCEL_ROWS}|A(\d+):${indexToColumn(EXCEL_COLUMNS - 1)}(\d+))(?=$|${AFTER_OPERAND})`,
-  "gu",
-);
-
-/** `text`, holding no literal, with each occurrence of `reference` written out to the whole grid bounded by `bound` as
- *  the whole column or row it spans (`B1:B1048576` as `B:B`): past a sheet's data every cell is blank, so it reads alike,
- *  and each is bounded alone, so the same one is bounded alike in every text. */
-export function gridLinesBounded(text: string, reference: string, bound: (whole: string) => string): string {
-  const wanted = reference.trim().toUpperCase();
-  return text.replace(GRID_LINE, (...match: (string | undefined)[]) => {
-    const [written = "", prefix = "", , , firstColumn, lastColumn, firstRow, lastRow] = match;
-    if (written.toUpperCase() !== wanted) return written;
-    const byColumns = firstColumn !== undefined && lastColumn !== undefined;
-    const ends: [string, string] = byColumns ? [firstColumn, lastColumn] : [firstRow ?? "", lastRow ?? ""];
-    if (!lineLaysOut(spanOf(ends, byColumns ? columnToIndex : Number), byColumns)) return written;
-    const bounded = bound(`${prefix}${ends.join(":")}`);
-    return bounded === `${prefix}${ends.join(":")}` ? written : bounded;
-  });
-}
-
 const outsideLiterals = (index: number): boolean => index % 2 === 0;
 const LITERAL_PARTS = /("(?:[^"]|"")*(?:"|$))/;
 
@@ -182,13 +160,30 @@ const wholeReferencesIn = (code: string, lines: PassedLines): WholeReference[] =
   return matches.map((match) => referenceOf(match, code, passedAt));
 };
 
-/** `references` with each passed one read from the grid's size, when any is, every other is read from it too, and
- *  `permits` admits `bounded`: a line bounded to the data beside one spanning the grid would pair with it no longer. */
-function withPassedLines(references: WholeReference[], bounded: string, permits: PassedLines["permits"]): WholeReference[] | null {
-  const spansGrid = ({ passed, readsGrid }: WholeReference): boolean => passed || readsGrid;
-  if (!references.some(({ passed }) => passed) || !references.every(spansGrid) || !permits(bounded)) return null;
-  return references.map((reference) => (reference.passed ? { ...reference, readsGrid: true } : reference));
+/** Whether the passed ones of `references` may stand for their whole lines: one is passed, every other is read from the
+ *  grid's size (a line bounded to the data beside one spanning the grid would pair with it no longer), and `permits`
+ *  admits `bounded`. */
+const passesLines = (references: WholeReference[], bounded: string, permits: PassedLines["permits"]): boolean =>
+  references.some(({ passed }) => passed) && references.every(({ passed, readsGrid }) => passed || readsGrid) && permits(bounded);
+
+const NO_LINES: ReadonlyMap<string, string> = new Map();
+
+/** Each passed line of `references` as bounded to the data, upper-cased, and written out to the grid; none where a line's
+ *  sheet is missing or its bounded text is written in `bounded` anywhere it is not passed, so no other reference widens. */
+function passedLinesOf(references: WholeReference[], extents: (SheetExtent | null)[], bounded: string): ReadonlyMap<string, string> {
+  const size = commonSizeOf(references, extents);
+  const passed = references.flatMap((reference, index) => (reference.passed ? [{ reference, extent: extents[index] ?? null }] : []));
+  if (passed.some(({ extent }) => extent === null)) return NO_LINES;
+  const lines = new Map(passed.map(({ reference }) => [boundedReference(reference, size).toUpperCase(), boundedReference(reference, GRID_SIZE)]));
+  const passedCount = (key: string): number => passed.filter(({ reference }) => boundedReference(reference, size).toUpperCase() === key).length;
+  return [...lines.keys()].every((key) => operandCount(bounded, key) === passedCount(key)) ? lines : NO_LINES;
 }
+
+/** How many times `reference` stands as an operand of `text`, case aside. */
+const operandCount = (text: string, reference: string): number =>
+  [...text.toUpperCase().matchAll(new RegExp(String.raw`(?<![\w$.!:'])${escapedForRegex(reference)}(?![\w$(:!])`, "g"))].length;
+
+const escapedForRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** `parts`, split around literals, with each of `references` in written order bounded by `extents`. */
 function boundedParts(parts: string[], references: WholeReference[], extents: (SheetExtent | null)[]): string {
@@ -208,14 +203,25 @@ export const writesWholeReference = (formula: string): boolean =>
  * written too, so it fails as any reference to that sheet does. One a call passes to a range operator is written out to
  * the whole grid where `lines` permits the formula so bounded.
  */
-export function boundWholeReferences(formula: string, extentOf: ExtentOf, lines: PassedLines = NO_PASSED_LINES): string {
+export function boundWholeReferences(formula: string, extentOf: ExtentOf): string {
+  return boundWithPassedLines(formula, extentOf, NO_PASSED_LINES).text;
+}
+
+/** A formula with its whole references bounded (`boundWholeReferences`), and the lines it passes (`passedLinesOf`). */
+export interface BoundFormula {
+  text: string;
+  passedLines: ReadonlyMap<string, string>;
+}
+
+/** `formula` bounded as `boundWholeReferences` bounds it, and each whole line a call in it passes to a range operator,
+ *  where `lines` permits it, as bounded and as written out to the grid. */
+export function boundWithPassedLines(formula: string, extentOf: ExtentOf, lines: PassedLines): BoundFormula {
   // Splitting on the literal pattern keeps each literal at an odd index, with "" inside one. A
   // quote that never closes runs to the end, so text after it is never read as a reference.
   const parts = formula.split(LITERAL_PARTS);
   const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part, lines) : []));
   // Read in the order written, as reading an extent may settle a table spilled into the reference.
   const extents = references.map((reference) => extentFor(reference, extentOf));
-  const bounded = boundedParts(parts, references, extents);
-  const passing = withPassedLines(references, bounded, lines.permits);
-  return passing === null ? bounded : boundedParts(parts, passing, extents);
+  const text = boundedParts(parts, references, extents);
+  return { text, passedLines: passesLines(references, text, lines.permits) ? passedLinesOf(references, extents, text) : NO_LINES };
 }

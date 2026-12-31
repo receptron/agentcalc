@@ -40,7 +40,7 @@ import { withTrimReferencesAsCalls } from "./trimReferences";
 import { withSheetSpansWritten } from "./threeDReferences";
 import { functionRegistry } from "./registry";
 import type { CellCoordinates } from "./cellCoordinates";
-import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
+import { boundWithPassedLines, type BoundFormula, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { passedLinesFor } from "./alikeEachTime";
 import { internalLiterals } from "./stringLiterals";
 import { CELL_FORM } from "./textForm";
@@ -385,8 +385,14 @@ function openSheet(
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
     return { body, missing, writtenSource: resolved === source ? source : null, holds, catches: catchesUntoldIn(writtenLiterals) };
   };
-  const answeredFormula = ({ body, writtenSource }: CellForms): string =>
-    withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf, passedLinesFor(writtenSource))));
+  const answeredFormula = ({ body, writtenSource }: CellForms): BoundFormula => {
+    const bound = boundWithPassedLines(body, extentOf, passedLinesFor(writtenSource));
+    return { text: withSpillReferencesAsCalls(internalLiterals(bound.text)), passedLines: bound.passedLines };
+  };
+  const answerOf = (forms: CellForms, anchor: CellCoordinates, fitsRange: boolean): CellAnswer => {
+    const { text, passedLines } = answeredFormula(forms);
+    return evaluateAnswer(text, anchor, fitsRange, forms.writtenSource, passedLines);
+  };
 
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
@@ -419,10 +425,8 @@ function openSheet(
       try {
         answered =
           forms.missing === undefined
-            ? evaluateAnswer(answeredFormula(forms), { row, col }, arrayRanges.has(positionKey), forms.writtenSource)
-            : answeredAheadOfMissingOperand(forms.missing, () =>
-                evaluateAnswer(answeredFormula(forms), { row, col }, arrayRanges.has(positionKey), forms.writtenSource),
-              );
+            ? answerOf(forms, { row, col }, arrayRanges.has(positionKey))
+            : answeredAheadOfMissingOperand(forms.missing, () => answerOf(forms, { row, col }, arrayRanges.has(positionKey)));
       } finally {
         leaveCellScope(enclosing);
       }

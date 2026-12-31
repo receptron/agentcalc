@@ -45,7 +45,7 @@ const PICK_READER: PassingReader = {
   liftsOverTable: () => false,
   // C3:C4 holds only written values.
   holdsWrittenValues: (text) => text.trim() === "C3:C4",
-  withinData: (text) => text,
+  widened: (reference) => reference,
   passesPlainLetsUnread: false,
 };
 

@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { passedBesideRange, passingBrackets } from "../../src/engine/passedWholeLine.ts";
-import { boundWholeReferences, gridLinesBounded } from "../../src/engine/wholeReferences.ts";
+import { boundWholeReferences, boundWithPassedLines } from "../../src/engine/wholeReferences.ts";
 import { passedLinesFor } from "../../src/engine/alikeEachTime.ts";
 import { passingReader } from "../../src/engine/answeredReferences.ts";
 import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
@@ -184,17 +184,48 @@ describe("a whole line passed where the formula is not permitted", () => {
     assert.deepEqual(answers(["=COLUMNS(IFNA(A2,2:2):B2)", "=COLUMNS(IFERROR(A2,2:2):B2)"]), ["#VALUE!", "#VALUE!"]);
   });
 
-  it("writes rows out to the grid while they lay out, and bounds past that to the data", () => {
-    const passedRows = (last: number): string => {
+  it("passes rows as whole lines while they lay out, and bounds past that to the data alone", () => {
+    const passedRows = (last: number): ReadonlyMap<string, string> => {
       const formula = `COLUMNS(LET(x,1:${last},x):B1)`;
-      return boundWholeReferences(formula, () => ({ rows: 14, columns: 3 }), passedLinesFor(formula));
+      return boundWithPassedLines(formula, () => ({ rows: 14, columns: 3 }), passedLinesFor(formula)).passedLines;
     };
-    assert.equal(passedRows(LAID_OUT_ROWS), `COLUMNS(LET(x,A1:XFD${LAID_OUT_ROWS},x):B1)`);
-    assert.equal(passedRows(LAID_OUT_ROWS + 1), `COLUMNS(LET(x,A1:C${LAID_OUT_ROWS + 1},x):B1)`);
+    assert.deepEqual([...passedRows(LAID_OUT_ROWS)], [[`A1:C${LAID_OUT_ROWS}`, `A1:XFD${LAID_OUT_ROWS}`]]);
+    assert.deepEqual([...passedRows(LAID_OUT_ROWS + 1)], []);
   });
 
   it("is read as on main for a catcher whose first argument is calculated", () => {
     assert.deepEqual(answers(["=ROWS(IFERROR(NA(),B:B):B3)", "=ROWS(IFNA(1/0,B:B):B3)"]), [SHEET.length + 2, "#DIV/0!"]);
+  });
+});
+
+describe("a passed whole line over one cell of data", () => {
+  /** What each formula, on a sheet of its own, answers over a sheet D whose only cell A1 holds `held`. */
+  const answersOverOneCell = (held: string | number, formulas: readonly string[]): CellValue[] => {
+    const [, sheet] = new SpreadsheetEngine().calculateWorkbook([
+      { name: "D", data: [[{ v: held }]] },
+      { name: "F", data: formulas.map((formula) => [{ v: formula }]) },
+    ]);
+    assert.ok(sheet, "the formula sheet is calculated");
+    return formulas.map((_, at) => cellAt(sheet.data, at, 0));
+  };
+  const EACH_CALL = [
+    "=SUM(LET(x,D!1:1,x):D!A1)",
+    "=SUM(LET(x,D!A:A,x):D!A1)",
+    "=COLUMNS(IFNA(D!A1,D!1:1):D!A1)",
+    "=ROWS(D!A1:IFNA(D!A1,D!A:A))",
+    "=COLUMNS(IFERROR(D!A1,D!1:1):D!A1)",
+    "=ROWS(IFERROR(D!A1,D!A:A):D!A1)",
+  ];
+
+  it("answers the cell's error, as main does, where the call does not pass a line holding it", () => {
+    assert.deepEqual(
+      answersOverOneCell("=NA()", EACH_CALL),
+      EACH_CALL.map(() => "#N/A"),
+    );
+  });
+
+  it("spans the whole line where the call passes it", () => {
+    assert.deepEqual(answersOverOneCell(1, ["=COLUMNS(LET(x,D!1:1,x):D!A1)", "=ROWS(LET(x,D!A:A,x):D!A1)"]), [16384, 1048576]);
   });
 });
 
@@ -206,50 +237,36 @@ describe("passingBrackets", () => {
   });
 });
 
-describe("gridLinesBounded", () => {
-  const bound = (whole: string): string => `<${whole}>`;
+describe("boundWithPassedLines", () => {
+  const EXTENT = (): { rows: number; columns: number } => ({ rows: 14, columns: 3 });
+  const bound = (formula: string) => boundWithPassedLines(formula, EXTENT, passedLinesFor(formula));
 
-  it("bounds each occurrence of the reference written out to the grid as the whole line it spans, and no other", () => {
-    assert.equal(gridLinesBounded("LET(x,B1:C1048576,y,x,y)", "b1:c1048576", bound), "LET(x,<B:C>,y,x,y)");
-    assert.equal(gridLinesBounded("Data!A2:XFD3+'My S'!A1:XFD1", "Data!A2:XFD3", bound), "<Data!2:3>+'My S'!A1:XFD1");
-    assert.equal(gridLinesBounded("'My S'!A1:XFD1", "'my s'!a1:xfd1", bound), "<'My S'!1:1>");
-    assert.equal(gridLinesBounded("B1:B1048576+A2:XFD2*B1:B1048576", "B1:B1048576", bound), "<B:B>+A2:XFD2*<B:B>");
-  });
-
-  it("leaves a range short of the grid, one glued to another operand, and one past the layout cap as written", () => {
-    assert.equal(gridLinesBounded("B1:B1048575+A1:XFE1", "B1:B1048575", bound), "B1:B1048575+A1:XFE1");
-    assert.equal(gridLinesBounded("B1:B1048575+A1:XFE1", "A1:XFE1", bound), "B1:B1048575+A1:XFE1");
-    assert.equal(gridLinesBounded("B1:B1048576:C3", "B1:B1048576", bound), "B1:B1048576:C3");
-    assert.equal(gridLinesBounded("B1:EZ1048576+A1:XFD9000", "B1:EZ1048576", bound), "B1:EZ1048576+A1:XFD9000");
-    assert.equal(gridLinesBounded("B1:EZ1048576+A1:XFD9000", "A1:XFD9000", bound), "B1:EZ1048576+A1:XFD9000");
-  });
-
-  it("leaves a line the bounding leaves as written, as a missing sheet's is", () => {
-    assert.equal(
-      gridLinesBounded("Gone!B1:B1048576", "Gone!B1:B1048576", (whole) => whole),
-      "Gone!B1:B1048576",
+  it("bounds the formula as main does, and tells each passed line as bounded and as written out to the grid", () => {
+    const formula = "ROWS(LET(x,B:B,x):B3)+COLUMNS(IFNA(A2,Data!1:2):B3)";
+    assert.equal(bound(formula).text, boundWholeReferences(formula, EXTENT));
+    assert.deepEqual(
+      [...bound(formula).passedLines],
+      [
+        ["B1:B14", "B1:B1048576"],
+        ["DATA!A1:C2", "Data!A1:XFD2"],
+      ],
     );
+  });
+
+  it("passes no line whose bounded text is written anywhere it is not passed, or whose sheet is missing", () => {
+    assert.deepEqual([...bound("ROWS(LET(x,B:B,x):B3)+SUM(B1:B14)").passedLines], []);
+    assert.deepEqual([...boundWithPassedLines("ROWS(LET(x,Gone!B:B,x):B3)", () => null, passedLinesFor("")).passedLines], []);
   });
 });
 
 describe("the evaluator's passing reader", () => {
   const AHEAD = { anew: false, value: false, picks: false, lets: false };
-  const contextBounding = (bounded: string[]): EvaluatorContext => ({
-    getCellValue: () => "",
-    getRangeValues: () => [],
-    evaluateFormula: () => "",
-    boundWholeReferences: (whole) => {
-      bounded.push(whole);
-      return `${whole}!bounded`;
-    },
-  });
+  const CONTEXT: EvaluatorContext = { getCellValue: () => "", getRangeValues: () => [], evaluateFormula: () => "" };
 
-  it("reads a reference written out to the grid bounded by the context, and text as written without one", () => {
-    const bounded: string[] = [];
-    const reader = passingReader(contextBounding(bounded), AHEAD, () => false);
-    assert.equal(reader.withinData("SUM(B1:B1048576)+C1:C1048576", "B1:B1048576"), "SUM(B:B!bounded)+C1:C1048576");
-    assert.deepEqual(bounded, ["B:B"]);
-    const plain = passingReader({ ...contextBounding([]), boundWholeReferences: undefined }, AHEAD, () => false);
-    assert.equal(plain.withinData("SUM(B1:B1048576)", "B1:B1048576"), "SUM(B1:B1048576)");
+  it("widens a passed reference to the line the cell's formula passes, and leaves any other as passed", () => {
+    const reader = passingReader({ ...CONTEXT, passedLines: new Map([["B1:B14", "B1:B1048576"]]) }, AHEAD, () => false);
+    assert.equal(reader.widened(" b1:b14 "), "B1:B1048576");
+    assert.equal(reader.widened("B1:B13"), "B1:B13");
+    assert.equal(passingReader(CONTEXT, AHEAD, () => false).widened("B1:B14"), "B1:B14");
   });
 });
