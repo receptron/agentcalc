@@ -5,10 +5,10 @@
  * A body using anything outside the supported functions is #VALUE!, so no answer is ever silently wrong.
  */
 
-import { parseLambda } from "../nameBinding";
+import { hasInvalidParameter, parseLambda } from "../nameBinding";
 import { stripOuterParens } from "../outerParens";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, NAME_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { isCellArray } from "../cellArray";
 import { shapedValueOf } from "./let-lambda";
 import { derivative, type TanhSpelling } from "./symbolic-derivative";
@@ -38,9 +38,12 @@ interface Parsed {
   store: ExprStore;
 }
 
-/** The LAMBDA argument's body as an expression, or #VALUE! for anything that is no LAMBDA of supported parts. */
+/** The LAMBDA argument's body as an expression: #NAME? for a LAMBDA whose parameter is no valid name, as its call is,
+ *  and #VALUE! for anything else that is no LAMBDA of supported parts. */
 function parsedLambda(args: string[], context: FunctionContext): Read<Parsed> {
-  const lambda = parseLambda(stripOuterParens(requiredArg(context, args, 0)));
+  const written = stripOuterParens(requiredArg(context, args, 0));
+  if (hasInvalidParameter(written)) return NAME_ERROR;
+  const lambda = parseLambda(written);
   if (lambda === null || lambda.params.length === 0) return VALUE_ERROR;
   const parameters = lambda.params.map(({ name }) => name);
   const store = new ExprStore();
