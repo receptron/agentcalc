@@ -569,6 +569,10 @@ describe("the any-body check skips a pole its grid steps over (#1023)", () => {
     assert.equal(finiteAcross("0.5/(3*x)", -3.93, 4), false);
   });
 
+  it("skips a pole beside a peak of |f| below the largest", () => {
+    assert.equal(finiteAcross("(3*x)^2 + 1/x", -3.93, 4), false);
+  });
+
   it("skips a pole in the grid's last or first cell", () => {
     assert.deepEqual(peaks([3, 2, 1]), [0]);
     assert.deepEqual(peaks([1, 2, 3]), [2]);

@@ -40,7 +40,8 @@ function moderateNear(body: string, grid: Grid, peak: number, refinements: numbe
 }
 
 /** f finite and moderate on a grid over [a, b] and around each peak of |f|, so INTEGRATE's value is a fair check. A
- *  pole a larger smooth term hides, with no peak of |f| beside it on the grid, is not caught. */
+ *  heuristic: a pole a larger smooth term hides, with no peak of |f| beside it on the grid, or one too light to pass
+ *  LARGEST_SAMPLE on the last grid, is not caught. */
 export function finiteAcross(body: string, a: number, b: number): boolean {
   const grid = moderateGrid(body, a, b);
   return grid !== undefined && peaks(grid.values).every((peak) => moderateNear(body, grid, peak, REFINEMENTS));

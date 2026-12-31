@@ -33,6 +33,7 @@ as on main.
 - The seed's body and interval pinned: f moderate at every grid point, the interval skipped, F' = f.
 - Simple poles the first finer grids also step over are skipped: TAN(x) on the seed's interval, x^-1 on
   [−2.65, 0.29] (needs the fourth grid) and 0.5/(3*x) on [−3.93, 4] (needs the fifth).
+- A pole beside a peak of |f| below the largest is skipped: (3*x)^2 + 1/x on [−3.93, 4] (Codex round 2).
 - A pole in the grid's last or first cell is skipped: (TAN(x))^3 on [−1.38, 1.59], either way round.
 - Still checked: TAN(−x)³ on [0.64, 1.5], (TAN(x))^3 on [−1.38, 1.5], and the bounded interior peak 1/(x^2 + 1) on
   [−1, 1].
