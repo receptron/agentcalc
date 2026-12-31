@@ -1,6 +1,7 @@
 /** Whether the cell being calculated may hold drawn decisions: not one whose formula, as written, may fail on a
  *  missing sheet ahead of a draw, which keeps main's reading in every part of it, LET bindings included unless its
- *  only such mention is an INDIRECT of a literal reference (literalIndirectPermit.ts). A cell calculated on the way
+ *  only such mention is an INDIRECT of a literal reference (literalIndirectPermit.ts), where a catcher or a choice of
+ *  references a LET binds may hold its decision. A cell calculated on the way
  *  has its own answer. */
 
 import { enterCellHandings, leaveCellHandings, type Handings } from "./handedArgumentsKept";

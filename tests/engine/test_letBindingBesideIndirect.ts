@@ -1,11 +1,12 @@
-// A cell whose formula is one LET, every INDIRECT in it naming a literal reference on its own sheet, binds a drawn
-// choice or catcher as the reference it picks, as with that reference written in place of the INDIRECT (#990).
+// A cell whose formula is one LET, every INDIRECT in it naming a literal reference on its own sheet in a piece that
+// draws nothing, binds a drawn choice or catcher as the reference it picks, as with that reference written in place
+// of the INDIRECT (#990).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import type { ErrorPosition } from "../../src/engine/errorPositions.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, runSeededChecks } from "./seededRandom.ts";
 
@@ -15,24 +16,34 @@ const BLANK_A3 = "";
 const ISSUE_A3 = 3;
 const FAILING_DRAW = 0.2;
 const PASSING_DRAW = 0.7;
+const LOW_DRAW = 0.1;
 const SCRIPTS = [
-  [FAILING_DRAW, PASSING_DRAW, FAILING_DRAW],
+  [FAILING_DRAW, PASSING_DRAW, LOW_DRAW],
   [PASSING_DRAW, FAILING_DRAW, PASSING_DRAW],
 ];
 
-/** The answer's error code, or the answer itself. */
-const shown = (answer: CellValue | undefined): CellValue | undefined => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
-
-/** What `formula` in A5 answers, and how many draws it takes, while RAND answers `script` in turn. */
-function answered(formula: string, script: readonly number[], a3: number | string = BLANK_A3): { answer: CellValue | undefined; draws: number } {
-  const data = [[{ v: 1 }, { v: "A1" }], [{ v: 2 }], [{ v: a3 }], [{ v: 4 }], [{ v: formula }]];
-  return withScriptedDraws(script, () => shown(new SpreadsheetEngine().calculate({ name: "S", data }).data[FORMULA_ROW]?.[0]));
+/** What a formula in A5 leaves in column A from A5 on (its spill included), the errors there by position, and its draws. */
+interface Outcome {
+  readonly column: CellValue[];
+  readonly errors: ErrorPosition[];
+  readonly draws: number;
 }
+
+/** The `Outcome` of `formula` in A5 while RAND answers `script` in turn. */
+function answered(formula: string, script: readonly number[], a3: number | string = BLANK_A3): Outcome {
+  const data = [[{ v: 1 }, { v: "A1" }], [{ v: 2 }], [{ v: a3 }], [{ v: 4 }], [{ v: formula }]];
+  const { answer, draws } = withScriptedDraws(script, () => new SpreadsheetEngine().calculate({ name: "S", data }));
+  const column = answer.data.slice(FORMULA_ROW).map((row) => row[0] ?? null);
+  return { column, errors: (answer.errorPositions ?? []).filter((at) => at.row >= FORMULA_ROW && at.col === 0), draws };
+}
+
+/** The outcome of a formula answering #VALUE! alone in A5 after `draws` draws. */
+const valueErrorAfter = (draws: number): Outcome => ({ column: ["#VALUE!"], errors: [{ row: FORMULA_ROW, col: 0, code: "#VALUE!" }], draws });
 
 /** `formula` with each `INDIRECT("ref")` written as `ref`. */
 const writtenInPlace = (formula: string): string => formula.replace(/INDIRECT\("([$A-Z0-9:]+)"\)/g, "$1");
 
-/** Asserts `formula` answers and draws as `expected` does, under each script. */
+/** Asserts `formula` answers, spills, fails and draws as `expected` does, under each script. */
 const answersAs = (formula: string, expected: string, where = formula): void =>
   SCRIPTS.forEach((script) => assert.deepEqual(answered(formula, script), answered(expected, script), `${where} under ${script.join(",")}`));
 
@@ -43,33 +54,49 @@ describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
       ['=SUM(IFERROR(1/(RAND()>0.5),A2):A4)+INDIRECT("A1")', 1],
       ['=LET(d,A2,SUM(d:A4)+INDIRECT("A1"))', 0],
       ["=LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDEX(A1:A2,1))", 1],
-    ].forEach(([formula = "", draws]) => assert.deepEqual(answered(String(formula), [FAILING_DRAW], ISSUE_A3), { answer: 10, draws }, String(formula))));
+    ].forEach(([formula = "", draws]) =>
+      assert.deepEqual(answered(String(formula), [FAILING_DRAW], ISSUE_A3), { column: [10], errors: [], draws }, String(formula)),
+    ));
 
   it("binds IF, CHOOSE and catchers as with the reference written in place", () =>
     [
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,CHOOSE(1+(RAND()>0.5),A2,A3),ROWS(d:A4)+INDIRECT("$A$1"))',
       'LET(d,IFNA(IF(RAND()<0.5,NA(),A2),A3),ISBLANK(d)+SUM(INDIRECT("A1:A2")))',
+      'LET(d,IFNA(IF(RAND()<0.5,NA(),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
       'LET(e,INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),SUM(A1:d)+e)',
       '(LET(d,IF(RAND()<0.5,A3,A1),COUNTBLANK(d)+INDIRECT("A2")))',
+      'LET(d,IF(RAND()<0.5,A1,A2),d:INDIRECT("A4"))',
+      'LET(d,IF(RAND()<0.5,(A1,A2),A3),SUM(d)+INDIRECT("A1"))',
+      'LET(e,INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),f,A1,SUM(d:A4)+e+f)',
+      'LET(d,IF(RAND()<0.5,A2,A1),SUM(d:A4)+INDIRECT("A1")+LEN("\\"))',
     ].forEach((formula) => answersAs(`=${formula}`, `=${writtenInPlace(formula)}`)));
 });
 
 describe("a formula outside the permit", () => {
-  // Each reads as before: the LET binds the drawn choice's value, so its range end answers #VALUE!.
-  const OUTSIDE = [
-    'LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4))+INDIRECT("A1")',
-    'LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A"&1))',
-    "LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT(B1))",
-    'LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("Nope!A1"))',
-    'LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT ("A1"))',
-    'LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A1",TRUE))',
-    'LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A1")+INDIRECT(B1))',
-    'IF(RAND()<0.5,A1,A2)+LET(d,IF(RAND()<0.5,A3,A1),SUM(d:A4))+INDIRECT("A1")',
+  // Each reads as before: the LET binds the drawn choice's value, so its range end answers #VALUE! after as many draws.
+  const OUTSIDE: readonly (readonly [string, number])[] = [
+    ['LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4))+INDIRECT("A1")', 1],
+    ['LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A"&1))', 1],
+    ["LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT(B1))", 1],
+    ['LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("Nope!A1"))', 1],
+    ['LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT ("A1"))', 1],
+    ['LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A1",TRUE))', 1],
+    ['LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A1")+INDIRECT(B1))', 1],
+    ['IF(RAND()<0.5,A1,A2)+LET(d,IF(RAND()<0.5,A3,A1),SUM(d:A4))+INDIRECT("A1")', 2],
+    // A calculation or a second bound value that draws: the formula keeps the veto, so its draws would come otherwise.
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+SUM(RAND(),IF(RAND()<0.5,A1,A2))+INDIRECT("A1"))', 1],
+    ['LET(e,INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+SUM(RAND(),IF(RAND()<0.5,A1,A2))+e)', 1],
+    ['LET(r,RAND(),d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+r+INDIRECT("A1"))', 2],
+    // An INDIRECT in the drawing value: that piece keeps the veto.
+    ['LET(d,IF(RAND()<0.5,A1,INDIRECT("A2")),SUM(d:A4))', 1],
+    ['LET(d,IFERROR(1/(RAND()>0.5),INDIRECT("A2")),SUM(d:A4))', 1],
+    // A spelling that folds to INDIRECT but is no call of it.
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+IFERROR(ıNDIRECT("A1"),0))', 1],
   ];
 
   it("binds the choice's value as before", () =>
-    OUTSIDE.forEach((formula) => SCRIPTS.forEach((script) => assert.equal(answered(`=${formula}`, script).answer, "#VALUE!", formula))));
+    OUTSIDE.forEach(([formula, draws]) => SCRIPTS.forEach((script) => assert.deepEqual(answered(`=${formula}`, script), valueErrorAfter(draws), formula))));
 });
 
 // Drawn choices and catchers a LET binds, the bodies reading them, and literal INDIRECT calls beside them.
@@ -89,10 +116,9 @@ const BODIES = ["SUM(d:A4)", "ROWS(d:A4)", "SUM(A1:d)", "ISBLANK(d)", "COUNT(d)"
 const INDIRECTS = ['INDIRECT("A1")', 'INDIRECT("$A$1")', 'SUM(INDIRECT("A1:A2"))', 'ISBLANK(INDIRECT("A3"))'];
 const SHAPES: readonly ((binding: string, body: string, indirect: string) => string)[] = [
   (binding, body, indirect) => `LET(d,${binding},${body}+${indirect})`,
-  (binding, body, indirect) => `LET(r,RAND(),d,${binding},${body}+r+${indirect})`,
-  (binding, body, indirect) => `LET(d,${binding},e,IF(RAND()<0.5,A1,A2),${body}+SUM(d:e)+${indirect})`,
-  (binding, body, indirect) => `LET(d,${binding},IF(RAND()<0.5,1,2)+${body}+${indirect})`,
   (binding, body, indirect) => `LET(e,${indirect},d,${binding},${body}+e)`,
+  (binding, body, indirect) => `LET(d,${binding},e,${indirect},f,LET(g,A1,g),${body}+e+f)`,
+  (binding, body, indirect) => `(LET(d,${binding},${body}*${indirect}))`,
 ];
 const GENERATED_BASE_SEED = 990;
 const GENERATED_SEEDS = 60;

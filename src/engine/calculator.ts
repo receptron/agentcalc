@@ -385,7 +385,8 @@ function openSheet(
     const missing = missingSheetOperand(source, sheetNames);
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
     const mayHold = (excelForm: string, text: string): boolean => cellMayHoldDecisions(excelForm, internalLiterals(text), sheetNames);
-    const letHolds = !holds && letHoldsBesideLiteralIndirects({ source, resolved, written }, mayHold);
+    const letHolds =
+      !holds && letHoldsBesideLiteralIndirects({ source, resolved, written }, { mayHold, isBuiltIn: (name) => functionRegistry.isBuiltIn(name) });
     return { body, missing, writtenSource: resolved === source ? source : null, holds, letHolds, catches: catchesUntoldIn(writtenLiterals) };
   };
   const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));

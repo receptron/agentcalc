@@ -8,6 +8,9 @@
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { isOnExcelGrid } from "./excelGrid";
 import { wholeCall } from "./heldDecisions";
+import { internalLiterals } from "./stringLiterals";
+import { evaluatorFormTokens } from "./evaluatorFormTokens";
+import { evaluatesAlike } from "./answersAlike";
 
 const NAMING_CALL = "INDIRECT";
 // A cell, or a bounded range of cells, in A1 style with no sheet: `"A1"`, `"$B$2:C3"`.
@@ -28,10 +31,18 @@ function literalCallAt(tokens: readonly FormulaToken[], at: number): string | nu
   return isOther(tokens[at + 1], "(") && isOther(tokens[at + CALL_TOKENS - 1], ")") ? literalReference(tokens[at + 2]) : null;
 }
 
-const namesIndirect = (token: FormulaToken): boolean => token.kind === "word" && token.text.toUpperCase() === NAMING_CALL;
+// The evaluator calls a function only by its ASCII spelling: `ıNDIRECT` folds to INDIRECT but is no call of it.
+const ASCII_WORD = /^[A-Za-z]+$/;
+
+/** Whether `token` is INDIRECT spelled as the evaluator calls it. */
+const namesIndirect = (token: FormulaToken): boolean => token.kind === "word" && ASCII_WORD.test(token.text) && token.text.toUpperCase() === NAMING_CALL;
+
+/** Whether `token` is any spelling that folds to INDIRECT, as `sheetMentions.ts` reads one. */
+const foldsToIndirect = (token: FormulaToken): boolean => token.kind === "word" && token.text.toUpperCase() === NAMING_CALL;
 
 /** `excelForm` (a formula in Excel's form) with each INDIRECT call written as the reference it names, where every
- *  INDIRECT in it is one `literalCallAt` permits and there is at least one; null otherwise. */
+ *  word folding to INDIRECT in it is a call `literalCallAt` permits, spelled in ASCII, and there is at least one; null
+ *  otherwise. */
 export function withLiteralIndirectsWritten(excelForm: string): string | null {
   const tokens = formulaTokens(excelForm);
   const pieces: string[] = [];
@@ -39,7 +50,7 @@ export function withLiteralIndirectsWritten(excelForm: string): string | null {
   while (state.at < tokens.length && !state.refused) {
     const token = tokens[state.at] ?? { kind: "other", text: "" };
     const reference = namesIndirect(token) ? literalCallAt(tokens, state.at) : null;
-    state.refused = namesIndirect(token) && reference === null;
+    state.refused = foldsToIndirect(token) && reference === null;
     pieces.push(reference ?? token.text);
     state.calls += reference === null ? 0 : 1;
     state.at += reference === null ? 1 : CALL_TOKENS;
@@ -55,13 +66,32 @@ export interface CellFormulaForms {
   readonly written: string;
 }
 
-/** Whether a cell's LET bindings may hold drawn decisions: its formula is one LET call, so nothing outside it draws
- *  ahead of its bindings, and writes no defined name or table; every INDIRECT in it is `INDIRECT("ref")` of a cell or
- *  bounded range on its own sheet; and with each written as that reference the cell may hold decisions (`mayHold`,
- *  given the Excel form and the written form). */
-export function letHoldsBesideLiteralIndirects(forms: CellFormulaForms, mayHold: (excelForm: string, written: string) => boolean): boolean {
-  if (forms.resolved !== forms.source || wholeCall(forms.source)?.name !== "LET") return false;
+/** What the permit needs to know of the workbook. */
+export interface PermitReader {
+  /** Whether a cell may hold decisions, given its formula in Excel's form and as its answer reads it. */
+  readonly mayHold: (excelForm: string, written: string) => boolean;
+  readonly isBuiltIn: (name: string) => boolean;
+}
+
+/** Whether the LET `evaluatorForm` is (in the evaluator's form) draws in at most one bound value, which writes no
+ *  INDIRECT, its other values and its calculation answering alike each time they are read; false where it is no LET call
+ *  whole. The formula itself keeps the veto, so decisions there are no longer held ahead of the LET as with the
+ *  reference written: with one drawing value, held in its own binding, the draws come in the same order. */
+function drawsInOneBinding(evaluatorForm: string, isBuiltIn: (name: string) => boolean): boolean {
+  const call = wholeCall(evaluatorForm);
+  if (call?.name !== "LET") return false;
+  const drawing = call.args.flatMap((arg, at) => (evaluatesAlike(arg, isBuiltIn) ? [] : [at]));
+  const [only] = drawing;
+  if (only === undefined) return true;
+  return drawing.length === 1 && only !== call.args.length - 1 && !evaluatorFormTokens(call.args[only] ?? "").some(foldsToIndirect);
+}
+
+/** Whether a cell's LET bindings may hold drawn decisions: its formula writes no defined name or table and is one LET
+ *  call drawing in one bound value at most (`drawsInOneBinding`); every INDIRECT in it is `INDIRECT("ref")` of a cell
+ *  or bounded range on its own sheet; and with each written as that reference the cell may hold decisions. */
+export function letHoldsBesideLiteralIndirects(forms: CellFormulaForms, reader: PermitReader): boolean {
+  if (forms.resolved !== forms.source || !drawsInOneBinding(internalLiterals(forms.source), reader.isBuiltIn)) return false;
   const excelForm = withLiteralIndirectsWritten(forms.resolved);
   const written = withLiteralIndirectsWritten(forms.written);
-  return excelForm !== null && written !== null && mayHold(excelForm, written);
+  return excelForm !== null && written !== null && reader.mayHold(excelForm, written);
 }
