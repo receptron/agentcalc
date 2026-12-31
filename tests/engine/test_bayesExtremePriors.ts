@@ -130,6 +130,9 @@ describe("the product's breaks below the ceiling", () => {
     assert.deepEqual(belowCeilingLogits({ alpha: 1.7e308, beta: 2400 }, { alpha: 1.7e308, beta: 2400 }), []);
     assert.deepEqual(belowCeilingLogits(tinyBetaA, { alpha: 1e9, beta: 1e-98 }), []);
   });
+  it("places none for a concentrated A, whose own spreads place it", () => {
+    assert.deepEqual(belowCeilingLogits({ alpha: 1.7e308, beta: 2800 }, { alpha: 1.7e308, beta: 2801 }), []);
+  });
   it("places none where the ceiling does not cut A's bound", () => {
     assert.deepEqual(belowCeilingLogits({ alpha: 1e9, beta: 0.5 }, { alpha: 50, beta: 50 }), []);
   });

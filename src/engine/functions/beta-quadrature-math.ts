@@ -213,12 +213,13 @@ const overBetaUpperTail = (a: BetaShape, b: BetaShape): number =>
 /** ln(p + q), from halves where the sum overflows though each term does not. */
 const logSum = (p: number, q: number): number => (Number.isFinite(p + q) ? Math.log(p + q) : Math.log(p / 2 + q / 2) + Math.LN2);
 
-/** Where the ceiling cuts A's upper bound, measured from `reach` as `logitBreaks` measures it, and B's centre lies
- *  below A's, the logit spreads of the product Beta(αA + αB, βA + βB): there A's mass meets g's tail, where the
- *  integrand follows the product, which neither A's breaks nor x breaks with both means rounding to 1 need place.
- *  With B's centre at or above A's, g is near flat over A's mass and A's breaks place the integrand. Elsewhere none. */
+/** The logit spreads of the product Beta(αA + αB, βA + βB), only where βA < 1, B's centre lies below A's, and the
+ *  ceiling cuts A's upper bound as `logitBreaks` measures it from `reach`. A's density then has no spread of its own
+ *  to break at, and where its mass meets g's tail the integrand follows the product, which neither A's breaks nor
+ *  x breaks with both means rounding to 1 place. A concentrated A, or g near flat over its mass, keeps main's. */
 export function belowCeilingLogits(a: BetaShape, b: BetaShape, reach: readonly BetaShape[] = []): number[] {
-  if (!(logitCentreOf(b) < logitCentreOf(a)) || !(upperTailBound(a, reachLogits(reach)) > FAR_LOGIT)) return [];
+  const separatedTail = a.beta < 1 && logitCentreOf(b) < logitCentreOf(a);
+  if (!separatedTail || !(upperTailBound(a, reachLogits(reach)) > FAR_LOGIT)) return [];
   const centre = logSum(a.alpha, b.alpha) - logSum(a.beta, b.beta);
   const spread = Math.sqrt(1 / (a.alpha + b.alpha) + 1 / (a.beta + b.beta));
   return SPREADS.map((k) => centre + k * spread);

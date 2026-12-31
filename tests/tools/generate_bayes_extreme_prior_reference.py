@@ -370,6 +370,9 @@ def main():
         formula_case((1e280, 1e280, 0, 5), (1e251, 1e-165), "prob_b_better", whole_beta_b_probability),
         formula_case((1e280, 1e280, 0, 25), (1e272, 1e-100), "prob_b_better", whole_beta_b_probability),
         formula_case((1e30, 1e30, 0, 10), (1e8, 1e-90), "prob_b_better", whole_beta_b_probability),
+        # Concentrated arms, B just below A, past the ceiling's reach only through A's centre: main's breaks place them.
+        formula_case((0, 0, 0, 1), (1.7e308, 2800), "prob_b_better", whole_beta_b_probability),
+        formula_case((1e10, 1e10, 0, 1), (1.79e308, 1500), "prob_b_better", whole_beta_b_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
