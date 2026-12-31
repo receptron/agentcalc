@@ -8,6 +8,7 @@ import { serialOfWrittenDay } from "../../src/engine/writtenDateParts.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { calculateSheet, errorCodeOf } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { pinRecordingClock, RECORDING_YEAR } from "./recordingClock.ts";
 
 const YEAR = 2026;
 const read = (text: string): number | null | undefined => {
@@ -104,7 +105,6 @@ describe("numericDateReading over generated texts", () => {
 
 // The readers of formula text all take a claimed text as the rule reads it, month first.
 const ENGINE_CASES = 200;
-const THIS_YEAR = new Date().getFullYear();
 /** What `formula` answers alone in A1, unformatted, an error as its code. */
 function answerOf(formula: string): CellValue {
   const sheet = { name: "S", data: [[{ v: formula }]] };
@@ -120,13 +120,15 @@ const READERS: readonly [string, (text: string) => string][] = [
 ];
 
 describe("formula text readers over generated numeric-month dates", () => {
+  pinRecordingClock();
+
   it("answer the rule's serial, or #VALUE! where it reads no date", () => {
     const random = seededRandom(8290);
     Array.from({ length: ENGINE_CASES }, () => {
       const parts = [digits(random, 2), digits(random, 2), digits(random, pick(random, [1, 2, 4]))];
       return random() < HALF ? parts.join(pick(random, SEPARATORS)) : `${parts[0]}/${parts[1]}`;
     }).forEach((text) => {
-      const serial = numericDateReading(text, THIS_YEAR)?.serial ?? "#VALUE!";
+      const serial = numericDateReading(text, RECORDING_YEAR)?.serial ?? "#VALUE!";
       READERS.forEach(([name, formula]) => assert.equal(answerOf(formula(text)), serial, `${name} ${text}`));
     });
   });
