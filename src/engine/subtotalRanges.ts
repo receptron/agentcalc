@@ -149,22 +149,27 @@ function pastFrom(offset: number, { endCol, startCol }: RangeBounds, pastSheet: 
   return offset >= pastSheet.pastRow() && pastSheet.blankAt(offset, 0) && pastSheet.blankAt(offset, endCol - startCol);
 }
 
-/** Rows `from` rows into the reference to its end, past the sheet, cut where their hiding changes, the row of the cell
- *  being calculated on its own: a check of a place there answers by its row's hiding alone, as the first of a run does. */
-function restParts(from: number, bounds: RangeBounds, pastSheet: PastSheet): Part[] {
+/** The last offset of the part starting at `offset`, its run of rows hidden alike ending at `runEnd`: the row of the cell
+ *  being calculated, `apart`, on its own. */
+const partEnd = (offset: number, runEnd: number, apart: number | null): number => {
+  if (apart === null || offset === apart) return apart === null ? runEnd : offset;
+  return apart > offset && apart <= runEnd ? apart - 1 : runEnd;
+};
+
+/** Visits rows `from` rows into the reference to its end, past the sheet, cut where their hiding changes, until `visit`
+ *  answers true, and whether it did: a check of a place there answers by its row's hiding alone, as the first of a run
+ *  does. Each part is cut as it is visited, so a sheet hiding every other row holds no list of them. */
+function someRestParts(from: number, bounds: RangeBounds, pastSheet: PastSheet, visit: (part: Part) => boolean): boolean {
   const { sheetPrefix, startRow, startCol, endCol, endRow } = bounds;
   const apart = pastSheet.apart !== null && pastSheet.apart.col >= startCol && pastSheet.apart.col <= endCol ? pastSheet.apart.row - startRow : null;
-  const parts: Part[] = [];
-  const cut = (first: number, last: number, whole: boolean): number => {
-    parts.push({ first: startRow + first, last: startRow + last, whole });
-    return last + 1;
-  };
   // A loop, not recursion, as a sheet may hide every other row; at least the row itself, whatever the spans hold.
   for (let offset = from; offset <= endRow - startRow;) {
     const runEnd = Math.max(offset, Math.min(endRow, pastSheet.hidingRunEnd(cellName(sheetPrefix, startCol, startRow + offset))) - startRow);
-    offset = offset === apart ? cut(offset, offset, false) : cut(offset, apart !== null && apart > offset && apart <= runEnd ? apart - 1 : runEnd, true);
+    const last = partEnd(offset, runEnd, apart);
+    if (visit({ first: startRow + offset, last: startRow + last, whole: offset !== apart })) return true;
+    offset = last + 1;
   }
-  return parts;
+  return false;
 }
 
 /** Visits the reference's parts in reading order until `visit` answers true, and whether it did: each row on its own
@@ -172,7 +177,7 @@ function restParts(from: number, bounds: RangeBounds, pastSheet: PastSheet): Par
  *  is the row itself. */
 function someParts(bounds: RangeBounds, pastSheet: PastSheet | null, visit: (part: Part) => boolean): boolean {
   for (let offset = 0; offset <= bounds.endRow - bounds.startRow; offset += 1) {
-    if (pastSheet !== null && pastFrom(offset, bounds, pastSheet)) return restParts(offset, bounds, pastSheet).some(visit);
+    if (pastSheet !== null && pastFrom(offset, bounds, pastSheet)) return someRestParts(offset, bounds, pastSheet, visit);
     const row = bounds.startRow + offset;
     if (visit({ first: row, last: row, whole: false })) return true;
   }
@@ -191,10 +196,13 @@ export function rangesWithout(ref: string, isSkipped: (cellRef: string) => boole
   const spansOf = (part: Part): Span[] => (part.whole ? [{ first: startCol, last: endCol }] : rowSpans(part.first, startRow, startCol, endCol, pastSheet));
   const firstsOf = (part: Part): string[] => spansOf(part).map((span) => cellName(sheetPrefix, span.first, part.first));
   if (!someParts(bounds, pastSheet, (part) => firstsOf(part).some(isSkipped))) return [ref];
-  // Runs gathered per part and joined once: spreading a row's thousands of runs into push needs stack the checks used.
-  const kept: string[][] = [];
-  someParts(bounds, pastSheet, (part) => kept.push(partRuns(sheetPrefix, part, spansOf(part), isSkipped)) < 0);
-  return kept.flat();
+  const kept: string[] = [];
+  someParts(bounds, pastSheet, (part) => {
+    // One run at a time: spreading a row's thousands of runs into push needs stack the checks have used.
+    partRuns(sheetPrefix, part, spansOf(part), isSkipped).forEach((run) => kept.push(run));
+    return false;
+  });
+  return kept;
 }
 
 /** The references SUBTOTAL and AGGREGATE were written, without those written empty: the function they

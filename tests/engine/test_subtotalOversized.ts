@@ -16,9 +16,9 @@ import type { Random } from "./seededRandom.ts";
 const QUICK_MS = 20_000;
 const BASE_SEED = 936;
 const SEEDS = 5;
-// A chain deep enough that, without the JIT, spreading a whole row's kept runs into one call overflowed the stack.
-const WIDE_ROW_CHAIN = 400;
-const WIDE_ROW_CHILD = fileURLToPath(new URL("./wideRowChainChild.ts", import.meta.url));
+// Frames short of the deepest stack at which a row of one kept run is cut: far less than thousands of call arguments take.
+const STACK_MARGIN_FRAMES = 50;
+const WIDE_ROW_CHILD = fileURLToPath(new URL("./wideRowStackChild.ts", import.meta.url));
 const VALUES: Cell[] = [1, 2, -3, 4.5, true, "x", null, { v: "=1/0" }, { v: "=SUBTOTAL(9,B1)" }, { v: "=AGGREGATE(9,6,B1)" }, { v: "=2*3" }];
 // Rows the generated sheet hides, within its cells and far past them (0-based).
 const HIDDEN_SPANS = [
@@ -120,9 +120,9 @@ describe("SUBTOTAL and AGGREGATE over the rows past the sheet and a sheet that d
     assert.ok(Date.now() - started < QUICK_MS, `took ${Date.now() - started} ms`);
   });
 
-  it("answer a whole row of thousands of kept runs at the end of a long chain, without the JIT, in a process of its own", () => {
-    const child = spawnSync(process.execPath, ["--jitless", "--import", "tsx", WIDE_ROW_CHILD, String(WIDE_ROW_CHAIN)], { encoding: "utf8" });
-    assert.equal(child.stdout, "[1,1]", child.stderr.slice(0, 500));
+  it("cut a whole row of thousands of kept runs as deep in the stack as a row of one, in a process of its own", () => {
+    const child = spawnSync(process.execPath, ["--jitless", "--import", "tsx", WIDE_ROW_CHILD, String(STACK_MARGIN_FRAMES)], { encoding: "utf8" });
+    assert.equal(child.stdout, "true", child.stderr.slice(0, 500));
   });
 
   it("answer a row past the integers a double holds as main does, the row a bound name too", () => {
