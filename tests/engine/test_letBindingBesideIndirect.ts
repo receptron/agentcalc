@@ -70,6 +70,7 @@ describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
       'LET(e,0+INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),SUM(A1:d)+e)',
       '(LET(d,IF(RAND()<0.5,A3,A1),COUNTBLANK(d)+INDIRECT("A2")))',
       'LET(d,IF(RAND()<0.5,A1,A2),TRANSPOSE(d:A4)*INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A2,LOG10),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A1,A2),d:A4-INDIRECT("A1:A4"))',
       'LET(d,IF(RAND()<0.5,(A1,A2),A3),SUM(d)+INDIRECT("A1"))',
       'LET(e,1*INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),f,A1,SUM(d:A4)+e+f)',
@@ -95,6 +96,9 @@ describe("a formula outside the permit", () => {
     // An INDIRECT in the drawing value: that piece keeps the veto.
     ['LET(d,IF(RAND()<0.5,A1,INDIRECT("A2")),SUM(d:A4))', 1],
     ['LET(d,IFERROR(1/(RAND()>0.5),INDIRECT("A2")),SUM(d:A4))', 1],
+    // Arithmetic outside the permitted shape: a left operand ending in `%`, or spaces around the operator.
+    ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+1%+INDIRECT("A1"))', 1],
+    ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4) + INDIRECT("A1"))', 1],
     // An INDIRECT read otherwise than by arithmetic: beside `:`, a space, `@` or a reader, or bound alone.
     ['LET(e,INDIRECT("A1"):A2,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(e))', 1],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(@INDIRECT("A1")))', 1],
@@ -109,7 +113,11 @@ describe("a formula outside the permit", () => {
   ];
 
   it("binds a chosen function unread, as before", () =>
-    SCRIPTS.forEach((script) => assert.deepEqual(answered('=LET(f,IF(RAND()<0.5,ABS,SIGN),1+INDIRECT("A1"))', script), { rows: [[2]], errors: [], draws: 0 })));
+    [
+      'LET(f,IF(RAND()<0.5,ABS,SIGN),1+INDIRECT("A1"))',
+      'LET(f,ABS,z,IF(RAND()<0.5,f,A1),1+INDIRECT("A1"))',
+      'LET(f,LAMBDA(x,x),z,IF(RAND()<0.5,f,A1),1+INDIRECT("A1"))',
+    ].forEach((formula) => SCRIPTS.forEach((script) => assert.deepEqual(answered(`=${formula}`, script), { rows: [[2]], errors: [], draws: 0 }, formula))));
 
   it("binds the choice's value as before", () =>
     OUTSIDE.forEach(([formula, draws]) => SCRIPTS.forEach((script) => assert.deepEqual(answered(`=${formula}`, script), valueErrorAfter(draws), formula))));

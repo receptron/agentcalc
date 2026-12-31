@@ -3,13 +3,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { letHoldsBesideLiteralIndirects, withLiteralIndirectsWritten, type PermitReader } from "../../src/engine/literalIndirectPermit.ts";
-import { functionRegistry, isFunctionValueName } from "../../src/engine/registry.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 // The engine registers the built-in functions the registry answers for.
 import "../../src/engine/index.ts";
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 /** A reader by which every reading may hold decisions. */
-const HOLDING: PermitReader = { mayHold: () => true, isBuiltIn, namesFunction: isFunctionValueName };
+const HOLDING: PermitReader = { mayHold: () => true, isBuiltIn };
 
 /** Whether a formula as written (no name or table) permits, every reading of it allowed to hold decisions. */
 const permits = (formula: string): boolean => letHoldsBesideLiteralIndirects({ source: formula, resolved: formula, written: formula }, HOLDING);
@@ -70,6 +70,10 @@ describe("withLiteralIndirectsWritten", () => {
       '1+INDIRECT("A1")#',
       '1=INDIRECT("A1")',
       '1+INDIRECT("A1")^2',
+      '{1,2}+INDIRECT("A1")+0',
+      '1%+INDIRECT("A1")+0',
+      '(1) +INDIRECT("A1")+0',
+      '(1)+ INDIRECT("A1")+0',
     ].forEach((formula) => assert.equal(withLiteralIndirectsWritten(formula), null, formula)));
 });
 
@@ -80,6 +84,7 @@ describe("letHoldsBesideLiteralIndirects", () => {
       '(LET(e,0+INDIRECT("A1:A2"),SUM(e)))',
       'LET(e,1*INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),f,LET(g,A1,g),SUM(d:A4)+e+f)',
       'LET(d,IFS(RAND()<0.5,A1,TRUE,A2),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,if(RAND()<0.5,$A$2,LOG10),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+LEN("\\"))',
     ].forEach((formula) => assert.equal(permits(formula), true, formula)));
 
@@ -99,6 +104,19 @@ describe("letHoldsBesideLiteralIndirects", () => {
       'LET(z,LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)),SUM(z)+INDIRECT("A1"))',
       'LET(f,LAMBDA(x,x+RAND()),d,A1,SUM(d:A4)+f(1)+INDIRECT("A1"))',
       'LET(f,IF(RAND()<0.5,ABS,SIGN),1+INDIRECT("A1"))',
+      'LET(f,ABS,z,IF(RAND()<0.5,f,A1),1+INDIRECT("A1"))',
+      'LET(f,LAMBDA(x,x),z,IF(RAND()<0.5,f,A1),1+INDIRECT("A1"))',
+      'LET(g,A1,d,IF(RAND()<0.5,g,A2),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,S!A1,A2),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A:A,A2),SUM(d)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+f(1))',
+      'LET(e,0+INDIRECT("A1"),RAND()+e)',
+      'LET(e,0+INDIRECT("A1"),RAND()+A1)',
+      'LET(f,LAMBDA(x,x),d,IF(RAND()<0.5,A2,f(A3)),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A1,0+INDIRECT("A2")),SUM(d:A4))',
+      'LET(f,LAMBDA(x,x+RAND()),1+INDIRECT("A1"))',
+      'LET(f,LAMBDA(RAND()),1+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,LET(g,A1,g),A2),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IFERROR(1/(RAND()>0.5),CHOOSE(1,SUM,A2)),SUM(d:A4)+INDIRECT("A1"))',
     ].forEach((formula) => assert.equal(permits(formula), false, formula)));
 

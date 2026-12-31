@@ -6,7 +6,7 @@
  */
 
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
-import { isOnExcelGrid } from "./excelGrid";
+import { isGridCellWord, isOnExcelGrid } from "./excelGrid";
 import { wholeCall } from "./heldDecisions";
 import { internalLiterals } from "./stringLiterals";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
@@ -87,21 +87,20 @@ export interface PermitReader {
   /** Whether a cell may hold decisions, given its formula in Excel's form and as its answer reads it. */
   readonly mayHold: (excelForm: string, written: string) => boolean;
   readonly isBuiltIn: (name: string) => boolean;
-  /** Whether `name` names a function that may be handed on as a value (`ABS`). */
-  readonly namesFunction: (name: string) => boolean;
 }
 
-// A nested LET or LAMBDA reads its own bindings and body under the veto the formula keeps.
-const BINDING_CALL = /^(?:LET|LAMBDA)$/i;
+// A LAMBDA reads its body under the veto the formula keeps; a nested LET is refused already by the name it binds.
+const BINDING_CALL = /^LAMBDA$/i;
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 
-/** Whether the word at `at` among `tokens` (in the evaluator's form) may stand in a drawing value: no LET, LAMBDA or
- *  INDIRECT, and no function named as a value, whose choice LET binds unread (`drawnChoiceBinding` keeps the veto). */
-function standsInDrawingValue(tokens: readonly FormulaToken[], at: number, namesFunction: (name: string) => boolean): boolean {
+/** Whether the word at `at` among `tokens` (in the evaluator's form) may stand in a drawing value: a call of a built-in
+ *  other than LAMBDA or INDIRECT, or else a cell on the grid or a logical. Any other word may name a function, or a
+ *  LET name standing for one, whose choice LET binds unread (`drawnChoiceBinding` keeps the veto). */
+function standsInDrawingValue(tokens: readonly FormulaToken[], at: number, isBuiltIn: (name: string) => boolean): boolean {
   const token = tokens[at];
   if (token?.kind !== "word") return true;
-  if (BINDING_CALL.test(token.text) || foldsToIndirect(token)) return false;
-  return isOther(tokens[at + 1], "(") || LOGICAL.test(token.text) || !namesFunction(token.text);
+  if (!isOther(tokens[at + 1], "(")) return isGridCellWord(token.text) || LOGICAL.test(token.text);
+  return isBuiltIn(token.text) && !BINDING_CALL.test(token.text) && !foldsToIndirect(token);
 }
 
 /** Whether the LET `evaluatorForm` is (in the evaluator's form) draws in at most one bound value, whose every word
@@ -115,7 +114,7 @@ function drawsInOneBinding(evaluatorForm: string, reader: PermitReader): boolean
   const [only] = drawing;
   if (only === undefined) return true;
   const tokens = evaluatorFormTokens(call.args[only] ?? "");
-  return drawing.length === 1 && only !== call.args.length - 1 && tokens.every((_, at) => standsInDrawingValue(tokens, at, reader.namesFunction));
+  return drawing.length === 1 && only !== call.args.length - 1 && tokens.every((_, at) => standsInDrawingValue(tokens, at, reader.isBuiltIn));
 }
 
 /** Whether a cell's LET bindings may hold drawn decisions: its formula writes no defined name or table and is one LET
