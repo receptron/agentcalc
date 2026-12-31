@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { isRowHiddenIn, rowHidingReader } from "../../src/engine/hiddenRows.ts";
+import { isRowHiddenIn, rowHidingReader, rowHidingRunEndReader } from "../../src/engine/hiddenRows.ts";
 import type { CellValue, RowSpan, SheetData } from "../../src/engine/types.ts";
 import { AGGREGATE_FUNCTIONS, AGGREGATE_OPTIONS, columnA, generatedValue, LONGEST } from "./hiddenRowColumns.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -62,6 +62,20 @@ describe("rowHidingReader", () => {
   it("takes the rows of the own sheet's namesake when the own sheet is given as its cells alone", () => {
     const bare = { name: "S", data: own.data };
     assert.deepEqual(["A1", "A2"].map(rowHidingReader(bare, [own, data], named)), ["shown", "filtered"]);
+  });
+});
+
+describe("rowHidingRunEndReader", () => {
+  const own = { ...sheetOf("S", [1, 2, 3], [{ first: 1, last: 4 }]), filteredRows: [{ first: 2, last: 2 }] };
+  const data = sheetOf("My Data", [1, 2, 3], [{ first: 3, last: 5 }]);
+  const runEnd = rowHidingRunEndReader(own, [own, data], named);
+
+  it("ends a run of rows where their hiding changes, a filtered row's at its filter span", () => {
+    assert.deepEqual(["A1", "B2", "A3", "A4", "A7"].map(runEnd), [0, 1, 2, 4, Infinity]);
+  });
+
+  it("reads another sheet's spans by its name, none on a sheet no one has, and no run from what is no cell", () => {
+    assert.deepEqual(["'my data'!A1", "'My Data'!A5", "Other!A2", "Name"].map(runEnd), [2, 5, Infinity, 0]);
   });
 });
 
