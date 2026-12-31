@@ -10,11 +10,13 @@ export interface Parameter {
 
 const OPTIONAL = /^\[\s*([^\]]*?)\s*\]$/;
 
+/** The name a parameter is written with, out of an optional one's brackets (`[x]` is `x`). */
+export const writtenParameterName = (written: string): string => OPTIONAL.exec(written.trim())?.[1] ?? written.trim();
+
 /** The parameter `written` declares (`x`, or `[x]` for an optional one), or null when its name is not valid. */
 export function parameterOf(written: string): Parameter | null {
-  const optionalName = OPTIONAL.exec(written.trim())?.[1];
-  const name = optionalName ?? written.trim();
-  return isValidName(name) ? { name, optional: optionalName !== undefined } : null;
+  const name = writtenParameterName(written);
+  return isValidName(name) ? { name, optional: OPTIONAL.test(written.trim()) } : null;
 }
 
 export const isValidParameter = (written: string): boolean => parameterOf(written) !== null;

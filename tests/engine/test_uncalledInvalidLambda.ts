@@ -1,0 +1,134 @@
+// A LAMBDA whose parameter is no valid name, never called (#1015). A choice LET binds to one, the name written nowhere
+// after, reads as the valid twin: the calculation's reference still passes. Left uncalled it is #CALC!, as Excel records
+// for a parameter written as a cell, optional or not; a parameter that is no name at all stays #NAME?.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { CellValue } from "../../src/engine/types.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { letWrittenInPlace } from "../../src/engine/unionCalls.ts";
+import { answer } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+
+const [CALC, NAME] = ["#CALC!", "#NAME?"];
+// The first draw below one half, the second past it.
+const SCRIPT = [0.3, 0.8, 0.6];
+// Each invalid LAMBDA beside a valid twin that differs only in its parameters' names.
+const INVALID_AND_TWIN: readonly (readonly [string, string])[] = [
+  ["LAMBDA(rc,1)", "LAMBDA(zz,1)"],
+  ["LAMBDA([rc],1)", "LAMBDA([zz],1)"],
+  ["LAMBDA([I1],1)", "LAMBDA([zi],1)"],
+  ["LAMBDA(x,[rc],x)", "LAMBDA(x,[zz],x)"],
+  ["LAMBDA(rc,A1)", "LAMBDA(zz,A1)"],
+  ["LAMBDA(rc,(A1,B1))", "LAMBDA(zz,(A1,B1))"],
+  ["LAMBDA(rc,Missing!A1)", "LAMBDA(zz,Missing!A1)"],
+  ["LAMBDA(rc,RAND())", "LAMBDA(zz,RAND())"],
+  ["LAMBDA(Missing!A1,1)", "LAMBDA(zm,1)"],
+  ["LAMBDA((A1,B1),1)", "LAMBDA(zu,1)"],
+  ["LAMBDA(TRUE,1)", "LAMBDA(zt,1)"],
+  ["LAMBDA([TRUE],1)", "LAMBDA([zt],1)"],
+];
+// Choices decided without a draw: under a drawn decision a valid twin with an optional parameter, or a body naming a
+// missing sheet, already reads otherwise than the invalid LAMBDA does, whether or not the name is written in.
+const CHOICES = (lambda: string): string[] => [
+  `IF(TRUE,${lambda},1)`,
+  `IF(FALSE,1,${lambda})`,
+  `IF(FALSE,${lambda},1)`,
+  `CHOOSE(1,${lambda},A1)`,
+  `LET(g,1,${lambda})`,
+  `IFS(TRUE,${lambda})`,
+];
+// LETs binding the choice to f, with f written nowhere after it a LAMBDA bound to f would be written into.
+const UNUSED_LETS = (choice: string): string[] => [
+  `LET(f,${choice},A11)`,
+  `LET(f,${choice},A1:A11)`,
+  `LET(f,${choice},(A1,B1))`,
+  `LET(f,${choice},LET(h,A11,h))`,
+  `LET(d,RAND(),f,${choice},A11)`,
+  `LET(f,${choice},g,A11,g)`,
+  `LET(g,LAMBDA(x,f),f,${choice},A11)`,
+  `LET(f,${choice},LET(f,2,A11))`,
+];
+const READERS = (written: string): string[] => [
+  `=${written}`,
+  `=COUNT(${written})`,
+  `=ISREF(${written})`,
+  `=ROWS(${written})`,
+  `=IFERROR(SUM(${written}),RAND())`,
+  `=IF(FALSE,LAMBDA(rc,1),COUNT)(${written})`,
+  `=AGGREGATE(9,6,RAND(),${written})`,
+];
+
+const shown = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? value.code : value);
+
+/** What `formula` answers on the passed-reference sheet while RAND answers SCRIPT, and how many draws it took. */
+const drawn = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws(SCRIPT, () => shown(answer(formula)));
+
+// Answers and draws recorded from origin/main: the name used after its binding, so nothing can be written in its place.
+const USED_AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
+  ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),f))", 0, 0],
+  ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),f(3)))", 0, 0],
+  ["=ISREF(LET(f,IF(TRUE,LAMBDA(rc,1),1),IF(TRUE,A11,f)))", false, 0],
+  ["=ISREF(LET(f,IF(TRUE,LAMBDA(rc,1),1),f,A11,f))", false, 0],
+  ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),g,f,A11))", 1, 0],
+];
+
+describe("a choice LET binds to a LAMBDA with an invalid parameter, never used", () => {
+  it("answers the issue's formulas as its valid twin does", () => {
+    assert.deepEqual(drawn("=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),A11))"), { answer: 0, draws: 0 });
+    assert.deepEqual(drawn("=ISREF(LET(f,IF(TRUE,LAMBDA(rc,1),1),A11))"), { answer: true, draws: 0 });
+    assert.deepEqual(drawn("=IF(FALSE,LAMBDA(rc,1),COUNT)(LET(f,IF(TRUE,LAMBDA(rc,1),1),A11))"), { answer: 0, draws: 0 });
+    ["COUNT", "ISREF"].forEach((reader) => {
+      const formula = `=${reader}(LET(f,IF(RAND()<0.5,LAMBDA(rc,1),1),A11))`;
+      assert.deepEqual(drawn(formula), drawn(formula.replace("rc", "zz")), formula);
+    });
+  });
+
+  it("answers and draws as with the LAMBDA renamed valid", () => {
+    INVALID_AND_TWIN.forEach(([invalid, twin]) =>
+      CHOICES(invalid)
+        .flatMap(UNUSED_LETS)
+        .flatMap(READERS)
+        .forEach((formula) => assert.deepEqual(drawn(formula), drawn(formula.replaceAll(invalid, twin)), formula)),
+    );
+  });
+
+  it("reads as before where the name is written after its binding", () => {
+    USED_AS_BEFORE.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
+  });
+});
+
+describe("a LET written in place with a choice binding a LAMBDA with an invalid parameter", () => {
+  // Every condition TRUE, anything else 1: a name left unbound still evaluates, so only the rule refuses it.
+  const inPlace = (text: string): string | null =>
+    letWrittenInPlace(text, (written) => (/^\s*TRUE\s*$/i.test(written) ? true : 1), { mayAnswerTable: () => false });
+
+  it("writes the calculation in where the name is written nowhere after its binding", () => {
+    assert.equal(inPlace("LET(f,IF(TRUE,LAMBDA(rc,1),1),A11)"), "A11");
+    assert.equal(inPlace("LET(f,IF(TRUE,LAMBDA(zz,1),1),A11)"), "A11");
+    assert.equal(inPlace("LET(f,IF(TRUE,LAMBDA(rc,1),1),g,A11,g)"), "A11");
+  });
+
+  it("writes nothing where the name is written after its binding, in a value bound or the calculation", () => {
+    ["f", "f(3)", "SUM(f,1)", "g,f,A11", "g,ISERR(f),A11", "f,A11,f"].forEach((after) =>
+      assert.equal(inPlace(`LET(f,IF(TRUE,LAMBDA(rc,1),1),${after})`), null, after),
+    );
+    assert.equal(inPlace("LET(f,LAMBDA(rc,1),A11)"), null, "a LAMBDA bound directly is refused, as LET refuses it");
+  });
+});
+
+describe("an uncalled LAMBDA with an invalid parameter", () => {
+  it("is #CALC! for a parameter written as a cell, optional or not, however it is reached", () => {
+    ["rc", "[rc]", "I1", "[I1]", "ı1", "[ı1]", "x,[rc]"].forEach((params) =>
+      [`=LAMBDA(${params},1)`, `=ROWS(IF(TRUE,LAMBDA(${params},1),1))`, `=IF(TRUE,LAMBDA(${params},1),1)`, `=ROWS(LAMBDA(${params},1))`].forEach(
+        (formula) => assert.equal(drawn(formula).answer, CALC, formula),
+      ),
+    );
+  });
+
+  it("is #NAME? for a parameter that is no name, optional or not", () => {
+    ["TRUE", "[TRUE]", "1", "[1]", "(A1,B1)"].forEach((params) =>
+      [`=LAMBDA(${params},1)`, `=ROWS(IF(TRUE,LAMBDA(${params},1),1))`].forEach((formula) => assert.equal(drawn(formula).answer, NAME, formula)),
+    );
+  });
+});
