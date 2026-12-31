@@ -150,7 +150,8 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
-  if (placedSpacings(a) >= PLACED_SPACINGS) return integrate(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(far)) / Math.exp(logLift) + pastCeiling(breaks, far);
+  if (placedSpacings(a) >= PLACED_SPACINGS)
+    return integrate(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(far)) / Math.exp(logLift) + pastCeiling(breaks, far);
   // A shape whose sum overflowed has no spread to integrate across, as before or now.
   return spreadOf(a) > 0 ? asBefore(a, b, g, scale) : Number.NaN;
 }
