@@ -21,16 +21,17 @@ cell may not hold decisions otherwise:
 - the formula writes no defined name or table (its text with names written in is the text as written);
 - it is one LET call, brackets around it aside, its name touching its bracket (read with Excel's literals), so nothing
   outside the LET draws ahead of its bindings;
-- it draws in at most one bound value; its other values and its calculation draw nothing: they answer alike each time
-  they are read (`evaluatesAlike`) and hand no draw to a helper by name (`handedDrawStarts`, `REDUCE(…,RANDBETWEEN)`). The formula itself still holds INDIRECT, so the evaluator's pass over it keeps the veto and would
-  no longer hold a decision in the calculation or a second value ahead of the LET as the written form does;
-- the drawing value is a plain drawn choice (`plainDrawnChoice.ts`): one IF, IFS, CHOOSE, SWITCH, IFERROR or IFNA
-  spelled in ASCII, whose first argument is a plain expression (cells on Excel's grid such as `A2`, `$A$2`, `LOG10`,
-  numbers, text, errors, TRUE / FALSE, arithmetic and comparison operators, brackets, and calls of RAND, RANDBETWEEN
-  and NA only) or, for IFERROR and IFNA, such a choice; every other argument is a plain expression that draws
-  nothing. A draw anywhere else in it (a branch, a later IFS condition, a nested choice in the decider) runs later
-  under the veto the formula keeps, so in another order than the written form; any other word (a LET name, a
-  function named as a value, LAMBDA, INDIRECT, a sheet, a range, a whole row or column) is refused;
+- its name slots are plain names (ASCII letters, digits, `_`, `.`), none a cell;
+- every bound value but one at most, and its calculation, is a plain piece (`plainDrawnChoice.ts` `isPlainPiece`):
+  cells on Excel's grid, the LET's own names, logicals, numbers, text, errors, operators including `:`, and calls of
+  SUM, ROWS, COUNT, COUNTBLANK, ISBLANK, ISREF, TRANSPOSE and the literal INDIRECT only. A plain piece draws nothing
+  and reaches no reader of the veto the formula keeps: any other function may draw later or read that veto
+  (`statistical.ts`, `chosenArgument.ts`, `decisionsHeld.ts`), and so answer otherwise than the written form;
+- the one other value is a plain drawn choice (`isPlainDrawnChoice`): one IF, IFS, CHOOSE, SWITCH, IFERROR or IFNA
+  spelled in ASCII, whose first argument is a plain expression (cells, numbers, text, errors, TRUE / FALSE,
+  operators, brackets, and calls of RAND, RANDBETWEEN and NA only) or, for IFERROR and IFNA, such a choice; every
+  other argument is a plain expression that draws nothing. A draw anywhere else in it runs later under the veto, so
+  in another order than the written form;
 - every word folding to INDIRECT in it is `INDIRECT("ref")` spelled in ASCII, its name touching its bracket, with one
   text literal naming one cell in A1 style on Excel's grid, with no sheet. A range is refused: `INDIRECT("A1:A1")`
   reads otherwise than `A1:A1` in COUNTIF;
@@ -39,9 +40,6 @@ cell may not hold decisions otherwise:
   end: there the call and the reference it names read alike. This is a deliberately small shape: spaces around the
   operator, a left operand ending in `}` or `%`, and every other placement (beside `:`, a space or `@`, inside a call
   such as SUM or ISREF, bound alone) read as on main;
-- it writes no LAMBDA and no RAND, RANDBETWEEN or RANDARRAY other than called directly: a drawing function handed on
-  by name, through a LET name or a LAMBDA parameter (`LET(f,RANDBETWEEN,…REDUCE(…,f))`, `LET(NA,RAND,…NA()…)`),
-  draws where no text calls it, so "draws nothing" cannot be read from the text;
 - its brackets nest no deeper than the evaluator reads (`MAX_BRACKET_DEPTH`), checked after the linear INDIRECT
   rewrite and before the LET is walked, so a cell the permit refuses costs no walk of nested catchers;
 - with each such call written as its reference, the cell may hold decisions (`cellMayHoldDecisions`).
@@ -61,14 +59,16 @@ the drawing value was narrowed to cells, logicals and built-in calls. Round 4 fo
 drawing value, a one-cell range named in text and lookalike spellings of built-ins; the drawing value was narrowed to
 the fixed grammar above and the literal to one cell. Round 5 found a draw handed to a helper by name passing as
 drawing nothing, and the walk of nested catchers running before the depth veto; both were closed. Round 6
-found drawing functions passed by name through aliases; the formula now writes no LAMBDA and calls every draw.
+found drawing functions passed by name through aliases; the formula now writes no LAMBDA and calls every draw. Round 7
+found other readers of the veto (SORT's error order) and samplers handed on inside the calculation; the whole LET was
+closed to the grammar above, which subsumes the round 5 and round 6 checks.
 
 ## Left open (part of #990)
 
 - A LET that is not the whole formula (`=LET(d,…,SUM(d:A4))+INDIRECT("A1")`): main draws such a LET ahead of a
   drawn choice written before it, so a bound reference there would answer in another order than the written form.
-- A LET drawing in its calculation or in more than one bound value, and a drawing value outside the plain drawn
-  choice grammar.
+- A LET outside the closed grammar: a calculation or value calling any other function (SORT, IFNA, LEN, REDUCE, a
+  nested LET or LAMBDA), a sheet, an array constant, a draw outside the one drawn choice.
 - A literal INDIRECT of a range, or anywhere but the arithmetic shape above (`SUM(INDIRECT("A1"))`,
   `INDIRECT("A1"):A4`, `ISREF(INDIRECT("A1"))`, `SUM(d:A4) + INDIRECT("A1")`, `1%+INDIRECT("A1")`).
 - Any other INDIRECT (computed text, a cell, a sheet, `A1` style flag, a spaced name, a non-ASCII spelling) and a
@@ -85,7 +85,7 @@ found drawing functions passed by name through aliases; the formula now writes n
 - `tests/engine/test_letBindingBesideIndirect.ts`: the issue's rows, the forms against their written-in-place form,
   formulas outside the permit pinned to main's answer, and a seeded generated check.
 - `tests/engine/test_literalIndirectPermit.ts`: the permit in both directions. Dropping the LET-only scope, either LET
-  gate, the whole-LET, one-drawing-value or calculation condition, any condition of the plain drawn choice grammar,
-  the arithmetic placement, handed-draw, called-draw, LAMBDA, depth (including its order before the walk), ASCII, name, one-cell literal or veto re-check condition, or the cell
+  gate, the whole-LET, name, one-drawing-value or calculation condition, any condition of the plain piece or plain
+  drawn choice grammar, the arithmetic placement, depth (including its order before the walk), ASCII, name, one-cell literal or veto re-check condition, or the cell
   scope's restore,
   each turns a test red on its own.

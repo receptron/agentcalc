@@ -75,7 +75,7 @@ describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
       'LET(d,IF(RAND()<0.5,A1,A2),d:A4-INDIRECT("A4"))',
       'LET(d,IF(RAND()<0.5,(A1,A2),A3),SUM(d)+INDIRECT("A1"))',
       'LET(e,1*INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),f,A1,SUM(d:A4)+e+f)',
-      'LET(d,IF(RAND()<0.5,A2,A1),SUM(d:A4)+INDIRECT("A1")+LEN("\\"))',
+      'LET(d,IF(RAND()<0.5,A2,A1),SUM(d:A4)+INDIRECT("A1")+("\\"="x"))',
     ].forEach((formula) => answersAs(`=${formula}`, `=${writtenInPlace(formula)}`)));
 });
 
@@ -108,6 +108,9 @@ describe("a formula outside the permit", () => {
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LET(g,IF(REDUCE(1,{100},RANDBETWEEN)<50,A1,A2),SUM(g:A4))+INDIRECT("A1"))', 4],
     ['LET(f,RANDBETWEEN,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LET(g,IF(REDUCE(1,{100},f)<50,A1,A2),SUM(g:A4))+INDIRECT("A1"))', 4],
     ['LET(NA,RAND,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+SUM(NA(),IF(NA()<0.5,A1,A2))+INDIRECT("A1"))', 1],
+    // A calculation calling a function outside the plain pieces: a reader of the veto, a sampler handed on.
+    ['LET(d,IF(RAND()<0.5,A2,A4),SUM(d:A4)+IFNA(SUM(NA(),SORT(S!A1/0)),0)+INDIRECT("A1"))', 1],
+    ['LET(d,IF(RAND()<1,A2,A4),SUM(d:A4)+REDUCE(1,{1},SAMPLE)+INDIRECT("A1"))', 1],
     // A one-cell range named in text, and a draw the choice defers.
     ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+COUNTIF(0+INDIRECT("A1:A1"),1))', 1],
     ['LET(d,IF(IF(TRUE,IFERROR(SUM(RAND(),IF(RAND()<0.5,A1,A2)),A3),1)>2,A1,A2),SUM(d:A4)+INDIRECT("A1"))', 2],
@@ -165,7 +168,7 @@ const SHAPES: readonly ((binding: string, body: string, indirect: string) => str
   (binding, body, indirect) => `LET(d,${binding},${body}+${indirect})`,
   (binding, body, indirect) => `LET(e,${indirect},d,${binding},${body}+e)`,
   (binding, body, indirect) => `LET(d,${binding},${body}-${indirect})`,
-  (binding, body, indirect) => `LET(d,${binding},e,${indirect},f,LET(g,A1,g),${body}+e+f)`,
+  (binding, body, indirect) => `LET(d,${binding},e,${indirect},f,A1,${body}+e+f)`,
   (binding, body, indirect) => `(LET(d,${binding},${body}*${indirect}))`,
 ];
 const GENERATED_BASE_SEED = 990;

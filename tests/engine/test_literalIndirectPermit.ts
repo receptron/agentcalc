@@ -23,31 +23,30 @@ const permits = (formula: string): boolean => letHoldsBesideLiteralIndirects({ s
 const NO_LITERAL_CALL = [
   "SUM(A1)",
   '"INDIRECT(""A1"")"',
-  '1+INDIRECT("A1")+INDIRECT(B1)',
-  '1+INDIRECT("A"&1)',
-  '1+INDIRECT("A1",TRUE)',
-  '1+INDIRECT ("A1")',
-  '1+INDIRECT( "A1")',
-  '1+INDIRECT("A1" )',
-  '1+INDIRECT("Sheet2!A1")',
-  "1+INDIRECT(\"'S'!A1\")",
-  '1+INDIRECT("XFE1")',
-  '1+INDIRECT("A0")',
-  '1+INDIRECT("A1:B")',
-  '1+INDIRECT("A1:A1")',
-  '1+INDIRECT("$A$1:a1")',
-  '1+INDIRECT("A1:A2")',
-  '1+INDIRECT("A$")',
-  '1+INDIRECT("A:A")',
-  '1+INDIRECT("1:1")',
-  '1+INDIRECT("R1C1")',
-  '1+INDIRECT("name")',
-  '1+INDIRECT("")',
+  '1+INDIRECT("A1")+INDIRECT(B1)+0',
+  '1+INDIRECT("A"&1)+0',
+  '1+INDIRECT("A1",TRUE)+0',
+  '1+INDIRECT ("A1")+0',
+  '1+INDIRECT( "A1")+0',
+  '1+INDIRECT("A1" )+0',
+  '1+INDIRECT("Sheet2!A1")+0',
+  "1+INDIRECT(\"'S'!A1\")+0",
+  '1+INDIRECT("XFE1")+0',
+  '1+INDIRECT("A0")+0',
+  '1+INDIRECT("A1:B")+0',
+  '1+INDIRECT("A1:A1")+0',
+  '1+INDIRECT("$A$1:a1")+0',
+  '1+INDIRECT("A1:A2")+0',
+  '1+INDIRECT("A$")+0',
+  '1+INDIRECT("A:A")+0',
+  '1+INDIRECT("1:1")+0',
+  '1+INDIRECT("R1C1")+0',
+  '1+INDIRECT("name")+0',
+  '1+INDIRECT("")+0',
   "MAP(A1,INDIRECT)",
-  '1+ıNDIRECT("A1")',
   '1+ıNDIRECT("A1")+0',
-  '1+INDIRECT("A1")+ıNDIRECT("A1")',
-  '1+INDIRECT("A1"',
+  '1+INDIRECT("A1")+ıNDIRECT("A1")+0',
+  '1+INDIRECT("A1"+0',
 ];
 
 /** Literal INDIRECT calls read otherwise than as the right operand of binary arithmetic. */
@@ -129,6 +128,18 @@ const DRAWING_ELSEWHERE = [
   'LET(d,IF(RAND()<0.5,A2,A3),e,randarray,SUM(d:A4)+INDIRECT("A1"))',
   'LET(d,IFERROR(1/(RAND()>0.5),A2:A3),SUM(d:A4)+INDIRECT("A1"))',
   'LET(d,IF(RAND()<0.5,LET(g,A1,g),A2),SUM(d:A4)+INDIRECT("A1"))',
+  'LET(e,1*INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),f,LET(g,A1,g),SUM(d:A4)+e+f)',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+IFNA(SUM(NA(),SORT(S!A1/0)),0)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<1,A2,A4),SUM(d:A4)+REDUCE(1,{1},SAMPLE)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<1,A2,A4),SUM(d:A4)+REDUCE(1,{1},LHS)+INDIRECT("A1"))',
+  'LET(IF(RAND()<0.5,A1,A2),1,1+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LEN("x")+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+S!A1)',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+z)',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+RAND())',
+  'LET(d,IF(RAND()<0.5,A2,A3),e,{1,2},SUM(d:A4)+INDIRECT("A1"))',
+  'LET(A1,IF(RAND()<0.5,A2,A3),SUM(A1:A4)+INDIRECT("A1"))',
+  'LET(d e,IF(RAND()<0.5,A2,A3),SUM(A2:A4)+INDIRECT("A1"))',
   'LET(d,IFERROR(1/(RAND()>0.5),CHOOSE(1,SUM,A2)),SUM(d:A4)+INDIRECT("A1"))',
 ];
 
@@ -153,12 +164,12 @@ describe("letHoldsBesideLiteralIndirects", () => {
     [
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1"))',
       '(LET(e,0+INDIRECT("A1"),SUM(e)))',
-      'LET(e,1*INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),f,LET(g,A1,g),SUM(d:A4)+e+f)',
+      'LET(e,1*INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),f,A1,SUM(d:A4)+e+f)',
       'LET(d,IFS(RAND()<0.5,A1,TRUE,A2),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,if(RAND()<0.5,$A$2,LOG10),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A2),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IFNA(IFERROR(IF(RAND()<0.5,NA(),A1),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
-      'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+LEN("\\"))',
+      'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+("\\"="x"))',
     ].forEach((formula) => assert.equal(permits(formula), true, formula)));
 
   it("refuses a formula that is no LET whole", () =>
@@ -182,11 +193,13 @@ describe("letHoldsBesideLiteralIndirects", () => {
   it("refuses a formula with no INDIRECT, or one not literal", () =>
     ["LET(d,A1,d)", 'LET(d,A1,d+INDIRECT("A"&1))', "LET(d,A1,d+INDIRECT(B1))"].forEach((formula) => assert.equal(permits(formula), false, formula)));
 
-  it("refuses a formula writing a defined name or table", () =>
-    assert.equal(
-      letHoldsBesideLiteralIndirects({ source: "LET(d,A1,d+r)", resolved: 'LET(d,A1,d+INDIRECT("A1"))', written: 'LET(d,A1,d+INDIRECT("A1"))' }, HOLDING),
-      false,
-    ));
+  it("refuses a formula writing a defined name or table", () => {
+    const source = 'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+r)';
+    const resolved = 'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+A1)';
+    assert.equal(letHoldsBesideLiteralIndirects({ source: resolved, resolved, written: resolved }, HOLDING), true);
+    assert.equal(letHoldsBesideLiteralIndirects({ source: resolved.replace("+A1)", "+B2)"), resolved, written: resolved }, HOLDING), false);
+    assert.equal(letHoldsBesideLiteralIndirects({ source, resolved, written: resolved }, HOLDING), false);
+  });
 
   it("refuses where the written forms may not hold decisions, and hands both forms on", () => {
     const seen: string[][] = [];
