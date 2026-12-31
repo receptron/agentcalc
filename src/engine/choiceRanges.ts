@@ -17,6 +17,7 @@ import {
   holdsHeldReferenceCall,
   indexCallReference,
   joinedAtRangeOperator,
+  ownFormula,
   readsReferenceCallsAhead,
   referenceCallAnswer,
 } from "./referenceCalls";
@@ -35,6 +36,7 @@ import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
+import { passesErrorsAround } from "./errorPassingPermit";
 import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredReferences";
 import { reachesOwnCell } from "./ownCellReach";
 import { namesMissingSheet } from "./rangeArguments";
@@ -60,6 +62,8 @@ import {
 import type { CellArea } from "./cellArea";
 import { answersValueByGrammar } from "./valueGrammar";
 import { rangeOrCellArea } from "./formulaRefs";
+import { withEndIntersectionsWritten } from "./endIntersections";
+import { indexToColumn } from "./parser";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -112,6 +116,8 @@ interface ReadAhead {
   /** Whether a LET's names may be written in place: only where the call ends a range beside one cell in the cell's own
    *  formula, nothing glued to it (no intersection, union or chain), with only plain readers around it (writtenLetEnd.ts). */
   lets: boolean;
+  /** Whether a reference holding an error may be passed (errorPassingPermit.ts). */
+  errors: boolean;
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
@@ -218,7 +224,7 @@ function drawsAValue(call: string): boolean {
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
  *  INDIRECT it chooses where the call may be read ahead and draws nothing, and an argument answering anew where it may
  *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
-function readAhead(text: string, blanked: string, at: CallAt, close: number): Omit<ReadAhead, "lets"> {
+function readAhead(text: string, blanked: string, at: CallAt, close: number): Omit<ReadAhead, "lets" | "errors"> {
   const { start, opening, inChain } = at;
   const permitted = at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain);
   const anew = permitted && !/\s\($/.test(opening);
@@ -259,7 +265,7 @@ function rewrittenAt(text: string, at: CallAt, isBracketed: () => boolean, conte
       ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
       : null;
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
-  const ahead = { ...readAhead(text, blanked, at, close), lets };
+  const ahead = { ...readAhead(text, blanked, at, close), lets, errors: passesErrorsAround(around, ownFormula(context)) };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   if (cell === null) return null;
   const joined = joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
@@ -355,5 +361,16 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext):
       resolvedAt(text, { start: match.index ?? 0, opening: match[0], inChain, written: cellFormula ?? undefined }, isBracketed, context, cellFormula),
     ahead,
   );
-  return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
+  if (resolved === formula) return formula;
+  return withEndIntersectionsWritten(withSheetNamedOnceInEvaluatorForm(resolved), writtenCellFormula(context), context.currentSheet, (name) =>
+    functionRegistry.hasFunction(name),
+  );
+}
+
+/** The cell's formula as written in the sheet, read only while a cell's own formula is evaluated: the text handed to the
+ *  evaluator has its whole columns and rows already bounded to the data, which an intersection must not see. */
+function writtenCellFormula(context: EvaluatorContext): string | undefined {
+  const { rootFormula, currentCell, cellFormula } = context;
+  if (rootFormula === undefined || currentCell === undefined) return undefined;
+  return cellFormula?.(`${indexToColumn(currentCell.col)}${currentCell.row + 1}`) ?? undefined;
 }
