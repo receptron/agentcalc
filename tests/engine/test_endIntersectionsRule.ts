@@ -104,6 +104,11 @@ describe("mayWriteEndIntersections over malformed words", () => {
       "ROWS(A1:B2 IF(TRUE,A2,LET(1foo,1,1foo)):A5)",
       "ROWS(A1:B2 IF(TRUE,A2,LET(A$$2,1,A$$2)):A5)",
       "ROWS(A1:B2 IF(TRUE,A2,LET(R1C1,1,R1C1)):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,LET(A1,1,A1)):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,LET($A$1,1,$A$1)):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,LET(TRUE,1,TRUE)):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,LET(123,1,123)):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,LET(RC1,1,RC1)):A5)",
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });
 });

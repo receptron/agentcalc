@@ -137,6 +137,9 @@ describe("a range end beside an intersection, beside an operand or word the rule
       ["=ROWS(A1:B2 IF(TRUE,A2,LET(1foo,1,1foo)):A5)", 4],
       ["=ROWS(A1:B2 IF(TRUE,A2,LET(A$$2,1,A$$2)):A5)", 4],
       ["=ROWS(A1:B2 IF(TRUE,A2,LET(R1C1,1,R1C1)):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,LET(A1,1,A1)):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,LET(TRUE,1,TRUE)):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,LET(123,1,123)):A5)", 4],
     ];
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
   });

@@ -71,9 +71,11 @@ function letBindings(body: string, open: number): { bindings: Binding[]; close: 
 
 type ReadsBound = (name: string, at: number) => boolean;
 
-/** Whether the name at `at` of `body` is one a LET binds there: where it is bound, or read after its value inside the LET. */
-function boundNameReader(body: string): ReadsBound {
+/** Whether the name at `at` of `body` is one a LET binds there: where it is bound, or read after its value inside the LET;
+ *  null where a LET binds a name LET itself refuses (a cell, a logical, a number). */
+function boundNameReader(body: string): ReadsBound | null {
   const scopes = [...body.matchAll(LET_OPENING)].map((match) => letBindings(body, match.index + match[0].length - 1));
+  if (!scopes.every(({ bindings }) => bindings.every(({ name }) => isValidName(name)))) return null;
   return (name, at) =>
     scopes.some(({ bindings, close }) =>
       bindings.some((binding) => binding.name === name && (binding.at === at || (binding.visibleFrom <= at && at <= close))),
@@ -100,7 +102,7 @@ function isGridCell(word: string): boolean {
 }
 
 /** Whether the word (a run of letters, digits and `$`) written at `at` of `body` is permitted: a permitted call touching
- *  its bracket, a written number, an A1-style cell, a logical, or a valid name a LET binds there that is no function's; before
+ *  its bracket, a written number, an A1-style cell, a logical, or a name a LET binds there that is no function's; before
  *  a spaced bracket only a cell no function is named as; anything else (`1foo`, `$IF(`, `TRUE ()`, `LOG10 (`) refuses. */
 function isPermittedWord(body: string, word: string, at: number, readsBound: ReadsBound, isFunctionName: IsFunctionName): boolean {
   const name = word.toUpperCase();
@@ -109,7 +111,7 @@ function isPermittedWord(body: string, word: string, at: number, readsBound: Rea
   const isCell = isGridCell(word) && !isFunctionName(name);
   if (OPENS_SPACED.test(after)) return isCell;
   if (NUMBER.test(word) || isCell || isLogicalName(name)) return true;
-  return !isFunctionName(name) && isValidName(word) && readsBound(name, at);
+  return !isFunctionName(name) && readsBound(name, at);
 }
 
 /** Whether the cell formula `written`, as written in the sheet, permits writing the intersections its range ends make,
@@ -118,6 +120,7 @@ export function mayWriteEndIntersections(written: string, isFunctionName: IsFunc
   const body = written.replace(FORMULA_MARK, "");
   if (!PERMITTED_CHARACTERS.test(body) || WHOLE_LINES.test(body) || groupsBesideRange(body) || !choosesByNumbers(body)) return false;
   const readsBound = boundNameReader(body);
+  if (readsBound === null) return false;
   return [...body.matchAll(WORD)].every((match) => isPermittedWord(body, match[0], match.index, readsBound, isFunctionName));
 }
 

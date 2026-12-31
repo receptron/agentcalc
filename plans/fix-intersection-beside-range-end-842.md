@@ -29,7 +29,7 @@ and rows are bounded to the data and before unions or `SINGLE` are rewritten), p
   date reads the year once, as it does written in place); any other function's name, alone
   or before a spaced bracket (`IF (TRUE,A2)`, which `choiceRanges.ts` also resolves), refuses;
 - every other word (a run of letters, digits and `$`) is a written number, an A1-style cell (its `$` anchors only where
-  a cell takes them), a logical, or a valid name (as `LET` itself checks) a `LET` binds, written where it is bound or read after its value inside that
+  a cell takes them), a logical, or a name a `LET` binds (every name each `LET` binds valid, as `LET` itself checks), written where it is bound or read after its value inside that
   `LET`; before a spaced bracket only a cell no function is named as (so `1foo`, `$CHOOSE(`, `TRUE ()`, `LOG10 (`, a
   name read before its binding or outside its `LET`, and an R1C1 cell refuse);
 - it holds no whole row or column, checked on the written text whatever its letters may name (the evaluator sees those
