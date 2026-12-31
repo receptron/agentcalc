@@ -151,12 +151,14 @@ const GRID_LINE = new RegExp(
   "gu",
 );
 
-/** `text`, holding no literal, with each reference written out to the whole grid bounded by `bound` as the whole column
- *  or row it spans (`B1:B1048576` as `B:B`): past a sheet's data every cell is blank, so it reads alike, and each such
- *  reference is bounded alone, so the same one is bounded alike in every text. */
-export function gridLinesBounded(text: string, bound: (whole: string) => string): string {
+/** `text`, holding no literal, with each occurrence of `reference` written out to the whole grid bounded by `bound` as
+ *  the whole column or row it spans (`B1:B1048576` as `B:B`): past a sheet's data every cell is blank, so it reads alike,
+ *  and each is bounded alone, so the same one is bounded alike in every text. */
+export function gridLinesBounded(text: string, reference: string, bound: (whole: string) => string): string {
+  const wanted = reference.trim().toUpperCase();
   return text.replace(GRID_LINE, (...match: (string | undefined)[]) => {
     const [written = "", prefix = "", , , firstColumn, lastColumn, firstRow, lastRow] = match;
+    if (written.toUpperCase() !== wanted) return written;
     const byColumns = firstColumn !== undefined && lastColumn !== undefined;
     const ends: [string, string] = byColumns ? [firstColumn, lastColumn] : [firstRow ?? "", lastRow ?? ""];
     if (!lineLaysOut(spanOf(ends, byColumns ? columnToIndex : Number), byColumns)) return written;

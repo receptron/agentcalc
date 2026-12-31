@@ -15,6 +15,8 @@ import { pick, seededRandom } from "./seededRandom.ts";
 
 const baseSeed = Number(process.env["PASSED_WHOLE_LINE_SEED"] ?? Date.now() % 1_000_000);
 const SAMPLES = 40;
+// Excel holds no formula longer than this many characters.
+const EXCEL_FORMULA_LENGTH = 8192;
 
 // A1 = 1, A2 = `=NA()`, B1:B3 = 1, 3, 5 and C2 = 2, the sheet #987 was observed on with an error to catch; Data is a second sheet.
 const SHEET = [
@@ -112,9 +114,14 @@ describe(`a whole line passed beside a range operator (seed ${baseSeed})`, () =>
     );
   });
 
-  it("passes every whole line a formula passes", () => {
-    const formulas = ["=ROWS(LET(x,B:B,x):B3)+ROWS(IFNA(A2,C:C):B3)", "=ROWS(LET(x,B:B,x):LET(y,C:C,y))", "=COLUMNS(LET(x,1:1,x):LET(y,3:3,y))"];
-    assert.deepEqual(answers(formulas), [2 * 1048576, 1048576, 16384]);
+  it("passes every whole line a formula passes, beside a whole line read for its size", () => {
+    const formulas = [
+      "=ROWS(LET(x,B:B,x):B3)+ROWS(IFNA(A2,C:C):B3)",
+      "=ROWS(LET(x,B:B,x):LET(y,C:C,y))",
+      "=COLUMNS(LET(x,1:1,x):LET(y,3:3,y))",
+      "=COLUMNS(LET(x,1:1,x):B1)+ROWS(B:B)",
+    ];
+    assert.deepEqual(answers(formulas), [2 * 1048576, 1048576, 16384, 16384 + 1048576]);
   });
 
   it("answers the issue's cases", () => {
@@ -156,8 +163,10 @@ describe("a whole line passed where the formula is not permitted", () => {
       "=COLUMNS(IFERROR(A2,1:1):B1 A1:C1)",
       '=COLUMNS(LET(x,1:1,x):B1)+0*LEN("\\")',
       "=COLUMNS(LET(x,1:1,x):B1)+0*IF(FALSE,3:3%,0)",
+      "=COLUMNS(LET(x,1:1,x):B1)+0*IF(FALSE,INDIRECT(B1),0)",
+      `=COLUMNS(LET(x,1:1,x):B1)${"+0".repeat(EXCEL_FORMULA_LENGTH)}`,
     ];
-    assert.deepEqual(answers(formulas), [3, 3, 3, 3]);
+    assert.deepEqual(answers(formulas), [3, 3, 3, 3, 3, 3]);
   });
 
   it("keeps an explicit range past the layout cap refused for its size", () => {
@@ -180,20 +189,21 @@ describe("passingBrackets", () => {
 describe("gridLinesBounded", () => {
   const bound = (whole: string): string => `<${whole}>`;
 
-  it("bounds each column or row written out to the grid as the whole line it spans", () => {
-    assert.equal(gridLinesBounded("LET(x,B1:C1048576,y,x,y)", bound), "LET(x,<B:C>,y,x,y)");
-    assert.equal(gridLinesBounded("Data!A2:XFD3+'My S'!A1:XFD1", bound), "<Data!2:3>+<'My S'!1:1>");
+  it("bounds each occurrence of the reference written out to the grid as the whole line it spans, and no other", () => {
+    assert.equal(gridLinesBounded("LET(x,B1:C1048576,y,x,y)", "b1:c1048576", bound), "LET(x,<B:C>,y,x,y)");
+    assert.equal(gridLinesBounded("Data!A2:XFD3+'My S'!A1:XFD1", "Data!A2:XFD3", bound), "<Data!2:3>+'My S'!A1:XFD1");
+    assert.equal(gridLinesBounded("'My S'!A1:XFD1", "'my s'!a1:xfd1", bound), "<'My S'!1:1>");
   });
 
   it("leaves a range short of the grid, one glued to another operand, and one past the layout cap as written", () => {
-    assert.equal(gridLinesBounded("B1:B1048575+A1:XFE1", bound), "B1:B1048575+A1:XFE1");
-    assert.equal(gridLinesBounded("B1:B1048576:C3", bound), "B1:B1048576:C3");
-    assert.equal(gridLinesBounded("B1:EZ1048576+A1:XFD9000", bound), "B1:EZ1048576+A1:XFD9000");
+    assert.equal(gridLinesBounded("B1:B1048575+A1:XFE1", "B1:B1048575", bound), "B1:B1048575+A1:XFE1");
+    assert.equal(gridLinesBounded("B1:B1048576:C3", "B1:B1048576", bound), "B1:B1048576:C3");
+    assert.equal(gridLinesBounded("B1:EZ1048576+A1:XFD9000", "B1:EZ1048576", bound), "B1:EZ1048576+A1:XFD9000");
   });
 
   it("leaves a line the bounding leaves as written, as a missing sheet's is", () => {
     assert.equal(
-      gridLinesBounded("Gone!B1:B1048576", (whole) => whole),
+      gridLinesBounded("Gone!B1:B1048576", "Gone!B1:B1048576", (whole) => whole),
       "Gone!B1:B1048576",
     );
   });
@@ -214,9 +224,9 @@ describe("the evaluator's passing reader", () => {
   it("reads a reference written out to the grid bounded by the context, and text as written without one", () => {
     const bounded: string[] = [];
     const reader = passingReader(contextBounding(bounded), AHEAD, () => false);
-    assert.equal(reader.withinData("SUM(B1:B1048576)"), "SUM(B:B!bounded)");
+    assert.equal(reader.withinData("SUM(B1:B1048576)+C1:C1048576", "B1:B1048576"), "SUM(B:B!bounded)+C1:C1048576");
     assert.deepEqual(bounded, ["B:B"]);
     const plain = passingReader({ ...contextBounding([]), boundWholeReferences: undefined }, AHEAD, () => false);
-    assert.equal(plain.withinData("SUM(B1:B1048576)"), "SUM(B1:B1048576)");
+    assert.equal(plain.withinData("SUM(B1:B1048576)", "B1:B1048576"), "SUM(B1:B1048576)");
   });
 });

@@ -622,7 +622,7 @@ describe("directlyPassed over a reference written out to the grid", () => {
         read.push(text);
         return stubEvaluate(text.replace("C1048576", "C4"));
       },
-      withinData: (text) => text.replaceAll("C1:C1048576", "C1:C4"),
+      withinData: (text, reference) => (reference === "C1:C1048576" ? text.replaceAll(reference, "C1:C4") : text),
       letReference: (text) => (text.startsWith("LET(z,") ? "C1:C1048576" : null),
     };
     assert.equal(directlyPassed("IFERROR(F8,C1:C1048576)", gridReader), "C1:C1048576");
@@ -631,5 +631,8 @@ describe("directlyPassed over a reference written out to the grid", () => {
     read.length = 0;
     directlyPassed("LET(z,IF(TRUE,C1:C1048576),z)", gridReader);
     assert.deepEqual(read, ["LET(z,IF(TRUE,C1:C1048576),z)", "C1:C1048576"]);
+    read.length = 0;
+    directlyPassed("LET(x,C1:C1048576,y,B1,y)", gridReader);
+    assert.deepEqual(read, ["LET(x,C1:C1048576,y,B1,y)", "B1"]);
   });
 });

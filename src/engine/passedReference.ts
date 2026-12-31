@@ -72,9 +72,10 @@ export interface PassingReader {
   /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
    *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
   holdsWrittenValues: (text: string) => boolean;
-  /** `text`, plain references only, with each written out to the whole grid bounded to its sheet's data, which reads
-   *  alike and builds no blank line past the data (wholeReferences.ts `gridLinesBounded`). */
-  withinData: (text: string) => string;
+  /** `text`, plain references only, with each occurrence of `reference` written out to the whole grid bounded to its
+   *  sheet's data, which reads alike and builds no blank line past the data (wholeReferences.ts `gridLinesBounded`); no
+   *  other reference is bounded, as bounding one settles the spills it could hold. */
+  withinData: (text: string, reference: string) => string;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -91,7 +92,7 @@ function catches(name: string, value: CellValue | null): boolean {
 
 /** `written`, a plain reference, when its cells hold no error; else null. */
 function settled(written: string, reader: PassingReader): string | null {
-  return holdsNoError(reader.evaluateKeepingTables(reader.withinData(written))) ? written.trim() : null;
+  return holdsNoError(reader.evaluateKeepingTables(reader.withinData(written, written))) ? written.trim() : null;
 }
 
 /** IFERROR's or IFNA's passed argument: as a plain cell first argument passes it (`cellFallbackPassed`), or a
@@ -214,7 +215,7 @@ function letPassed(text: string, reader: PassingReader): string | null {
   const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
   // Only a plain LET is references alone; any other may write a literal the bounding would misread.
-  const read = plain === null ? (each: string): string => each : reader.withinData;
+  const read = (each: string): string => (plain === null ? each : reader.withinData(each, plain));
   return answersAgree(reader.evaluateKeepingTables(read(text)), reader.evaluateKeepingTables(read(passed))) ? passed : null;
 }
 

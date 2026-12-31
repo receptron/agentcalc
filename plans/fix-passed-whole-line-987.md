@@ -31,11 +31,13 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
   call a function back) and calls no INDIRECT, whose text writes a line the bounding never sees. Narrowed after a third
   round of findings against this rule: the bounded formula also holds no string literal (read by Excel's rules here
   and the evaluator's later) and no space (an intersection may cut the passed line), and leaves no whole line as
-  written (one the bounding did not read, such as `3:3%`). Decided once per cell
+  written (one the bounding did not read, such as `3:3%`), and is no longer than Excel holds a formula, which bounds
+  the plain-name scan's work. Decided once per cell
   formula.
 - `passedReference.ts` reads the passed reference's cells (a plain LET's answer check, a caught fallback's error check)
-  with each grid-wide reference that lays out bounded to its sheet's data (`gridLinesBounded`): past the data every
-  cell is blank, so the answer is alike, and no blank line of the grid is built. A range past the cap is left as
+  with each grid-wide occurrence of that reference that lays out bounded to its sheet's data (`gridLinesBounded`): past
+  the data every cell is blank, so the answer is alike, and no blank line of the grid is built. No other reference is
+  bounded, since bounding one settles the spills it could hold, which an unread LET binding must not do. A range past the cap is left as
   written, so an explicit one (`B1:EZ1048576`) keeps its `#NUM!`.
 
 ## Left out (on #987)

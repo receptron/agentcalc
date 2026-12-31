@@ -213,7 +213,7 @@ const passingReader = (
   liftsOverTable: (text, heldValuesAside) =>
     liftedOnce(callParts(text)?.name ?? "", text).some((operand) => !heldValuesAside || !holdsOneValue(operand, context)),
   holdsWrittenValues,
-  withinData: (text) => (context.boundWholeReferences ? gridLinesBounded(text, context.boundWholeReferences) : text),
+  withinData: (text, reference) => (context.boundWholeReferences ? gridLinesBounded(text, reference, context.boundWholeReferences) : text),
 });
 
 /** Whether `operand` is a LET name's held value that is one value, or an elementwise call lifting only such values,
