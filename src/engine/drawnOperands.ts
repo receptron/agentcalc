@@ -13,19 +13,65 @@ import { isWrittenSheetPrefix } from "./sheetReference";
 import { argumentStarts } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
 import { enclosingCalls, isSpace, spokenTokens, type EnclosingCall } from "./tokenCallees";
+import { withPlainLetsWritten } from "./plainLetsWritten";
+import { functionRegistry } from "./registry";
+import { takesArgumentCount } from "./functionArity";
+import { cellFormulaTexts } from "./cellFormulaTexts";
+import { drawsOnlyIn } from "./operandAlone";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
  *  cell, a sheet's name naming a cell, and only literals in an array constant. Anything else (an unknown or workbook function, a defined name, a LET or LAMBDA, an error
  *  literal, a word run into another token) may hide what the text calls, so the call keeps its turn; this rejects some
- *  calls that would spread safely. */
+ *  calls that would spread safely. A call drawing only through LETs that pass a plain reference counts where
+ *  `drawsThroughPlainLets` permits it. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
-  if (spacesSplitAName(call)) return false;
-  const tokens = spokenTokens(call);
+  return scansAsDraw(call, isBuiltIn) || drawsThroughPlainLets(call, isBuiltIn);
+}
+
+/** Whether `text` draws by its tokens alone, each one PERMITTED (`drawsByText`). */
+function scansAsDraw(text: string, isBuiltIn: (name: string) => boolean): boolean {
+  if (spacesSplitAName(text)) return false;
+  const tokens = spokenTokens(text);
   const depths = braceDepths(tokens);
   if (depths === null) return false;
   const scan: Scan = { tokens, depths, callees: enclosingCalls(tokens), isBuiltIn };
   return tokens.every((_, at) => isPermittedToken(scan, at)) && tokens.some((_, at) => namesDraw(tokens, at));
+}
+
+/** Whether `call` draws by its text once each LET passing a plain reference is read as that reference
+ *  (plainLetsWritten.ts): PERMITTED only in the shape of an aggregate or rounding of it lifted over one table, where
+ *  every range operator in it and in the cell formula joins two cells (nothing is a computed range end), and the cell
+ *  formula, written and evaluated, writes it once and holds past it one table at most (`liftedOverOneTable`), and
+ *  otherwise only cells, values, operators and calls in `READ_ONCE_BESIDE` (`drawsOnlyIn`), so no other draw, held
+ *  decision, choice, catcher or outer lift draws around it or evaluates it again. Anything else keeps its turn, as on
+ *  main; this rejects some formulas that would spread safely. */
+function drawsThroughPlainLets(call: string, isBuiltIn: (name: string) => boolean): boolean {
+  const scanned = withPlainLetsWritten(call, takesLetArguments);
+  if (scanned === call || !rangesJoinCells(spokenTokens(scanned)) || !scansAsDraw(scanned, isBuiltIn)) return false;
+  const formulas = cellFormulaTexts();
+  return formulas.length > 0 && formulas.every((formula) => liftedOverOneTable(formula, call) && drawsOnlyIn(formula, call, READ_ONCE_BESIDE));
+}
+
+// Calls that read each argument once, decide nothing, answer no reference and make no table: what may stand beside it.
+const READ_ONCE_BESIDE: ReadonlySet<string> = new Set(["SUM", "COUNT", "COUNTA", "MAX", "MIN", "AVERAGE", "PRODUCT", "ABS", "INT", "ROUND"]);
+
+/** Whether `formula` joins two cells at each range operator and writes past `operand` at most one table: one range or
+ *  one array constant. */
+function liftedOverOneTable(formula: string, operand: string): boolean {
+  const tokens = spokenTokens(formula.split(operand).join("0"));
+  const tables = tokens.filter(({ text }) => text === ":" || text === "{").length;
+  return rangesJoinCells(tokens) && tables <= 1;
+}
+
+/** Whether every range operator among `tokens` stands between two cells. */
+const rangesJoinCells = (tokens: readonly FormulaToken[]): boolean =>
+  tokens.every((token, at) => token.text !== ":" || (isCellAt(tokens, at - 1) && isCellAt(tokens, at + 1)));
+
+/** Whether LET takes `count` arguments, as it is registered. */
+function takesLetArguments(count: number): boolean {
+  const definition = functionRegistry.get("LET");
+  return definition !== undefined && takesArgumentCount(definition, count);
 }
 
 /** A call's tokens, how deep in array constants each stands and the call whose bracket holds each. */
