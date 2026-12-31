@@ -8,6 +8,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { passedBesideRange, passingBrackets } from "../../src/engine/passedWholeLine.ts";
 import { boundWholeReferences, boundWithPassedLines } from "../../src/engine/wholeReferences.ts";
 import { passedLinesFor } from "../../src/engine/alikeEachTime.ts";
+import { indexToColumn } from "../../src/engine/parser.ts";
 import { passingReader } from "../../src/engine/answeredReferences.ts";
 import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
@@ -20,6 +21,8 @@ const SAMPLES = 40;
 const EXCEL_FORMULA_LENGTH = 8192;
 // The most whole rows the engine lays out: its cap on laid-out cells over the grid's width.
 const LAID_OUT_ROWS = 8192;
+// The most whole columns the engine lays out: its cap on laid-out cells over the grid's height.
+const LAID_OUT_COLUMNS = 128;
 
 // A1 = 1, A2 = `=NA()`, B1:B3 = 1, 3, 5 and C2 = 2, the sheet #987 was observed on with an error to catch; Data is a second sheet.
 const SHEET = [
@@ -190,6 +193,17 @@ describe("a whole line passed where the formula is not permitted", () => {
     };
     assert.deepEqual([...passedRows(LAID_OUT_ROWS)], [[`A1:C${LAID_OUT_ROWS}`, `A1:XFD${LAID_OUT_ROWS}`]]);
     assert.deepEqual([...passedRows(LAID_OUT_ROWS + 1)], []);
+  });
+
+  it("passes columns as whole lines while they lay out, and bounds past that to the data alone", () => {
+    const passedColumns = (count: number): ReadonlyMap<string, string> => {
+      const last = indexToColumn(count);
+      const formula = `ROWS(LET(x,B:${last},x):B3)`;
+      return boundWithPassedLines(formula, () => ({ rows: 14, columns: 3 }), passedLinesFor(formula)).passedLines;
+    };
+    const last = indexToColumn(LAID_OUT_COLUMNS);
+    assert.deepEqual([...passedColumns(LAID_OUT_COLUMNS)], [[`B1:${last}14`, `B1:${last}1048576`]]);
+    assert.deepEqual([...passedColumns(LAID_OUT_COLUMNS + 1)], []);
   });
 
   it("is read as on main for a catcher whose first argument is calculated", () => {
