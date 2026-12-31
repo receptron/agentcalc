@@ -48,6 +48,7 @@ const UNUSED_LETS = (choice: string): string[] => [
   `LET(f,${choice},g,A11,g)`,
   `LET(g,LAMBDA(x,f),f,${choice},A11)`,
   `LET(f,${choice},LET(f,2,A11))`,
+  `LET(f,${choice},f,A11,f)`,
 ];
 const READERS = (written: string): string[] => [
   `=${written}`,
@@ -64,12 +65,16 @@ const shown = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ?
 /** What `formula` answers on the passed-reference sheet while RAND answers SCRIPT, and how many draws it took. */
 const drawn = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws(SCRIPT, () => shown(answer(formula)));
 
-// Answers and draws recorded from origin/main: the name used after its binding, so nothing can be written in its place.
+// Answers and draws recorded from origin/main: the name used after its binding, perhaps through a LAMBDA bound before it
+// and written into one bound after it, so nothing can be written in its place; and such a LAMBDA a call answers, no choice.
 const USED_AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
   ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),f))", 0, 0],
   ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),f(3)))", 0, 0],
   ["=ISREF(LET(f,IF(TRUE,LAMBDA(rc,1),1),IF(TRUE,A11,f)))", false, 0],
-  ["=ISREF(LET(f,IF(TRUE,LAMBDA(rc,1),1),f,A11,f))", false, 0],
+  ["=SUM(LET(g,LAMBDA(x,ABS(x)),ABS,IF(TRUE,LAMBDA(rc,1),1),h,LAMBDA(y,g(y)),h(3)))", "#CALC!", 0],
+  ["=ISREF(LET(g,LAMBDA(x,f(x)),f,IF(TRUE,LAMBDA(rc,1),1),h,LAMBDA(y,g(y)),IFERROR(h(3),A11)))", false, 0],
+  ["=SUM(LET(g,LAMBDA(x,ABS(x)),k,LAMBDA(x,LAMBDA(rc,1)),ABS,k(1),h,LAMBDA(y,g(y)),IF(h(3)=3,(A1,B1),RAND())))", "#CALC!", 0],
+  ["=SUM(LET(g,LAMBDA(x,LAMBDA(rc,1)),f,g(1),d,RAND(),IF(FALSE,(A1,B1),d)))", 0.3, 1],
   ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),g,f,A11))", 1, 0],
 ];
 
@@ -107,13 +112,13 @@ describe("a LET written in place with a choice binding a LAMBDA with an invalid 
     assert.equal(inPlace("LET(f,IF(TRUE,LAMBDA(rc,1),1),A11)"), "A11");
     assert.equal(inPlace("LET(f,IF(TRUE,LAMBDA(zz,1),1),A11)"), "A11");
     assert.equal(inPlace("LET(f,IF(TRUE,LAMBDA(rc,1),1),g,A11,g)"), "A11");
+    assert.equal(inPlace("LET(f,IF(TRUE,LAMBDA(rc,1),1),f,A11,f)"), "A11", "the name bound again stands for its later value");
   });
 
   it("writes nothing where the name is written after its binding, in a value bound or the calculation", () => {
-    ["f", "f(3)", "SUM(f,1)", "g,f,A11", "g,ISERR(f),A11", "f,A11,f"].forEach((after) =>
-      assert.equal(inPlace(`LET(f,IF(TRUE,LAMBDA(rc,1),1),${after})`), null, after),
-    );
+    ["f", "f(3)", "SUM(f,1)", "g,f,A11", "g,ISERR(f),A11"].forEach((after) => assert.equal(inPlace(`LET(f,IF(TRUE,LAMBDA(rc,1),1),${after})`), null, after));
     assert.equal(inPlace("LET(f,LAMBDA(rc,1),A11)"), null, "a LAMBDA bound directly is refused, as LET refuses it");
+    assert.equal(inPlace("LET(g,LAMBDA(x,f(x)),f,IF(TRUE,LAMBDA(rc,1),1),h,LAMBDA(y,g(y)),h(3))"), null, "written in through g");
   });
 });
 

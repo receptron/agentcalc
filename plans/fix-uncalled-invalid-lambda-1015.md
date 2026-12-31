@@ -22,10 +22,12 @@ is no name at all (`TRUE`, `[TRUE]`, `1`) stays `#NAME?`.
 
 1. `lambdaParameters.ts`: `writtenParameterName`, the name out of an optional parameter's brackets; `parameterOf` uses it.
 2. `let-lambda.ts`: the uncalled LAMBDA's handler asks whether that name is a cell reference.
-3. `unionCalls.ts`: a name a choice binds to a LAMBDA with an invalid parameter has no text to write in. It is accepted
-   only where it is written nowhere after its binding that a LAMBDA bound to it would be written into (checked by
-   substituting a probe LAMBDA and seeing no change). There it reads exactly as its valid twin does, since substituting
-   the twin changes nothing either. Anywhere else it reads as on main.
+3. `unionCalls.ts`: where a choice picks a LAMBDA with an invalid parameter, the name it binds has no text to write in.
+   It stays in binding order as a probe LAMBDA. Each value bound after it, and the calculation, is written in twice,
+   once leaving it out and once with the probe. The two must agree, or the LET is not read in place, as on main. Every
+   LAMBDA bound to a name is written into the same places, so where the probe changes nothing the valid twin changes
+   nothing either, and the LET reads exactly as with the twin. A LAMBDA that a call answers, rather than a choice,
+   reads as on main.
 
 A LET that binds such a LAMBDA directly stays refused (#1009). Files #1013 introduced are left alone apart from the
 one-line handler in `let-lambda.ts`.

@@ -7,7 +7,7 @@
 import { stripOuterParens } from "./outerParens";
 import { bracketedOperand } from "./numberOperand";
 import { parseFunctionArgs, renderOperand } from "./expressionText";
-import { hasInvalidParameter, isAcceptedLetBinding, parseLambda, substituteName, substituteNames, type Binding } from "./nameBinding";
+import { hasInvalidParameter, isAcceptedLetBinding, parseLambda, substituteNames, type Binding } from "./nameBinding";
 import { chooseOutcome, ifOutcome, ifsOutcome, switchOutcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
@@ -86,9 +86,9 @@ type BindingReading = Binding | UnwritableLambda | null;
 function bindingOf(name: string, written: string, evaluate: Evaluate, inPlace?: InPlaceWriting, mayAnswer: MayAnswerUnion = ANY_TEXT): BindingReading {
   const lambda = parseLambda(written);
   if (lambda) return { name, lambda };
-  if (hasInvalidParameter(written)) return { name, unwritableLambda: true };
   if (inPlace && isSoleReference(stripOuterParens(written))) return { name, text: stripOuterParens(written) };
   const chosen = inPlace ? chosenInPlace(written, evaluate, inPlace) : null;
+  if (chosen !== null && hasInvalidParameter(chosen)) return { name, unwritableLambda: true };
   if (chosen !== null) return bindingOf(name, chosen, evaluate, inPlace, mayAnswer);
   const reference = answeredReference(written, inPlace);
   if (reference !== null) return { name, text: reference };
@@ -105,24 +105,34 @@ function letCalculation(args: string[], evaluate: Evaluate, inPlace?: InPlaceWri
   if (args.length < 3 || args.length % 2 === 0) return null;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index] ?? "", written: args[2 * index + 1] ?? "" }));
   if (!pairs.every(isAcceptedLetBinding)) return null;
-  const bindings: Binding[] = [];
-  const allWritten = pairs.every(({ name, written }, index) => {
-    const binding = bindingOf(name, substituteNames(written, bindings), evaluate, inPlace, mayAnswer);
+  const bound: BoundNames = { written: [], probed: [] };
+  const allWritten = pairs.every(({ name, written }) => {
+    const text = writtenAlike(written, bound);
+    const binding = text === null ? null : bindingOf(name, text, evaluate, inPlace, mayAnswer);
     if (binding === null) return false;
-    if ("unwritableLambda" in binding) return isUnusedAfter(name, args, index);
-    bindings.push(binding);
+    const isUnwritable = "unwritableLambda" in binding;
+    bound.probed.push(isUnwritable ? { name, lambda: PROBE_LAMBDA } : binding);
+    if (!isUnwritable) bound.written.push(binding);
     return true;
   });
-  return allWritten ? substituteNames(args.at(-1) ?? "", bindings) : null;
+  return allWritten ? writtenAlike(args.at(-1) ?? "", bound) : null;
+}
+
+/** The names a LET has bound so far: as written in, an unwritable LAMBDA left out; and with that LAMBDA bound as a probe. */
+interface BoundNames {
+  written: Binding[];
+  probed: Binding[];
 }
 
 // Every LAMBDA bound to a name is written into the same places, so a text this one leaves unchanged any other leaves too.
 const PROBE_LAMBDA = { params: [], body: "0" };
 
-/** Whether the name a LET binds at pair `index` is written nowhere after it that a LAMBDA bound to it would be written
- *  into: the names and values bound after it, and the calculation. */
-const isUnusedAfter = (name: string, args: readonly string[], index: number): boolean =>
-  args.slice(2 * index + 2).every((text) => substituteName(text, { name, lambda: PROBE_LAMBDA }) === text);
+/** `text` with the bound names written in, or null where an unwritable LAMBDA would be written into it. */
+function writtenAlike(text: string, bound: BoundNames): string | null {
+  const written = substituteNames(text, bound.written);
+  if (bound.probed.length === bound.written.length) return written;
+  return written === substituteNames(text, bound.probed) ? written : null;
+}
 
 /** The LET call `text` is, with its names written into its calculation as they read in place
  *  (`LET(x,B1,x)` → `B1`), or null for any other text, a malformed LET, or a value bound that cannot be
