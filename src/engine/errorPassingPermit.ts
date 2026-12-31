@@ -4,6 +4,21 @@
 import { callsBack, rangeOperatorsBesideCalls, writesDrawingName, writesOnlyPlainNames } from "./chosenRangeChainReaders";
 import { CHAIN_NAMES } from "./chainNames";
 import { writesWholeReference } from "./wholeReferences";
+import { blankedLiterals } from "./percentOperator";
+import { closingBracket } from "./referenceCalls";
+import { parseFunctionArgs } from "./expressionText";
+import { deepestBracket } from "./aggregateDrawnValues";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
+
+// The choosing calls a decided LET may write: its in-place reading decides each by the handler the evaluator calls.
+const PICKS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFNA", "IFERROR"]);
+const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
+const CONSTANT = /^(?:TRUE|FALSE|\d+)$/i;
+const BOUND_NAME = /^[A-Z_][\w.]*$/i;
+const CALL_OPENING = /^([A-Z][\w.]*)\(/i;
+const ARGUMENTS_PER_BINDING = 2;
+
+type TakesArguments = (name: string, count: number) => boolean;
 
 /** Whether `around`, the cell's formula with the call written as one cell, permits passing a reference holding an
  *  error: null where the range is not the whole formula or a whole argument of a plain reader held by no other call
@@ -21,6 +36,53 @@ export const passesErrorsAround = (around: string | null, cellFormula: string): 
   !writesDrawingName(around) &&
   !callsBack(around) &&
   writesOnlyPlainNames(around, CHAIN_NAMES);
+
+/** `text` as one call written against its bracket: its upper-cased name and its arguments; null for anything else. */
+function writtenCall(text: string): { name: string; args: string[] } | null {
+  const opening = CALL_OPENING.exec(text);
+  const open = opening === null ? -1 : opening[0].length - 1;
+  if (opening === null || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
+  return { name: (opening[1] ?? "").toUpperCase(), args: parseFunctionArgs(text.slice(open + 1, -1)) };
+}
+
+/** Whether `arg` is a permitted term: a cell, a logical, a whole number, a name `bound` holds, or a pick (`PICKS`)
+ *  given a count it takes (`takes`) whose every argument is a permitted term. */
+function isPermittedTerm(arg: string, bound: ReadonlySet<string>, takes: TakesArguments): boolean {
+  const text = arg.trim();
+  if (CELL.test(text) || CONSTANT.test(text) || bound.has(text.toUpperCase())) return true;
+  const call = writtenCall(text);
+  if (call === null || !PICKS.has(call.name) || !takes(call.name, call.args.length)) return false;
+  return call.args.every((inner) => isPermittedTerm(inner, bound, takes));
+}
+
+/** Whether a LET's `args` bind names, each to a permitted term of the names bound before it, and calculate one. */
+function bindsPermittedTerms(args: readonly string[], takes: TakesArguments): boolean {
+  const bound = new Set<string>();
+  const pairs = Array.from({ length: (args.length - 1) / ARGUMENTS_PER_BINDING }, (_, at) => ({
+    name: (args[ARGUMENTS_PER_BINDING * at] ?? "").trim().toUpperCase(),
+    value: args[ARGUMENTS_PER_BINDING * at + 1] ?? "",
+  }));
+  const allBound = pairs.every(({ name, value }) => {
+    const permitted = isPermittedTerm(value, bound, takes) && BOUND_NAME.test(name) && !CELL.test(name) && !CONSTANT.test(name);
+    bound.add(name);
+    return permitted;
+  });
+  return allBound && isPermittedTerm(args.at(-1) ?? "", bound, takes);
+}
+
+/** Whether a LET deciding a call beside `:`, `call` as the cell's formula writes it, may pass the cell it is decided to
+ *  answer though that cell holds an error (passedReference.ts `passesDecidedErrors`), where `passesErrorsAround` holds.
+ *  Only what is listed is permitted, and some safe LETs are refused: a LET written against its bracket, given an odd
+ *  count it takes, binding names each to a permitted term (`isPermittedTerm`: no group, operator, empty slot, nested LET or other
+ *  call), and calculating one. Its in-place reading then reads what the evaluator's LET reads, so an equal error is
+ *  the decided cell's, not one of the LET's own. */
+export function isPermittedDecidedLet(call: string, takes: TakesArguments): boolean {
+  // The walk recurses once per bracket, so a deeper LET is refused before it could exhaust the stack.
+  if (deepestBracket(blankedLiterals(call)) > MAX_BRACKET_DEPTH) return false;
+  const let_ = writtenCall(call.trim());
+  if (let_ === null || let_.name !== "LET" || let_.args.length % ARGUMENTS_PER_BINDING !== 1 || !takes(let_.name, let_.args.length)) return false;
+  return bindsPermittedTerms(let_.args, takes);
+}
 
 /** For a catcher whose range is a first argument always read (decidingRangeEnd.ts), replaced out of the choosing call
  *  holding it: `passesErrorsAround`, and `cellFormula`, the catcher included, writes only plain names (so no `$` or quoted

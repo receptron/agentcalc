@@ -38,7 +38,7 @@ import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
-import { passesDecidingErrorsAround, passesErrorsAround } from "./errorPassingPermit";
+import { isPermittedDecidedLet, passesDecidingErrorsAround, passesErrorsAround } from "./errorPassingPermit";
 import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredReferences";
 import { reachesOwnCell } from "./ownCellReach";
 import { namesMissingSheet } from "./rangeArguments";
@@ -66,6 +66,7 @@ import { answersValueByGrammar } from "./valueGrammar";
 import { rangeOrCellArea } from "./formulaRefs";
 import { withEndIntersectionsWritten } from "./endIntersections";
 import { indexToColumn } from "./parser";
+import { withUppercaseReferences } from "./referenceCase";
 import { endsInDecidingArgument } from "./decidingRangeEnd";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
@@ -122,6 +123,8 @@ interface ReadAhead {
   lets: boolean;
   /** Whether a reference holding an error may be passed (errorPassingPermit.ts). */
   errors: boolean;
+  /** `errors`, and a LET deciding a call may pass its decided cell holding an error (errorPassingPermit.ts). */
+  decidedErrors: boolean;
 }
 
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
@@ -156,13 +159,13 @@ function sliceReference(chosen: string, context: EvaluatorContext): string | nul
   return reference === null || namesMissingSheet(reference, context.sheetNames) ? null : reference;
 }
 
-/** Whether `name` takes `count` arguments, by the registry's bounds and its handler's own rules (IFS in pairs). */
-const takesItsCount = (name: string, count: number): boolean => takesArgumentCount(name, count) && takesOwnCount(name, count);
+/** Whether `name` takes `count` arguments, as registered and as IFS takes them in pairs. */
+const takesCountAsWritten = (name: string, count: number): boolean => takesArgumentCount(name, count) && takesOwnCount(name, count);
 
 /** How `writesOwnCellSlice` tells the formula's own cell and the counts a function takes. */
 const sliceReading = (context: EvaluatorContext): SliceReading => ({
   reachesOwnCell: (reference) => reachesOwnCell(reference, { cell: context.currentCell, sheet: context.currentSheet }),
-  takesArguments: takesItsCount,
+  takesArguments: takesCountAsWritten,
 });
 
 /** For a plain decision (`isPlainDecision`) already decided, whose chosen argument is one value: the error the range
@@ -231,7 +234,7 @@ function drawsAValue(call: string): boolean {
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
  *  INDIRECT it chooses where the call may be read ahead and draws nothing, and an argument answering anew where it may
  *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
-function readAhead(text: string, blanked: string, at: CallAt, close: number, deciding: boolean): Omit<ReadAhead, "lets" | "errors"> {
+function readAhead(text: string, blanked: string, at: CallAt, close: number, deciding: boolean): Omit<ReadAhead, "lets" | "errors" | "decidedErrors"> {
   const { start, opening, inChain } = at;
   const permitted =
     at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain, deciding);
@@ -255,6 +258,10 @@ function decidesPickAhead({ written, start, opening }: CallAt): boolean {
 export const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
   context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
 
+/** Whether `formula` is the cell's own formula as the user wrote it, `own`, no rewrite applied but its
+ *  references upper-cased, which changes no reading. */
+const writtenUnchanged = (formula: string, own: string): boolean => withUppercaseReferences(own.replace(/^=/, "").trim()) === formula.replace(/^=/, "").trim();
+
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
  *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
  *  `cellFormula` is the cell's own formula as written, or null for a piece of it; the text around the call is read
@@ -270,8 +277,10 @@ function rewrittenAt(text: string, at: CallAt, isBracketed: () => boolean, conte
   if (passesDirectly(call) && isBracketed()) return null;
   // Calls are replaced last first, so the text before this one is the cell formula's own and the text after it is not.
   const around = deciding ?? (cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1) ? heldAt(cellFormula, start, close + 1) : null);
-  const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
-  const ahead = { ...readAhead(text, blanked, at, close, deciding !== null), lets, errors: passesErrorsAround(around, ownFormula(context)) };
+  const ahead = {
+    ...readAhead(text, blanked, at, close, deciding !== null),
+    ...cellPermits(around, cellFormula?.slice(start, close + 1) ?? "", cellFormula, context),
+  };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   if (cell === null) return null;
   const joined = joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
@@ -290,9 +299,25 @@ function decidingAround(text: string, at: CallAt, end: number, cellFormula: stri
   const written = ownFormula(context);
   if (cellFormula !== text || written.replace(/^=/, "") !== text.replace(/^=/, "") || !CATCHER_OPENING.test(at.opening)) return null;
   // A choosing call refused for its argument count reads no argument, so nothing in it may be read ahead.
-  if (!endsInDecidingArgument(text, at.start, end, takesItsCount)) return null;
+  if (!endsInDecidingArgument(text, at.start, end, takesCountAsWritten)) return null;
   const around = heldAt(text, at.start, end);
   return passesDecidingErrorsAround(around, written) ? around : null;
+}
+
+/** What the cell's own formula as written, `cellFormula` (null for a piece of it), permits the call `call` it writes,
+ *  `around` that formula with the call written as one cell (null where it ends no range beside one cell). */
+function cellPermits(
+  around: string | null,
+  call: string,
+  cellFormula: string | null,
+  context: EvaluatorContext,
+): Pick<ReadAhead, "lets" | "errors" | "decidedErrors"> {
+  const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
+  const own = ownFormula(context);
+  const errors = passesErrorsAround(around, own);
+  // The evaluator may have rewritten the formula (`@B3` to `B3`) before it is read here, so the LET is only taken as written where no rewrite did.
+  const decidedErrors = errors && cellFormula !== null && writtenUnchanged(cellFormula, own) && isPermittedDecidedLet(call, takesCountAsWritten);
+  return { lets, errors, decidedErrors };
 }
 
 /** `text` with the choosing call at `at` replaced by its cell, and in a permitted chain each next catcher read ahead in
