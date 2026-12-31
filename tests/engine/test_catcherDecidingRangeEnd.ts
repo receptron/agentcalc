@@ -1,0 +1,102 @@
+// An IFERROR or IFNA ending a range that is the whole first argument of an outer IF, IFS, CHOOSE, SWITCH, IFERROR or
+// IFNA (decidingRangeEnd.ts) is read as the range it passes, so the outer call spills over it as over the range
+// written; anywhere else the permit refuses, the formula reads as on main.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { spilledBlockBeside } from "./formulaAnswers.ts";
+
+// A1 = 1, A2 = 2, A3 = 3: the issue's sheet, a cell below it.
+const ROWS: StoredCellValue[][] = [[1], [2], [3]];
+const NA_FIRST: StoredCellValue[][] = [["=NA()"], [2], [3]];
+
+const shown = (cell: CellValue): CellValue => (isSpreadsheetErrorValue(cell) ? cell.code : cell);
+const spilled = (formula: string, rows: StoredCellValue[][] = ROWS): CellValue[][] => spilledBlockBeside(formula, rows).map((row) => row.map(shown));
+
+/** How many times RANDBETWEEN's handler runs while `formula` is calculated beside `ROWS`, and what it spills. */
+function drawsWhile(formula: string): { draws: number; answer: CellValue[][] } {
+  const definition = functionRegistry.get("RANDBETWEEN");
+  assert.ok(definition);
+  const draws = { count: 0 };
+  functionRegistry.register({
+    ...definition,
+    handler: (args, context) => {
+      draws.count += 1;
+      return definition.handler(args, context);
+    },
+  });
+  try {
+    return { answer: spilled(formula), draws: draws.count };
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
+describe("a catcher range end as an outer choice's deciding argument", () => {
+  it("spills as the range written out, for each outer choice", () => {
+    [
+      ["=IFNA(IFERROR(1/0,A1):A2,5)", "=IFNA(A1:A2,5)"],
+      ["=IFERROR(IFERROR(1/0,A1):A2,5)", "=IFERROR(A1:A2,5)"],
+      ['=IF(IFERROR(1/0,A1):A2,"y","n")', '=IF(A1:A2,"y","n")'],
+      ['=IFS(IFNA(NA(),A1):A2,"a")', '=IFS(A1:A2,"a")'],
+      ['=CHOOSE(IFERROR(1/0,A1):A2,"a","b")', '=CHOOSE(A1:A2,"a","b")'],
+      ['=SWITCH(A1:IFERROR(1/0,A2),1,"a","b")', '=SWITCH(A1:A2,1,"a","b")'],
+      ["=IFNA(IFNA(IFERROR(1/0,A1):A3,7),5)", "=IFNA(IFNA(A1:A3,7),5)"],
+    ].forEach(([written = "", out = ""]) => assert.deepEqual(spilled(written), spilled(out), written));
+  });
+
+  it("passes a plain-cell first, or a fallback holding an error after a plain-cell first, as the range written out", () => {
+    const cases: [string, string, StoredCellValue[][]][] = [
+      ["=IFNA(IFNA(A1,A2):A3,5)", "=IFNA(A1:A3,5)", ROWS],
+      ["=IFNA(IFERROR(A3,A1):A2,5)", "=IFNA(A3:A2,5)", ROWS],
+      ["=IFNA(IFNA(A1,A2):A3,5)", "=IFNA(A2:A3,5)", NA_FIRST],
+      ["=IFNA(IFNA(A3,A1):A2,5)", "=IFNA(A3:A2,5)", NA_FIRST],
+      ["=IFERROR(IFERROR(A2,A1):A3,5)", "=IFERROR(A2:A3,5)", NA_FIRST],
+    ];
+    cases.forEach(([written, out, rows]) => assert.deepEqual(spilled(written, rows), spilled(out, rows), written));
+  });
+
+  it("answers the range end's error where the catcher passes no reference", () => {
+    assert.deepEqual(spilled("=IFNA(IFERROR(1,A1):A2,5)"), [["#VALUE!"]]);
+    assert.deepEqual(spilled("=IFERROR(IFNA(1/0,A1):A2,5)"), [[5]]);
+  });
+
+  it("keeps a calculated first's fallback holding an error unpassed, as at the top level", () => {
+    assert.deepEqual(spilled("=IFNA(IFERROR(1/0,A1):A2,5)", NA_FIRST), [[5]]);
+    assert.deepEqual(spilled("=SUM(IFERROR(1/0,A1):A2)", NA_FIRST), [["#N/A"]]);
+  });
+
+  it("draws a drawing first once", () => {
+    assert.deepEqual(drawsWhile("=IFNA(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5)"), { draws: 1, answer: [[1], [2]] });
+    assert.deepEqual(drawsWhile('=IF(A1:IFERROR(RANDBETWEEN(1,1)/0,A3),"y","n")'), { draws: 1, answer: [["y"], ["y"], ["y"]] });
+  });
+});
+
+describe("a catcher range end the permit refuses reads as on main", () => {
+  it("keeps a range in a later argument, in an operation, spaced, grouped or read by an aggregate around the choice", () => {
+    [
+      ["=IF(TRUE,IFERROR(1/0,A1):A2)", [[1], [2]]],
+      ["=IFNA(IFERROR(1/0,A1):A2>1,5)", [["#VALUE!"]]],
+      ["=IFNA(IFERROR (1/0,A1):A2,5)", [["#VALUE!"]]],
+      ["=IFNA((IFERROR(1/0,A1):A2),5)", [["#VALUE!"]]],
+      ["=SUM(IFNA(IFERROR(1/0,A1):A2,5))", [["#VALUE!"]]],
+    ].forEach(([formula, answer]) => assert.deepEqual(spilled(String(formula)), answer, String(formula)));
+  });
+
+  it("keeps a formula drawing outside the catcher, or holding another range beside a call", () => {
+    [
+      ["=IFNA(IFERROR(1/0,A1):A2,RANDBETWEEN(5,5))", [["#VALUE!"]]],
+      ["=IFNA(IFERROR(1/0,A1):A2,IF(TRUE,A1):A3)", [["#VALUE!"]]],
+    ].forEach(([formula, answer]) => assert.deepEqual(spilled(String(formula)), answer, String(formula)));
+  });
+
+  it("keeps a choosing call other than a catcher in the same place", () => {
+    [
+      ["=IFNA(IF(TRUE,A1):A2,5)", [["#VALUE!"]]],
+      ["=IFNA(CHOOSE(1,A1):A2,5)", [["#VALUE!"]]],
+    ].forEach(([formula, answer]) => assert.deepEqual(spilled(String(formula)), answer, String(formula)));
+  });
+});

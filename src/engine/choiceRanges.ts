@@ -3,7 +3,8 @@
  * `A1:IFERROR(B2,1)` in the forms passedReference.ts permits) answers a reference there, as in Excel: the call is
  * replaced by the cell it passes before the formula is read, as an INDEX call there is. One inside a choosing,
  * LET or LAMBDA call is left as written, so a branch never taken is never decided; that piece is read this way
- * when it is evaluated on its own. Calls are replaced last first, after any drawing catcher that may be read ahead
+ * when it is evaluated on its own. A catcher whose range is a first argument always read (decidingRangeEnd.ts) is
+ * the exception, so the choosing call around it reads the range. Calls are replaced last first, after any drawing catcher that may be read ahead
  * before the drawn choices written after it (`readsBeforeLaterChoices`), so its draw keeps its written turn.
  */
 
@@ -64,12 +65,14 @@ import { answersValueByGrammar } from "./valueGrammar";
 import { rangeOrCellArea } from "./formulaRefs";
 import { withEndIntersectionsWritten } from "./endIntersections";
 import { indexToColumn } from "./parser";
+import { endsInDecidingArgument } from "./decidingRangeEnd";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
 const PLACE_HELD = "A1";
 // The bracket touches the name: `IFERROR (` is no call, so it is never read ahead (heldDecisions.ts).
 const CATCHER_CALL = /(?<![\w.$])(?:IFERROR|IFNA)\(/gi;
+const CATCHER_OPENING = /^(?:IFERROR|IFNA)\($/i;
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
 
 /** A choosing call by position: where its name starts, its name and bracket as written, and whether it ends a range
@@ -194,8 +197,8 @@ function calledReferenceAhead(chosen: string, context: EvaluatorContext): string
  *  no other reference call is held back, and the formula's other reference calls may be read ahead once it is gone,
  *  as the choosing call that kept them in their turn then is. In a formula catcherRangePartner.ts permits (`inChain`),
  *  the catchers after it in its chain of ranges are gone too, each read ahead right after the one before it. */
-function readsCallAhead(text: string, blanked: string, start: number, close: number, inChain: boolean): boolean {
-  if (heldBackPositions(blanked)[start] === true || holdsHeldReferenceCall(blanked, start, close)) return false;
+function readsCallAhead(text: string, blanked: string, start: number, close: number, inChain: boolean, deciding: boolean): boolean {
+  if ((!deciding && heldBackPositions(blanked)[start] === true) || holdsHeldReferenceCall(blanked, start, close)) return false;
   const later = inChain ? laterCatchers(blanked, close) : [];
   return readsReferenceCallsAhead(heldAround(text, { start, close }, later, PLACE_HELD));
 }
@@ -224,9 +227,10 @@ function drawsAValue(call: string): boolean {
 /** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
  *  INDIRECT it chooses where the call may be read ahead and draws nothing, and an argument answering anew where it may
  *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
-function readAhead(text: string, blanked: string, at: CallAt, close: number): Omit<ReadAhead, "lets" | "errors"> {
+function readAhead(text: string, blanked: string, at: CallAt, close: number, deciding: boolean): Omit<ReadAhead, "lets" | "errors"> {
   const { start, opening, inChain } = at;
-  const permitted = at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain);
+  const permitted =
+    at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain, deciding);
   const anew = permitted && !/\s\($/.test(opening);
   const value = anew && !standsUnread(blanked, start);
   return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, picks: value && decidesPickAhead(at) };
@@ -256,20 +260,31 @@ function rewrittenAt(text: string, at: CallAt, isBracketed: () => boolean, conte
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + opening.length - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return null;
-  if (insidePieceByPieceCall(blanked, start)) return null;
+  const deciding = decidingAround(text, at, close + 1, cellFormula, context);
+  if (deciding === null && insidePieceByPieceCall(blanked, start)) return null;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return null;
   // Calls are replaced last first, so the text before this one is the cell formula's own and the text after it is not.
-  const around =
-    cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1)
-      ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
-      : null;
+  const around = deciding ?? (cellFormula !== null && endsBesideOneCell(cellFormula, start, close + 1) ? heldAt(cellFormula, start, close + 1) : null);
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
-  const ahead = { ...readAhead(text, blanked, at, close), lets, errors: passesErrorsAround(around, ownFormula(context)) };
+  const ahead = { ...readAhead(text, blanked, at, close, deciding !== null), lets, errors: passesErrorsAround(around, ownFormula(context)) };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   if (cell === null) return null;
   const joined = joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
   return { before: text, joined, close, readsOn: at.inChain && isSoleReference(cell) };
+}
+
+/** `formula` with the text from `start` to `end` (exclusive) written as one cell, its leading `=` dropped. */
+const heldAt = (formula: string, start: number, end: number): string => `${formula.slice(0, start)}${PLACE_HELD}${formula.slice(end)}`.replace(/^=/, "");
+
+/** For a catcher ending at `end` whose range is always read by the choosing calls around it (decidingRangeEnd.ts), in
+ *  the cell's own formula as written and unchanged so far: that formula with the catcher written as one cell, where the
+ *  whole of it permits passing a reference holding an error (errorPassingPermit.ts); else null, and the catcher, inside
+ *  a choosing call, is left as on main. */
+function decidingAround(text: string, at: CallAt, end: number, cellFormula: string | null, context: EvaluatorContext): string | null {
+  if (cellFormula !== text || !CATCHER_OPENING.test(at.opening) || !endsInDecidingArgument(cellFormula, at.start, end)) return null;
+  const around = heldAt(cellFormula, at.start, end);
+  return passesErrorsAround(around, ownFormula(context)) ? around : null;
 }
 
 /** `text` with the choosing call at `at` replaced by its cell, and in a permitted chain each next catcher read ahead in
