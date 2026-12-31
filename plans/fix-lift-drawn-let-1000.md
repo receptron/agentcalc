@@ -18,12 +18,13 @@ plain reference) as that reference in brackets, where the LET stands alone as an
 comma or an operator, and before one), so the brackets hide no token it would run into and no range operator.
 
 `drawsByText` keeps its scan of the call as written; a call that draws only once those LETs are written in counts too
-(`drawsThroughPlainLets`), PERMITTED only where every range operator in the rewritten call and in the cell formula joins
-two cells (nothing is a computed range end), and the cell formula, written and evaluated (cellFormulaTexts.ts), writes
-the operand once and past it holds only cells, values, operators and calls that read each argument once, decide nothing
-and answer no reference (`READ_ONCE_BESIDE`: SUM, COUNT, COUNTA, MAX, MIN, AVERAGE, PRODUCT, ABS, INT, ROUND, SEQUENCE;
-`drawsOnlyIn`, operandAlone.ts, now takes that list), so no other draw, held decision, choice or catcher draws around the
-operand or reads it again. This rejects some formulas that would spread safely.
+(`drawsThroughPlainLets`), PERMITTED only in the issue's shape, an aggregate or rounding of the operand lifted over one
+table: every range operator in the rewritten call and in the cell formula joins two cells (nothing is a computed range
+end), and the cell formula, written and evaluated (cellFormulaTexts.ts), writes the operand once and holds past it one
+range or array constant at most (`liftedOverOneTable`; a second table means an outer lift that would evaluate the
+operand again per element) and otherwise only cells, values, operators and calls that read each argument once, decide
+nothing, answer no reference and make no table (`READ_ONCE_BESIDE`: SUM, COUNT, COUNTA, MAX, MIN, AVERAGE, PRODUCT, ABS,
+INT, ROUND; `drawsOnlyIn`, operandAlone.ts, now takes that list). This rejects some formulas that would spread safely.
 The operand is still evaluated as written; only the decision to draw it once reads the rewritten text.
 
 Anything else is read as on main: a LET binding a value or calling anything, one nesting a LET, one outside LET's
