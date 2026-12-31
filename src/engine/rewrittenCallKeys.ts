@@ -8,6 +8,7 @@ import { argumentStarts } from "./argumentStarts";
 import { choiceKey, choiceKeyParts } from "./choiceKey";
 import { placeAfterRewrite, type PlacedArguments } from "./rewrittenChoicePlace";
 import { isHandedAcross } from "./operandAlone";
+import { cellFormulaTexts } from "./cellFormulaTexts";
 import type { FormulaValue } from "./types";
 
 const WHOLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "is");
@@ -73,7 +74,7 @@ function choiceKeyRenaming(
   const before = new Map<string, PlacedArguments | null>();
   return (key, values) => {
     const parts = placedAfter === null ? null : choiceKeyParts(key);
-    if (parts === null || placedAfter === null || !isHandedAcross(parts.choice, parts.place, values)) return key;
+    if (parts === null || placedAfter === null || !isHandedAcross(parts.choice, parts, values, cellFormulaTexts())) return key;
     if (!before.has(parts.choice)) before.set(parts.choice, writtenAs(name, args, parts.choice));
     const written = before.get(parts.choice) ?? null;
     const moved = written === null ? null : placeAfterRewrite(written, placedAfter, parts.place, parts.text);

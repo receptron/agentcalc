@@ -15,6 +15,7 @@ import { CALL_NAMES } from "./registry";
 import { withIntersectionsResolved } from "./implicitIntersection";
 import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
 import { spillCandidateText } from "./spillReference";
+import { isSureRangeEndFormula } from "./rangeEndChoices";
 import { withUppercaseReferences } from "./referenceCase";
 import { SPILL_ERROR } from "./spreadsheet-errors";
 import { noteReadBy, type ReadTrace } from "./readTrace";
@@ -50,6 +51,18 @@ interface SpillSources {
   isArrayFormulaAnchor: (row: number, col: number) => boolean;
 }
 
+/** How a formula may answer a table, read from its text: as written, or as one range whose end is an IF or CHOOSE decided
+ *  by a written value (rangeEndChoices.ts), which the evaluator replaces by the chosen cell only as it calculates it. */
+type Candidacy = "written" | "rangeEnd";
+
+/** How the formula `formula` written at `cell` may answer a table, or null where its text says it answers none. */
+function candidacyOf(formula: string, cell: CellCoordinates): Candidacy | null {
+  const written = withIntersectionsResolved(withRangeColonSpacesClosed(lineBreaksAsSpaces(formula.substring(1))), cell);
+  const scanned = spillCandidateText(withUppercaseReferences(written));
+  if (arrayOperands(scanned, CALL_NAMES).length > 0) return "written";
+  return isSureRangeEndFormula(formula.substring(1)) ? "rangeEnd" : null;
+}
+
 /** The spills of the opened sheet `sources` describes. */
 export function sheetSpills(sources: SpillSources) {
   const {
@@ -71,16 +84,17 @@ export function sheetSpills(sources: SpillSources) {
   const { journal, loopReads } = inProgress;
   // The tables whose early calculation was undone, by their cell's key.
   const deferredTables = new Map<string, DeferredTable>();
-  // Whether the formula cell at `row`, `col` may answer a table: an array formula's, or one whose text says so.
-  const isSpillCandidate = (row: number, col: number): boolean => {
+  // How the formula cell at `row`, `col` may answer a table: an array formula's, or one whose text says so.
+  const candidacyAt = (row: number, col: number): Candidacy | null => {
     const formula = formulaAt(row, col);
-    if (formula === null) return false;
-    if (isArrayFormulaAnchor(row, col)) return true;
-    const written = withIntersectionsResolved(withRangeColonSpacesClosed(lineBreaksAsSpaces(formula.substring(1))), { row, col });
-    return arrayOperands(spillCandidateText(withUppercaseReferences(written)), CALL_NAMES).length > 0;
+    if (formula === null) return null;
+    return isArrayFormulaAnchor(row, col) ? "written" : candidacyOf(formula, { row, col });
   };
+  const candidacies = data.map((dataRow, row) => dataRow.map((_, col) => candidacyAt(row, col)));
   // The formula cells that may answer a table, in reading order.
-  const spillCandidates: CellCoordinates[] = data.flatMap((dataRow, row) => dataRow.flatMap((_, col) => (isSpillCandidate(row, col) ? [{ row, col }] : [])));
+  const spillCandidates: CellCoordinates[] = candidacies.flatMap((cells, row) => cells.flatMap((candidacy, col) => (candidacy === null ? [] : [{ row, col }])));
+  // Told without calculating, a box keeps its written values beside a range end, which may pass no reference at all.
+  const mayReachUncalculated = ({ row, col }: CellCoordinates): boolean => candidacies[row]?.[col] === "written";
   // Each spilled cell, by its key, with the cell it spilled from.
   const spilledCells = new Map<string, SpilledCell>();
 
@@ -158,7 +172,7 @@ export function sheetSpills(sources: SpillSources) {
 
   const spillsPendingReaching = (row: number, col: number): boolean => candidatesUpTo(row).some((candidate) => candidate.col <= col && !isEvaluated(candidate));
   const spillsMayReach = (row: number, col: number): boolean =>
-    spillCandidates.slice(0, endOfRowsUpTo(spillCandidates, row)).some((candidate) => candidate.col <= col);
+    spillCandidates.slice(0, endOfRowsUpTo(spillCandidates, row)).some((candidate) => candidate.col <= col && mayReachUncalculated(candidate));
 
   /** A table calculated early. If it read a cell still being calculated before it began, it has no
    *  answer yet: what it changed is undone, and the read goes ahead without it. */
