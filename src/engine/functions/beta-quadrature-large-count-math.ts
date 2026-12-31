@@ -18,6 +18,7 @@ import { integrate } from "./quadrature";
 import {
   aroundLogit,
   belowCeilingLogits,
+  DENSITY_ROUNDOFF,
   densityLogLift,
   interiorBreaks,
   keptSubnormal,
@@ -149,10 +150,13 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
-  if (placedSpacings(a) >= PLACED_SPACINGS) return integrate(integrand, breaks, RELATIVE_TOLERANCE) / Math.exp(logLift) + pastCeiling(breaks, far);
+  if (placedSpacings(a) >= PLACED_SPACINGS) return integrate(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(far)) / Math.exp(logLift) + pastCeiling(breaks, far);
   // A shape whose sum overflowed has no spread to integrate across, as before or now.
   return spreadOf(a) > 0 ? asBefore(a, b, g, scale) : Number.NaN;
 }
+
+// P(pB > pA)'s e^E integrand rounds past QUADPACK's 50ε (`DENSITY_ROUNDOFF`); the loss and the lift keep their answers.
+const roundoffOf = (far: number | null): number | undefined => (far === null ? undefined : DENSITY_ROUNDOFF);
 
 /** The integral as taken before A was placed, over x. An unplaced A is a large shape, so only main's x branch is
  *  reached: a shape below `SMOOTH_SHAPE` has a logit spread wide enough to be placed. */
