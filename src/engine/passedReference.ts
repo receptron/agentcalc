@@ -22,8 +22,9 @@
  *   reference, read nowhere, where the reader permits it (`passesPlainLetsUnread`) and its name touches its bracket.
  * - Any other such LET, or else the one cell the injected `letReference` reads with its names written in place and its
  *   choosing calls decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that
- *   reference does: holding an error, only the plain reference of a LET written in ASCII passes, since a decided LET's
- *   error may come from a call in it and a name outside ASCII may make LET read another reference than written.
+ *   reference does. Holding an error, it passes only for a LET written in ASCII (a name outside it may make LET read
+ *   another reference than written): a plain reference where `passesErrors` permits, a decided one where
+ *   `passesDecidedErrors` does, the call written so that no error of its own writing can equal the cell's.
  * Where `passesErrors` permits (errorPassingPermit.ts: the range is the whole formula or a whole argument of a plain
  * reader, and nothing in the formula draws or hides behind a name), a reference a catcher with a plain cell first or a
  * plain-reference LET passes is the call's answer whatever its cells hold: an error in them is read only where the
@@ -234,8 +235,8 @@ export function endErrorCode(value: FormulaValue | null): string {
 }
 
 /** LET's plain reference, unread where the reader permits (`passesPlainLetsUnread`); else it, or the reference the LET
- *  answers written in place, when the LET answers what that reference does: an error included only where the reader
- *  passes errors and for the plain reference of a LET written in ASCII, which the LET then answers by its writing alone. */
+ *  answers written in place, when the LET answers what that reference does: an error included only for a LET written in
+ *  ASCII, where the reader passes errors for a plain reference and decided errors for a decided one. */
 function letPassed(text: string, reader: PassingReader): string | null {
   const plain = plainLetReference(text, reader.takesLetArguments);
   // Reading the cell to compare would calculate it, so a cell depending on this formula would loop where the reference written does not.
