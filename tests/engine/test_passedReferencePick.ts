@@ -47,6 +47,7 @@ const PICK_READER: PassingReader = {
   holdsWrittenValues: (text) => text.trim() === "C3:C4",
   widened: (reference) => reference,
   passesErrors: false,
+  passesCalculatedErrors: false,
   passesDecidedErrors: false,
   passesPlainLetsUnread: false,
 };
