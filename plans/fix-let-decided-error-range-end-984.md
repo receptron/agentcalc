@@ -18,7 +18,8 @@ one. A permitted term is a cell, TRUE or FALSE, a whole number, an earlier bound
 IFNA or IFERROR written against its bracket, given a count it takes (IFS in pairs), whose every argument is a permitted
 term. No group, operator, comparison, empty slot, nested LET or other call: each was a way for the evaluator's LET to
 read otherwise than its in-place reading (review rounds 1 and 2), so the rule lists what is read alike rather than
-patching what is not. Some safe LETs are refused with it. Everything outside the permit reads as on main: strict
+patching what is not. Some safe LETs are refused with it, deliberately: a name spelled like a cell, even one past
+the grid (`XFE1`), or a LET deeper than `MAX_BRACKET_DEPTH`. Everything outside the permit reads as on main: strict
 agreement.
 
 The permit reaches the reader as `passesDecidedErrors` beside `passesErrors`; `letPassed` uses it for a decided LET and

@@ -38,6 +38,8 @@ describe("passesErrorsAround", () => {
 });
 
 const LET_MOST_ARGUMENTS = 253;
+// Deeper than any bracket depth the permit walks, and than the stack would take.
+const DEEP = 3000;
 // The counts each call takes, as the registry gives them and IFS's pairs, so only the permit's own list refuses a call.
 const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
   LET: (count) => count >= 3 && count <= LET_MOST_ARGUMENTS,
@@ -83,6 +85,8 @@ describe("isPermittedDecidedLet", () => {
       "LET(x,IF(AND(TRUE,TRUE),B3,A1),x)",
       "LET(y,A1,x,IF(TRUE,B3,LET(y,A1,y)),x)",
       "LET(x,IF(NOT(FALSE),B3,A1),x)",
+      "LET(x,IF(OR(TRUE,FALSE),B3,A1),x)",
+      `LET(x,IF(TRUE,B3,${"IF(TRUE,".repeat(DEEP)}1${")".repeat(DEEP)}),x)`,
       "LET(x,x,x)",
       "LET(x,IF(TRUE,B3,A1),y)",
       "LET(A2,B3,A2)",
