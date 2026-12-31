@@ -253,10 +253,9 @@ function decidesPickAhead({ written, start, opening }: CallAt): boolean {
 export const isCellFormula = (formula: string, context: EvaluatorContext): boolean =>
   context.rootFormula !== undefined && context.rootFormula.replace(/^=/, "").trim() === formula.replace(/^=/, "").trim();
 
-/** Whether `formula` is the cell's own formula as the user wrote it (`ownFormula`), no rewrite applied but its
+/** Whether `formula` is the cell's own formula as the user wrote it, `own`, no rewrite applied but its
  *  references upper-cased, which changes no reading. */
-const writtenUnchanged = (formula: string, context: EvaluatorContext): boolean =>
-  withUppercaseReferences(ownFormula(context).replace(/^=/, "").trim()) === formula.replace(/^=/, "").trim();
+const writtenUnchanged = (formula: string, own: string): boolean => withUppercaseReferences(own.replace(/^=/, "").trim()) === formula.replace(/^=/, "").trim();
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
  *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
@@ -291,10 +290,11 @@ function cellPermits(
   context: EvaluatorContext,
 ): Pick<ReadAhead, "lets" | "errors" | "decidedErrors"> {
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
-  const errors = passesErrorsAround(around, ownFormula(context));
+  const own = ownFormula(context);
+  const errors = passesErrorsAround(around, own);
   // The evaluator may have rewritten the formula (`@B3` to `B3`) before it is read here, so the LET is only taken as written where no rewrite did.
-  const writtenAsRead = cellFormula !== null && writtenUnchanged(cellFormula, context);
-  return { lets, errors, decidedErrors: errors && writtenAsRead && isPermittedDecidedLet(call, takesCountAsWritten) };
+  const decidedErrors = errors && cellFormula !== null && writtenUnchanged(cellFormula, own) && isPermittedDecidedLet(call, takesCountAsWritten);
+  return { lets, errors, decidedErrors };
 }
 
 /** `text` with the choosing call at `at` replaced by its cell, and in a permitted chain each next catcher read ahead in

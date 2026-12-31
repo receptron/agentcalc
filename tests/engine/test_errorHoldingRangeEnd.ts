@@ -196,6 +196,8 @@ describe("a reference holding an error beside `:` where the cell's formula does 
     assert.equal(countWithName("=COUNT(B3:A5,D)"), 4);
     // A `$` is outside the cell's permit, so a LET deciding a call keeps strict agreement there too.
     assert.equal(shownBelow("=COUNT(LET(x,IF(TRUE,B3,A1),x):A5,$A$1)"), 1);
+    // A rewrite anywhere in the cell, not only inside the LET, keeps strict agreement.
+    assert.equal(shownBelow("=COUNT(LET(x,IF(TRUE,B3,A1),x):A5,@A1)"), 1);
   });
 
   it("reads as before where the formula holds another range end beside a call, each end decided alike", () => {
