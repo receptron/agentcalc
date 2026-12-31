@@ -92,18 +92,18 @@ const CALLS_BESIDE_DRAW: ReadonlySet<string> = new Set([
 const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
 const LOGICAL_WORD = /^(?:TRUE|FALSE)$/i;
 
-/** Whether `formula` writes `operand` once and, past it, only what is PERMITTED: calls in `CALLS_BESIDE_DRAW`, cells
+/** Whether `formula` writes `operand` once and, past it, only what is PERMITTED: calls in `calls`, cells
  *  of this sheet, logicals, numbers, text, error literals and operators. Anything else (another draw, a function handed
  *  by name, a defined name, another sheet) may draw before the operand or be read otherwise than by its LET form. */
-export function drawsOnlyIn(formula: string, operand: string): boolean {
+export function drawsOnlyIn(formula: string, operand: string, calls: ReadonlySet<string> = CALLS_BESIDE_DRAW): boolean {
   const pieces = formula.split(operand);
   if (operand.length === 0 || pieces.length !== 2) return false;
   const tokens = formulaTokens(blankedLiterals(pieces.join("0")), SPREADSHEET_ERRORS);
-  return tokens.every((token, at) => isPermittedBesideDraw(token, tokens[at + 1]));
+  return tokens.every((token, at) => isPermittedBesideDraw(token, tokens[at + 1], calls));
 }
 
-const isPermittedBesideDraw = ({ kind, text }: FormulaToken, next: FormulaToken | undefined): boolean => {
+const isPermittedBesideDraw = ({ kind, text }: FormulaToken, next: FormulaToken | undefined, calls: ReadonlySet<string>): boolean => {
   if (kind === "sheet" || (kind === "other" && text === "!")) return false;
   if (kind !== "word") return true;
-  return next?.text === "(" ? CALLS_BESIDE_DRAW.has(text.toUpperCase()) : CELL.test(text) || LOGICAL_WORD.test(text);
+  return next?.text === "(" ? calls.has(text.toUpperCase()) : CELL.test(text) || LOGICAL_WORD.test(text);
 };
