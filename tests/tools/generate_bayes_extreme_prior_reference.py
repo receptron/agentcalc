@@ -38,6 +38,8 @@ DEFAULT_LEVEL = "0.95"
 EQUAL_ARMS_DIGITS = 400
 # A shape below 1E-300 leaves 1 minus a beta ratio that agrees with 1 to past 300 digits.
 TINY_SHAPE_DIGITS = 400
+# Log-gammas near the largest double less each other, to an answer near the smallest double: both scales cancel.
+WHOLE_BETA_B_DIGITS = 800
 # Breaks over v = -ln(1 - x) for tiny_alpha_b_probability: a fine grid up to LOG_COMPLEMENT_FINE_END, then a geometric
 # one, LOG_COMPLEMENT_DECADE_STEPS a decade, out to 10^LOG_COMPLEMENT_LAST_DECADE, past a tail of rate 1E-3.
 LOG_COMPLEMENT_FINE_STEP = mp.mpf(1) / 4
@@ -199,6 +201,12 @@ def whole_beta_a_probability(arm_a, arm_b):
     return total
 
 
+def whole_beta_b_probability(arm_a, arm_b):
+    # B's second shape whole: P(pB > pA) = 1 - P(pA > pB), the latter Miller's sum with the arms' roles exchanged.
+    with mp.workdps(WHOLE_BETA_B_DIGITS):
+        return 1 - whole_beta_a_probability(arm_b, arm_a)
+
+
 def beta_quantile(a, b, p):
     low, high = mp.mpf(0), mp.mpf(1)
     for _ in range(QUANTILE_BISECTIONS):
@@ -342,6 +350,11 @@ def main():
         # Answers below the smallest normal double, taken again lifted, with much of their value past FAR_LOGIT.
         formula_case((1, 1, 0, 0), (1e-200, 0.001), "prob_b_better", a_alpha_one_probability),
         formula_case((10000000000, 10000000000, 0, 0), (1e-314, 0.001), "prob_b_better", tiny_alpha_b_probability),
+        # A's centre past FAR_LOGIT: its density turns about ln aA, where B's distribution falls, far below the ceiling.
+        formula_case((0, 0, 0, 2), (1e305, 1e-300), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 5), (1e305, 1e-310), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 20), (1e305, 1e-300), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 3), (1e100, 1e-300), "prob_b_better", whole_beta_b_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [

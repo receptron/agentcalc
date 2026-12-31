@@ -173,12 +173,14 @@ export function takesX(a: BetaShape): boolean {
 // An arm whose shapes sum past the largest double has no mean or spread to place breaks by.
 const summable = ({ alpha, beta }: BetaShape): boolean => Number.isFinite(alpha + beta);
 
-/** What P(pB > pA) adds to a plain integral: `breaks` among the interior ones, and `far`, the part past FAR_LOGIT. */
+/** What P(pB > pA) adds to a plain integral: `breaks` among the interior ones, `logits` among those over t, and `far`,
+ *  the part past FAR_LOGIT. */
 interface UpperTailParts {
   breaks: readonly number[];
+  logits: readonly number[];
   far: number | null;
 }
-const NO_TAIL_PARTS: UpperTailParts = { breaks: [], far: null };
+const NO_TAIL_PARTS: UpperTailParts = { breaks: [], logits: [], far: null };
 
 /** ∫ A's density · g(point) over (0, 1), an answer far below 1 taken again lifted (`liftedIntegral`), with `tail`'s
  *  parts; NaN where an arm's shapes overflow their sum or, with no `far`, A's tail lies past the largest double over
@@ -188,7 +190,7 @@ function liftedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => num
   return liftedIntegral((lift) => integratedOverBeta(a, b, lift === 1 ? g : (point) => g(point) * lift, logScale, liftedTail(tail, lift)));
 }
 
-const liftedTail = ({ breaks, far }: UpperTailParts, lift: number): UpperTailParts => ({ breaks, far: far === null ? null : far * lift });
+const liftedTail = (tail: UpperTailParts, lift: number): UpperTailParts => ({ ...tail, far: tail.far === null ? null : tail.far * lift });
 
 export const overBeta = (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number => liftedOverBeta(a, b, g, logScale, NO_TAIL_PARTS);
 
@@ -196,20 +198,35 @@ export const overBeta = (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
  *  so only here are `tailProductBreaks` added, a loss or a distribution would only split its tolerance over them; and
  *  its part past FAR_LOGIT is taken in closed form (`upperTailPastFarLogit`). */
 const overBetaUpperTail = (a: BetaShape, b: BetaShape): number =>
-  liftedOverBeta(a, b, (point) => upperTailAt(point, b), 0, { breaks: tailProductBreaks(a, b), far: upperTailPastFarLogit(a, b) });
+  liftedOverBeta(a, b, (point) => upperTailAt(point, b), 0, {
+    breaks: tailProductBreaks(a, b),
+    logits: belowCeilingLogits(a, b),
+    far: upperTailPastFarLogit(a, b),
+  });
+
+/** Where A's centre lies past FAR_LOGIT, no break from it reaches below the ceiling, where A's density turns about
+ *  ln αA. On this route B's α is A's to within the counts, so B's spreads, which the large-count route places too,
+ *  break the pieces where both A's density and g turn. */
+const belowCeilingLogits = (a: BetaShape, b: BetaShape): number[] => (logitCentreOf(a) > FAR_LOGIT ? aroundLogit(b) : []);
 
 /** ∫ A's density · g(point) over (0, 1): over x where a double places A's spread there (`placedInX`), else over t,
  *  up to FAR_LOGIT and `far` past it where that is given; NaN where neither does (`PLACED_SPACINGS`), as no point
  *  between its doubles holds its mass. Over x each node is its own point, while over t a point's x is rounded beside
  *  its exact logarithms, so x is kept wherever it places A. */
-function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, { breaks: extra, far }: UpperTailParts): number {
+function integratedOverBeta(
+  a: BetaShape,
+  b: BetaShape,
+  g: (point: UnitPoint) => number,
+  logScale: number,
+  { breaks: extra, logits, far }: UpperTailParts,
+): number {
   const interior = [...interiorBreaks(a, b, Math.exp(logScale)), ...extra];
   // ½ breaks the pieces as t = 0 does over t: the expected loss is taken in halves split there.
   if (placedInX(a)) return integrate((x) => densityTimes(x, a, g), sortedUnique([0, ...interior, 1 / 2, 1]), RELATIVE_TOLERANCE, DENSITY_ROUNDOFF);
   // A's logit spreads, and those of A weighted by x, Beta(α + 1, β), where the loss peaks: beside a huge β a tiny α
   // spreads A over thousands of units of t, far from that peak. Not B's, which the large route adds: they split the
   // pieces where the loss's difference form is least accurate, and the ordinary route's answers there are held.
-  const breaks = logitBreaks(a, interior, [a, { alpha: a.alpha + 1, beta: a.beta }], far === null ? {} : { ceiling: FAR_LOGIT });
+  const breaks = logitBreaks(a, interior, [a, { alpha: a.alpha + 1, beta: a.beta }], { logits, ...(far === null ? {} : { ceiling: FAR_LOGIT }) });
   if (breaks.length === 0 || placedSpacings(a) < PLACED_SPACINGS) return Number.NaN;
   const logLift = densityLogLift(a);
   const integrand = (t: number): number => {
