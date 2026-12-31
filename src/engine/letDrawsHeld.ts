@@ -9,7 +9,7 @@
  */
 
 import { callParts } from "./unionCalls";
-import { isValidName } from "./boundNames";
+import { isAcceptedLetBinding } from "./nameBinding";
 import { isSoleReference } from "./spillCandidate";
 import { isUnion } from "./referenceAreas";
 import { NAME_SOURCE } from "./nameCharacters";
@@ -33,7 +33,7 @@ function letPairs(text: string): { pairs: { name: string; written: string }[]; a
     name: call.args[2 * index]?.trim() ?? "",
     written: call.args[2 * index + 1] ?? "",
   }));
-  return pairs.every(({ name }) => isValidName(name)) ? { pairs, args: call.args } : null;
+  return pairs.every(isAcceptedLetBinding) ? { pairs, args: call.args } : null;
 }
 
 /** Whether the LET `text` binds a direct draw before anything the run stops at, so the probe draws it. */

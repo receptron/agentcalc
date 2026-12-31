@@ -10,8 +10,18 @@ import { FUNCTION_NAME_SOURCE } from "../functionName";
 import { fitsInSheet, isCellArray, normalizedValue } from "../cellArray";
 import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
-import { bareName, hasInvalidParameter, parseLambda, substituteName, substituteNames, type Binding, type Lambda } from "../nameBinding";
-import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, isValidName, matchesCellReference, OMITTED_ARGUMENT } from "../boundNames";
+import {
+  bareName,
+  hasInvalidParameter,
+  isAcceptedLetBinding,
+  parseLambda,
+  substituteName,
+  substituteNames,
+  writtenLambda,
+  type Binding,
+  type Lambda,
+} from "../nameBinding";
+import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, matchesCellReference, OMITTED_ARGUMENT } from "../boundNames";
 import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
@@ -273,7 +283,7 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
 }
 
 // A function written whole is made, not run, so a draw in its body is not taken where the choice is bound.
-const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, isFunctionValueName) || parseLambda(arg.trim()) !== null;
+const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, isFunctionValueName) || writtenLambda(arg) !== null;
 
 /** What a name bound to a choice that may answer a union or a function stands for, when it is one `drawnChoiceParts`
  *  permits and every other argument is handed on as written (`answersAsWritten`) or is a LAMBDA: its decider held in the binding's turn, as a name bound just before
@@ -311,7 +321,7 @@ function drawnBinding(name: string, written: string, context: FunctionContext, h
 const letHandler: FunctionHandler = (args, context) => {
   if (args.length < 3 || args.length % 2 === 0) return VALUE_ERROR;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index]?.trim() ?? "", written: args[2 * index + 1] ?? "" }));
-  if (!pairs.every(({ name, written }) => isValidName(name) && !hasInvalidParameter(written))) return NAME_ERROR;
+  if (!pairs.every(isAcceptedLetBinding)) return NAME_ERROR;
   // Excel takes no LET without its calculation: one written empty is the call left too short.
   if (isWrittenEmpty(args.at(-1) ?? "")) throw tooFewArgumentsError(context.functionName, args.length);
   // A caller reading this LET again (SUMIF's sum range) would draw again what a LAMBDA call binds once; a LET binding

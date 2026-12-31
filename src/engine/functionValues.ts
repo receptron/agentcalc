@@ -7,7 +7,7 @@
 
 import { stripOuterParens } from "./outerParens";
 import { endOfStringLiteral } from "./expressionText";
-import { parseLambda } from "./nameBinding";
+import { parseLambda, writtenLambda } from "./nameBinding";
 import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
@@ -354,9 +354,10 @@ const isGridCell = (text: string): boolean => CELL_ONLY.test(text) && isOnExcelG
 /** Whether `text` is a name that is not a reference or a logical (`SUM`, `f`, `XYZ1`). */
 const isPlainName = (text: string): boolean => isNameSpelling(text) && !LOGICAL.test(text) && !isGridCell(text);
 
-/** Whether a choice of IF or CHOOSE can be called by writing the call after it: a name or a LAMBDA. */
+/** Whether a choice of IF or CHOOSE can be called by writing the call after it: a name or a LAMBDA, whose call is #NAME?
+ *  when a parameter is no valid name, as one written alone is. */
 function isCallableChoice(choice: string): boolean {
-  return isPlainName(choice) || parseLambda(choice) !== null;
+  return isPlainName(choice) || writtenLambda(choice) !== null;
 }
 
 /** A choice of IF or CHOOSE called: a name or LAMBDA with the call written after it, a reference #REF!, a value that
@@ -448,9 +449,11 @@ function handedChoices(text: string, isFunctionName: IsFunctionName): string[] |
 }
 
 /** Whether `text` is nothing but a call of IF or CHOOSE with a function among its choices, the rest ones a call can
- *  be handed to (`IF(c, ABS, SUM)`, `IF(c, ABS, 5)`); a cell among plain values is no function. */
+ *  be handed to (`IF(c, ABS, SUM)`, `IF(c, ABS, 5)`); a cell among plain values is no function. A LAMBDA whose parameter
+ *  is no valid name counts, as its call is #NAME? when chosen. */
 export function choosesCallables(text: string, isFunctionName: IsFunctionName): boolean {
-  return handedChoices(text, isFunctionName)?.some((choice) => isFunctionValueText(choice, isFunctionName)) ?? false;
+  const isFunction = (choice: string): boolean => isFunctionValueText(choice, isFunctionName) || writtenLambda(stripOuterParens(choice)) !== null;
+  return handedChoices(text, isFunctionName)?.some(isFunction) ?? false;
 }
 
 /** Whether a bracketed text that is called loses its brackets: a name, a LAMBDA, or IF/CHOOSE of functions. */
