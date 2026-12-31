@@ -179,7 +179,15 @@ describe("directlyPassed with a calculated first argument", () => {
   it("passes the error a range end answers for a first argument answering a value it does not pass on", () => {
     assert.equal(directlyPassed("IFERROR(B2*2,C3)", reader), "#VALUE!");
     assert.equal(directlyPassed("IFNA(1/0,B2)", reader), "#DIV/0!");
-    assert.equal(directlyPassed("IFERROR(1/0,F8)", reader), "#DIV/0!");
+  });
+
+  it("passes a caught first argument's fallback holding an error, unread, where the cell's formula permits it", () => {
+    const read: string[] = [];
+    const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    assert.equal(directlyPassed("IFERROR(1/0,F8)", recording), "F8");
+    assert.equal(directlyPassed("IFNA(NA(),E8)", recording), "E8");
+    assert.equal(directlyPassed("IFERROR(RAND()/0, E8 )", recording), "E8");
+    assert.deepEqual(read, ["1/0", "NA()", "RAND()/0"]);
   });
 
   it("passes nothing for a first argument answering alike that may answer a reference, or a fallback that is no plain cell", () => {
@@ -200,8 +208,7 @@ describe("directlyPassed with a calculated first argument", () => {
   it("passes the error a range end answers for a drawn first argument it does not pass on", () => {
     assert.equal(directlyPassed("IFNA(RAND()/0,B2)", reader), "#DIV/0!");
     assert.equal(directlyPassed("IFERROR(RAND(),B2)", reader), "#VALUE!");
-    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", reader), "#N/A");
-    assert.equal(directlyPassed("IFERROR(RAND()/0,F8)", reader), "#DIV/0!");
+    assert.equal(directlyPassed("IFNA(RAND()/0,F8)", reader), "#DIV/0!");
     assert.equal(directlyPassed("IFERROR(RANDARRAY(2)/0,B2)", reader), "#VALUE!");
   });
 
@@ -221,11 +228,13 @@ describe("directlyPassed with a calculated first argument", () => {
     assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", refused), "B2");
   });
 
-  it("reads the fallback once, an erroneous one included", () => {
+  it("reads the fallback once where the cell's formula does not permit passing an error, an erroneous one included", () => {
     const read: string[] = [];
-    const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
-    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", recording), "#N/A");
-    assert.deepEqual(read, ["RAND()/0", "E8"]);
+    const strict = { ...reader, passesErrors: false, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", strict), "#N/A");
+    assert.equal(directlyPassed("IFERROR(1/0,F8)", strict), "#DIV/0!");
+    assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", strict), "B2");
+    assert.deepEqual(read, ["RAND()/0", "E8", "1/0", "F8", "RAND()/0", "B2"]);
   });
 });
 
@@ -270,9 +279,17 @@ describe("directlyPassed with a fallback of several cells", () => {
     assert.equal(directlyPassed("IFERROR(B2*2,C3:C4)", reader), "#VALUE!");
   });
 
-  it("reads a fallback of several cells before the first and passes nothing, the first unread, where it holds an error", () => {
+  it("passes a fallback of several cells holding an error, unread, where the cell's formula permits it", () => {
     const read: string[] = [];
     const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    assert.equal(directlyPassed("IFERROR(RAND()/0,E8:E9)", recording), "E8:E9");
+    assert.equal(directlyPassed("IFNA(1/0,E8:E9)", recording), "#DIV/0!");
+    assert.deepEqual(read, ["RAND()/0", "1/0"]);
+  });
+
+  it("reads a fallback of several cells before the first and passes nothing, the first unread, where it holds an error the formula does not permit", () => {
+    const read: string[] = [];
+    const recording = { ...reader, passesErrors: false, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
     assert.equal(directlyPassed("IFERROR(RAND()/0,E8:E9)", recording), null);
     assert.deepEqual(read, ["E8:E9"]);
     read.length = 0;

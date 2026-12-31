@@ -51,11 +51,15 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
   });
 
-  it("reads a calculated first argument's caught fallback holding an error as before, beside a drawing argument too", () => {
-    // Passed, the fallback met an aggregate already reading the argument as one value, beside a draw: #VALUE!.
-    ["=ROWS(IFNA(NA(),B3):A5)", "=ROWS(IFERROR(1/0,B3):A5)", "=ROWS(IFERROR(RAND()/0,B3):A5)"].forEach((formula) =>
-      assert.equal(shownBelow(formula), "#DIV/0!", formula),
-    );
+  it("answers a calculated first argument's caught fallback holding an error as the fallback written, beside a draw as before", () => {
+    [
+      ["=ROWS(IFNA(NA(),B3):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(IFERROR(1/0,B3):A5)", "=ROWS(B3:A5)"],
+      ["=ROWS(IFERROR(RAND()/0,B3):A5)", "=ROWS(B3:A5)"],
+      ["=COUNT(IFERROR(1/0,B3):A5)", "=COUNT(B3:A5)"],
+    ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
+    assert.equal(shownBelow("=ROWS(IFERROR(1/0,B3):A5)"), 3);
+    // Beside a draw the cell's formula permits no error passed: an aggregate there may read the argument as one value.
     const naAtA3: StoredCellValue[][] = [[1], [2], ["=NA()"]];
     assert.equal(valueBelow(naAtA3, "=IFNA(SUM(A1:IFERROR(1/0,A3),RAND()),99)"), 99);
     ["=SUM(A1:IFERROR(1/0,A3),RAND())", "=SUM(A1:IFNA(NA(),A3),RAND())", "=SUM(A1:IFERROR(1/0,A3:A3),RAND())"].forEach((formula) =>
@@ -236,12 +240,17 @@ const SAMPLES = 120;
  *  beside a reader that permits writing its names in place (`decides`). */
 function passing(target: string, random: Random, decides: boolean): string {
   const decoy = pick(random, DECOYS);
-  const forms = [`LET(x,${target},x)`, `LET(x,${pick(random, NO_ERRORS)},y,${target},y)`, `IFERROR(${pick(random, CAUGHT_CELLS)},${target})`];
+  const forms = [
+    `LET(x,${target},x)`,
+    `LET(x,${pick(random, NO_ERRORS)},y,${target},y)`,
+    `IFERROR(${pick(random, CAUGHT_CELLS)},${target})`,
+    `IFERROR(${pick(random, CAUGHT_CALCULATIONS)},${target})`,
+    `IFNA(NA(),${target})`,
+  ];
   if (decides) forms.push(`LET(x,IF(TRUE,${target},${decoy}),x)`, `LET(x,CHOOSE(2,${decoy},${target}),x)`, `LET(x,IFS(FALSE,${decoy},TRUE,${target}),x)`);
   if (!NOT_AVAILABLE.includes(target)) forms.push(`IFNA(${target},${decoy})`);
   if (decides && !NOT_AVAILABLE.includes(target)) forms.push(`LET(x,IFNA(${target},${decoy}),x)`);
-  if (NO_ERRORS.includes(target))
-    forms.push(`IFERROR(${target},${pick(random, DECOYS)})`, `IFERROR(${pick(random, CAUGHT_CALCULATIONS)},${target})`, `IFNA(NA(),${target})`);
+  if (NO_ERRORS.includes(target)) forms.push(`IFERROR(${target},${pick(random, DECOYS)})`);
   return pick(random, forms);
 }
 
