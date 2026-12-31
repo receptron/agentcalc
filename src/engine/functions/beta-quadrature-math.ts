@@ -110,7 +110,7 @@ const productMoments = (a: BetaShape, b: BetaShape): { mean: number; spread: num
 // ln(α/β), the logit of the mean, taken from the shapes: 1 − mean rounds to 0 when β is far below α.
 const logitCentreOf = ({ alpha, beta }: BetaShape): number => Math.log(alpha) - Math.log(beta);
 // The density's curvature scale over t about the centre: for large shapes, its spread as a near-normal density.
-const logitSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(1 / alpha + 1 / beta);
+export const logitSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(1 / alpha + 1 / beta);
 
 /** Breaks at a shape's logit spreads about its centre, which its x breaks lose once they round to 1. */
 export const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCentreOf(shape) + k * logitSpreadOf(shape));
@@ -161,7 +161,7 @@ export const PLACED_SPACINGS = 2 ** 20;
 export const placedSpacings = (shape: BetaShape): number => logitSpreadOf(shape) / (Number.EPSILON * Math.max(Math.abs(logitCentreOf(shape)), 1));
 
 /** How many doubles' spacings a shape's spread spans in x about its mean: x is placed to ε·x. */
-const placedSpacingsInX = (shape: BetaShape): number => spreadOf(shape) / (meanOf(shape) * Number.EPSILON);
+export const placedSpacingsInX = (shape: BetaShape): number => spreadOf(shape) / (meanOf(shape) * Number.EPSILON);
 
 /** Whether a smooth shape's spread in x spans enough doubles' spacings to be placed there. g reads a point through
  *  its logarithms, which carry ε·|ln x|, so a small mean places its spread by that factor less. */
