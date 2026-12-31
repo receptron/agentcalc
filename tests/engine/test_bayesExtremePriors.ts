@@ -142,6 +142,10 @@ describe("BAYES.ABTEST at large counts where A's spread is under a double's spac
   it("answers #NUM! where B's distribution changes across A past the tolerance, below the smallest normal too", () => {
     assert.equal(answers("=BAYES.ABTEST(1E40,2E40,1000000,2054000)")[0], "#NUM!");
   });
+  // B lies about twenty of A's spreads below A, far narrower: a window short of that would read 0 at both ends.
+  it("answers #NUM! for a narrow B inside A's window, though outside A's bulk", () => {
+    assert.equal(answers("=BAYES.ABTEST(0,1E20,1E32,1.00000001E32,1.0001000161682042E28,1)")[0], "#NUM!");
+  });
   // The logit centres lie far more spreads apart than the bracket is wide: B's distribution is 0 or 1 at both of A's
   // outermost spreads.
   it("picks the winner between such arms far apart, either way round", () => {
@@ -185,8 +189,9 @@ describe("the bracket over an unheld A", () => {
       ["10001,10001,1,0.5", 0],
       ["10001,10001,1,1", 1],
       ["0,0,0.5,1", 0],
-      ["0,0,1,1", 0.5],
     ].forEach(([tail, expected]) => assert.deepEqual(answers(`=BAYES.ABTEST(1E40,2E40,${tail})`), [expected], String(tail)));
+    // A uniform B takes the exact sum through the formula, so the bracket is called directly.
+    assert.equal(overBetaUpperTail(unheld, { alpha: 1, beta: 1 }), 0.5);
   });
   it("keeps main's integral for an A at exactly one spacing", () => {
     const oneSpacing = { alpha: 1.014120480182584e31, beta: 1.014120480182584e31 };
