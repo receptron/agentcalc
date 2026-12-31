@@ -76,6 +76,32 @@ export function interiorBreaks(a: BetaShape, b: BetaShape, scale: number): numbe
 
 export const sortedUnique = (values: number[]): number[] => [...new Set(values)].toSorted((x, y) => x - y);
 
+// B's distribution falls as Γ(αB, βB·x) only where x is far below 1; breaks past this would split pieces about a mean near 1.
+const NEAR_ZERO_REACH = 1 / 2;
+
+// B's distribution falls as its gamma tail, (βB·x)^(αB − 1)·e^(−βB·x), only where βB·x is a multiple of αB.
+const GAMMA_TAIL_REACH = 2;
+
+/** Breaks about P(pB > pA)'s integrand near 0, where A's density x^(αA − 1)·e^(−βA·x) meets B's distribution in its
+ *  gamma tail: their product is the shape Beta(αA + αB, βA + βB). Placed only where that product is a peak of its own,
+ *  more than one of A's spreads below A's mean, GAMMA_TAIL_REACH times B's mean, and below NEAR_ZERO_REACH,
+ *  and kept below A's mean and NEAR_ZERO_REACH, where its form holds: elsewhere they would only split the tolerance. */
+export const tailProductBreaks = (a: BetaShape, b: BetaShape): number[] => {
+  const { mean, spread } = productMoments(a, b);
+  const below = Math.min(meanOf(a), NEAR_ZERO_REACH);
+  const pastB = GAMMA_TAIL_REACH * meanOf(b);
+  if (!(mean < Math.min(meanOf(a) - spreadOf(a), NEAR_ZERO_REACH) && mean >= pastB)) return [];
+  return SPREADS.map((k) => mean + k * spread).filter((x) => x > 0 && x < below);
+};
+
+/** The mean and spread of Beta(αA + αB, βA + βB), from halved shapes where the sums overflow though each arm's do not. */
+const productMoments = (a: BetaShape, b: BetaShape): { mean: number; spread: number } => {
+  const product = { alpha: a.alpha + b.alpha, beta: a.beta + b.beta };
+  if (Number.isFinite(product.alpha + product.beta)) return { mean: meanOf(product), spread: spreadOf(product) };
+  const halved = { alpha: a.alpha / 2 + b.alpha / 2, beta: a.beta / 2 + b.beta / 2 };
+  return { mean: meanOf(halved), spread: spreadOf(halved) * Math.SQRT1_2 };
+};
+
 // ln(α/β), the logit of the mean, taken from the shapes: 1 − mean rounds to 0 when β is far below α.
 const logitCentreOf = ({ alpha, beta }: BetaShape): number => Math.log(alpha) - Math.log(beta);
 // The density's curvature scale over t about the centre: for large shapes, its spread as a near-normal density.
@@ -139,18 +165,25 @@ export function takesX(a: BetaShape): boolean {
 // An arm whose shapes sum past the largest double has no mean or spread to place breaks by.
 const summable = ({ alpha, beta }: BetaShape): boolean => Number.isFinite(alpha + beta);
 
-/** ∫ A's density · g(point) over (0, 1), an answer far below 1 taken again lifted (`liftedIntegral`); NaN where an
- *  arm's shapes overflow their sum or A's tail lies past the largest double over t, which no point can hold. */
-export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number {
+/** ∫ A's density · g(point) over (0, 1), an answer far below 1 taken again lifted (`liftedIntegral`), with `extra`
+ *  breaks among the interior ones; NaN where an arm's shapes overflow their sum or A's tail lies past the largest
+ *  double over t, which no point can hold. */
+function liftedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, extra: readonly number[]): number {
   if (!summable(a) || !summable(b)) return Number.NaN;
-  return liftedIntegral((lift) => integratedOverBeta(a, b, lift === 1 ? g : (point) => g(point) * lift, logScale));
+  return liftedIntegral((lift) => integratedOverBeta(a, b, lift === 1 ? g : (point) => g(point) * lift, logScale, extra));
 }
+
+export const overBeta = (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number => liftedOverBeta(a, b, g, logScale, []);
+
+/** P(pB > pA) = ∫ A's density · P(pB > x): only here does the integrand fall with B's distribution far below A's bulk,
+ *  so only here are `tailProductBreaks` added; a loss or a distribution would only split its tolerance over them. */
+const overBetaUpperTail = (a: BetaShape, b: BetaShape): number => liftedOverBeta(a, b, (point) => upperTailAt(point, b), 0, tailProductBreaks(a, b));
 
 /** ∫ A's density · g(point) over (0, 1): over x where a double places A's spread there (`placedInX`), else over t;
  *  NaN where neither does (`PLACED_SPACINGS`), as no point between its doubles holds its mass. Over x each node is
  *  its own point, while over t a point's x is rounded beside its exact logarithms, so x is kept wherever it places A. */
-function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number): number {
-  const interior = interiorBreaks(a, b, Math.exp(logScale));
+function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, extra: readonly number[]): number {
+  const interior = [...interiorBreaks(a, b, Math.exp(logScale)), ...extra];
   // ½ breaks the pieces as t = 0 does over t: the expected loss is taken in halves split there.
   if (placedInX(a)) return integrate((x) => densityTimes(x, a, g), sortedUnique([0, ...interior, 1 / 2, 1]), RELATIVE_TOLERANCE, DENSITY_ROUNDOFF);
   // A's logit spreads, and those of A weighted by x, Beta(α + 1, β), where the loss peaks: beside a huge β a tiny α
@@ -208,7 +241,7 @@ export interface BetaQuadrature {
 
 export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
   overBeta,
-  overBetaUpperTail: (a, b) => overBeta(a, b, (point) => upperTailAt(point, b)),
+  overBetaUpperTail,
   cdfAt,
   upperTailAt,
   scaledPoint,
