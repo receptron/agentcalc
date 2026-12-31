@@ -22,7 +22,7 @@ import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, read
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { answersAlikeOnce, liftedOnce } from "./liftedOnce";
-import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
+import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, calledWhenNeeded, handingArguments, referencedOperands } from "./answeredReferences";
 import { enterHandedEvaluation, leaveHandedEvaluation, type Handings } from "./handedArgumentsKept";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
@@ -662,6 +662,8 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         valueOnlyRange: context.valueOnlyRange,
         isCellEmpty: context.isCellEmpty,
         argumentsAsHanded: handingArguments(context).argumentsAsHanded,
+        pickedArgumentWhenNeeded: handingArguments(context).pickedArgumentWhenNeeded,
+        calledArgumentWhenNeeded: calledWhenNeeded(normalizedFuncName, handedArgs, context),
         isBlankReference: (arg) => {
           const ref = loneReference(arg);
           return ref !== null && context.isCellEmpty?.(ref) === true;
