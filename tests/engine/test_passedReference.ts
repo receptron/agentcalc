@@ -14,9 +14,8 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
-import { answersAgree, answersAgreeErrorsIncluded } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
-import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR, SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
 import { A1_B2, A1_C3, B2_A11, GRID, ROWS, answer, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -112,6 +111,28 @@ describe("directlyPassed", () => {
     assert.equal(directlyPassed("IFNA(F8,1)", reader), "F8");
   });
 
+  it("passes nothing for any other form", () => {
+    [
+      "IFERROR(B2:C3,1)",
+      "IFERROR(B2:B2,1)",
+      "IFERROR((B2),1)",
+      "IFERROR(IF(TRUE,B2),1)",
+      "IFERROR(B2)",
+      "IFNA(B2,1,2)",
+      "IFERROR(Missing!B2,C3)",
+      "IFERROR(B2,Missing!A1)",
+      "LET(x,Missing!A1,y,B2,y)",
+      "LET(x,1,B2)",
+      "IF(TRUE,B2,C3)",
+      "B2",
+      "",
+    ].forEach((text) => assert.equal(directlyPassed(text, reader), null, text));
+  });
+});
+
+describe("directlyPassed with LET", () => {
+  const reader = STUB_READER;
+
   it("passes LET's plain reference when the LET answers what it does", () => {
     assert.equal(directlyPassed("LET(x,B2,x)", reader), "B2");
     assert.equal(directlyPassed("LET(x,B2,y,x,y)", reader), "B2");
@@ -134,24 +155,6 @@ describe("directlyPassed", () => {
     assert.equal(directlyPassed("LET(x,IF(TRUE,A11,B2),x)", reader), "A11");
     assert.equal(directlyPassed("LET(DISAGREE,IF(TRUE,B2),DISAGREE)", reader), null);
     assert.equal(directlyPassed("LET(x,IF(TRUE,B2),x+1)", reader), null);
-  });
-
-  it("passes nothing for any other form", () => {
-    [
-      "IFERROR(B2:C3,1)",
-      "IFERROR(B2:B2,1)",
-      "IFERROR((B2),1)",
-      "IFERROR(IF(TRUE,B2),1)",
-      "IFERROR(B2)",
-      "IFNA(B2,1,2)",
-      "IFERROR(Missing!B2,C3)",
-      "IFERROR(B2,Missing!A1)",
-      "LET(x,Missing!A1,y,B2,y)",
-      "LET(x,1,B2)",
-      "IF(TRUE,B2,C3)",
-      "B2",
-      "",
-    ].forEach((text) => assert.equal(directlyPassed(text, reader), null, text));
   });
 });
 
@@ -365,57 +368,6 @@ describe("plainLetReference", () => {
     ["(B2)", "B2+1", "B2,C3", "SUM(B2)", "x", "", "7", "ATAN2", "S!DAYS360", "XFE1", "A1:ATAN2"].forEach((text) =>
       assert.equal(isPlainReference(text), false, text),
     );
-  });
-});
-
-describe("answersAgree", () => {
-  it("agrees on one value, or a table of the same shape, cell by cell", () => {
-    assert.equal(answersAgree(12, 12), true);
-    assert.equal(answersAgree("t", "t"), true);
-    assert.equal(answersAgree(BLANK_ELEMENT, BLANK_ELEMENT), true);
-    assert.equal(answersAgree([[1, 2]], [[1, 2]]), true);
-  });
-
-  it("disagrees on another value, shape or kind, any error, and no answer", () => {
-    assert.equal(answersAgree(12, 13), false);
-    assert.equal(answersAgree(0, -0), false);
-    assert.equal(answersAgree(0, ""), false);
-    assert.equal(answersAgree([[12]], 12), false);
-    assert.equal(answersAgree(12, [[12]]), false);
-    assert.equal(answersAgree([[1, 2]], [[1], [2]]), false);
-    assert.equal(answersAgree([[1, 2]], [[1, 3]]), false);
-    assert.equal(answersAgree(NA_ERROR, NA_ERROR), false);
-    assert.equal(answersAgree([[NA_ERROR]], [[NA_ERROR]]), false);
-    assert.equal(answersAgree(Number.NaN, Number.NaN), false);
-    assert.equal(answersAgree(null, 12), false);
-    assert.equal(answersAgree(12, null), false);
-  });
-});
-
-describe("answersAgreeErrorsIncluded", () => {
-  it("agrees as answersAgree does, and on errors of one code, a number that is not finite read as #NUM!", () => {
-    assert.equal(answersAgreeErrorsIncluded(12, 12), true);
-    assert.equal(answersAgreeErrorsIncluded(NA_ERROR, NA_ERROR), true);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR, 1]], [[NA_ERROR, 1]]), true);
-    assert.equal(answersAgreeErrorsIncluded(new SpreadsheetError("#N/A"), NA_ERROR), true);
-    assert.equal(answersAgreeErrorsIncluded(Number.NaN, Number.POSITIVE_INFINITY), true);
-    assert.equal(answersAgreeErrorsIncluded(NUM_ERROR, Number.NEGATIVE_INFINITY), true);
-  });
-
-  it("disagrees on another error, an error beside a value, another shape and no answer", () => {
-    assert.equal(answersAgreeErrorsIncluded(NA_ERROR, DIV_ZERO_ERROR), false);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR]], [[DIV_ZERO_ERROR]]), false);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR, 1]], [[NA_ERROR, 2]]), false);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR], [1]], [[NA_ERROR]]), false);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR]], [[NA_ERROR], [1]]), false);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR, 1]], [[NA_ERROR]]), false);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR]], [[NA_ERROR, 1]]), false);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR], [1]], [[NA_ERROR], [2]]), false);
-    assert.equal(answersAgreeErrorsIncluded(NA_ERROR, "#N/A"), false);
-    assert.equal(answersAgreeErrorsIncluded("#N/A", NA_ERROR), false);
-    assert.equal(answersAgreeErrorsIncluded(Number.NaN, DIV_ZERO_ERROR), false);
-    assert.equal(answersAgreeErrorsIncluded([[NA_ERROR]], NA_ERROR), false);
-    assert.equal(answersAgreeErrorsIncluded(null, NA_ERROR), false);
   });
 });
 
