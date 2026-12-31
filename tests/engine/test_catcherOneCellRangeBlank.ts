@@ -4,24 +4,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { LOOKUP_ROWS, answersBelowOnS } from "./lookupRows.ts";
 
-// A1:A3 hold 1, 2, 3 and A4 is blank; B1:B4 hold 10, 20, 30, 40; T!A1 is blank.
-const STORED_ROWS = [
-  [{ v: 1 }, { v: 10 }],
-  [{ v: 2 }, { v: 20 }],
-  [{ v: 3 }, { v: 30 }],
-  [{ v: null }, { v: 40 }],
-];
+// T!A1 is blank.
+const OTHER_SHEET = { name: "T", data: [[{ v: null }]] };
 
-/** What each formula answers, one per row below the stored rows of sheet S. */
+/** What each formula answers, one per row below the lookup rows of sheet S. */
 function answersOnS(formulas: readonly string[]): CellValue[] {
-  const data = [...STORED_ROWS, ...formulas.map((formula) => [{ v: formula }])];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([
-    { name: "S", data },
-    { name: "T", data: [[{ v: null }]] },
-  ]);
-  return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
+  return answersBelowOnS(LOOKUP_ROWS, formulas, [OTHER_SHEET]);
 }
 
 /** `cell` written as the range from itself to itself, on its sheet. */

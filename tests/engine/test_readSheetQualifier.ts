@@ -8,10 +8,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { namesSheetsPlainly, readSheetQualifier } from "../../src/engine/readSheetQualifier.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const baseSeed = Number(process.env["SHEET_QUALIFIER_SEED"] ?? Date.now() % 1_000_000);
 const SAMPLES = 80;
@@ -106,16 +106,7 @@ function answers(formulas: readonly string[]): CellValue[] {
 
 /** How often RAND is called while `formula` is calculated on T. */
 function randCallsOf(formula: string): number {
-  const definition = functionRegistry.get("RAND");
-  assert.ok(definition);
-  const calls = { count: 0 };
-  functionRegistry.register({ ...definition, handler: (args, context) => ((calls.count += 1), definition.handler(args, context)) });
-  try {
-    answers([formula]);
-  } finally {
-    functionRegistry.register(definition);
-  }
-  return calls.count;
+  return withCountedCalls("RAND", () => answers([formula])).calls;
 }
 
 // Calculations around a cell `@`, and range readers around a calculation `#`.

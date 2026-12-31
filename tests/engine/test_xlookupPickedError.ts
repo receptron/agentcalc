@@ -7,11 +7,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import { failsAsLookupArray } from "../../src/engine/functions/lookupArrayError.ts";
 import { REF_ERROR, spreadsheetError, type SpreadsheetErrorCode } from "../../src/engine/spreadsheet-errors.ts";
 import { xlookupChosenArgument } from "../../src/engine/functions/xlookup.ts";
 import type { FunctionContext } from "../../src/engine/registry.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }, { v: null }, { v: 9 }, { v: "=NA()" }]] };
 
@@ -62,19 +62,11 @@ describe("an aggregate reading XLOOKUP over a lookup array that fails", () => {
 
 describe("a lookup array that finds nothing", () => {
   it("is calculated no more often to pick the if_not_found than to answer the whole call", () => {
-    const abs = functionRegistry.get("ABS");
-    assert.ok(abs);
-    const calls = { count: 0 };
-    functionRegistry.register({ ...abs, handler: (args, context) => ((calls.count += 1), abs.handler(args, context)) });
-    const counted = (formula: string): number => ((calls.count = 0), answer(formula), calls.count);
-    try {
-      const picked = counted("=SUM(XLOOKUP(9,ABS(SEQUENCE(3)),S!A1:A3,7))");
-      assert.ok(picked <= counted("=SUM(XLOOKUP(9,ABS(SEQUENCE(3)),S!A1:A3))"), String(picked));
-      const across = counted("=SUM(XLOOKUP(9,ABS(SEQUENCE(1,3)),S!A1:C1,7))");
-      assert.ok(across <= counted("=SUM(XLOOKUP(9,ABS(SEQUENCE(1,3)),S!A1:C1))"), String(across));
-    } finally {
-      functionRegistry.register(abs);
-    }
+    const counted = (formula: string): number => withCountedCalls("ABS", () => answer(formula)).calls;
+    const picked = counted("=SUM(XLOOKUP(9,ABS(SEQUENCE(3)),S!A1:A3,7))");
+    assert.ok(picked <= counted("=SUM(XLOOKUP(9,ABS(SEQUENCE(3)),S!A1:A3))"), String(picked));
+    const across = counted("=SUM(XLOOKUP(9,ABS(SEQUENCE(1,3)),S!A1:C1,7))");
+    assert.ok(across <= counted("=SUM(XLOOKUP(9,ABS(SEQUENCE(1,3)),S!A1:C1))"), String(across));
   });
 });
 

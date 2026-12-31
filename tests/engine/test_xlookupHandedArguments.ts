@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 type Grid = (string | number | null)[][];
 
@@ -119,16 +120,7 @@ const PICKED_COUNTS: readonly (readonly [string, number])[] = [
 
 /** How often the function named `name` is called while `formula` is calculated below the lookup rows. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    answers([formula]);
-    return calls.length;
-  } finally {
-    functionRegistry.register(definition);
-  }
+  return withCountedCalls(name, () => answers([formula])).calls;
 }
 
 describe("a pick over handed arguments", () => {

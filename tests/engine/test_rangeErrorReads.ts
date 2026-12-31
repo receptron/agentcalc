@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { alikeBesideDraws, drawsRandomly, settledText, settlesWhereRead, type SettlingTests } from "../../src/engine/rangeErrorReads.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { shownChart, valuesOn } from "./formulaAnswers.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 4 }]] };
 
@@ -22,16 +22,7 @@ const nextDrawOf = (formula: string): string | undefined => String(withNextDraw(
 
 /** How many times `name` is called while `formula` is calculated. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    answer(formula);
-  } finally {
-    functionRegistry.register(definition);
-  }
-  return calls.length;
+  return withCountedCalls(name, () => answer(formula)).calls;
 }
 
 const DRAWS = ["RANDBETWEEN(1,100)", "REDUCE(1,{100},RANDBETWEEN)", "RAND()"];

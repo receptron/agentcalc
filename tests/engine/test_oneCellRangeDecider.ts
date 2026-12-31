@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { answersBelowOnS } from "./lookupRows.ts";
 
 // A1:A3 hold 1, 2 and #N/A; B1:B2 hold 10 and 20.
 const STORED_ROWS = [
@@ -16,9 +16,7 @@ const STORED_ROWS = [
 
 /** What each formula answers, one per row below the stored rows of sheet S. */
 function answersOnS(formulas: readonly string[]): CellValue[] {
-  const data = [...STORED_ROWS, ...formulas.map((formula) => [{ v: formula }])];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
+  return answersBelowOnS(STORED_ROWS, formulas);
 }
 
 // Each one-cell range beside the cell reference naming the same cell.

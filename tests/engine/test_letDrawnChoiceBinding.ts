@@ -4,15 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
-
-const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
-const measured = (formula: string, script: readonly number[] = SCRIPT): [unknown, number] => {
-  const { answer: value, draws } = withScriptedDraws(script, () => answer(`=${formula}`));
-  return [value, draws];
-};
+import { SCRIPT, measured } from "./scriptedAnswers.ts";
 
 describe("the issue's formulas", () => {
   it("decide a choice that may answer a union once, in its turn", () => {

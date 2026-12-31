@@ -11,6 +11,7 @@ import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
 import { withoutOneValueFolds } from "../../src/engine/oneValueFolds.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { holdsDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const STORED = {
   name: "S",
@@ -26,16 +27,7 @@ const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] 
 
 /** How many times `name` is called while `formula` is calculated. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition);
-  const calls: number[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-  try {
-    answer(formula);
-  } finally {
-    functionRegistry.register(definition);
-  }
-  return calls.length;
+  return withCountedCalls(name, () => answer(formula)).calls;
 }
 
 const HANDED_DRAW = "REDUCE(1,{100},RANDBETWEEN)";

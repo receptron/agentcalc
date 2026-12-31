@@ -9,6 +9,7 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const baseSeed = Number(process.env["LET_CHOICE_END_SEED"] ?? Date.now() % 1_000_000);
 const SAMPLES = 60;
@@ -108,16 +109,7 @@ describe("a LET at a range end writtenLetEnd.ts does not permit", () => {
 
 /** How often the function `name` is called while `formula` is calculated on the sheet. */
 function callsOf(name: string, formula: string): number {
-  const definition = functionRegistry.get(name);
-  assert.ok(definition, name);
-  const calls = { count: 0 };
-  functionRegistry.register({ ...definition, handler: (args, context) => ((calls.count += 1), definition.handler(args, context)) });
-  try {
-    answers([formula]);
-  } finally {
-    functionRegistry.register(definition);
-  }
-  return calls.count;
+  return withCountedCalls(name, () => answers([formula])).calls;
 }
 
 const HALF_DRAW_ABOVE = 0.9;

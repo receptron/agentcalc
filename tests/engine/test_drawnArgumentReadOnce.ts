@@ -3,10 +3,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 import { drawnArgumentKeys } from "../../src/engine/computedRangeReads.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const DRAWING = "RANDARRAY";
 const FORMULA_ROW = 3;
@@ -27,16 +27,7 @@ const answerOf = (formula: string): unknown =>
 
 /** How many times `formula` calls RANDARRAY. */
 function drawsIn(formula: string): number {
-  const definition = functionRegistry.get(DRAWING);
-  assert.ok(definition);
-  const calls: string[] = [];
-  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(DRAWING), definition.handler(args, context)) });
-  try {
-    answerOf(formula);
-    return calls.length;
-  } finally {
-    functionRegistry.register(definition);
-  }
+  return withCountedCalls(DRAWING, () => answerOf(formula)).calls;
 }
 
 const shapes = [
