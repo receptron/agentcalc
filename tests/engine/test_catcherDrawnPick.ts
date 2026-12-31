@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { shown } from "./shownAnswers.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -14,8 +14,6 @@ const ROWS: StoredCellValue[][] = [[1], [2], [3]];
 // One draw past one half, so the pick takes its last arm; one below, so it takes its first.
 const LATE = [0.7, 0.2];
 const EARLY = [0.3, 0.8];
-
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
 /** What `formula` answers below ROWS while RAND answers `script`, and how many draws it took. */
 const drawn = (script: readonly number[], formula: string): { answer: CellValue; draws: number } =>

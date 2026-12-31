@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { shown } from "./shownAnswers.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
@@ -27,9 +27,6 @@ const belowWithName = (formula: string, refersTo: string, name = "D"): CellValue
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names: [{ name, scope: "workbook", refersTo }] }]);
   return shown(sheet?.data[3]?.[0] ?? null);
 };
-
-/** The answer's error code, or the answer itself. */
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
 /** Each formula answers as its written form, with the chain written as the range it bounds. */
 const expectWritten = (rows: StoredCellValue[][], pairs: readonly (readonly [string, string])[]): void =>

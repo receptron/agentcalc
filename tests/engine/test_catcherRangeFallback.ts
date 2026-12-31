@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { shown } from "./shownAnswers.ts";
 import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
 
 // The issue's sheet: A1 = 1, A2:A3 blank, A4 = 5, B3 = 1/0. The formula is written in A5.
@@ -17,9 +17,6 @@ const ROWS: StoredCellValue[][] = [
   [5, ""],
 ];
 const COUNTED = ["RAND", "ABS"];
-
-/** The answer's error code, or the answer itself. */
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
 /** What `formula` answers below `rows`, and how often RAND and ABS run while it is calculated. */
 function countedBelow(formula: string, rows: StoredCellValue[][] = ROWS): { answer: CellValue; calls: Record<string, number> } {

@@ -20,7 +20,7 @@ import { answersValueByGrammar } from "../../src/engine/valueGrammar.ts";
 import { functionRegistry, isPublicBuiltIn } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import type { CellArea } from "../../src/engine/cellArea.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { shown } from "./shownAnswers.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -38,7 +38,6 @@ const awayFromBelow = (box: CellArea): boolean => !boxHolds(box, BELOW);
 const LONG = 12000;
 const DRAW_CALL = /RAND(?:BETWEEN)?\(/g;
 
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 const answersValue = (text: string): boolean => answersValueByGrammar(text, isPublicBuiltIn);
 
 /** What `formula` answers below `ROWS` while RAND answers `SCRIPT`, and how many draws it took. */

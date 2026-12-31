@@ -1,6 +1,9 @@
-// Draws counted in the run that answers: RAND answers a script, RANDBETWEEN and RANDARRAY their own seeded numbers.
+// Draws counted in the run that answers: RAND (or one named function) answers a script, the other draws their own
+// seeded numbers.
 
+import assert from "node:assert/strict";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import type { FormulaValue } from "../../src/engine/types.ts";
 
 const DRAWING = ["RAND", "RANDBETWEEN", "RANDARRAY"];
 
@@ -21,5 +24,19 @@ export function withScriptedDraws<T>(script: readonly number[], run: () => T): {
     return { answer: run(), draws: taken.count };
   } finally {
     originals.forEach((definition) => functionRegistry.register(definition));
+  }
+}
+
+/** What `run` answers while the function `name` answers `script` in turn (0 past its end), and how many times it was called. */
+export function withScriptedFunction<T>(name: string, script: readonly FormulaValue[], run: () => T): { answer: T; draws: number } {
+  const original = functionRegistry.get(name);
+  assert.ok(original, name);
+  const queue = [...script];
+  const drawn = { count: 0 };
+  functionRegistry.register({ ...original, handler: () => ((drawn.count += 1), queue.shift() ?? 0) });
+  try {
+    return { answer: run(), draws: drawn.count };
+  } finally {
+    functionRegistry.register(original);
   }
 }

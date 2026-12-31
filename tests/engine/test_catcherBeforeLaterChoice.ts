@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { shown } from "./shownAnswers.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -58,9 +58,6 @@ const READS_AS_BEFORE: readonly (readonly [string, readonly number[], CellValue,
   ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [LOW, HIGH, LOW], "#N/A", 2],
   ["=NA()+SUM(IFERROR(1/(RAND()>0.5),A5):IF(RAND()<0.5,A3,A4))", [HIGH, LOW, HIGH], "#REF!", 6],
 ];
-
-/** The answer's error code, or the answer itself. */
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
 /** What `formula` answers below `rows` while RAND answers `script`, and how many draws it takes. */
 function drawn(formula: string, script: readonly number[], rows: StoredCellValue[][] = ROWS): { answer: CellValue; draws: number } {
