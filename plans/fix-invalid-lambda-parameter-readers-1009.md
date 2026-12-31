@@ -1,4 +1,4 @@
-# fix: a LAMBDA with an invalid parameter is still a LAMBDA to every reader (#1009)
+# fix: a call handed to a LAMBDA with an invalid parameter, and the readers that refuse one (#1009)
 
 ## Problem
 
@@ -17,20 +17,19 @@
 
 Two questions, each answered in one place:
 
-- "May a choice be called as this LAMBDA?" is `isChoosableLambda` (functionValues.ts): a valid LAMBDA, or one with an
-  invalid parameter whose parameters are each spelled as a name (`rc`, `[I1]`) and whose body is a literal (number,
-  TRUE/FALSE, one double-quoted text in either text form). The choice readers (`isCallableChoice`, `isCallableText`
-  shared by `choosesCallables` and `decisionReader.namesFunction`, `answersAlikeWhenChosen`, `callableChoiceOf`) ask it.
-  Calling the chosen one writes the direct call, `#NAME?` as `=LAMBDA(rc,1)(3)` is; its valid twin's call is the
-  literal, so both are values no argument reaches.
-  Anything else reads as no LAMBDA there, as on main. A reference, union or sheet body: the inliner turns an invalid
-  call into `#NAME?` text at once where the twin's call keeps `(A1)`, so AGGREGATE, the union probe and missing-sheet
-  handling read the two apart (review round 2, #1014). A parameter holding a sheet or union (`LAMBDA(Missing!A1,1)`):
-  the sheet veto and the union probe scan the parameter text (review round 3). These are the permitted forms after a
-  third finding on the choice rule, not patches per shape.
-  `isFunctionValueText` stays valid-only for the information functions.
-  Out of scope (#1015): the in-place LET reader and an uncalled LAMBDA's error already treat an invalid LAMBDA apart
-  from its twin on main; a distributed call now answers as the chosen call written directly, so it shows them too.
+- "Is this choice called as an invalid LAMBDA?" is answered only where a call is written straight after IF or CHOOSE
+  (`isWrittenCallChoice`, used by `choicesCalled` in functionValues.ts). There a choice may be a valid LAMBDA, a name,
+  or `isChoosableLambda`: one with an invalid parameter whose parameters are each spelled as a name (`rc`, `[I1]`) and
+  whose body is a literal (number, TRUE/FALSE, one double-quoted text in either text form). Calling the chosen one
+  writes the direct call, `#NAME?` as `=LAMBDA(rc,1)(3)` is; an unchosen one changes nothing.
+  Every other reader of a choice (`handedChoices`, so `choosesCallables` in LET, AGGREGATE, the catcher and held
+  decisions; `decisionReader`; `callableChoiceOf`; `answersAlikeWhenChosen`; a bracketed choice called) keeps the
+  valid-only `isCallableChoice` and reads as on main. This is the permitted form after findings on the choice rule in
+  review rounds 2 and 4: widening those readers let LET decide one binding twice and AGGREGATE reread a choice, so the
+  rule was narrowed to the call written after the choice instead of patched per reader.
+  So `=LET(f,IF(FALSE,LAMBDA(rc,1),LAMBDA(q,q)),f(7))` still answers `#CALC!` as on main: this PR is part of #1009.
+  A reference, union or sheet body, or a parameter holding a sheet or union, reads as no LAMBDA, as on main (#1014).
+  Out of scope (#1015): an uncalled LAMBDA's error already treats an invalid LAMBDA apart from its twin on main.
 - "Does LET accept this binding?" is `isAcceptedLetBinding` (nameBinding.ts): a valid name, bound to no LAMBDA with an
   invalid parameter. `let-lambda.ts`, `letDrawsHeld.ts` and `unionCalls.ts` all ask it, so the probe refuses exactly
   the LETs LET refuses and draws nothing for them.
@@ -45,8 +44,9 @@ LAMBDA as on main.
 
 - Old and new engines over a generated grid of formulas (each invalid LAMBDA, literal and reference bodies, sheet and union parameters, among other
   choices, in IF, CHOOSE, nested distribution, LET, AGGREGATE, ROWS, CURVEFIT, DERIV.TEXT, TAYLOR, MAP and the union
-  probe): every formula without an invalid LAMBDA answers and draws alike; every changed answer matches the formula
-  with its literal-body invalid LAMBDAs renamed valid, except where one of them is the one called, a LET binds an
-  invalid LAMBDA, or a function reads one, which is `#NAME?`.
+  probe): every formula without an invalid LAMBDA answers and draws alike; every changed answer is one of: the formula
+  with its invalid LAMBDAs renamed valid; a distributed call answering as main does for the call written into each
+  choice; `#NAME?` for a LET binding an invalid LAMBDA (taking no draw) or a function reading one.
 - `tests/engine/test_invalidLambdaParameterReaders.ts` keeps the generator (invalid/twin pairs × other choices ×
-  templates) and the property (chosen → `#NAME?`, unchosen or uncalled → as the twin).
+  templates) and the property (chosen → `#NAME?`, unchosen → as the call written in place and as the twin, no call written after
+  the choice → as main).

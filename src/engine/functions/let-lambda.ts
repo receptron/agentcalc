@@ -49,7 +49,7 @@ import {
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, arrayOperands, combinedShape } from "../arrayExpression";
 import { refusedOversizedTable } from "../hugeTableAnswer";
-import { choosesCallables, isChoosableLambda } from "../functionValues";
+import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
@@ -273,7 +273,7 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
 }
 
 // A function written whole is made, not run, so a draw in its body is not taken where the choice is bound.
-const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, isFunctionValueName) || isChoosableLambda(arg);
+const answersAlikeWhenChosen = (arg: string): boolean => answersAsWritten(arg, isFunctionValueName) || parseLambda(arg.trim()) !== null;
 
 /** What a name bound to a choice that may answer a union or a function stands for, when it is one `drawnChoiceParts`
  *  permits and every other argument is handed on as written (`answersAsWritten`) or is a LAMBDA: its decider held in the binding's turn, as a name bound just before

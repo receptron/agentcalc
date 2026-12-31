@@ -1,7 +1,8 @@
-// A LAMBDA whose parameter is no valid name (#1009): one whose parameters are each spelled as a name and whose body is a
-// literal is a LAMBDA to the choice readers, so a call handed over IF's or CHOOSE's choices calls the chosen one, #NAME?
-// as a direct call is, and an unchosen one changes nothing; any other reads there as before. A LET binding one takes no
-// draw for the union probe; CURVEFIT and the symbolic functions answer #NAME?.
+// A LAMBDA whose parameter is no valid name (#1009). A call handed over IF's or CHOOSE's choices calls the chosen one,
+// answering as that call written directly, where the invalid LAMBDA's parameters are each spelled as a name and its body
+// is a literal: #NAME? when it is chosen, and nothing changed when it is not. Every other reader of a choice, and any
+// other invalid LAMBDA, reads as before. A LET binding one takes no draw for the union probe; CURVEFIT and the symbolic
+// functions answer #NAME?.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -25,7 +26,65 @@ const INVALID_AND_TWIN: readonly (readonly [string, string])[] = [
   ['LAMBDA(rc,"t")', 'LAMBDA(zz,"t")'],
   ['LAMBDA(rc,"a""b")', 'LAMBDA(zz,"a""b")'],
 ];
-const OTHER_CHOICES = ["LAMBDA(q,q*2)", "LAMBDA([q],q)", "LAMBDA(q,a,a*q)", "ABS", "1", "A1"];
+const CALLABLE_CHOICES = ["LAMBDA(q,q*2)", "LAMBDA([q],q)", "LAMBDA(q,a,a*q)", "ABS"];
+const OTHER_CHOICES = [...CALLABLE_CHOICES, "1", "A1"];
+
+// Answers and draws recorded from origin/main: an invalid LAMBDA spelled otherwise, or with another body, among choices.
+const OTHER_SPELLINGS_AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
+  ["=IF(FALSE,LAMBDA(x,rc,x*rc),ABS)(-5)", "#CALC!", 0],
+  ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc))(3))", "#CALC!", 2],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(x,rc,x*rc)))", 1.8, 4],
+  ["=LET(f,IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc)),RAND())", 0.8, 2],
+  ["=IF(FALSE,LAMBDA(rc,A1),ABS)(-5)", "#CALC!", 0],
+  ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,A1))(3))", "#CALC!", 2],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,A1)))", 1.8, 4],
+  ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,A1)),RAND())", 0.8, 2],
+  ["=IF(FALSE,LAMBDA(rc,(A1,B1)),ABS)(-5)", "#CALC!", 0],
+  ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,(A1,B1)))(3))", "#CALC!", 2],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,(A1,B1))))", "#VALUE!", 2],
+  ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,(A1,B1))),RAND())", 0.6, 3],
+  ["=IF(FALSE,LAMBDA(rc,Missing!A1),ABS)(-5)", "#CALC!", 0],
+  ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,Missing!A1))(3))", "#CALC!", 2],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,Missing!A1)))", 1.8, 4],
+  ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,Missing!A1)),RAND())", 0.8, 2],
+  ["=IF(FALSE,LAMBDA(Missing!A1,1),ABS)(-5)", "#CALC!", 0],
+  ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(Missing!A1,1))(3))", "#CALC!", 2],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(Missing!A1,1)))", 1.8, 4],
+  ["=LET(f,IF(RAND()<1,ABS,LAMBDA(Missing!A1,1)),RAND())", 0.8, 2],
+  ["=IF(FALSE,LAMBDA((A1,B1),1),ABS)(-5)", "#CALC!", 0],
+  ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA((A1,B1),1))(3))", "#CALC!", 2],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA((A1,B1),1)))", "#VALUE!", 2],
+  ["=LET(f,IF(RAND()<1,ABS,LAMBDA((A1,B1),1)),RAND())", 0.6, 3],
+];
+// Answers and draws recorded from origin/main: a choice holding a choosable invalid LAMBDA, bound, bracketed or read, with
+// no call written straight after it.
+const UNCALLED_AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
+  ["=LET(f,IF(RAND()>0.5,LAMBDA([rc],1),1),f+f)", 2, 1],
+  ["=LET(f,IF(FALSE,LAMBDA(rc,1),LAMBDA(q,q)),f(7))", "#CALC!", 0],
+  ["=LET(f,IF(RAND()>0.5,LAMBDA([rc],1),ABS),f(-2)+f(-3))", "#CALC!", 1],
+  ["=(IF(FALSE,LAMBDA(rc,1),ABS))(-5)", "#CALC!", 0],
+  ["=LET(f,IF(RAND()>0.5,LAMBDA([rc],1),ABS),SUM(f,ERROR.TYPE(f)))", "#CALC!", 1],
+  ["=LET(d,RAND(),f,IF(RAND()<0.5,1,LAMBDA(rc,1)),(A1,B1))", "#VALUE!", 2],
+  ["=LET(f,IF(RAND()>0.5,LAMBDA(rc,1),1),SUM(f,ERROR.TYPE(f)))", "#N/A", 1],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,1,LAMBDA(rc,1)))", 0.8, 3],
+  ["=ERROR.TYPE(AGGREGATE(9,6,RAND(),IF(RAND()<0.5,LAMBDA(rc,1),A1)))", "#N/A", 2],
+  ["=ROWS(IF(RAND()>0.5,1,LAMBDA(rc,1)))", 1, 2],
+  ["=LET(d,RAND(),f,IF(RAND()<0.5,1,LAMBDA([rc],1)),(A1,B1))", "#VALUE!", 2],
+  ["=LET(f,IF(RAND()>0.5,LAMBDA([rc],1),1),SUM(f,ERROR.TYPE(f)))", "#N/A", 1],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,1,LAMBDA([rc],1)))", 0.8, 3],
+  ["=ERROR.TYPE(AGGREGATE(9,6,RAND(),IF(RAND()<0.5,LAMBDA([rc],1),A1)))", 5, 4],
+  ["=ROWS(IF(RAND()>0.5,1,LAMBDA([rc],1)))", 1, 2],
+  ["=LET(d,RAND(),f,IF(RAND()<0.5,1,LAMBDA(TRUE,1)),(A1,B1))", "#VALUE!", 2],
+  ["=LET(f,IF(RAND()>0.5,LAMBDA(TRUE,1),1),SUM(f,ERROR.TYPE(f)))", "#N/A", 1],
+  ["=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,1,LAMBDA(TRUE,1)))", 0.8, 3],
+  ["=ERROR.TYPE(AGGREGATE(9,6,RAND(),IF(RAND()<0.5,LAMBDA(TRUE,1),A1)))", "#N/A", 2],
+  ["=ROWS(IF(RAND()>0.5,1,LAMBDA(TRUE,1)))", 1, 2],
+  ['=LET(d,RAND(),f,IF(RAND()<0.5,1,LAMBDA(rc,"t")),(A1,B1))', "#VALUE!", 2],
+  ['=LET(f,IF(RAND()>0.5,LAMBDA(rc,"t"),1),SUM(f,ERROR.TYPE(f)))', "#N/A", 1],
+  ['=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,1,LAMBDA(rc,"t")))', 0.8, 3],
+  ['=ERROR.TYPE(AGGREGATE(9,6,RAND(),IF(RAND()<0.5,LAMBDA(rc,"t"),A1)))', "#N/A", 2],
+  ['=ROWS(IF(RAND()>0.5,1,LAMBDA(rc,"t")))', 1, 2],
+];
 
 const shown = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? value.code : value);
 
@@ -37,7 +96,6 @@ const choiceCalls = (chosen: string, other: string): string[] => [
   `=IF(TRUE,${chosen},${other})(-5)`,
   `=IF(FALSE,${other},${chosen})(-5)`,
   `=CHOOSE(2,${other},${chosen})(7)`,
-  `=LET(f,IF(FALSE,${other},${chosen}),f(7))`,
   `=IF(RAND()<0.5,${chosen},${other})(2)`,
   `=SUM(IF(RAND()>0.5,${other},${chosen})(2))`,
 ];
@@ -46,7 +104,6 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
   it("answers the issue's formulas as the chosen branch does", () => {
     assert.deepEqual(drawn("=IF(FALSE,LAMBDA(rc,1),ABS)(-5)"), { answer: 5, draws: 0 });
     assert.deepEqual(drawn("=CHOOSE(2,LAMBDA(rc,1),LAMBDA(q,q))(7)"), { answer: 7, draws: 0 });
-    assert.deepEqual(drawn("=LET(f,IF(FALSE,LAMBDA(rc,1),LAMBDA(q,q)),f(7))"), { answer: 7, draws: 0 });
   });
 
   it("answers #NAME? where it is the chosen one, as a direct call does", () => {
@@ -55,6 +112,21 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
       assert.deepEqual(drawn(`=IF(RAND()<0.5,${invalid},ABS)(RAND())`), { answer: NAME, draws: 1 }, "the call's argument is not drawn");
       [...OTHER_CHOICES, invalid].forEach((other) => choiceCalls(invalid, other).forEach((formula) => assert.equal(drawn(formula).answer, NAME, formula)));
     });
+  });
+
+  it("changes nothing where it is not chosen: the call answers and draws as the chosen call written in place", () => {
+    const distributed = (other: string, invalid: string): (readonly [string, string])[] => [
+      [`=IF(TRUE,${other},${invalid})(-5)`, `=IF(TRUE,${other}(-5),${invalid}(-5))`],
+      [`=CHOOSE(1,${other},${invalid})(7)`, `=CHOOSE(1,${other}(7),${invalid}(7))`],
+      [`=IF(RAND()<0.5,${other},${invalid})(2)`, `=IF(RAND()<0.5,${other}(2),${invalid}(2))`],
+      [`=SUM(RAND(),IF(RAND()>0.5,${invalid},${other})(3))`, `=SUM(RAND(),IF(RAND()>0.5,${invalid}(3),${other}(3)))`],
+      [`=IF(FALSE,${invalid},AGGREGATE)(9,6,RAND(),IF(RAND()<0.5,A1,${invalid}))`, `=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,A1,${invalid}))`],
+    ];
+    INVALID_AND_TWIN.forEach(([invalid]) =>
+      CALLABLE_CHOICES.forEach((other) =>
+        distributed(other, invalid).forEach(([formula, inPlace]) => assert.deepEqual(drawn(formula), drawn(inPlace), formula)),
+      ),
+    );
   });
 
   it("changes nothing where it is not chosen: the call answers and draws as with its valid twin", () => {
@@ -66,56 +138,11 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
   });
 
   it("reads as before where a parameter is spelled otherwise than as a name or the body is no literal", () => {
-    // Answers and draws recorded from origin/main.
-    const asBefore: readonly (readonly [string, CellValue, number])[] = [
-      ["=IF(FALSE,LAMBDA(x,rc,x*rc),ABS)(-5)", "#CALC!", 0],
-      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc))(3))", "#CALC!", 2],
-      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(x,rc,x*rc)))", 1.8, 4],
-      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc)),RAND())", 0.8, 2],
-      ["=IF(FALSE,LAMBDA(rc,A1),ABS)(-5)", "#CALC!", 0],
-      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,A1))(3))", "#CALC!", 2],
-      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,A1)))", 1.8, 4],
-      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,A1)),RAND())", 0.8, 2],
-      ["=IF(FALSE,LAMBDA(rc,(A1,B1)),ABS)(-5)", "#CALC!", 0],
-      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,(A1,B1)))(3))", "#CALC!", 2],
-      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,(A1,B1))))", "#VALUE!", 2],
-      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,(A1,B1))),RAND())", 0.6, 3],
-      ["=IF(FALSE,LAMBDA(rc,Missing!A1),ABS)(-5)", "#CALC!", 0],
-      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,Missing!A1))(3))", "#CALC!", 2],
-      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(rc,Missing!A1)))", 1.8, 4],
-      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(rc,Missing!A1)),RAND())", 0.8, 2],
-      ["=IF(FALSE,LAMBDA(Missing!A1,1),ABS)(-5)", "#CALC!", 0],
-      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(Missing!A1,1))(3))", "#CALC!", 2],
-      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(Missing!A1,1)))", 1.8, 4],
-      ["=LET(f,IF(RAND()<1,ABS,LAMBDA(Missing!A1,1)),RAND())", 0.8, 2],
-      ["=IF(FALSE,LAMBDA((A1,B1),1),ABS)(-5)", "#CALC!", 0],
-      ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA((A1,B1),1))(3))", "#CALC!", 2],
-      ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA((A1,B1),1)))", "#VALUE!", 2],
-      ["=LET(f,IF(RAND()<1,ABS,LAMBDA((A1,B1),1)),RAND())", 0.6, 3],
-    ];
-    asBefore.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
+    OTHER_SPELLINGS_AS_BEFORE.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
   });
 
-  it("is bound, held or handed on uncalled as its valid twin is, answer and draws", () => {
-    const uncalled = (invalid: string, other: string): string[] => [
-      `=LET(d,RAND(),f,IF(RAND()<0.5,${other},${invalid}),(A1,B1))`,
-      `=LET(d,RAND(),f,IF(RAND()>0.5,${other},${invalid}),d)`,
-      `=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,${other},${invalid}))`,
-      `=AGGREGATE(9,6,IF(RAND()<0.5,${other},${invalid}),RAND())`,
-      `=IF(FALSE,${invalid},AGGREGATE)(9,6,RAND(),IF(RAND()<0.5,${other},${invalid}))`,
-      `=ROWS(IF(RAND()>0.5,${other},${invalid}))`,
-    ];
-    INVALID_AND_TWIN.forEach(([invalid, twin]) =>
-      OTHER_CHOICES.forEach((other) =>
-        uncalled(invalid, other).forEach((formula) => assert.deepEqual(drawn(formula), drawn(formula.replaceAll(invalid, twin)), formula)),
-      ),
-    );
-  });
-
-  it("has its choice's decider drawn once where LET or AGGREGATE holds it", () => {
-    assert.deepEqual(drawn("=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,1,LAMBDA(rc,1)))"), { answer: 0.3, draws: 2 });
-    assert.deepEqual(drawn("=LET(d,RAND(),f,IF(RAND()<0.5,LAMBDA(q,q*2),LAMBDA(rc,1)),(A1,B1))"), { answer: "#VALUE!", draws: 2 });
-    assert.deepEqual(drawn("=IF(FALSE,LAMBDA(rc,1),AGGREGATE)(9,6,RAND(),IF(RAND()<0.5,1,LAMBDA(rc,1)))"), { answer: 0.3, draws: 2 });
+  it("reads as before where no call is written straight after the choice", () => {
+    UNCALLED_AS_BEFORE.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
   });
 });
 
