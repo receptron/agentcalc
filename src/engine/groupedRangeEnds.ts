@@ -4,10 +4,11 @@
  * range chain have run, so the overlap never extends the range. Reading the written form again lets it, as Excel
  * reads the group: a reference the `:` extends (`A2:A4`). Permitted only for a cell formula, as written in the sheet,
  * made of A1-style cells, written numbers, `$`, brackets, commas, `:` and spaces, calling only the plain readers
- * (`SUM`, `ROWS` and the like) each name touching its bracket, with no whole row or column and no call beside `:`,
- * holding such a group whose inside is an intersection of references (operands spaced apart, no comma, no call) and no
- * such group inside another (the read unbrackets no range end inside a call or a group beside `:`); and only
- * where no read writes an error and a third read changes nothing, else the first read stands.
+ * (`SUM`, `ROWS` and the like) each name touching its bracket, with no whole row or column, no call beside `:`, no
+ * union (a `,` only between a call's arguments) and no bracket opening right after a `)`; holding such a group whose
+ * inside is an intersection of references (operands spaced apart, no call) and no such group inside another (the read
+ * unbrackets no range end inside a call or a group beside `:`); and only where no read writes an error and a third
+ * read changes nothing, else the first read stands.
  * Pure: whether a name is a function's, and which functions are the plain readers, are injected.
  */
 
@@ -21,9 +22,11 @@ const OPENS_AFTER_RANGE = /:\s*\($/;
 const RANGE_AFTER = /^\s*:/;
 const NAME_BEFORE = /[\w$]$/;
 const NAMED_AFTER_RANGE = /:\s*[\w$]+$/;
+// A bracket opening right after a `)`, spaced or not: an invocation (`SUM(A1)(A2)`) or a group beside a call.
+const AFTER_CLOSE = /\)\s*$/;
 const OPENS_CALL = /^\(/;
 const INTERSECTION_SPACE = " ";
-const UNION_OR_CALL = /,|[\w$]\(/;
+const CALL = /[\w$]\(/;
 // Spaces that part no operands: beside a range's `:` (closed by the read) and inside a bracket's padding.
 const SPACES_PARTING_NOTHING = /\s*:\s*|(?<=\()\s+|\s+(?=\))/g;
 // A read wrote an error (`#NULL!` of a missed overlap, `#REF!`, an off-grid `#NAME?`): the first read stands.
@@ -69,10 +72,21 @@ function isPermittedWord(body: string, word: string, at: number, functions: Perm
   return NUMBER.test(word) || (isGridCellWord(word) && !functions.isFunctionName(name));
 }
 
-/** Whether the inside of a group is an intersection of references alone: operands spaced apart, no union and no call. */
+/** Whether every `,` parts a call's arguments (no union anywhere) and no bracket opens right after a `)`. */
+function partsOnlyArguments(body: string): boolean {
+  const calls: boolean[] = [];
+  return [...body].every((char, at) => {
+    const before = body.slice(0, at);
+    if (char === "(") calls.push(NAME_BEFORE.test(before));
+    if (char === ")") calls.pop();
+    return (char !== "(" || !AFTER_CLOSE.test(before)) && (char !== "," || calls.at(-1) === true);
+  });
+}
+
+/** Whether the inside of a group is an intersection of references alone: operands spaced apart, no call. */
 function isGroupedIntersection(inside: string): boolean {
   const parted = inside.replaceAll(SPACES_PARTING_NOTHING, (spaces) => spaces.trim()).trim();
-  return parted.includes(INTERSECTION_SPACE) && !UNION_OR_CALL.test(inside);
+  return parted.includes(INTERSECTION_SPACE) && !CALL.test(inside);
 }
 
 /** Whether a grouping pair beside `:` stands inside another: a range end inside a group that ends a range. */
@@ -83,7 +97,7 @@ const nestsRangeEnds = (pairs: readonly [number, number][]): boolean =>
  *  header says. */
 export function mayReadGroupedRangeEndsAgain(written: string, functions: PermittedFunctions): boolean {
   const body = written.replace(FORMULA_MARK, "");
-  if (!PERMITTED_CHARACTERS.test(body) || writesWholeLine(body)) return false;
+  if (!PERMITTED_CHARACTERS.test(body) || writesWholeLine(body) || !partsOnlyArguments(body)) return false;
   const besideRange = pairsBesideRange(body);
   const pairs = groupsBesideRange(body);
   if (besideRange.some(({ call }) => call) || nestsRangeEnds(pairs)) return false;

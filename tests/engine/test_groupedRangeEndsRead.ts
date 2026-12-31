@@ -58,7 +58,6 @@ describe("a grouped intersection ending a range", () => {
       ["=SUM(A1:B2 (A2:A5 A1:B3):B4)", "=SUM(A2:B2)", 22],
       ["=SUM((A2:A5 A1:B3):A4:A5)", "=SUM(A2:A5)", 14],
       ["=SUM((A2:A5 A1:B3):A4,1)", "=SUM(A2:A4,1)", 10],
-      ["=SUM((A2:A5 A1:B3):A4,(A1,A2))", "=SUM(A2:A4,(A1,A2))", 12],
       ["=SUM(A1:A3 (A2:A5 A1:B3):A4)", "=SUM(A2:A3)", 5],
       ["=SUM((A2:A5 A1:B3):A4,MAX(A1:A2))", "=SUM(A2:A4,MAX(A1:A2))", 11],
       ["=(A2:A5 A1:B3):A4", "=A2:A4", 2],
@@ -96,6 +95,17 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
     assert.deepEqual(decided("=CHOOSE(ROWS((A2:A5 A1:B3):A4),1,2,RAND())"), { answer: 2, draws: 0 });
   });
 
+  it("reads as before beside a union, or a bracket opening right after a `)`", () => {
+    const asBefore: readonly (readonly [string, CellValue])[] = [
+      ["=SUM((A2:A5 A1:B3):A4 (A2:A3,A5))", 0],
+      ["=SUM((A2:A3,A5) (A2:A5 A1:B3):A4)", 0],
+      ["=SUM((A2:A5 A1:B3):A4,(A1,A2))", 3],
+      ["=SUM(SUM(A1)(A2:A5 A1:B3):A4)", "#VALUE!"],
+      ["=ROWS(SUM(A1)(A2):(A2:A5 A1:B3):A4)", 2],
+    ];
+    asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
+  });
+
   it("reads as before where a grouped range end stands inside another group beside `:`", () => {
     const asBefore: readonly (readonly [string, CellValue])[] = [
       ["=ROWS(((A2:A5 A1:B3):A4 A1:A5):A6)", 5],
@@ -106,10 +116,11 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
     assert.deepEqual(decided("=CHOOSE(ROWS(((A2:A5 A1:B3):A4 A1:A5):A6),1,2,RAND(),4,5)"), { answer: 5, draws: 0 });
   });
 
-  it("reads as before where a read wrote an error, a missed overlap in a branch never taken included", () => {
+  it("reads as before where the first or second read wrote an error", () => {
     assert.equal(answer("=SUM((A1:A2 C1:C2):A4)"), "#NULL!");
     assert.equal(answer("=SUM((A2:A5 A1:B3):A4,ROWS(A1 B1))"), "#NULL!");
     assert.equal(answer("=SUM((A2:A5 A1:B3):A4,COUNTA(A1 B1))"), 1);
+    assert.equal(answer("=SUM(A1 (A2:A5 A1:B3):A4)"), 0);
   });
 });
 
@@ -161,7 +172,7 @@ const GROUPS: readonly ((first: string, second: string) => string)[] = [
   (first, second) => `( ${first}  ${second} )`,
 ];
 const READERS = ["ROWS", "COLUMNS", "SUM", "COUNT", "MAX"];
-const EXTRAS = ["", ",A1:A3", ",(A1,A2)", ",SUM(A1 A1:B2)", ",(A1:A2):A3", ",1"];
+const EXTRAS = ["", ",A1:A3", ",MAX(A1:A2)", ",SUM(A1 A1:B2)", ",(A1:A2):A3", ",1"];
 const SEEDS = 150;
 const BASE_SEED = 1007;
 
