@@ -13,7 +13,7 @@
  */
 
 import { isOnExcelGrid } from "./excelGrid";
-import { isLogicalName } from "./boundNames";
+import { isLogicalName, isValidName } from "./boundNames";
 import { closingBracket } from "./referenceCalls";
 import { withIntersectionsWritten } from "./referenceIntersections";
 import { choosesByNumbers, PERMITTED_AROUND } from "./writtenLetEnd";
@@ -100,7 +100,7 @@ function isGridCell(word: string): boolean {
 }
 
 /** Whether the word (a run of letters, digits and `$`) written at `at` of `body` is permitted: a permitted call touching
- *  its bracket, a written number, an A1-style cell, a logical, or a name a LET binds there that is no function's; before
+ *  its bracket, a written number, an A1-style cell, a logical, or a valid name a LET binds there that is no function's; before
  *  a spaced bracket only a cell no function is named as; anything else (`1foo`, `$IF(`, `TRUE ()`, `LOG10 (`) refuses. */
 function isPermittedWord(body: string, word: string, at: number, readsBound: ReadsBound, isFunctionName: IsFunctionName): boolean {
   const name = word.toUpperCase();
@@ -109,7 +109,7 @@ function isPermittedWord(body: string, word: string, at: number, readsBound: Rea
   const isCell = isGridCell(word) && !isFunctionName(name);
   if (OPENS_SPACED.test(after)) return isCell;
   if (NUMBER.test(word) || isCell || isLogicalName(name)) return true;
-  return !isFunctionName(name) && readsBound(name, at);
+  return !isFunctionName(name) && isValidName(word) && readsBound(name, at);
 }
 
 /** Whether the cell formula `written`, as written in the sheet, permits writing the intersections its range ends make,

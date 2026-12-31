@@ -37,6 +37,7 @@ describe("a choosing, catcher or LET range end beside an intersection", () => {
   it("answers the issue's formulas as the reference written in place", () => {
     expectWritten([
       ["=ROWS(A1:B2 LET(x,A2,x):A5)", "=ROWS(A1:B2 A2:A5)", 1],
+      ["=ROWS(A1:B2 IF(TRUE,A2,LET(foo,1,foo)):A5)", "=ROWS(A1:B2 A2:A5)", 1],
       ["=ROWS(A1:B2 IFERROR(A2,1):A5)", "=ROWS(A1:B2 A2:A5)", 1],
       ["=ROWS(A1:LET(x,A2,x) A2:A3)", "=ROWS(A1:A2 A2:A3)", 1],
       ["=ROWS(A1:IF(TRUE,A2) A2:A3)", "=ROWS(A1:A2 A2:A3)", 1],
@@ -133,6 +134,9 @@ describe("a range end beside an intersection, beside an operand or word the rule
       ["=ROWS(A1:B2 IF(TRUE,A2,1foo):A5)", 4],
       ["=ROWS(A1:B2 IF(TRUE,A2,1RAND()):A5)", 4],
       ["=ROWS(A1:B2 IF(TRUE,A2,$CHOOSE(A1,A2,A3)):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,LET(1foo,1,1foo)):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,LET(A$$2,1,A$$2)):A5)", 4],
+      ["=ROWS(A1:B2 IF(TRUE,A2,LET(R1C1,1,R1C1)):A5)", 4],
     ];
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
   });

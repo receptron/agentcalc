@@ -101,6 +101,9 @@ describe("mayWriteEndIntersections over malformed words", () => {
       "ROWS(A1:B2 IF(TRUE,A2,$CHOOSE(A1,A2,A3)):A5)",
       "ROWS(A1:B2 IF(TRUE,A$$2):A5)",
       "ROWS(IF(TRUE,A2):A5)=SUM(A1 A1:LOG10 (B1))",
+      "ROWS(A1:B2 IF(TRUE,A2,LET(1foo,1,1foo)):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,LET(A$$2,1,A$$2)):A5)",
+      "ROWS(A1:B2 IF(TRUE,A2,LET(R1C1,1,R1C1)):A5)",
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });
 });
