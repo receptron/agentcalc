@@ -31,6 +31,11 @@ The breaks place the integrand's peak; they were not the fault.
   floor still helping most rows there, while moving some further. Those rows, many of which main has off well past
   rounding, are left as they are and filed as #1039, whose fix is a better use of the interval budget rather than a
   looser rule.
+- Acceptance: inside the permitted set a changed row may move to about the quadrature's requested relative tolerance
+  (`RELATIVE_TOLERANCE`), as a piece is settled once its two rules agree to it, but never past the suite's agreement.
+  Where main's budget-exhausted run happened to land closer, the floor answers at that tolerance instead; retrying only
+  on an exhausted budget does not separate those rows, as main's run exhausts there too. Outside the set every row is
+  bit-identical to main.
 - The expected loss and the lift interval keep the large route's stopping rule. Passing it to them too moved their
   fixture answers at rounding level in both directions against the references, which this issue does not need.
 
