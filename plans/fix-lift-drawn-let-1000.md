@@ -14,12 +14,17 @@ An expression over arrays already draws a call operand once and spreads its valu
 
 `plainLetsWritten.ts` `withPlainLetsWritten` writes each LET that passes a plain reference by its text alone
 (plainLetReference.ts: every bound value a plain reference or a name bound before it, the calculation a bound name or a
-plain reference) as that reference in brackets. `drawsByText` scans that text in place of the call as written, so such
-a LET is read as the reference it passes and the call operand is drawn once, as with the reference written in place.
+plain reference) as that reference in brackets, where the LET stands alone as an operand (after nothing, a bracket, a
+comma or an operator, and before one), so the brackets hide no token it would run into and no range operator.
+
+`drawsByText` keeps its scan of the call as written; a call that draws only once those LETs are written in counts too
+(`drawsThroughPlainLets`), PERMITTED only where every range operator in the rewritten call joins two cells (no LET or
+choice is a computed range end) and the cell formula, written and evaluated (cellFormulaTexts.ts), draws nowhere outside
+the operand (`drawsOnlyIn`, operandAlone.ts), so no held decision, drawing table or enclosing choice draws around it.
+The operand is still evaluated as written; only the decision to draw it once reads the rewritten text.
 
 Anything else is read as on main: a LET binding a value or calling anything, one nesting a LET, one outside LET's
-argument count, one spaced from its bracket, and a LAMBDA. The operand is still evaluated as written; only the scan that
-decides whether it is drawn once reads the rewritten text.
+argument count, one spaced from its bracket, a LAMBDA, and a formula outside a cell formula.
 
 ## Left out (on #1000)
 
