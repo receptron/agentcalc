@@ -280,6 +280,12 @@ def next_beta_half_probability(arm_a, arm_b):
     return mp.mpf(1) / 2 - mp.binomial(2 * n, n) / mp.mpf(2) ** (2 * n + 1)
 
 
+def half_point_a_probability(arm_a, arm_b):
+    # A symmetric about 1/2: P(pB > pA) is P(pB > 1/2) plus a term of order Var(A), far below a double's spacing here.
+    assert arm_a[0] == arm_a[1]
+    return mp.betainc(arm_b[1], arm_b[0], 0, mp.mpf(1) / 2, regularized=True)
+
+
 def equal_arms_half(arm_a, arm_b):
     return mp.mpf(1) / 2
 
@@ -409,6 +415,8 @@ def main():
         formula_case((1e10, 1e10, 1e10, 1e10), (1.79e308, 4.6e8), "prob_b_better", equal_arms_half),
         formula_case((1e10, 1e10, 1e10, 1e10), (1e30, 1e8), "prob_b_better", equal_arms_half),
         formula_case((1e10, 1e10, 0, 1), (1e200, 4e7), "prob_b_better", next_beta_half_probability),
+        # A narrower than a double's spacing at 1/2 beside a B its spread leaves near flat: bracketed, not integrated.
+        formula_case((1e40, 2e40, 2, 6), (1.5, 1.5), "prob_b_better", half_point_a_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
