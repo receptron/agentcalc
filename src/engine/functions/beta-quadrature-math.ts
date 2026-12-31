@@ -29,7 +29,7 @@ export interface UnitPoint {
 export const RELATIVE_TOLERANCE = 1e-12;
 // A density e^E carries E's rounding, ε·|E|, which for E in the hundreds is past QUADPACK's 50ε: a piece whose rules
 // agree to the answer's own relative tolerance is settled, rather than halved on that noise until the budget runs out.
-const DENSITY_ROUNDOFF = RELATIVE_TOLERANCE;
+export const DENSITY_ROUNDOFF = RELATIVE_TOLERANCE;
 export const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
 // Past this ln B(α, β), A's density over t, at most 1/B(α, β), is subnormal everywhere and keeps few digits: lifted by
 // e^this it is at most 1 and keeps them all, and the integral is returned by it.
