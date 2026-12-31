@@ -22,23 +22,26 @@ const SCRIPTS = [
   [PASSING_DRAW, FAILING_DRAW, PASSING_DRAW],
 ];
 
-/** What a formula in A5 leaves in column A from A5 on (its spill included), the errors there by position, and its draws. */
+/** What a formula in A5 leaves from row 5 on (its spill included), the errors there by position, and its draws. */
 interface Outcome {
-  readonly column: CellValue[];
+  readonly rows: CellValue[][];
   readonly errors: ErrorPosition[];
   readonly draws: number;
 }
 
 /** The `Outcome` of `formula` in A5 while RAND answers `script` in turn. */
 function answered(formula: string, script: readonly number[], a3: number | string = BLANK_A3): Outcome {
-  const data = [[{ v: 1 }, { v: "A1" }], [{ v: 2 }], [{ v: a3 }], [{ v: 4 }], [{ v: formula }]];
+  return outcomeOf([[{ v: 1 }, { v: "A1" }], [{ v: 2 }], [{ v: a3 }], [{ v: 4 }], [{ v: formula }]], script);
+}
+
+/** The `Outcome` of the sheet `data` from row 5 on while RAND answers `script` in turn. */
+function outcomeOf(data: { v: number | string }[][], script: readonly number[]): Outcome {
   const { answer, draws } = withScriptedDraws(script, () => new SpreadsheetEngine().calculate({ name: "S", data }));
-  const column = answer.data.slice(FORMULA_ROW).map((row) => row[0] ?? null);
-  return { column, errors: (answer.errorPositions ?? []).filter((at) => at.row >= FORMULA_ROW && at.col === 0), draws };
+  return { rows: answer.data.slice(FORMULA_ROW), errors: (answer.errorPositions ?? []).filter((at) => at.row >= FORMULA_ROW), draws };
 }
 
 /** The outcome of a formula answering #VALUE! alone in A5 after `draws` draws. */
-const valueErrorAfter = (draws: number): Outcome => ({ column: ["#VALUE!"], errors: [{ row: FORMULA_ROW, col: 0, code: "#VALUE!" }], draws });
+const valueErrorAfter = (draws: number): Outcome => ({ rows: [["#VALUE!"]], errors: [{ row: FORMULA_ROW, col: 0, code: "#VALUE!" }], draws });
 
 /** `formula` with each `INDIRECT("ref")` written as `ref`. */
 const writtenInPlace = (formula: string): string => formula.replace(/INDIRECT\("([$A-Z0-9:]+)"\)/g, "$1");
@@ -55,20 +58,21 @@ describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
       ['=LET(d,A2,SUM(d:A4)+INDIRECT("A1"))', 0],
       ["=LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDEX(A1:A2,1))", 1],
     ].forEach(([formula = "", draws]) =>
-      assert.deepEqual(answered(String(formula), [FAILING_DRAW], ISSUE_A3), { column: [10], errors: [], draws }, String(formula)),
+      assert.deepEqual(answered(String(formula), [FAILING_DRAW], ISSUE_A3), { rows: [[10]], errors: [], draws }, String(formula)),
     ));
 
   it("binds IF, CHOOSE and catchers as with the reference written in place", () =>
     [
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,CHOOSE(1+(RAND()>0.5),A2,A3),ROWS(d:A4)+INDIRECT("$A$1"))',
-      'LET(d,IFNA(IF(RAND()<0.5,NA(),A2),A3),ISBLANK(d)+SUM(INDIRECT("A1:A2")))',
+      'LET(d,IFNA(IF(RAND()<0.5,NA(),A2),A3),ISBLANK(d)+SUM(0+INDIRECT("A1:A2")))',
       'LET(d,IFNA(IF(RAND()<0.5,NA(),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
-      'LET(e,INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),SUM(A1:d)+e)',
+      'LET(e,0+INDIRECT("A1"),d,IFERROR(1/(RAND()>0.5),A2),SUM(A1:d)+e)',
       '(LET(d,IF(RAND()<0.5,A3,A1),COUNTBLANK(d)+INDIRECT("A2")))',
-      'LET(d,IF(RAND()<0.5,A1,A2),d:INDIRECT("A4"))',
+      'LET(d,IF(RAND()<0.5,A1,A2),TRANSPOSE(d:A4)*INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A1,A2),d:A4-INDIRECT("A1:A4"))',
       'LET(d,IF(RAND()<0.5,(A1,A2),A3),SUM(d)+INDIRECT("A1"))',
-      'LET(e,INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),f,A1,SUM(d:A4)+e+f)',
+      'LET(e,1*INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),f,A1,SUM(d:A4)+e+f)',
       'LET(d,IF(RAND()<0.5,A2,A1),SUM(d:A4)+INDIRECT("A1")+LEN("\\"))',
     ].forEach((formula) => answersAs(`=${formula}`, `=${writtenInPlace(formula)}`)));
 });
@@ -91,12 +95,40 @@ describe("a formula outside the permit", () => {
     // An INDIRECT in the drawing value: that piece keeps the veto.
     ['LET(d,IF(RAND()<0.5,A1,INDIRECT("A2")),SUM(d:A4))', 1],
     ['LET(d,IFERROR(1/(RAND()>0.5),INDIRECT("A2")),SUM(d:A4))', 1],
+    // An INDIRECT read otherwise than by arithmetic: beside `:`, a space, `@` or a reader, or bound alone.
+    ['LET(e,INDIRECT("A1"):A2,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(e))', 1],
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(@INDIRECT("A1")))', 1],
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+SUM(INDIRECT("A1:A3") A2:A4))', 1],
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(+INDIRECT("A1")))', 1],
+    ['LET(e,INDIRECT("A1"),d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+e)', 1],
+    // A nested LET or a function chosen in the drawing value.
+    ['LET(z,LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+SUM(RAND(),IF(RAND()<0.5,A1,A2))),SUM(z)+INDIRECT("A1"))', 1],
+    ['LET(z,LET(f,IF(RAND()<0.5,ABS,SIGN),d,IF(RAND()<0.5,A1,A2),SUM(d:A4)),SUM(z)+INDIRECT("A1"))', 1],
     // A spelling that folds to INDIRECT but is no call of it.
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+IFERROR(ıNDIRECT("A1"),0))', 1],
   ];
 
+  it("binds a chosen function unread, as before", () =>
+    SCRIPTS.forEach((script) => assert.deepEqual(answered('=LET(f,IF(RAND()<0.5,ABS,SIGN),1+INDIRECT("A1"))', script), { rows: [[2]], errors: [], draws: 0 })));
+
   it("binds the choice's value as before", () =>
     OUTSIDE.forEach(([formula, draws]) => SCRIPTS.forEach((script) => assert.deepEqual(answered(`=${formula}`, script), valueErrorAfter(draws), formula))));
+});
+
+describe("a cell read while a LET is bound", () => {
+  // A5 keeps the veto (INDIRECT of a cell); B6, read for its first binding, is permitted. B6's scope must not outlive it.
+  it("leaves the reading cell its own veto", () =>
+    SCRIPTS.forEach((script) => {
+      const data = [
+        [{ v: 1 }, { v: "A1" }],
+        [{ v: 2 }],
+        [{ v: BLANK_A3 }],
+        [{ v: 4 }],
+        [{ v: "=LET(z,B6+0,d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT(B1)+z)" }],
+        [{ v: "" }, { v: '=LET(q,A1,q+INDIRECT("A1"))' }],
+      ];
+      assert.deepEqual(outcomeOf(data, script).rows[0]?.[0], "#VALUE!", script.join(","));
+    }));
 });
 
 // Drawn choices and catchers a LET binds, the bodies reading them, and literal INDIRECT calls beside them.
@@ -113,10 +145,11 @@ const BINDINGS = [
   "IF(RAND()<0.5,A1:A2,A3)",
 ];
 const BODIES = ["SUM(d:A4)", "ROWS(d:A4)", "SUM(A1:d)", "ISBLANK(d)", "COUNT(d)", "ISREF(d)", "COUNTBLANK(d)", "SUM(d:A4,d)"];
-const INDIRECTS = ['INDIRECT("A1")', 'INDIRECT("$A$1")', 'SUM(INDIRECT("A1:A2"))', 'ISBLANK(INDIRECT("A3"))'];
+const INDIRECTS = ['0+INDIRECT("A1")', '1*INDIRECT("$A$1")', 'SUM(0+INDIRECT("A1:A2"))', '2*INDIRECT("A3")'];
 const SHAPES: readonly ((binding: string, body: string, indirect: string) => string)[] = [
   (binding, body, indirect) => `LET(d,${binding},${body}+${indirect})`,
   (binding, body, indirect) => `LET(e,${indirect},d,${binding},${body}+e)`,
+  (binding, body, indirect) => `LET(d,${binding},${body}-${indirect})`,
   (binding, body, indirect) => `LET(d,${binding},e,${indirect},f,LET(g,A1,g),${body}+e+f)`,
   (binding, body, indirect) => `(LET(d,${binding},${body}*${indirect}))`,
 ];

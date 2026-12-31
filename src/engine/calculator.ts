@@ -39,7 +39,7 @@ import { withRedundantBracketsDropped } from "./redundantBrackets";
 import { withRangeChainsBounded } from "./rangeChainBounds";
 import { withTrimReferencesAsCalls } from "./trimReferences";
 import { withSheetSpansWritten } from "./threeDReferences";
-import { functionRegistry } from "./registry";
+import { functionRegistry, isFunctionValueName } from "./registry";
 import type { CellCoordinates } from "./cellCoordinates";
 import { boundWithPassedLines, type BoundFormula, type ExtentReach, type SheetExtent } from "./wholeReferences";
 import { passedLinesFor } from "./alikeEachTime";
@@ -387,7 +387,11 @@ function openSheet(
     const holds = cellMayHoldDecisions(resolved, writtenLiterals, sheetNames);
     const mayHold = (excelForm: string, text: string): boolean => cellMayHoldDecisions(excelForm, internalLiterals(text), sheetNames);
     const letHolds =
-      !holds && letHoldsBesideLiteralIndirects({ source, resolved, written }, { mayHold, isBuiltIn: (name) => functionRegistry.isBuiltIn(name) });
+      !holds &&
+      letHoldsBesideLiteralIndirects(
+        { source, resolved, written },
+        { mayHold, isBuiltIn: (name) => functionRegistry.isBuiltIn(name), namesFunction: isFunctionValueName },
+      );
     return { body, missing, writtenSource: resolved === source ? source : null, holds, letHolds, catches: catchesUntoldIn(writtenLiterals) };
   };
   const answeredFormula = ({ body, writtenSource }: CellForms): BoundFormula => {

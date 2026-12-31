@@ -25,10 +25,26 @@ function literalReference(token: FormulaToken | undefined): string | null {
   return cells.every((cell) => isOnExcelGrid(cell)) ? cells.join(":") : null;
 }
 
+// Binary arithmetic reads a reference's value alike written or named in text; beside `:`, a space, `@` or a reader of
+// references, the call and the reference it names read otherwise.
+const ARITHMETIC = new Set(["+", "-", "*", "/"]);
+const AFTER_OPERAND = new Set([...ARITHMETIC, ",", ")"]);
+
+const otherIn = (token: FormulaToken | undefined, texts: ReadonlySet<string>): boolean => token?.kind === "other" && texts.has(token.text);
+
+/** Whether the token at `at` ends an operand: a word, number, text, error or closing bracket. */
+const endsOperand = (token: FormulaToken | undefined): boolean => token !== undefined && (token.kind !== "other" || token.text === ")");
+
+/** Whether the call spanning tokens `at` to `at + CALL_TOKENS - 1` is the right operand of a binary `+`, `-`, `*` or
+ *  `/`, its value read by that operator, with an operator, a comma or a closing bracket after it. */
+const readByArithmetic = (tokens: readonly FormulaToken[], at: number): boolean =>
+  otherIn(tokens[at - 1], ARITHMETIC) && endsOperand(tokens[at - 2]) && otherIn(tokens[at + CALL_TOKENS], AFTER_OPERAND);
+
 /** The reference the INDIRECT call starting at token `at` names, where it is `INDIRECT("ref")` with its name touching
- *  its bracket and one literal argument and nothing else; null otherwise. */
+ *  its bracket and one literal argument, read by arithmetic (`readByArithmetic`); null otherwise. */
 function literalCallAt(tokens: readonly FormulaToken[], at: number): string | null {
-  return isOther(tokens[at + 1], "(") && isOther(tokens[at + CALL_TOKENS - 1], ")") ? literalReference(tokens[at + 2]) : null;
+  const shaped = isOther(tokens[at + 1], "(") && isOther(tokens[at + CALL_TOKENS - 1], ")") && readByArithmetic(tokens, at);
+  return shaped ? literalReference(tokens[at + 2]) : null;
 }
 
 // The evaluator calls a function only by its ASCII spelling: `ıNDIRECT` folds to INDIRECT but is no call of it.
@@ -71,26 +87,43 @@ export interface PermitReader {
   /** Whether a cell may hold decisions, given its formula in Excel's form and as its answer reads it. */
   readonly mayHold: (excelForm: string, written: string) => boolean;
   readonly isBuiltIn: (name: string) => boolean;
+  /** Whether `name` names a function that may be handed on as a value (`ABS`). */
+  readonly namesFunction: (name: string) => boolean;
 }
 
-/** Whether the LET `evaluatorForm` is (in the evaluator's form) draws in at most one bound value, which writes no
- *  INDIRECT, its other values and its calculation answering alike each time they are read; false where it is no LET call
- *  whole. The formula itself keeps the veto, so decisions there are no longer held ahead of the LET as with the
- *  reference written: with one drawing value, held in its own binding, the draws come in the same order. */
-function drawsInOneBinding(evaluatorForm: string, isBuiltIn: (name: string) => boolean): boolean {
+// A nested LET or LAMBDA reads its own bindings and body under the veto the formula keeps.
+const BINDING_CALL = /^(?:LET|LAMBDA)$/i;
+const LOGICAL = /^(?:TRUE|FALSE)$/i;
+
+/** Whether the word at `at` among `tokens` (in the evaluator's form) may stand in a drawing value: no LET, LAMBDA or
+ *  INDIRECT, and no function named as a value, whose choice LET binds unread (`drawnChoiceBinding` keeps the veto). */
+function standsInDrawingValue(tokens: readonly FormulaToken[], at: number, namesFunction: (name: string) => boolean): boolean {
+  const token = tokens[at];
+  if (token?.kind !== "word") return true;
+  if (BINDING_CALL.test(token.text) || foldsToIndirect(token)) return false;
+  return isOther(tokens[at + 1], "(") || LOGICAL.test(token.text) || !namesFunction(token.text);
+}
+
+/** Whether the LET `evaluatorForm` is (in the evaluator's form) draws in at most one bound value, whose every word
+ *  `standsInDrawingValue` permits, its other values and its calculation answering alike each time they are read; false
+ *  where it is no LET call whole. The formula itself keeps the veto, so the evaluator no longer holds a decision there
+ *  ahead of the LET as with the reference written; a drawing value held in its own binding is held as there. */
+function drawsInOneBinding(evaluatorForm: string, reader: PermitReader): boolean {
   const call = wholeCall(evaluatorForm);
   if (call?.name !== "LET") return false;
-  const drawing = call.args.flatMap((arg, at) => (evaluatesAlike(arg, isBuiltIn) ? [] : [at]));
+  const drawing = call.args.flatMap((arg, at) => (evaluatesAlike(arg, reader.isBuiltIn) ? [] : [at]));
   const [only] = drawing;
   if (only === undefined) return true;
-  return drawing.length === 1 && only !== call.args.length - 1 && !evaluatorFormTokens(call.args[only] ?? "").some(foldsToIndirect);
+  const tokens = evaluatorFormTokens(call.args[only] ?? "");
+  return drawing.length === 1 && only !== call.args.length - 1 && tokens.every((_, at) => standsInDrawingValue(tokens, at, reader.namesFunction));
 }
 
 /** Whether a cell's LET bindings may hold drawn decisions: its formula writes no defined name or table and is one LET
  *  call drawing in one bound value at most (`drawsInOneBinding`); every INDIRECT in it is `INDIRECT("ref")` of a cell
- *  or bounded range on its own sheet; and with each written as that reference the cell may hold decisions. */
+ *  or bounded range on its own sheet read by arithmetic (`literalCallAt`); and with each written as that reference the
+ *  cell may hold decisions. */
 export function letHoldsBesideLiteralIndirects(forms: CellFormulaForms, reader: PermitReader): boolean {
-  if (forms.resolved !== forms.source || !drawsInOneBinding(internalLiterals(forms.source), reader.isBuiltIn)) return false;
+  if (forms.resolved !== forms.source || !drawsInOneBinding(internalLiterals(forms.source), reader)) return false;
   const excelForm = withLiteralIndirectsWritten(forms.resolved);
   const written = withLiteralIndirectsWritten(forms.written);
   return excelForm !== null && written !== null && reader.mayHold(excelForm, written);
