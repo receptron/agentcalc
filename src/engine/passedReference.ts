@@ -3,8 +3,7 @@
  * is `A1:B2`). Only these forms are permitted, each read from the call's text (as the engine has written it in by
  * then):
  * - IFERROR or IFNA of two arguments whose first is a plain cell: that cell when the call does not catch its value
- *   (as its handler decides) and the value is no error; when the call catches it, the second argument when that is a
- *   plain reference whose cells hold no error.
+ *   (as its handler decides); when the call catches it, the second argument when that is a plain reference.
  * - IFERROR or IFNA of two arguments whose first may answer anew (a draw, a clock read or a function the engine does
  *   not know) or answers a value, never a reference, by its grammar (valueGrammar.ts), and whose second is one plain
  *   cell, where the reader may read it ahead (`readsAnewAhead`) and lifted over no operand that may answer a table: the
@@ -23,8 +22,15 @@
  *   reference, read nowhere, where the reader permits it (`passesPlainLetsUnread`) and its name touches its bracket.
  * - Any other such LET, or else the one cell the injected `letReference` reads with its names written in place and its
  *   choosing calls decided (`LET(x,IF(c,C1,A1),x)`, as writtenLetEnd.ts permits), when the LET answers what that
- *   reference does.
- * Neither is followed when an argument is a reference to a sheet the workbook does not have.
+ *   reference does: holding an error, only the plain reference of a LET written in ASCII passes, since a decided LET's
+ *   error may come from a call in it and a name outside ASCII may make LET read another reference than written.
+ * Where `passesErrors` permits (errorPassingPermit.ts: the range is the whole formula or a whole argument of a plain
+ * reader, and nothing in the formula draws or hides behind a name), a reference a catcher with a plain cell first or a
+ * plain-reference LET passes is the call's answer whatever its cells hold: an error in them is read only where the
+ * range's cells are (`ROWS(IFNA(B3,A1):A5)` is `ROWS(B3:A5)` beside B3 holding #DIV/0!), as an IF in the call's place
+ * reads it. Elsewhere such a reference passes only where its cells hold no error, as on main.
+ * Each is a call only with its name written against its bracket: `IFERROR (B2,1)` is a name, no call, as the evaluator
+ * reads it. Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else passes nothing here and is read as on main: nothing but plain references and such a first argument is
  * evaluated here, each once per reading of the call, so a catcher costs what an IF or CHOOSE beside `:` in its place costs.
  * Pure: evaluation, LET's argument count and written reference, whether a text answers alike or a value and the sheet
@@ -32,7 +38,7 @@
  */
 
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
-import { answersAgree, holdsNoError } from "./answersAgree";
+import { answersAgree, answersAgreeErrorsIncluded, holdsNoError } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
 import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { CHOICE_OUTCOMES, iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
@@ -76,6 +82,9 @@ export interface PassingReader {
   /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
    *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
   holdsWrittenValues: (text: string) => boolean;
+  /** Whether a reference whose cells hold an error may be passed: only where the cell's own formula permits it
+   *  (errorPassingPermit.ts); elsewhere a reader around the call may already read the argument as one value. */
+  passesErrors: boolean;
   /** Whether a plain LET (plainLetReference.ts) may pass its reference unread: it stands where a LET's names may be
    *  written in place (writtenLetEnd.ts `mayWriteLetBeside`, beside one cell, a whole argument of a plain reader, the
    *  formula around it calling only plain readers and choices, in ASCII), and the cell's own formula writes no whole
@@ -86,6 +95,8 @@ export interface PassingReader {
 }
 
 const FALLBACK_ARGUMENTS = 2;
+// Outside ASCII a name may upper-case to another name or a cell (`ı1` to `I1`, `ﬀ` to `FF`) LET does not read alike.
+const OUTSIDE_ASCII = /[^\t-\r\x20-\x7e]/;
 const PASSING_DIRECTLY: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "LET"]);
 
 /** Whether `text` is an IFERROR, IFNA or LET call, which only `directlyPassed` reads beside a range operator. */
@@ -100,11 +111,6 @@ function catches(name: string, value: CellValue | null): boolean {
 /** Whether `text` is one cell written plainly, perhaps on a sheet. */
 const isPlainCell = (text: string): boolean => isPlainReference(text) && !isSoleRangeReference(text);
 
-/** `written`, a plain reference, when its cells hold no error; else null. */
-function settled(written: string, reader: PassingReader): string | null {
-  return holdsNoError(reader.evaluateKeepingTables(written)) ? written.trim() : null;
-}
-
 /** IFERROR's or IFNA's passed argument: as a plain cell first argument passes it (`cellFallbackPassed`), or a
  *  calculated one (`calculatedFallbackPassed`); else null. */
 function fallbackPassed(name: string, args: string[], reader: PassingReader): string | null {
@@ -116,12 +122,17 @@ function fallbackPassed(name: string, args: string[], reader: PassingReader): st
   return isPlainReference(second) && reader.holdsWrittenValues(second) ? calculatedRangeFallbackPassed(name, first, second, reader) : null;
 }
 
-/** The first, a plain cell, unless that holds an error; the second, a plain reference holding no error, when the
- *  first's error is the one caught; else null. */
+/** `written`, a plain reference, where the reader passes errors (read unread) or its cells hold none; else null. */
+function settled(written: string, reader: PassingReader): string | null {
+  return reader.passesErrors || holdsNoError(reader.evaluateKeepingTables(written)) ? written.trim() : null;
+}
+
+/** The first, a plain cell, unless the call catches its value; then the second where that is a plain reference; else
+ *  null. Either holding an error passes only where `passesErrors`. */
 function cellFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
   const value = reader.evaluateKeepingTables(first);
   if (isCellArray(value)) return null;
-  if (!catches(name, value)) return holdsNoError(value) ? first.trim() : null;
+  if (!catches(name, value)) return reader.passesErrors || holdsNoError(value) ? first.trim() : null;
   return isPlainReference(second) ? settled(second, reader) : null;
 }
 
@@ -220,20 +231,22 @@ export function endErrorCode(value: FormulaValue | null): string {
 }
 
 /** LET's plain reference, unread where the reader permits (`passesPlainLetsUnread`); else it, or the reference the LET
- *  answers written in place, when the LET answers what that reference does. */
+ *  answers written in place, when the LET answers what that reference does: an error included only where the reader
+ *  passes errors and for the plain reference of a LET written in ASCII, which the LET then answers by its writing alone. */
 function letPassed(text: string, reader: PassingReader): string | null {
   const plain = plainLetReference(text, reader.takesLetArguments);
   // Reading the cell to compare would calculate it, so a cell depending on this formula would loop where the reference written does not.
   if (plain !== null && reader.passesPlainLetsUnread && adjacentCallParts(text) !== null) return plain;
   const passed = plain ?? reader.letReference(text);
   if (passed === null) return null;
-  return answersAgree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
+  const agree = reader.passesErrors && plain !== null && !OUTSIDE_ASCII.test(text) ? answersAgreeErrorsIncluded : answersAgree;
+  return agree(reader.evaluateKeepingTables(text), reader.evaluateKeepingTables(passed)) ? passed : null;
 }
 
 /** The reference the IFERROR, IFNA or LET call `text` passes through, as written; null for any other text and
  *  for any such call outside the permitted forms. */
 export function directlyPassed(text: string, reader: PassingReader): string | null {
-  const call = callParts(text);
+  const call = adjacentCallParts(text);
   // A reference to a missing sheet is left to main's reading, which keeps its answer.
   if (call === null || call.args.some(reader.namesMissingSheet)) return null;
   if (call.name === "LET") return letPassed(text, reader);

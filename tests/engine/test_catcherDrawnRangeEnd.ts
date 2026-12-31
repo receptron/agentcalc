@@ -76,10 +76,16 @@ describe("a catcher with a drawn first argument as a range end", () => {
     );
   });
 
-  it("answers #NUM! for a fallback holding a number past the doubles, as main does", () => {
+  it("answers #NUM! for a fallback holding a number past the doubles, as main does, drawing once", () => {
+    // SUM reads the written range's past-doubles cell as #NUM! too; ROWS tells the refusal apart from a pass.
+    const formulas = ["SUM", "ROWS"].flatMap((reader) => ["A1", "A1:A1"].map((fallback) => `=${reader}(IFERROR(RANDBETWEEN(1,1)/0,${fallback}):A2)`));
     [Infinity, Number.NaN].forEach((stored) =>
-      ["=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)", "=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1:A1):A2)"].forEach((formula) =>
-        assert.equal(shown(valueBelow([[stored], [2]], formula)), "#NUM!", `${formula} over ${stored}`),
+      formulas.forEach((formula) =>
+        assert.deepEqual(
+          drawsDuring(() => shown(valueBelow([[stored], [2]], formula))),
+          { draws: 1, answer: "#NUM!" },
+          `${formula} over ${stored}`,
+        ),
       ),
     );
   });
