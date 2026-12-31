@@ -360,6 +360,9 @@ def main():
         formula_case((0, 0, 0, 20), (1e12, 1e-307), "prob_b_better", whole_beta_b_probability),
         formula_case((0, 0, 0, 30), (1e8, 1e-306), "prob_b_better", whole_beta_b_probability),
         formula_case((0, 0, 0, 30), (1e50, 1e-250), "prob_b_better", whole_beta_b_probability),
+        # Arms far apart below the ceiling: the integrand peaks at the product's logit, which no other break places.
+        formula_case((1000000000, 1000000000, 0, 50), (50000, 1e-97), "prob_b_better", whole_beta_b_probability),
+        formula_case((1000000000, 1000000000, 0, 50), (45000, 1e-97), "prob_b_better", whole_beta_b_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [

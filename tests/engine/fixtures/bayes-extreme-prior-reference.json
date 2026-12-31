@@ -317,6 +317,16 @@
     },
     {
       "kind": "formula",
+      "formula": "=BAYES.ABTEST(1000000000,1000000000,0,50,50000,1e-97,\"prob_b_better\")",
+      "expected": [1.8114082047e-314]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(1000000000,1000000000,0,50,45000,1e-97,\"prob_b_better\")",
+      "expected": [9.3656566e-317]
+    },
+    {
+      "kind": "formula",
       "formula": "=BAYES.ABTEST(0,0,0,0,1e+16,1e+16,\"expected_loss\")",
       "expected": [1.9947114020071633e-9],
       "narrow": true
