@@ -1,10 +1,19 @@
-// Which LAMBDA bodies are a calculation of value operators alone over literals and the LAMBDA's own parameters.
+// Which LAMBDA calls, written in, are a calculation of value operators alone over literals.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isOperatorBody } from "../../src/engine/operatorLambdaBody.ts";
+import { isLiteralText, isOperatorCall } from "../../src/engine/operatorLambdaBody.ts";
 
-const PERMITTED: readonly (readonly [string, readonly string[]])[] = [
+// Long enough that reading the body once per piece would show as a slow test.
+const LONG_BODY_TERMS = 20000;
+
+// A body, the LAMBDA's parameters and the arguments its call writes.
+type Call = readonly [string, readonly string[], readonly string[]];
+
+const LITERAL_ARGUMENTS = ["5", "-5", "(2)", "+-3", '"t"', '"a\\"b"', "TRUE", "1.5E3"];
+const OTHER_ARGUMENTS = ["A1", "(A1,B1)", "A1:B2", "Missing!A1", "RAND()", "SUM(1)", "", "1+1", "LAMBDA(q,q)", "{1,2}", "#N/A", "x", '"open'];
+
+const PARAMETER_BODIES: readonly (readonly [string, readonly string[]])[] = [
   ["rc*2", ["rc"]],
   ["-rc", ["rc"]],
   ["(-rc)", ["rc"]],
@@ -12,21 +21,18 @@ const PERMITTED: readonly (readonly [string, readonly string[]])[] = [
   ["rc^-2", ["rc"]],
   ["rc*-+-2", ["rc"]],
   ['rc&"x"', ["rc"]],
-  ['"a""b"&rc', ["rc"]],
+  ['"a\\"b"&rc', ["rc"]],
   ["rc<=1", ["rc"]],
   ["rc<>1", ["rc"]],
   ["rc=rc", ["rc"]],
   ["rc+TRUE", ["rc"]],
   ["((rc))*(2)", ["rc"]],
   ["RC + 1", ["rc"]],
-  ["x*rc", ["x", "rc"]],
   ["I1+1", ["I1"]],
   ["ı1*2", ["ı1"]],
-  ["1+2", ["rc"]],
-  ["(1)", ["rc"]],
-  ["+1", ["rc"]],
-  ["1", ["rc"]],
 ];
+
+const CONSTANT_BODIES = ["1+2", "(1)", "+1", "-1", '"a"&"b"', '"a\\"b"&"c"', "TRUE=FALSE", "2%"];
 
 const REFUSED: readonly (readonly [string, readonly string[], string])[] = [
   ["rc", ["rc"], "the argument itself"],
@@ -47,22 +53,54 @@ const REFUSED: readonly (readonly [string, readonly string[], string])[] = [
   ["Missing!A1+rc", ["rc"], "a sheet"],
   ["SUM(rc)", ["rc"], "a call"],
   ["rc(1)", ["rc"], "a parameter called"],
+  ["TRUE()+rc", ["rc"], "a logical called"],
+  ["2(rc)", ["rc"], "a number called"],
   ["RAND()*rc", ["rc"], "a draw"],
   ["{1,2}*rc", ["rc"], "an array"],
   ["#N/A+rc", ["rc"], "an error literal"],
   ["y+1", ["rc"], "another name"],
-  ['"a\\"b"&rc', ["rc"], "a backslash"],
+  ["rc+\\1", ["rc"], "a backslash outside a text"],
   ['"open&rc', ["rc"], "an unclosed text"],
+  ['"a""b"&rc', ["rc"], "two texts side by side, as the evaluator reads doubled quotes"],
   ["'s'!A1+rc", ["rc"], "a quoted sheet"],
   ["rc@", ["rc"], "an operator outside the value operators"],
+  ["rc%2", ["rc"], "an operand after a percent"],
 ];
 
-describe("isOperatorBody", () => {
-  it("permits a calculation of value operators over literals and the parameters", () => {
-    PERMITTED.forEach(([body, parameters]) => assert.equal(isOperatorBody(body, parameters), true, body));
+describe("isOperatorCall", () => {
+  it("permits a body of value operators over literals and the parameters, called with literals", () => {
+    const calls: Call[] = PARAMETER_BODIES.flatMap(([body, parameters]) => LITERAL_ARGUMENTS.map((argument): Call => [body, parameters, [argument]]));
+    calls.forEach(([body, parameters, args]) => assert.equal(isOperatorCall(body, parameters, args), true, `${body} (${args.join(",")})`));
+    assert.equal(isOperatorCall("x*rc", ["x", "rc"], ["2", '"t"']), true);
   });
 
-  it("refuses everything else", () => {
-    REFUSED.forEach(([body, parameters, why]) => assert.equal(isOperatorBody(body, parameters), false, `${body}: ${why}`));
+  it("refuses such a body called with anything but literals, which would be read in the parameter's place", () => {
+    PARAMETER_BODIES.forEach(([body, parameters]) =>
+      OTHER_ARGUMENTS.forEach((argument) => assert.equal(isOperatorCall(body, parameters, [argument]), false, `${body} (${argument})`)),
+    );
+    assert.equal(isOperatorCall("x*rc", ["x", "rc"], ["2", "A1"]), false);
+  });
+
+  it("permits a body naming no parameter, whatever the call writes", () => {
+    CONSTANT_BODIES.forEach((body) =>
+      [...LITERAL_ARGUMENTS, ...OTHER_ARGUMENTS].forEach((argument) => assert.equal(isOperatorCall(body, ["rc"], [argument]), true, body)),
+    );
+  });
+
+  it("refuses every other body, even called with a literal", () => {
+    REFUSED.forEach(([body, parameters, why]) => assert.equal(isOperatorCall(body, parameters, ["5"]), false, `${body}: ${why}`));
+  });
+
+  it("reads a long body in one pass", () => {
+    const longBody = `${"1+".repeat(LONG_BODY_TERMS)}rc`;
+    assert.equal(isOperatorCall(longBody, ["rc"], ["5"]), true);
+    assert.equal(isOperatorCall(`${"(".repeat(LONG_BODY_TERMS)}-rc${")".repeat(LONG_BODY_TERMS)}`, ["rc"], ["5"]), true);
+  });
+});
+
+describe("isLiteralText", () => {
+  it("is a number, a logical or one double-quoted text in either text form", () => {
+    ["1", "1.5E3", "TRUE", "false", '"t"', '"a""b"', '"a\\"b"'].forEach((text) => assert.equal(isLiteralText(text), true, text));
+    ["-1", "(1)", "A1", '"open', "'s'", "", "1+1"].forEach((text) => assert.equal(isLiteralText(text), false, text));
   });
 });

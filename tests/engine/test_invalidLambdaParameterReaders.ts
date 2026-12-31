@@ -1,7 +1,7 @@
 // A LAMBDA whose parameter is no valid name (#1009). A call handed over IF's or CHOOSE's choices calls the chosen one,
 // answering as that call written directly, where the invalid LAMBDA's parameters are each spelled as a name and its body
-// is a literal or a calculation of value operators over literals and its parameters: #NAME? when it is chosen, and
-// nothing changed when it is not. Every other reader of a choice, and any
+// is a literal, or its call written in is a calculation of value operators over literals: #NAME? when it is chosen,
+// and nothing changed when it is not. Every other reader of a choice, and any
 // other invalid LAMBDA, reads as before. A LET binding one takes no draw for the union probe; CURVEFIT and the symbolic
 // functions answer #NAME?.
 
@@ -26,12 +26,16 @@ const INVALID_AND_TWIN: readonly (readonly [string, string])[] = [
   ["LAMBDA(x,rc,TRUE)", "LAMBDA(x,zz,TRUE)"],
   ['LAMBDA(rc,"t")', 'LAMBDA(zz,"t")'],
   ['LAMBDA(rc,"a""b")', 'LAMBDA(zz,"a""b")'],
+  ["LAMBDA(rc,1+2)", "LAMBDA(zz,1+2)"],
+  ['LAMBDA(rc,"a""b"&"c")', 'LAMBDA(zz,"a""b"&"c")'],
+];
+// Each invalid LAMBDA whose body calculates with operators over its parameters, choosable where the call writes literals.
+const OPERATOR_AND_TWIN: readonly (readonly [string, string])[] = [
   ["LAMBDA(rc,rc*2)", "LAMBDA(zz,zz*2)"],
   ["LAMBDA(I1,-I1)", "LAMBDA(zi,-zi)"],
   ["LAMBDA([ı1],(ı1+1)%)", "LAMBDA([zj],(zj+1)%)"],
-  ['LAMBDA(rc,rc&"x")', 'LAMBDA(zz,zz&"x")'],
+  ['LAMBDA(rc,"a""b"&rc)', 'LAMBDA(zz,"a""b"&zz)'],
   ["LAMBDA(x,rc,x*rc)", "LAMBDA(x,zz,x*zz)"],
-  ["LAMBDA(rc,1+2)", "LAMBDA(zz,1+2)"],
 ];
 const CALLABLE_CHOICES = ["LAMBDA(q,q*2)", "LAMBDA([q],q)", "LAMBDA(q,a,a*q)", "ABS"];
 const OTHER_CHOICES = [...CALLABLE_CHOICES, "1", "A1"];
@@ -45,6 +49,12 @@ const OTHER_SPELLINGS_AS_BEFORE: readonly (readonly [string, CellValue, number])
   ["=IF(FALSE,LAMBDA(rc,SUM(rc)),ABS)(-5)", "#CALC!", 0],
   ["=SUM(RAND(),IF(RAND()<1,ABS,LAMBDA(rc,SUM(rc)))(3))", "#CALC!", 2],
   ["=IF(FALSE,LAMBDA(rc,rc+A1),ABS)(-5)", "#CALC!", 0],
+  ["=AGGREGATE(9,6,IF(TRUE,LAMBDA(q,1),LAMBDA(rc,rc*2))((A1,B1)))", 0, 0],
+  ["=AGGREGATE(9,6,RAND(),CHOOSE(1,LAMBDA(q,RAND()),LAMBDA(rc,rc*2))(A1))", 0.3, 1],
+  ["=LET(y,IF(RAND()<1,LAMBDA(q,A1),LAMBDA(rc,rc*2))(RAND()),ISREF(y))", false, 2],
+  ["=IF(FALSE,LAMBDA(rc,rc*2),ABS)(A1)", "#CALC!", 0],
+  ["=IF(RAND()<0.5,LAMBDA(rc,rc*2),ABS)(RAND())", "#CALC!", 2],
+  ["=IF(FALSE,LAMBDA(rc,rc*2),ABS)()", "#CALC!", 0],
   ["=AGGREGATE(9,6,RAND(),IF(RAND()<1,1,LAMBDA(x,rc,x*rc)))", 1.8, 4],
   ["=LET(f,IF(RAND()<1,ABS,LAMBDA(x,rc,x*rc)),RAND())", 0.8, 2],
   ["=IF(FALSE,LAMBDA(rc,A1),ABS)(-5)", "#CALC!", 0],
@@ -112,6 +122,14 @@ const choiceCalls = (chosen: string, other: string): string[] => [
   `=SUM(IF(RAND()>0.5,${other},${chosen})(2))`,
 ];
 
+/** Formulas handing a call over a choice between `other` and an unchosen `invalid`, each with the call written in place. */
+const distributedInPlace = (other: string, invalid: string): (readonly [string, string])[] => [
+  [`=IF(TRUE,${other},${invalid})(-5)`, `=IF(TRUE,${other}(-5),${invalid}(-5))`],
+  [`=CHOOSE(1,${other},${invalid})(7)`, `=CHOOSE(1,${other}(7),${invalid}(7))`],
+  [`=IF(RAND()<0.5,${other},${invalid})(2)`, `=IF(RAND()<0.5,${other}(2),${invalid}(2))`],
+  [`=SUM(RAND(),IF(RAND()>0.5,${invalid},${other})(3))`, `=SUM(RAND(),IF(RAND()>0.5,${invalid}(3),${other}(3)))`],
+];
+
 describe("a LAMBDA with an invalid parameter among the choices a call is handed to", () => {
   it("answers the issue's formulas as the chosen branch does", () => {
     assert.deepEqual(drawn("=IF(FALSE,LAMBDA(rc,1),ABS)(-5)"), { answer: 5, draws: 0 });
@@ -129,18 +147,15 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
   });
 
   it("changes nothing where it is not chosen: the call answers and draws as the chosen call written in place", () => {
-    const distributed = (other: string, invalid: string): (readonly [string, string])[] => [
-      [`=IF(TRUE,${other},${invalid})(-5)`, `=IF(TRUE,${other}(-5),${invalid}(-5))`],
-      [`=CHOOSE(1,${other},${invalid})(7)`, `=CHOOSE(1,${other}(7),${invalid}(7))`],
-      [`=IF(RAND()<0.5,${other},${invalid})(2)`, `=IF(RAND()<0.5,${other}(2),${invalid}(2))`],
-      [`=SUM(RAND(),IF(RAND()>0.5,${invalid},${other})(3))`, `=SUM(RAND(),IF(RAND()>0.5,${invalid}(3),${other}(3)))`],
-      [`=IF(FALSE,${invalid},AGGREGATE)(9,6,RAND(),IF(RAND()<0.5,A1,${invalid}))`, `=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,A1,${invalid}))`],
-    ];
     INVALID_AND_TWIN.forEach(([invalid]) =>
       CALLABLE_CHOICES.forEach((other) =>
-        distributed(other, invalid).forEach(([formula, inPlace]) => assert.deepEqual(drawn(formula), drawn(inPlace), formula)),
+        distributedInPlace(other, invalid).forEach(([formula, inPlace]) => assert.deepEqual(drawn(formula), drawn(inPlace), formula)),
       ),
     );
+    INVALID_AND_TWIN.forEach(([invalid]) => {
+      const nested = `=IF(FALSE,${invalid},AGGREGATE)(9,6,RAND(),IF(RAND()<0.5,A1,${invalid}))`;
+      assert.deepEqual(drawn(nested), drawn(`=AGGREGATE(9,6,RAND(),IF(RAND()<0.5,A1,${invalid}))`), nested);
+    });
   });
 
   it("changes nothing where it is not chosen: the call answers and draws as with its valid twin", () => {
@@ -169,12 +184,33 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
     assert.deepEqual(drawn("=CHOOSE(1,LAMBDA(rc,1),ABS)(RAND())"), { answer: NAME, draws: 0 }, "the chosen call's argument is not drawn");
   });
 
-  it("reads as before where a parameter is spelled otherwise than as a name or the body is no literal or calculation of operators", () => {
+  it("reads as before where a parameter is spelled otherwise than as a name, or the body is no literal and its call no calculation of literals", () => {
     OTHER_SPELLINGS_AS_BEFORE.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
   });
 
   it("reads as before where no call is written straight after the choice", () => {
     UNCALLED_AS_BEFORE.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
+  });
+});
+
+describe("a LAMBDA with an invalid parameter whose body calculates with operators over its parameters", () => {
+  it("answers #NAME? where it is the chosen one, called with literals", () => {
+    OPERATOR_AND_TWIN.forEach(([invalid]) => {
+      assert.equal(drawn(`=${invalid}(3)`).answer, NAME, invalid);
+      assert.deepEqual(drawn(`=IF(RAND()<0.5,${invalid},ABS)(5)`), { answer: NAME, draws: 1 }, invalid);
+      [...OTHER_CHOICES, invalid].forEach((other) => choiceCalls(invalid, other).forEach((formula) => assert.equal(drawn(formula).answer, NAME, formula)));
+    });
+  });
+
+  it("changes nothing where it is not chosen: as the chosen call written in place, and as with its valid twin", () => {
+    OPERATOR_AND_TWIN.forEach(([invalid, twin]) => {
+      CALLABLE_CHOICES.forEach((other) =>
+        distributedInPlace(other, invalid).forEach(([formula, inPlace]) => assert.deepEqual(drawn(formula), drawn(inPlace), formula)),
+      );
+      OTHER_CHOICES.forEach((chosen) =>
+        choiceCalls(chosen, invalid).forEach((formula) => assert.deepEqual(drawn(formula), drawn(formula.replaceAll(invalid, twin)), formula)),
+      );
+    });
   });
 });
 
@@ -198,7 +234,7 @@ describe("a LET binding a LAMBDA with an invalid parameter", () => {
 
 describe("a function reading a LAMBDA argument itself", () => {
   it("answers #NAME? for one with an invalid parameter, as a called one is", () => {
-    INVALID_AND_TWIN.forEach(([invalid]) => {
+    [...INVALID_AND_TWIN, ...OPERATOR_AND_TWIN].forEach(([invalid]) => {
       [`=DERIV.TEXT(${invalid})`, `=INTEG.TEXT(${invalid})`, `=TAYLOR(${invalid},0,2)`, `=DERIV.TEXT((${invalid}))`].forEach((formula) =>
         assert.equal(drawn(formula).answer, NAME, formula),
       );

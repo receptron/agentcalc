@@ -13,26 +13,32 @@ even where the invalid arm is never chosen.
 
 ## Rule
 
-Extend `isChoosableLambda` (functionValues.ts) by one permitted body form, and nothing else:
-`isOperatorBody` (operatorLambdaBody.ts), a calculation of value operators alone over literals and the LAMBDA's own
-parameters (`rc*2`, `-rc`, `rc&"x"`, `rc>0`, `1+2`):
+Extend `isChoosableLambda` (functionValues.ts) by one permitted form, and nothing else: `isOperatorCall`
+(operatorLambdaBody.ts), a call that, written in, is a calculation of value operators alone over literals.
 
-- each piece is a number, a double-quoted text, TRUE or FALSE, one of the parameters, a value operator, a bracket or a
-  space; no backslash;
-- the pieces read as one well-formed calculation, two operands never side by side;
-- a body naming a parameter has a value operator outside its brackets other than a sign `+`, so the argument is never
-  the answer itself.
+- Each piece of the body is a number, a double-quoted text, TRUE or FALSE, one of the parameters, a value operator, a
+  bracket or a space. A backslash may appear only inside a text, which is read with the evaluator's quote rule, so a
+  doubled quote in the formula (`"a""b"`) counts as one text.
+- The pieces form one well-formed calculation, with no two operands side by side. A space between operands intersects.
+  The body is read once, in one pass.
+- A body naming a parameter has a value operator outside the brackets that wrap it whole, other than a sign `+`. Every
+  argument the call writes is a literal, optionally bracketed or signed (`-5`, `("t")`). Any other argument (a cell,
+  union, range, sheet, draw or call) would be written into the twin's arm in the parameter's place. There AGGREGATE,
+  ISREF and LET read it where `#NAME?` holds nothing (review round 1).
+- A body naming no parameter (`1+2`, `"a"&"b"`) is permitted whatever the call writes.
 
-The twin's call of such a body is a value holding no reference, union, sheet, call, draw or name of its own, so the
-unchosen `#NAME?` reads as the twin's call does. Every other body (a reference, union, sheet, call, array, a bare
-parameter) reads as on main, so the issue's three examples stay `#CALC!`: this PR is part of #1014. Fixing those needs
-the inliner to keep the body's shape for an invalid call until it is chosen, which this PR does not do.
+So the twin's call is a constant calculation with no reference, union, sheet, call or draw. The unchosen `#NAME?` reads
+as the twin's call does. Every other body or call (a reference, union, sheet or call body, a bare parameter, or an
+operator body called with anything but literals) reads as on main. The issue's three examples therefore stay `#CALC!`,
+and this PR is part of #1014. Fixing them needs the inliner to keep the body's shape for an invalid call until it is
+chosen, and this PR does not do that.
 
 ## Verification
 
 - Generated grid: invalid LAMBDAs (each operator form, `I1`, `ı1`, optional and two-parameter ones, and bodies the rule
-  refuses) beside other choices, in IF, CHOOSE, nested choices, AGGREGATE, ROWS, ISREF, COUNT, LET, the union probe,
+  refuses) beside other choices, including ones that ignore the argument (`LAMBDA(q,1)`, `LAMBDA(q,RAND())`, `LAMBDA(q,A1)`), in IF, CHOOSE, nested choices, AGGREGATE, ROWS, ISREF, COUNT, LET, the union probe,
   IFERROR, MAP and a LAMBDA handed the choice, with arguments of numbers, cells, unions, ranges, missing sheets and draws.
-  Each formula is run on this branch and on main: an unchosen invalid arm answers and draws as the valid twin on main;
-  a chosen one as main with the arm's call written as `#NAME?`; a body the rule refuses as main.
-- `tests/engine/test_invalidLambdaParameterReaders.ts` keeps that generator and property for the operator bodies.
+  Each formula is run on this branch and on main. Every formula answers and draws as on main, or, where it changed,
+  as the valid twin on main while the invalid arm is unchosen and as main with the arm's call written as `#NAME?` where
+  it is chosen. A chosen call with the wrong number of arguments answers `#NAME?`, as the direct call does on main.
+- `tests/engine/test_invalidLambdaParameterReaders.ts` keeps that generator and property for the operator bodies called with literals, and pins main's answers where they are called with anything else. `tests/engine/test_operatorLambdaBody.ts` checks the predicate in both directions.
