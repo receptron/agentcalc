@@ -1,6 +1,6 @@
 // A LAMBDA whose parameter is no valid name, never called (#1015). A choice LET binds to one, the name written nowhere
-// after, reads as the valid twin: the calculation's reference still passes. Left uncalled it is #CALC!, as Excel records
-// for a parameter written as a cell, optional or not; a parameter that is no name at all stays #NAME?.
+// after, reads as the valid twin: the calculation's reference still passes. Left uncalled it answers one error however it
+// is reached: #CALC! for a plain parameter written as a cell, as Excel records; #NAME? for any other, as its LET form does.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -133,17 +133,22 @@ describe("a LET written in place with a choice binding a LAMBDA with an invalid 
 });
 
 describe("an uncalled LAMBDA with an invalid parameter", () => {
-  it("is #CALC! for a parameter written as a cell, optional or not, however it is reached", () => {
-    ["rc", "[rc]", "I1", "[I1]", "ı1", "[ı1]", "x,[rc]"].forEach((params) =>
-      [`=LAMBDA(${params},1)`, `=ROWS(IF(TRUE,LAMBDA(${params},1),1))`, `=IF(TRUE,LAMBDA(${params},1),1)`, `=ROWS(LAMBDA(${params},1))`].forEach((formula) =>
-        assert.equal(drawn(formula).answer, CALC, formula),
-      ),
-    );
+  const reached = (params: string): string[] => [
+    `=LAMBDA(${params},1)`,
+    `=IF(TRUE,LAMBDA(${params},1),1)`,
+    `=ROWS(IF(TRUE,LAMBDA(${params},1),1))`,
+    `=ROWS(LAMBDA(${params},1))`,
+    `=CHOOSE(2,1,LAMBDA(${params},1))`,
+  ];
+
+  it("is #CALC! for a plain parameter written as a cell, however it is reached, as Excel records for LAMBDA(B1,x)", () => {
+    ["rc", "I1", "ı1", "x,rc"].forEach((params) => reached(params).forEach((formula) => assert.equal(drawn(formula).answer, CALC, formula)));
   });
 
-  it("is #NAME? for a parameter that is no name, optional or not", () => {
-    ["TRUE", "[TRUE]", "1", "[1]", "(A1,B1)"].forEach((params) =>
-      [`=LAMBDA(${params},1)`, `=ROWS(IF(TRUE,LAMBDA(${params},1),1))`].forEach((formula) => assert.equal(drawn(formula).answer, NAME, formula)),
-    );
+  it("is #NAME? for any other invalid parameter, however it is reached, as its LET form is", () => {
+    ["[rc]", "[I1]", "x,[rc]", "TRUE", "[TRUE]", "1", "(A1,B1)"].forEach((params) => {
+      reached(params).forEach((formula) => assert.equal(drawn(formula).answer, NAME, formula));
+      assert.equal(drawn(`=LET(f,LAMBDA(${params},1),f)`).answer, NAME, params);
+    });
   });
 });
