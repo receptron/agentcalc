@@ -3,21 +3,17 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
 import { isValueOnlyHelper } from "../../src/engine/valueOnlyHelper.ts";
 import { drawnPlan } from "../../src/engine/aggregateDrawnValues.ts";
 import { MAX_BRACKET_DEPTH } from "../../src/engine/drawingFallback.ts";
 import "../../src/engine/index.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
 
 /** What `formula` (no `=`) answers with RAND scripted, and the draws it takes. */
-const measured = (formula: string): [unknown, number] => {
-  const run = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [run.answer, run.draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 // The most parameters a LAMBDA takes (lambdaParameters.ts); MAP's inputs and LAMBDA together stay within its arguments.
 const MOST_PARAMETERS = 253;

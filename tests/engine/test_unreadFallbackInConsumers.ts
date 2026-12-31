@@ -3,18 +3,15 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
 
 /** What `formula` (no `=`) answers on passedReferenceSheet, RAND answering SCRIPT, and the draws that one run took. */
-const measured = (formula: string): [unknown, number] => {
-  const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [answered, draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 const HIT = "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))";
 const MISS = "XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND(),0))";

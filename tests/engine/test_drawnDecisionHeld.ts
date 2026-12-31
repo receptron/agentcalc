@@ -8,15 +8,13 @@ import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { decisionSpans, drawnDecision, topLevelCalls, withDecisionsHeld } from "../../src/engine/heldDecisions.ts";
+import { measured as measuredWith } from "./scriptedAnswers.ts";
 
 /** RAND's answers in turn: a decision `RAND()<0.5` is TRUE, then FALSE, so two decisions taken in the other order differ. */
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
 
 /** What `formula` (no `=`) answers on passedReferenceSheet, RAND answering SCRIPT, and the draws that one run took. */
-const measured = (formula: string): [unknown, number] => {
-  const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [answered, draws];
-};
+const measured = (formula: string): [unknown, number] => measuredWith(formula, SCRIPT);
 
 /** Two decisions, TRUE then FALSE, then B1's own draw, TRUE: B1 drawn ahead of the second decision turns both. */
 const B1_LAST_SCRIPT = [0.3, 0.8, 0.1];

@@ -6,6 +6,7 @@ import { callsNothing, endsAtValueCall, namesOnlyKnownSheets } from "../../src/e
 import { functionRegistry } from "../../src/engine/registry.ts";
 import "../../src/engine/functions/index.ts";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
+import { withCountedCalls } from "./countedCalls.ts";
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 const SEPARATOR = "|";
@@ -170,18 +171,8 @@ describe("a range argument after an argument that calls anything", () => {
   });
 
   it("runs a lookup value's call once", () => {
-    const definition = functionRegistry.get("ABS");
-    assert.ok(definition);
-    const calls: string[] = [];
-    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push("ABS"), definition.handler(args, context)) });
-    try {
-      ["=MATCH(ABS(-1),A1:RAND(),0)", "=XMATCH(ABS(-1),A1:RAND())"].forEach((formula) => {
-        calls.length = 0;
-        answer(formula);
-        assert.deepEqual(calls, ["ABS"], formula);
-      });
-    } finally {
-      functionRegistry.register(definition);
-    }
+    ["=MATCH(ABS(-1),A1:RAND(),0)", "=XMATCH(ABS(-1),A1:RAND())"].forEach((formula) => {
+      assert.equal(withCountedCalls("ABS", () => answer(formula)).calls, 1, formula);
+    });
   });
 });
