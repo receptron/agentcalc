@@ -75,6 +75,41 @@ describe("a catcher range end as an outer choice's deciding argument", () => {
   });
 });
 
+// The outer choices, each with `#` for its first argument, and the values A1 is given; A2 = 2 and A3 = 3.
+const OUTERS = ["IFNA(#,5)", "IFERROR(#,5)", 'IF(#,"y","n")', 'IFS(#,"a")', 'CHOOSE(#,"a","b")', 'SWITCH(#,1,"a","b")', "IFNA(IF(#,1,2),5)"];
+const FIRST_CELL_VALUES: StoredCellValue[] = [1, "x", "", "=1/0", "=NA()"];
+
+/** What the catcher `name` of `first` (A1 or 1/0), falling back on A3, passes beside A1 holding `a1`: a cell, or the
+ *  error code the range end answers. */
+function passedBy(name: string, first: string, a1: StoredCellValue): string {
+  const error = first === "1/0" ? "#DIV/0!" : a1 === "=1/0" ? "#DIV/0!" : a1 === "=NA()" ? "#N/A" : null;
+  const caught = name === "IFERROR" ? error !== null : error === "#N/A";
+  if (caught) return "A3";
+  return first === "A1" ? "A1" : (error ?? "#VALUE!");
+}
+
+describe("a catcher range end as a deciding argument, generated", () => {
+  it("answers as the range written out, for every outer choice, catcher, side, first argument and value in A1", () => {
+    OUTERS.forEach((outer) =>
+      ["IFERROR", "IFNA"].forEach((name) =>
+        ["A1", "1/0"].forEach((first) =>
+          FIRST_CELL_VALUES.forEach((a1) => {
+            const rows: StoredCellValue[][] = [[a1], [2], [3]];
+            const passed = passedBy(name, first, a1);
+            [
+              [`${name}(${first},A3):A2`, passed.startsWith("#") ? passed : `${passed}:A2`],
+              [`A2:${name}(${first},A3)`, passed.startsWith("#") ? passed : `A2:${passed}`],
+            ].forEach(([range = "", out = ""]) => {
+              const formula = `=${outer.replace("#", range)}`;
+              assert.deepEqual(spilled(formula, rows), spilled(`=${outer.replace("#", out)}`, rows), `${formula} beside A1 ${String(a1)}`);
+            });
+          }),
+        ),
+      ),
+    );
+  });
+});
+
 describe("a catcher range end the permit refuses reads as on main", () => {
   it("keeps a range in a later argument, in an operation, spaced, grouped or read by an aggregate around the choice", () => {
     [
