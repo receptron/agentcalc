@@ -47,6 +47,8 @@ import { internalLiterals } from "./stringLiterals";
 import { CELL_FORM } from "./textForm";
 import { withIntersectionsResolved } from "./implicitIntersection";
 import { withIntersectionsWritten } from "./referenceIntersections";
+import { mayReadGroupedRangeEndsAgain, withGroupedRangeEndsRead } from "./groupedRangeEnds";
+import { READERS } from "./plainDecision";
 import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
 import { withSpillReferencesAsCalls } from "./spillReference";
 import { withUppercaseReferences } from "./referenceCase";
@@ -354,6 +356,14 @@ function openSheet(
     return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined, (name) => functionRegistry.hasFunction(name));
   };
 
+  /** A cell's first read, read once more where its written formula groups an intersection beside `:`
+   *  (groupedRangeEnds.ts), names and tables writing nothing. */
+  const cellReadAgain = (firstRead: string, formulaText: string, source: string, resolved: string): string => {
+    const isFunctionName = (name: string): boolean => functionRegistry.hasFunction(name);
+    const permitted = resolved === source && mayReadGroupedRangeEndsAgain(formulaText, { isFunctionName, readers: READERS });
+    return permitted ? withGroupedRangeEndsRead(firstRead, readAsExcel, isFunctionName) : firstRead;
+  };
+
   /** A drawn INDEX area's value as the cell's formula would read it, a failure as its error. */
   const drawnAreaValue = (area: string, cell: CellCoordinates): FormulaValue => {
     try {
@@ -378,7 +388,8 @@ function openSheet(
     const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
     const resolvedOf = (text: string): string => withNamesAndTablesWritten(text, typedNamesRead, (each) => withTables(each, { row, col }));
     const { source, resolved } = withCaughtCellsRead(lineBreaksAsSpaces(formulaText.substring(1)), resolvedOf);
-    const read = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+    // The first read is taken here, not inside the helper, so a formula outside the permit reads at main's stack depth.
+    const read = withIntersectionsResolved(cellReadAgain(readAsExcel(resolved), formulaText, source, resolved), { row, col });
     // A drawn INDEX area every reader would read again is drawn once, and the cell calculated with the value drawn.
     const written = resolved === source ? withDrawnIndexAreaDecided(read, (area) => drawnAreaValue(area, { row, col })) : read;
     const writtenLiterals = internalLiterals(written);
