@@ -12,7 +12,6 @@
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { parseFunctionArgs } from "./expressionText";
-import { deepestBracket } from "./aggregateDrawnValues";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 
 const DECIDERS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
@@ -43,26 +42,25 @@ const isWholeFormula = (blanked: string, { start, end }: Span): boolean => (star
 export type TakesCount = (name: string, count: number) => boolean;
 
 /** Whether `span` is the whole first argument of a choosing call, given a count it takes, that is itself always read
- *  (`isAlwaysRead`). */
-function isFirstDecidingArgument(blanked: string, { start, end }: Span, takes: TakesCount): boolean {
+ *  (`isAlwaysRead`) within `levels` more enclosing calls. */
+function isFirstDecidingArgument(blanked: string, { start, end }: Span, takes: TakesCount, levels: number): boolean {
   const open = start - 1;
-  if (blanked[open] !== "(" || !ENDS_ARGUMENT.has(blanked[end] ?? "")) return false;
+  if (levels === 0 || blanked[open] !== "(" || !ENDS_ARGUMENT.has(blanked[end] ?? "")) return false;
   const name = NAME_BEFORE.exec(blanked.slice(0, open))?.[0].toUpperCase();
   const close = closingBracket(blanked, open);
   if (name === undefined || !DECIDERS.has(name) || close === -1) return false;
   if (!takes(name, parseFunctionArgs(blanked.slice(open + 1, close)).length)) return false;
-  return isAlwaysRead(blanked, { start: open - name.length, end: close + 1 }, takes);
+  return isAlwaysRead(blanked, { start: open - name.length, end: close + 1 }, takes, levels - 1);
 }
 
-const isAlwaysRead = (blanked: string, span: Span, takes: TakesCount): boolean =>
-  isWholeFormula(blanked, span) || isFirstDecidingArgument(blanked, span, takes);
+const isAlwaysRead = (blanked: string, span: Span, takes: TakesCount, levels: number): boolean =>
+  isWholeFormula(blanked, span) || isFirstDecidingArgument(blanked, span, takes, levels);
 
 /** Whether the call from `start` to `end` (exclusive) of `formula` ends a range standing as the header says, each
  *  choosing call around it given a count it takes (`takes`): one refused for its count reads no argument. */
 export function endsInDecidingArgument(formula: string, start: number, end: number, takes: TakesCount): boolean {
   const blanked = blankedLiterals(formula);
-  // The walk recurses once per enclosing call, so a deeper formula is refused before it could exhaust the stack.
-  if (deepestBracket(blanked) > MAX_BRACKET_DEPTH) return false;
   const range = rangeAround(blanked, start, end);
-  return range !== null && isFirstDecidingArgument(blanked, range, takes);
+  // The walk recurses once per enclosing call, so it stops at the bracket bound: a bracket count can be hidden in `[…]`.
+  return range !== null && isFirstDecidingArgument(blanked, range, takes, MAX_BRACKET_DEPTH);
 }

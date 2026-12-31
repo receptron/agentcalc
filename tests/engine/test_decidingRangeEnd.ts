@@ -116,12 +116,17 @@ describe("endsInDecidingArgument: argument counts and literals", () => {
     assert.equal(permits(`=IFS(${CALL}:A2,1,2,3)`), true);
   });
 
-  it("refuses a formula nested deeper than the bracket bound, and permits one at it", () => {
-    const nested = (depth: number): string => `=${"IFNA(".repeat(depth)}${CALL}:A2${",5)".repeat(depth)}`;
-    // The catcher's own bracket is one level deeper than the choosing calls around it.
-    assert.equal(permits(nested(MAX_BRACKET_DEPTH - 1)), true);
-    assert.equal(permits(nested(MAX_BRACKET_DEPTH)), false);
-    assert.doesNotThrow(() => permits(nested(MAX_BRACKET_DEPTH * MAX_BRACKET_DEPTH)));
+  it("walks at most the bracket bound of enclosing calls, however the brackets are hidden", () => {
+    const nested = (depth: number, prefix = ""): string => `=${prefix}${"IFNA(".repeat(depth)}${CALL}:A2${",5)".repeat(depth)}`;
+    assert.equal(permits(nested(MAX_BRACKET_DEPTH)), true);
+    assert.equal(permits(nested(MAX_BRACKET_DEPTH + 1)), false);
+    const hidden = `T[${")".repeat(MAX_BRACKET_DEPTH * MAX_BRACKET_DEPTH)}]+`;
+    const counted: string[] = [];
+    const counting = (name: string, count: number): boolean => counted.push(name) > 0 && takes(name, count);
+    const formula = nested(MAX_BRACKET_DEPTH * MAX_BRACKET_DEPTH, hidden);
+    const start = formula.indexOf(CALL);
+    assert.equal(endsInDecidingArgument(formula, start, start + CALL.length, counting), false);
+    assert.ok(counted.length <= MAX_BRACKET_DEPTH, String(counted.length));
   });
 
   it("reads the formula with its literals blanked", () => {
