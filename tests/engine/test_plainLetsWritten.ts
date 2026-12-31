@@ -49,6 +49,9 @@ describe("withPlainLetsWritten", () => {
   });
 
   it("leaves a LET past the count LET takes", () => {
-    assert.equal(withPlainLetsWritten("LET(x,A1,x)", (count) => count > LET_LEAST), "LET(x,A1,x)");
+    assert.equal(
+      withPlainLetsWritten("LET(x,A1,x)", (count) => count > LET_LEAST),
+      "LET(x,A1,x)",
+    );
   });
 });

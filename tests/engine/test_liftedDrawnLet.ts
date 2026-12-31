@@ -59,8 +59,6 @@ describe("a lifted aggregate of a drawn choice answering a LET passing a referen
       "=SUM(SUM(IF(RAND()<0.5,LET(x,A1:A3,x+0*RAND()),1))+A1:A2)",
       "=SUM(SUM(LET(x,A1:A3,IF(RAND()<0.5,x,1)))+A1:A2)",
       "=SUM(SUM(IF(RAND()<0.5,LET(x,1,A1:A3),1))+A1:A2)",
-    ].forEach((formula) =>
-      assert.equal(drawnAnswer(formula, RANGE_FIRST).draws > 1, true, formula),
-    );
+    ].forEach((formula) => assert.equal(drawnAnswer(formula, RANGE_FIRST).draws > 1, true, formula));
   });
 });
