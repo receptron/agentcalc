@@ -95,6 +95,7 @@ describe("a grouped intersection ending a range", () => {
       ["=SUM((A2:A5 A1:B3):A4:A5)", "=SUM(A2:A5)", 14],
       ["=SUM(A1:A3 (A2:A5 A1:B3):A4)", "=SUM(A2:A3)", 5],
       ["=SUM(A1,(A2:A5 A1:B3):A4)", "=SUM(A1,A2:A4)", 10],
+      ["=SUM((A1):A2,(A2:A5 A1:B3):A4)", "=SUM(A1:A2,A2:A4)", 12],
       ["=SUM((A2:A5 A1:B3):A4,B1 B1:C2)", "=SUM(A2:A4,B1)", 19],
       ["=SUM((A1:B2) (A2:A5 A1:B3):A4)", "=SUM(A2)", 2],
       ["=(A2:A5 A1:B3):A4", "=A2:A4", 2],

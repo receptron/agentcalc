@@ -41,9 +41,13 @@ describe("mayReadGroupedRangeEndsAgain: what it permits", () => {
   });
 
   it("permits grouped range ends side by side, and a grouped intersection holding no range end inside it", () => {
-    ["=SUM(A1,(A2:A5 A1:B3):A4)", "=SUM((A2:A5 A1:B3):(B4 B1:B5),(A1):A2)", "=SUM((A1:B3 (A2:A5 A1:A4)):A4)", "=SUM((A1:B3 A2:A5):A4,(A1 A1:B2):A2)"].forEach(
-      (formula) => assert.equal(permits(formula), true, formula),
-    );
+    [
+      "=SUM(A1,(A2:A5 A1:B3):A4)",
+      "=SUM((A1):A2,(A2:A5 A1:B3):A4)",
+      "=SUM((A2:A5 A1:B3):(B4 B1:B5),(A1):A2)",
+      "=SUM((A1:B3 (A2:A5 A1:A4)):A4)",
+      "=SUM((A1:B3 A2:A5):A4,(A1 A1:B2):A2)",
+    ].forEach((formula) => assert.equal(permits(formula), true, formula));
   });
 });
 
