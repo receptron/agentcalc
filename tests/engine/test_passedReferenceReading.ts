@@ -58,6 +58,7 @@ function recordingReader(): { reader: PassingReader; evaluated: string[] } {
     holdsWrittenValues: () => true,
     widened: (reference) => reference,
     passesErrors: false,
+    passesDecidedErrors: false,
     passesPlainLetsUnread: false,
   };
   return { reader, evaluated };
