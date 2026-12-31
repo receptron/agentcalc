@@ -12,6 +12,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { rationalBody } from "./generatedRatios.ts";
+import { finiteAcross } from "./integrandGrid.ts";
 import {
   baseSeed,
   closeTo,
@@ -548,17 +549,6 @@ function randomTree(random: Random, depth: number): string {
   if (shape === 3) return `IF(${below()} > 0, ${below()}, ${below()})`;
   const operator = pick(random, OPERATORS);
   return operator === "^" ? `(${below()})^${pick(random, [2, 3, -1, 0.5])}` : `(${below()} ${operator} ${below()})`;
-}
-
-const GRID = 40;
-// Past this the quadrature of a near-singular f is no check on F.
-const LARGEST_SAMPLE = 1e6;
-
-/** f finite and moderate on a grid over [a, b], so INTEGRATE's value is a fair check. */
-function finiteAcross(body: string, a: number, b: number): boolean {
-  return Array.from({ length: GRID + 1 }, (_, k) => valueAt(body, a + ((b - a) * k) / GRID)).every(
-    (value) => typeof value === "number" && Math.abs(value) < LARGEST_SAMPLE,
-  );
 }
 
 describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
