@@ -18,13 +18,16 @@ plain reference) as that reference in brackets, where the LET stands alone as an
 comma or an operator, and before one), so the brackets hide no token it would run into and no range operator.
 
 `drawsByText` keeps its scan of the call as written; a call that draws only once those LETs are written in counts too
-(`drawsThroughPlainLets`), PERMITTED only where every range operator in the rewritten call joins two cells (no LET or
-choice is a computed range end) and the cell formula, written and evaluated (cellFormulaTexts.ts), draws nowhere outside
-the operand (`drawsOnlyIn`, operandAlone.ts), so no held decision, drawing table or enclosing choice draws around it.
+(`drawsThroughPlainLets`), PERMITTED only where every range operator in the rewritten call and in the cell formula joins
+two cells (nothing is a computed range end), and the cell formula, written and evaluated (cellFormulaTexts.ts), writes
+the operand once and past it holds only cells, values, operators and calls that read each argument once, decide nothing
+and answer no reference (`READ_ONCE_BESIDE`: SUM, COUNT, COUNTA, MAX, MIN, AVERAGE, PRODUCT, ABS, INT, ROUND, SEQUENCE;
+`drawsOnlyIn`, operandAlone.ts, now takes that list), so no other draw, held decision, choice or catcher draws around the
+operand or reads it again. This rejects some formulas that would spread safely.
 The operand is still evaluated as written; only the decision to draw it once reads the rewritten text.
 
 Anything else is read as on main: a LET binding a value or calling anything, one nesting a LET, one outside LET's
-argument count, one spaced from its bracket, a LAMBDA, and a formula outside a cell formula.
+argument count, one spaced from its bracket, a LAMBDA, a formula outside a cell formula, and any other call in the cell.
 
 ## Left out (on #1000)
 
@@ -36,6 +39,9 @@ argument count, one spaced from its bracket, a LAMBDA, and a formula outside a c
 - `tests/engine/test_plainLetsWritten.ts`: which LETs are written in, and which are left.
 - `tests/engine/test_liftedDrawnLet.ts`: the issue's formula and its neighbours answer as the reference written in place,
   with one draw.
+- Draws in the engine come from a stream seeded by sheet, cell and the cell's call ordinal (functions/random.ts), so the
+  order of draws across cells does not show; the order within one cell does. The differential is run with the real RAND
+  over several sheet names as well as with a mocked RAND.
 - A differential run of main beside the branch over generated formulas (outer lifts x aggregates x choices x references
   x LET spellings x draw sequences): every LET form answers as on main, as main's reference form, or as the operand
   bound by an outer LET (`=LET(v,<operand>,<formula with v>)`), and no formula without a LET changes. The last group is
