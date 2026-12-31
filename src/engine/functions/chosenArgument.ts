@@ -232,7 +232,7 @@ const CELL_FORMULA_ALIKE = new WeakMap<EvaluatorContext, boolean>();
 /** Whether the cell's own formula as written answers alike each time: a draw anywhere in it, even in a sibling argument,
  *  lifts the calls around it and decides each choice again. Read from the cell, not the evaluator's root text, so a
  *  reader evaluated in a nested context decides as the outermost one does. */
-function cellFormulaAnswersAlike(evaluator: EvaluatorContext | undefined): boolean {
+export function cellFormulaAnswersAlike(evaluator: EvaluatorContext | undefined): boolean {
   if (evaluator === undefined) return false;
   const known = CELL_FORMULA_ALIKE.get(evaluator);
   if (known !== undefined) return known;

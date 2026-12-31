@@ -168,6 +168,7 @@ export function gridLinesBounded(text: string, reference: string, bound: (whole:
 }
 
 const outsideLiterals = (index: number): boolean => index % 2 === 0;
+const LITERAL_PARTS = /("(?:[^"]|"")*(?:"|$))/;
 
 /** How `code` tells a passed whole reference, its brackets read once; null where `lines` passes none or no call there may. */
 function passedIn(code: string, lines: PassedLines): PassedAt | null {
@@ -195,6 +196,10 @@ function boundedParts(parts: string[], references: WholeReference[], extents: (S
   return parts.map((part, index) => (outsideLiterals(index) ? part.replace(WHOLE_REFERENCE, (whole) => bounded.next().value ?? whole) : part)).join("");
 }
 
+/** Whether `formula` writes a whole-column or whole-row reference outside its string literals. */
+export const writesWholeReference = (formula: string): boolean =>
+  formula.split(LITERAL_PARTS).some((part, index) => outsideLiterals(index) && wholeReferencesIn(part, NO_PASSED_LINES).length > 0);
+
 /**
  * The formula with every whole-column and whole-row reference bounded to the data of the sheets
  * they name, all whole columns to one height and all whole rows to one width. Text inside a string
@@ -205,7 +210,7 @@ function boundedParts(parts: string[], references: WholeReference[], extents: (S
 export function boundWholeReferences(formula: string, extentOf: ExtentOf, lines: PassedLines = NO_PASSED_LINES): string {
   // Splitting on the literal pattern keeps each literal at an odd index, with "" inside one. A
   // quote that never closes runs to the end, so text after it is never read as a reference.
-  const parts = formula.split(/("(?:[^"]|"")*(?:"|$))/);
+  const parts = formula.split(LITERAL_PARTS);
   const references = parts.flatMap((part, index) => (outsideLiterals(index) ? wholeReferencesIn(part, lines) : []));
   // Read in the order written, as reading an extent may settle a table spilled into the reference.
   const extents = references.map((reference) => extentFor(reference, extentOf));

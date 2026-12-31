@@ -170,7 +170,7 @@ describe("a whole line passed where the formula is not permitted", () => {
   });
 
   it("keeps an explicit range past the layout cap refused for its size", () => {
-    assert.deepEqual(answers(["=ROWS(LET(x,B1:EZ1048576,x):B3)", "=ROWS(IFNA(A2,B1:EZ1048576):B3)"]), ["#NUM!", "#NUM!"]);
+    assert.deepEqual(answers(["=ROWS(LET(x,B1:EZ1048576,x):B3)+ROWS(C:C)", "=ROWS(IFNA(A2,B1:EZ1048576):B3)"]), ["#NUM!", "#NUM!"]);
   });
 
   it("is read as on main for a catcher whose first argument is calculated", () => {
