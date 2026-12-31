@@ -76,23 +76,18 @@ describe("a catcher with a drawn first argument as a range end", () => {
     );
   });
 
-  it("answers as the range written for a fallback holding a number past the doubles, drawing once", () => {
-    // ROWS tells a pass apart from main's #NUM! refusal; SUM reads the past-doubles cell as the written range does.
-    const readers = ["SUM", "ROWS"];
+  it("answers #NUM! for a fallback holding a number past the doubles, as main does, drawing once", () => {
+    // SUM reads the written range's past-doubles cell as #NUM! too; ROWS tells the refusal apart from a pass.
+    const formulas = ["SUM", "ROWS"].flatMap((reader) => ["A1", "A1:A1"].map((fallback) => `=${reader}(IFERROR(RANDBETWEEN(1,1)/0,${fallback}):A2)`));
     [Infinity, Number.NaN].forEach((stored) =>
-      readers.forEach((reader) =>
-        ["A1", "A1:A1"].forEach((fallback) => {
-          const formula = `=${reader}(IFERROR(RANDBETWEEN(1,1)/0,${fallback}):A2)`;
-          const written = shown(valueBelow([[stored], [2]], `=${reader}(${fallback}:A2)`));
-          assert.deepEqual(
-            drawsDuring(() => shown(valueBelow([[stored], [2]], formula))),
-            { draws: 1, answer: written },
-            `${formula} over ${stored}`,
-          );
-        }),
+      formulas.forEach((formula) =>
+        assert.deepEqual(
+          drawsDuring(() => shown(valueBelow([[stored], [2]], formula))),
+          { draws: 1, answer: "#NUM!" },
+          `${formula} over ${stored}`,
+        ),
       ),
     );
-    assert.equal(shown(valueBelow([[Infinity], [2]], "=ROWS(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)")), 2);
   });
 
   it("draws in an argument read only when needed only where that argument is read", () => {

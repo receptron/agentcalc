@@ -55,10 +55,10 @@ describe("a LET or catcher beside `:` answering a cell that holds an error", () 
     [
       ["=ROWS(IFNA(NA(),B3):A5)", "=ROWS(B3:A5)"],
       ["=ROWS(IFERROR(1/0,B3):A5)", "=ROWS(B3:A5)"],
-      ["=ROWS(IFERROR(RAND()/0,B3):A5)", "=ROWS(B3:A5)"],
       ["=COUNT(IFERROR(1/0,B3):A5)", "=COUNT(B3:A5)"],
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
     assert.equal(shownBelow("=ROWS(IFERROR(1/0,B3):A5)"), 3);
+    assert.equal(shownBelow("=ROWS(IFERROR(RAND()/0,B3):A5)"), "#DIV/0!");
     // Beside a draw the cell's formula permits no error passed: an aggregate there may read the argument as one value.
     const naAtA3: StoredCellValue[][] = [[1], [2], ["=NA()"]];
     assert.equal(valueBelow(naAtA3, "=IFNA(SUM(A1:IFERROR(1/0,A3),RAND()),99)"), 99);
@@ -229,9 +229,9 @@ const NOT_AVAILABLE = ["E8"];
 const OTHER_ERRORS = ["F8"];
 const NO_ERRORS = ["B2", "C3", "A11"];
 const CAUGHT_CELLS = ["F8", "E8"];
-// A calculated first reading a cell passes an error-holding fallback as before, so only a target holding none takes it.
-const CELL_FREE_CALCULATIONS = ["1/0", "NA()", "RAND()/0"];
-const CAUGHT_CALCULATIONS = [...CELL_FREE_CALCULATIONS, "B2/0"];
+// A calculated first reading a cell or drawing passes an error-holding fallback as before, so only a target holding none takes it.
+const CELL_FREE_CALCULATIONS = ["1/0", "NA()"];
+const CAUGHT_CALCULATIONS = [...CELL_FREE_CALCULATIONS, "RAND()/0", "B2/0"];
 const DECOYS = ["B1", "D5", "1"];
 // Readers the cell-level permit lets pass an error-holding reference (plainDecision.ts READERS), then two it does not.
 const PERMITTED_READERS = ["ROWS(A1:#)", "ROWS(#:A1)", "COLUMNS(#:F1)", "COUNT(B3:#)", "SUM(A1:#)"];

@@ -18,10 +18,11 @@ errorPassingPermit.ts); the calculated-first paths in passedReference.ts (`calcu
   value, so passing changes no spill; where the answer would spill, a cell calculated earlier may already have read the
   area the new spill covers (round 1: B1 `=C2` read C2 blank before C1 spilled into it). The plain-first form has that
   defect on main and is left as it is.
-- The first reads no cell: numbers and operators with only `NA`, `SQRT`, `RAND` or `RANDBETWEEN` (`readsNoCell`, the
+- The first reads no cell and draws nothing: numbers and operators with only `NA` or `SQRT` (`readsAndDrawsNothing`, the
   issue's own shapes). A first reading a cell can close a loop through its own cell, which the engine calculates on a
-  provisional answer that the catcher then catches, so cells depending on it draw (round 2: `=ROWS(IFERROR(B1/0,A1):A2)`
-  in B1).
+  provisional answer that the catcher then catches, so cells depending on it draw (round 2:
+  `=ROWS(IFERROR(B1/0,A1):A2)` in B1). A drawing first is calculated again on each pass of a loop back through the
+  passed range (round 4: A2 `=B1`, B1 `=SUM(IFERROR(RAND()/0,A1):A2)`), so it reads as on main.
 - The fallback is cells written on the formula's own sheet, naming no sheet (`OWN_SHEET_REFERENCE`): joined to the range's
   other end, a sheet-qualified fallback reads that end on its sheet too, where the range written reads both there
   (round 3: `=SUM(IFERROR(1/0,T!A1):A2)`). The plain-first form has that difference on main and is left as it is.
@@ -34,14 +35,13 @@ errorPassingPermit.ts); the calculated-first paths in passedReference.ts (`calcu
 
 ## Verification
 
-- Generated differential (scratch): IFERROR / IFNA, calculated firsts (caught, uncaught, drawn, past the doubles),
+- Generated differential (scratch): IFERROR / IFNA, calculated firsts (caught, uncaught, drawn),
   fallbacks of one cell, `$` cells, ranges and the formula's own cell, A3 holding errors, formulas, values, blanks and
   text, under readers, spills, brackets, choices (the catcher in their deciding argument included), LET, a sibling draw, a clock read, whole columns and sheet names.
-  Every changed answer equals the formula with the fallback written in place, drawing the first's draws once more than
-  the written form; no answer that matched the written form on main stops matching.
+  Every changed answer equals the formula with the fallback written in place (re-run after each narrowing); no answer that matched the written form on main stops matching.
 - Tests: `test_passedReference.ts` pins both sides of `passesErrors` for both paths, read order included;
   `test_errorHoldingRangeEnd.ts` adds the issue's rows and calculated firsts to its generated check (red on main);
-  `test_catcherDrawnRangeEnd.ts` and `test_catcherRangeFallback.ts` now expect the written form for a past-doubles fallback (main answered #NUM! or #VALUE!); `test_readerArgumentRangeEnd.ts` pins `endsInReaderArgument` both ways and the round-1 sheet (a spilling form reads as on main).
+  `test_readerArgumentRangeEnd.ts` pins `endsInReaderArgument` both ways and the sheets of rounds 1-4 (a spill, a loop through the first, another sheet's fallback, a drawing first looped back), each as on main.
 
 ## Out of scope (rest of #991)
 

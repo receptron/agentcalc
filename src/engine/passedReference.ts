@@ -29,7 +29,7 @@
  * reader, and nothing in the formula draws or hides behind a name), a reference a catcher with a plain cell first or a
  * plain-reference LET passes is the call's answer whatever its cells hold (a calculated first's fallback only where
  * `passesCalculatedErrors`, the range a whole argument of a plain reader so passing changes no spill, the first reads
- * no cell, so no loop through it is calculated on a provisional answer, and the fallback names no sheet): an error in them is read only where the
+ * no cell and draws nothing, so no loop pass calculates it differently, and the fallback names no sheet): an error in them is read only where the
  * range's cells are (`ROWS(IFNA(B3,A1):A5)` is `ROWS(B3:A5)` beside B3 holding #DIV/0!), as an IF in the call's place
  * reads it. Elsewhere such a reference passes only where its cells hold no error, as on main.
  * Each is a call only with its name written against its bracket: `IFERROR (B2,1)` is a name, no call, as the evaluator
@@ -112,18 +112,18 @@ const FALLBACK_ARGUMENTS = 2;
 // Outside ASCII a name may upper-case to another name or a cell (`ı1` to `I1`, `ﬀ` to `FF`) LET does not read alike.
 const OUTSIDE_ASCII = /[^\t-\r\x20-\x7e]/;
 const PASSING_DIRECTLY: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "LET"]);
-const CELL_FREE_CALLS: ReadonlySet<string> = new Set(["NA", "SQRT", "RAND", "RANDBETWEEN"]);
+const CELL_FREE_CALLS: ReadonlySet<string> = new Set(["NA", "SQRT"]);
 // A sheet name is refused: joined to the range's other end it reads that end on the other sheet too.
 const OWN_SHEET_REFERENCE = /^\s*\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?\s*$/i;
 
-/** Whether a calculated first argument is numbers and operators with only `CELL_FREE_CALLS`: it reads no cell, so no
- *  loop through its own cell can let it catch a provisional answer while dependent cells draw. */
-const readsNoCell = (first: string): boolean => wordsBesideCalls(first, CELL_FREE_CALLS)?.length === 0;
+/** Whether a calculated first argument is numbers and operators with only `CELL_FREE_CALLS`: it reads no cell and draws
+ *  nothing, so a loop through the passed range calculates it alike on every pass and catches no provisional answer. */
+const readsAndDrawsNothing = (first: string): boolean => wordsBesideCalls(first, CELL_FREE_CALLS)?.length === 0;
 
 /** Whether a caught calculated `first`'s fallback `second` may pass unread whatever its cells hold: only cells written on
- *  the formula's own sheet, beside a first that reads no cell, where the reader permits. */
+ *  the formula's own sheet, beside a first that reads no cell and draws nothing, where the reader permits. */
 const passesCalculatedFallback = (first: string, second: string, reader: PassingReader): boolean =>
-  reader.passesCalculatedErrors && readsNoCell(first) && OWN_SHEET_REFERENCE.test(second);
+  reader.passesCalculatedErrors && readsAndDrawsNothing(first) && OWN_SHEET_REFERENCE.test(second);
 
 /** Whether `text` is an IFERROR, IFNA or LET call, which only `directlyPassed` reads beside a range operator. */
 export const passesDirectly = (text: string): boolean => PASSING_DIRECTLY.has(callParts(text)?.name ?? "");

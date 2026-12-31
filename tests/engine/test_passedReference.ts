@@ -224,16 +224,17 @@ describe("directlyPassed with a calculated first argument", () => {
 describe("directlyPassed with a calculated first argument's fallback holding an error", () => {
   const reader = STUB_READER;
 
-  it("passes a caught first argument's fallback holding an error, a cell or several, unread, where the cell's formula permits it", () => {
+  it("passes a caught first's error-holding fallback unread where permitted and the first reads and draws nothing", () => {
     const read: string[] = [];
     const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
     assert.equal(directlyPassed("IFERROR(1/0,F8)", recording), "F8");
     assert.equal(directlyPassed("IFNA(NA(),E8)", recording), "E8");
-    assert.equal(directlyPassed("IFERROR(RAND()/0, E8 )", recording), "E8");
-    assert.equal(directlyPassed("IFERROR(RAND()/0,E8:E9)", recording), "E8:E9");
-    assert.equal(directlyPassed("IFNA(1/0,E8:E9)", recording), "#DIV/0!");
-    assert.deepEqual(read, ["1/0", "NA()", "RAND()/0", "RAND()/0", "1/0"]);
+    assert.equal(directlyPassed("IFERROR(SQRT(-1), E8 )", recording), "E8");
+    assert.equal(directlyPassed("IFERROR(SQRT(-1),E8:E9)", recording), "E8:E9");
+    assert.deepEqual(read, ["1/0", "NA()", "SQRT(-1)", "SQRT(-1)"]);
     assert.equal(directlyPassed("IFERROR(B2/0,F8)", reader), "#DIV/0!");
+    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", reader), "#N/A");
+    assert.equal(directlyPassed("IFERROR(RAND()/0,E8:E9)", reader), null);
   });
 
   it("reads the fallback once where the cell's formula does not permit passing an error, an erroneous one included", () => {

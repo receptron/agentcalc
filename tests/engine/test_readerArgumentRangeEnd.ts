@@ -11,6 +11,8 @@ import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts"
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const CALL = "IFERROR(1/0,A3)";
+// Draws told apart, so a draw taken on another pass changes the answer.
+const LOOP_SCRIPT = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 
 /** Where `CALL` stands in `before` + `CALL` + `after`: both tellings of its range. */
 function told(before: string, after: string): { beside: boolean; reader: boolean } {
@@ -104,5 +106,18 @@ describe("a calculated-first catcher's error-holding fallback among other cells"
       });
       assert.deepEqual(run, { answer: [1, "#N/A", 1], draws: 0 }, formula);
     });
+  });
+
+  it("leaves a drawing first to main's reading, where a loop back through the range would draw it again on each pass", () => {
+    // A2 reads B1, so the range B1 reads loops back; C1 draws after it.
+    const looped = (b1: string): { answer: CellValue[]; draws: number } => {
+      const data = [
+        ["=NA()", b1, "=RAND()"],
+        ["=B1", "", ""],
+      ].map((row) => row.map((v) => ({ v })));
+      return withScriptedDraws(LOOP_SCRIPT, () => (new SpreadsheetEngine().calculate({ name: "S", data }).data[0] ?? []).map(shown));
+    };
+    assert.deepEqual(looped("=SUM(IFERROR(RAND()/0,A1):A2)"), { answer: ["#N/A", "#N/A", LOOP_SCRIPT[1]], draws: 2 });
+    assert.deepEqual(looped("=SUM(IFERROR(1/0,A1):A2)"), looped("=SUM(A1:A2)"));
   });
 });
