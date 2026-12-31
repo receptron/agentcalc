@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
-import { passesErrorsAround, writesCallsAsTaken } from "../../src/engine/errorPassingPermit.ts";
+import { isPermittedDecidedLet, passesErrorsAround } from "../../src/engine/errorPassingPermit.ts";
 
 const permitted = (around: string): boolean => passesErrorsAround(around, `=${around}`);
 
@@ -37,46 +37,51 @@ describe("passesErrorsAround", () => {
   });
 });
 
-// The counts each call takes, as the registry and IFS's pairs give them, for the calls these cases write.
+// The counts each call takes, as the registry gives them and IFS's pairs, for the calls these cases write.
 const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
-  // As registered: the handler, not the bounds, refuses an even count.
-  LET: (count) => count >= 3,
   IF: (count) => count >= 2 && count <= 3,
   IFS: (count) => count >= 2 && count % 2 === 0,
   CHOOSE: (count) => count >= 2,
   SWITCH: (count) => count >= 3,
   IFNA: (count) => count === 2,
-  NOT: (count) => count === 1,
+  IFERROR: (count) => count === 2,
 };
 const takesArguments = (name: string, count: number): boolean => COUNTS[name]?.(count) ?? false;
+const permits = (call: string): boolean => isPermittedDecidedLet(call, takesArguments);
 
-describe("writesCallsAsTaken", () => {
-  it("permits a LET whose every call touches its bracket and is given a count it takes", () => {
+describe("isPermittedDecidedLet", () => {
+  it("permits a LET binding cells, constants, bound names and picks of them, each pick given a count it takes", () => {
     [
       "LET(x,IF(TRUE,B3,A1),x)",
       "LET(x,IFNA(B3,A1),y,x,y)",
       "LET(x,IFS(FALSE,A1,TRUE,B3),x)",
-      "LET(x,IF(NOT(FALSE),CHOOSE(2,A1,B3)),x)",
-      "LET(x,\tIF(TRUE,\nB3),x)",
-    ].forEach((call) => assert.equal(writesCallsAsTaken(call, takesArguments), true, JSON.stringify(call)));
+      "LET(x,B1,y,IF(x,CHOOSE(2,A1,$B$3),A2),y)",
+      "LET(x,SWITCH(2,1,A1,B3),x)",
+      "LET(x,IF(TRUE,IFERROR(C2,B3),1),x)",
+      "LET(x, \tIF(TRUE,\nB3) ,x)",
+    ].forEach((call) => assert.equal(permits(call), true, JSON.stringify(call)));
   });
 
-  it("refuses a name spaced from its bracket, a miscounted call, an unknown call or no call", () => {
+  it("refuses a spaced bracket, a miscount, an empty slot, a group, an operator, a nested LET or another call", () => {
     [
       "LET(x,IF (TRUE,B3,A1),x)",
       "LET (x,IF(TRUE,B3),x)",
-      "LET(x,A2,LET\t(y,A1,A3))",
       "LET(x,IF(TRUE,B3,A1,A2),x)",
       "LET(x,IFS(TRUE,B3,FALSE),x)",
       "LET(x,IFNA(B3),x)",
       "LET(x,IF(TRUE,B3),x,1)",
-      "LET(x,IF(TRUE,A3,LET(y,A1,y,1)),x)",
-      "LET(x,FOO(B3),x)",
+      "LET(x,,y,IF(x,B3,A1),y)",
+      "LET(x,IF(TRUE,B3,A1),)",
+      "LET(x,(B1),y,IF(x,B3,A1),y)",
+      "LET(x,IF(A1=0,B3,A1),x)",
+      "LET(x,IF(AND(TRUE,TRUE),B3,A1),x)",
+      "LET(x,IF(TRUE,B3,LET(y,A1,y)),x)",
+      "LET(x,x,x)",
+      "LET(x,IF(TRUE,B3,A1),y)",
+      "LET(A2,B3,A2)",
+      "(LET(x,B3,x))",
+      "IF(TRUE,B3,A1)",
       "",
-    ].forEach((call) => assert.equal(writesCallsAsTaken(call, takesArguments), false, JSON.stringify(call)));
-  });
-
-  it("reads a spaced bracket inside text as text", () => {
-    assert.equal(writesCallsAsTaken('LET(x,IF(TRUE,B3,"a (b"),x)', takesArguments), true);
+    ].forEach((call) => assert.equal(permits(call), false, JSON.stringify(call)));
   });
 });

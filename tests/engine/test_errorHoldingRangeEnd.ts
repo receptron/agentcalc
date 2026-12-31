@@ -97,7 +97,17 @@ describe("a LET deciding a call beside `:` over a cell holding an error", () => 
       ["=ROWS(LET(x,IF(TRUE,B3,A1,A2),x):A5)", "#ERROR!"],
       ["=ROWS(LET(x,IFS(TRUE,B3,FALSE),x):A5)", "#ERROR!"],
       ["=ROWS(LET(x,IF(TRUE,B3,LET(y,A1,y,1)),x):A5)", "#DIV/0!"],
+      ["=ROWS(LET(x,IF(TRUE,B3,LET(y,A1,z,1,)),x):A5)", "#DIV/0!"],
     ].forEach(([formula = "", before = ""]) => assert.equal(shownBelow(formula), before, formula));
+  });
+
+  it("reads one binding a group or an empty value as before, which LET holds otherwise than its in-place reading", () => {
+    // LET holds the grouped (B1) as its text, which AND refuses; read in place it is B1, which AND skips.
+    const textAtB1: StoredCellValue[][] = [[1, "abc"], [2], [3, "=NOT(B1)"], [4], [5]];
+    assert.equal(shownBelow("=ROWS(LET(x,(B1),y,IF(AND(x,TRUE),B3,A1),y):A5)", textAtB1), "#VALUE!");
+    // LET reads the empty x as 0 and picks B3; read in place it picks A1, holding the same error.
+    const sameErrors: StoredCellValue[][] = [["=1/0"], [2], [3, "=1/0"], [4], [5]];
+    assert.equal(shownBelow("=ROWS(LET(x,,y,IF(x=0,B3,A1),y):A5)", sameErrors), "#DIV/0!");
   });
 
   it("decides from the LET as written, whatever the formula around it writes", () => {

@@ -36,7 +36,7 @@ import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
-import { passesErrorsAround, writesCallsAsTaken } from "./errorPassingPermit";
+import { isPermittedDecidedLet, passesErrorsAround } from "./errorPassingPermit";
 import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredReferences";
 import { reachesOwnCell } from "./ownCellReach";
 import { namesMissingSheet } from "./rangeArguments";
@@ -286,7 +286,7 @@ function cellPermits(
 ): Pick<ReadAhead, "lets" | "errors" | "decidedErrors"> {
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
   const errors = passesErrorsAround(around, ownFormula(context));
-  return { lets, errors, decidedErrors: errors && writesCallsAsTaken(call, takesCountAsWritten) };
+  return { lets, errors, decidedErrors: errors && isPermittedDecidedLet(call, takesCountAsWritten) };
 }
 
 /** `text` with the choosing call at `at` replaced by its cell, and in a permitted chain each next catcher read ahead in

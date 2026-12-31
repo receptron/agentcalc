@@ -89,8 +89,8 @@ export interface PassingReader {
   /** Whether a reference whose cells hold an error may be passed: only where the cell's own formula permits it
    *  (errorPassingPermit.ts); elsewhere a reader around the call may already read the argument as one value. */
   passesErrors: boolean;
-  /** `passesErrors`, and a LET deciding a call may pass its decided cell holding an error: the call as written names
-   *  every call against its bracket with a count it takes (errorPassingPermit.ts `writesCallsAsTaken`). */
+  /** `passesErrors`, and a LET deciding a call may pass its decided cell holding an error: the LET as written is one
+   *  errorPassingPermit.ts `isPermittedDecidedLet` lists. */
   passesDecidedErrors: boolean;
   /** Whether a plain LET (plainLetReference.ts) may pass its reference unread: it stands where a LET's names may be
    *  written in place (writtenLetEnd.ts `mayWriteLetBeside`, beside one cell, a whole argument of a plain reader, the
