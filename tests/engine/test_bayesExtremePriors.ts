@@ -148,6 +148,17 @@ describe("the product's breaks below the ceiling", () => {
     assert.deepEqual(belowCeilingLogits(a, b), []);
     assert.equal(belowCeilingLogits(a, b, [b]).length, SPREADS.length);
   });
+  // Each bound passes the ceiling only once A's tail length is added to the largest of A's centre, 0 and the reach.
+  [
+    { a: { alpha: 1e10, beta: 0.5 }, b: { alpha: 0.003, beta: 0.5 }, reach: true, cuts: true },
+    { a: { alpha: 1e10, beta: 0.5 }, b: { alpha: 0.005, beta: 0.5 }, reach: true, cuts: false },
+    { a: { alpha: 1e300, beta: 0.5 }, b: { alpha: 1e300, beta: 1.5 }, reach: false, cuts: true },
+    { a: { alpha: 1e-10, beta: 0.06 }, b: { alpha: 1e-10, beta: 1.06 }, reach: false, cuts: true },
+  ].forEach(({ a, b, reach, cuts }) => {
+    it(`${cuts ? "places" : "places none"} for A ${a.alpha}, ${a.beta} beside B ${b.alpha}, ${b.beta}${reach ? " as reach" : ""}`, () => {
+      assert.equal(belowCeilingLogits(a, b, reach ? [b] : []).length, cuts ? SPREADS.length : 0);
+    });
+  });
   it("keeps the product's centre where its α sum overflows", () => {
     const logits = belowCeilingLogits({ alpha: 1e308, beta: 1e-200 }, { alpha: 1e308, beta: 50 });
     assert.ok(logits.includes(Math.log(1e308) + Math.LN2 - Math.log(50)), `${logits.join()}`);
