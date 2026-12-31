@@ -41,7 +41,8 @@ import { withTrimReferencesAsCalls } from "./trimReferences";
 import { withSheetSpansWritten } from "./threeDReferences";
 import { functionRegistry } from "./registry";
 import type { CellCoordinates } from "./cellCoordinates";
-import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
+import { boundWithPassedLines, type BoundFormula, type ExtentReach, type SheetExtent } from "./wholeReferences";
+import { passedLinesFor } from "./alikeEachTime";
 import { internalLiterals } from "./stringLiterals";
 import { CELL_FORM } from "./textForm";
 import { withIntersectionsResolved } from "./implicitIntersection";
@@ -389,7 +390,10 @@ function openSheet(
       !holds && letHoldsBesideLiteralIndirects({ source, resolved, written }, { mayHold, isBuiltIn: (name) => functionRegistry.isBuiltIn(name) });
     return { body, missing, writtenSource: resolved === source ? source : null, holds, letHolds, catches: catchesUntoldIn(writtenLiterals) };
   };
-  const answeredFormula = (body: string): string => withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf)));
+  const answeredFormula = ({ body, writtenSource }: CellForms): BoundFormula => {
+    const bound = boundWithPassedLines(body, extentOf, passedLinesFor(writtenSource));
+    return { text: withSpillReferencesAsCalls(internalLiterals(bound.text)), passedLines: bound.passedLines };
+  };
 
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
@@ -422,9 +426,9 @@ function openSheet(
       try {
         answered =
           forms.missing === undefined
-            ? evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.writtenSource)
+            ? evaluateAnswer(answeredFormula(forms), { row, col }, arrayRanges.has(positionKey), forms.writtenSource)
             : answeredAheadOfMissingOperand(forms.missing, () =>
-                evaluateAnswer(answeredFormula(forms.body), { row, col }, arrayRanges.has(positionKey), forms.writtenSource),
+                evaluateAnswer(answeredFormula(forms), { row, col }, arrayRanges.has(positionKey), forms.writtenSource),
               );
       } finally {
         leaveCellScope(enclosing);

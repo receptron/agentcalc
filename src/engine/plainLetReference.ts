@@ -7,7 +7,7 @@
 
 import { callParts } from "./unionCalls";
 import { isValidName, matchedForm } from "./boundNames";
-import { isSoleReference } from "./spillCandidate";
+import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isOnExcelGrid } from "./excelGrid";
 
 /** Each bound name, upper-cased, and the plain reference it stands for. */
@@ -28,6 +28,9 @@ const endsOnGrid = (text: string): boolean =>
 
 /** Whether `text` is a cell or range written plainly, perhaps on a sheet: no call, operator or bracket. */
 export const isPlainReference = (text: string): boolean => isSoleReference(text) && endsOnGrid(text.trim());
+
+/** Whether `text` is one cell written plainly, perhaps on a sheet. */
+export const isPlainCell = (text: string): boolean => isPlainReference(text) && !isSoleRangeReference(text);
 const RANGE_END = /^\$?([A-Z]+)\$?(\d*)$/i;
 const BOUNDED_COLUMN_START = "1";
 const ARGUMENTS_PER_BINDING = 2;

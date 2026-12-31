@@ -76,6 +76,9 @@ export interface EvaluatorContext {
   /** `A:A` or `1:1` bounded to its sheet's data, as written ones are before a formula is evaluated:
    *  a reference INDIRECT names arrives after that. */
   boundWholeReferences?: ((reference: string) => string) | undefined;
+  /** For the cell being calculated, each whole line its formula passes to a range operator, as bounded to the data
+   *  (upper-cased), and the same line written out to the grid, which it stands for once the call has passed it. */
+  passedLines?: ReadonlyMap<string, string> | undefined;
   /** How far the data of the sheet a reference names reaches, as far as the reference does; null for no such sheet. */
   sheetExtentOf?: ((reference: string) => SheetExtent | null) | undefined;
   /** The area a formula cell answered into; see FunctionContext. */

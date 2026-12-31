@@ -39,8 +39,7 @@
 
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { answersAgree, answersAgreeErrorsIncluded, holdsNoError } from "./answersAgree";
-import { isSoleRangeReference } from "./spillCandidate";
-import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
+import { isPlainCell, isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { CHOICE_OUTCOMES, iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { wholeCall } from "./heldDecisions";
 import { stripOuterParens } from "./outerParens";
@@ -82,6 +81,10 @@ export interface PassingReader {
   /** Whether the plain reference `text` lies on the formula's own sheet, away from its cell, and holds only values written
    *  as such or blanks no table could spill into, told without calculating anything: reading it ahead reads nothing more. */
   holdsWrittenValues: (text: string) => boolean;
+  /** The reference `call` stands for once it has passed `reference`: the whole line written out to the grid where the
+   *  cell's formula passes that whole line and `call` writes it (wholeReferences.ts `boundWithPassedLines`), else the
+   *  reference itself. */
+  widened: (reference: string, call: string) => string;
   /** Whether a reference whose cells hold an error may be passed: only where the cell's own formula permits it
    *  (errorPassingPermit.ts); elsewhere a reader around the call may already read the argument as one value. */
   passesErrors: boolean;
@@ -107,9 +110,6 @@ function catches(name: string, value: CellValue | null): boolean {
   const outcome = (name === "IFERROR" ? iferrorOutcome : ifnaOutcome)([], () => value);
   return "at" in outcome;
 }
-
-/** Whether `text` is one cell written plainly, perhaps on a sheet. */
-const isPlainCell = (text: string): boolean => isPlainReference(text) && !isSoleRangeReference(text);
 
 /** IFERROR's or IFNA's passed argument: as a plain cell first argument passes it (`cellFallbackPassed`), or a
  *  calculated one (`calculatedFallbackPassed`); else null. */
@@ -254,6 +254,9 @@ export function directlyPassed(text: string, reader: PassingReader): string | nu
 }
 
 /** What the call `text` beside a range operator passes on, as written: an IFERROR, IFNA or LET by `directlyPassed`,
- *  any other call as on main (`chosenAnswer`, deciding by `evaluate`). */
-export const passedThrough = (text: string, reader: PassingReader, evaluate: Evaluate): string | null =>
-  passesDirectly(text) ? directlyPassed(text, reader) : chosenAnswer(text, evaluate);
+ *  widened only once passed, any other call as on main (`chosenAnswer`, deciding by `evaluate`). */
+export function passedThrough(text: string, reader: PassingReader, evaluate: Evaluate): string | null {
+  if (!passesDirectly(text)) return chosenAnswer(text, evaluate);
+  const passed = directlyPassed(text, reader);
+  return passed === null ? null : reader.widened(passed, text);
+}
