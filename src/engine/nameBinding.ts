@@ -105,6 +105,9 @@ export function writtenLambda(text: string, form: TextForm = EVALUATOR_FORM): Wr
 /** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(rc, rc)`). */
 export const hasInvalidParameter = (text: string): boolean => !(writtenLambda(text)?.params.every(isValidParameter) ?? true);
 
+/** Whether LET accepts binding `name` to `written`: a valid name, bound to no LAMBDA with a parameter that is not one. */
+export const isAcceptedLetBinding = ({ name, written }: { name: string; written: string }): boolean => isValidName(name) && !hasInvalidParameter(written);
+
 const isParameter = (parameter: Parameter | null): parameter is Parameter => parameter !== null;
 
 /** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names, `[name]` for an optional one. */
