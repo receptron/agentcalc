@@ -9,8 +9,18 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { expectedLossOfB } from "../../src/engine/functions/ab-test-math.ts";
 import { lossBelowMean, MAX_TERMS, termsToSettle } from "../../src/engine/functions/beta-loss-series-math.ts";
+import { FAR_LOGIT } from "../../src/engine/functions/beta-far-tail-math.ts";
 import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
-import { ORDINARY_COUNT_QUADRATURE, pointAtLogit, pointAtX, type BetaQuadrature, type UnitPoint } from "../../src/engine/functions/beta-quadrature-math.ts";
+import {
+  belowCeilingLogits,
+  ORDINARY_COUNT_QUADRATURE,
+  pointAtLogit,
+  pointAtX,
+  SPREADS,
+  TAIL_E_FOLDS,
+  type BetaQuadrature,
+  type UnitPoint,
+} from "../../src/engine/functions/beta-quadrature-math.ts";
 import { LIFT_BELOW, liftedIntegral, liftFor, ZERO_LIFT } from "../../src/engine/functions/lifted-integral-math.ts";
 import { integrate } from "../../src/engine/functions/quadrature.ts";
 
@@ -82,24 +92,25 @@ describe("BAYES.ABTEST over x wherever a double places A there", () => {
 });
 
 describe("BAYES.ABTEST where no double can place an arm", () => {
-  // Exactly 1/2 for the equal arms, but a prior β of 1E-310 puts A's mass past the largest logit, 1E308 arms
-  // overflow their shapes' sum, and 1E200 or 1E20 arms spread across fewer doubles than either coordinate places, as
-  // do 1E18 or 1E16 beside 1E308, whose point is read through a logarithm hundreds of units from 0: #NUM! rather than
-  // a wrong answer.
-  [
-    "1,1,1,1,0.5,1E-310",
-    "0,0,0,0,1E308,1E308",
-    "1000,1000,0,1000,0.5,1E-310",
-    "0,0,0,0,1E200,1E200",
-    "0,0,0,0,1E20,1E20",
-    "0,0,0,0,1E18,1E308",
-    "0,0,0,0,1E16,1E308",
-    "0,0,0,0,1E308,1E16",
-  ].forEach((arms) => {
+  // Exactly 1/2 for the equal arms, but 1E308 arms overflow their shapes' sum, and 1E200 or 1E20 arms spread across
+  // fewer doubles than either coordinate places, as do 1E18 or 1E16 beside 1E308, whose point is read through a
+  // logarithm hundreds of units from 0: #NUM! rather than a wrong answer.
+  ["0,0,0,0,1E308,1E308", "0,0,0,0,1E200,1E200", "0,0,0,0,1E20,1E20", "0,0,0,0,1E18,1E308", "0,0,0,0,1E16,1E308", "0,0,0,0,1E308,1E16"].forEach((arms) => {
     ["prob_b_better", "expected_loss", "lift_interval"].forEach((part) => {
       it(`${arms} ${part}`, () => assert.equal(answers(`=BAYES.ABTEST(${arms},"${part}")`)[0], "#NUM!"));
     });
   });
+
+  // A prior β of 1E-310 puts A's mass past the largest logit: P(B > A) takes that part in closed form, while the
+  // loss and the lift's distribution have none and answer #NUM! rather than a wrong answer.
+  ["1,1,1,1,0.5,1E-310", "1000,1000,0,1000,0.5,1E-310"].forEach((arms) => {
+    ["expected_loss", "lift_interval"].forEach((part) => {
+      it(`${arms} ${part}`, () => assert.equal(answers(`=BAYES.ABTEST(${arms},"${part}")`)[0], "#NUM!"));
+    });
+  });
+
+  // P(A < 3/4) and P(B > 3/4) bound it, each far below the smallest double.
+  it("answers 0 for 1000,1000,0,1000,0.5,1E-310's P(B > A)", () => assert.equal(answers("=BAYES.ABTEST(1000,1000,0,1000,0.5,1E-310)")[0], 0));
 
   // Only the integrated arm must be placed: the exact sum, and a B read only through its distribution, answer.
   it("answers where only an arm that is not integrated is unplaceable", () => {
@@ -110,6 +121,48 @@ describe("BAYES.ABTEST where no double can place an arm", () => {
   it("counts the failures before adding a prior that a trial would round away", () => {
     const [found] = answers("=BAYES.ABTEST(1,1,1,2,0.5,1E-20)");
     assert.ok(typeof found === "number" && found > 0, String(found));
+  });
+});
+
+describe("the product's breaks below the ceiling", () => {
+  const tinyBetaA = { alpha: 1e9, beta: 1e-97 };
+  it("places them where B's centre lies below A's and the ceiling cuts A's bound", () => {
+    assert.equal(belowCeilingLogits(tinyBetaA, { alpha: 50000, beta: 50 }).length > 0, true);
+  });
+  it("places none where B's centre is at or above A's", () => {
+    assert.deepEqual(belowCeilingLogits(tinyBetaA, tinyBetaA), []);
+    assert.deepEqual(belowCeilingLogits(tinyBetaA, { alpha: 1e9, beta: 1e-98 }), []);
+  });
+  it("places none for a concentrated A, from βA = 1 up", () => {
+    assert.deepEqual(belowCeilingLogits({ alpha: 1.79e308, beta: 1 }, { alpha: 1.79e308, beta: 801 }), []);
+    assert.deepEqual(belowCeilingLogits({ alpha: 1.7e308, beta: 2800 }, { alpha: 1.7e308, beta: 2801 }), []);
+  });
+  it("places none where the ceiling does not cut A's bound", () => {
+    assert.deepEqual(belowCeilingLogits({ alpha: 1e9, beta: 0.5 }, { alpha: 50, beta: 50 }), []);
+    const atCeiling = TAIL_E_FOLDS / FAR_LOGIT;
+    assert.deepEqual(belowCeilingLogits({ alpha: atCeiling, beta: atCeiling }, { alpha: atCeiling, beta: atCeiling + 1 }), []);
+  });
+  it("measures the cut from the reach it is given", () => {
+    const a = { alpha: 1e10, beta: 0.5 };
+    const b = { alpha: 1e-4, beta: 0.5 };
+    assert.deepEqual(belowCeilingLogits(a, b), []);
+    assert.equal(belowCeilingLogits(a, b, [b]).length, SPREADS.length);
+  });
+  // Each bound passes the ceiling only once A's tail length is added to the largest of A's centre, 0 and the reach.
+  [
+    { a: { alpha: 1e10, beta: 0.5 }, b: { alpha: 0.003, beta: 0.5 }, reach: true, cuts: true },
+    { a: { alpha: 1e10, beta: 0.5 }, b: { alpha: 0.005, beta: 0.5 }, reach: true, cuts: false },
+    { a: { alpha: 1e300, beta: 0.5 }, b: { alpha: 1e300, beta: 1.5 }, reach: false, cuts: true },
+    { a: { alpha: 1e-10, beta: 0.06 }, b: { alpha: 1e-10, beta: 1.06 }, reach: false, cuts: true },
+  ].forEach(({ a, b, reach, cuts }) => {
+    it(`${cuts ? "places" : "places none"} for A ${a.alpha}, ${a.beta} beside B ${b.alpha}, ${b.beta}${reach ? " as reach" : ""}`, () => {
+      assert.equal(belowCeilingLogits(a, b, reach ? [b] : []).length, cuts ? SPREADS.length : 0);
+    });
+  });
+  it("keeps the product's centre where its α sum overflows", () => {
+    const logits = belowCeilingLogits({ alpha: 1e308, beta: 1e-200 }, { alpha: 1e308, beta: 50 });
+    assert.ok(logits.includes(Math.log(1e308) + Math.LN2 - Math.log(50)), `${logits.join()}`);
+    assert.ok(logits.every(Number.isFinite));
   });
 });
 
