@@ -128,16 +128,18 @@ describe("a LET deciding a call beside `:` over a cell holding an error", () => 
       ["=COUNT(LET(x,CHOOSE(2,A1,B3),x):A5)", "=COUNT(B3:A5)"],
       ["=ROWS(LET(x,IFS(FALSE,A1,TRUE,B3),y,x,y):A5)", "=ROWS(B3:A5)"],
       ["=ROWS(LET(x,SWITCH(2,1,A1,B3),x):A5)", "=ROWS(B3:A5)"],
-      ["=SUM(LET(x,IF(TRUE,B3,A1),x):A5)", "=SUM(B3:A5)"],
     ].forEach(([formula = "", written = ""]) => assert.equal(shownBelow(formula), shownBelow(written), formula));
     assert.equal(shownBelow("=ROWS(LET(x,IF(TRUE,B3,A1),x):A5)"), 3);
+    // A1's #N/A comes first in the range, so SUM tells the range from the LET's #DIV/0! read as one value.
+    const naAtA1: StoredCellValue[][] = [["=NA()"], [2], [3, "=1/0"], [4], [5]];
+    assert.equal(shownBelow("=SUM(A1:LET(x,IF(TRUE,B3,A1),x))", naAtA1), "#N/A");
   });
 });
 
 describe("a whole-formula range ending at a passing call over a cell holding an error", () => {
   it("spills a whole-formula range as the range written", () => {
     const rows: StoredCellValue[][] = [[1], [2], ["=1/0"], ["=NA()"]];
-    ["=A1:LET(x,A3,x)", "=IFNA(A3,A1):A1", "=IFERROR(A4,A3):A1"].forEach((formula) =>
+    ["=A1:LET(x,A3,x)", "=IFNA(A3,A1):A1", "=IFERROR(A4,A3):A1", "=A1:LET(x,IF(TRUE,IFERROR(A4,A3),A1),x)"].forEach((formula) =>
       assert.deepEqual(spilledBlockBeside(formula, rows), spilledBlockBeside("=A1:A3", rows), formula),
     );
   });
