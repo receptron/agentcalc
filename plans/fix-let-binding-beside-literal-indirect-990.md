@@ -70,6 +70,8 @@ forward aliases, an error literal's `!` reaching `statistical.ts`, and lookalike
 
 - A LET that is not the whole formula (`=LET(d,…,SUM(d:A4))+INDIRECT("A1")`): main draws such a LET ahead of a
   drawn choice written before it, so a bound reference there would answer in another order than the written form.
+- Whitespace inside a value or the calculation, padding after a separator included (`SUM(d:A4, 0)`): refused, so it
+  reads as main, rather than told apart from the intersection operator.
 - A LET outside the closed grammar: a calculation or value calling any other function (SORT, IFNA, LEN, REDUCE, a
   nested LET or LAMBDA), a sheet, an array constant, a draw outside the one drawn choice.
 - A literal INDIRECT of a range, or anywhere but the arithmetic shape above (`SUM(INDIRECT("A1"))`,

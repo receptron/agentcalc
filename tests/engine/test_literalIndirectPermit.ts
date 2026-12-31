@@ -188,6 +188,7 @@ describe("withLiteralIndirectsWritten", () => {
       ['SUM(2*INDIRECT("$B$2"))-A1/INDIRECT("XFD1048576")+0', "SUM(2*$B$2)-A1/XFD1048576+0"],
       ['LET(x,0+INDIRECT("A1"),"INDIRECT(B1)"&x)', 'LET(x,0+A1,"INDIRECT(B1)"&x)'],
       ['(A1)-INDIRECT("A1"),"x"+INDIRECT("A2"))', '(A1)-A1,"x"+A2)'],
+      ['1+indirect("a1")+Indirect("$b$2")+0', "1+a1+$b$2+0"],
     ].forEach(([formula = "", written]) => assert.equal(withLiteralIndirectsWritten(formula), written, formula)));
 
   it("refuses any other INDIRECT, and a formula with none", () =>
@@ -209,6 +210,7 @@ describe("letHoldsBesideLiteralIndirects", () => {
       'LET(d,IF(RAND()<0.5,A2,A3),e,d,f,e,SUM(f:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+#N/A)',
       'LET(d,IF(RAND()<0.5,A2,#n/a),SUM(d:A4)+INDIRECT("A1"))',
+      'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+indirect("a1"))',
       'LET(d,IFNA(IFERROR(IF(RAND()<0.5,NA(),A1),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+("\\"="x"))',
     ].forEach((formula) => assert.equal(permits(formula), true, formula)));

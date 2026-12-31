@@ -45,6 +45,21 @@ function outcomeOf(data: { v: number | string }[][], script: readonly number[]):
 /** The outcome of a formula answering #VALUE! alone in A5 after `draws` draws. */
 const valueErrorAfter = (draws: number): Outcome => ({ rows: [["#VALUE!"]], errors: [{ row: FORMULA_ROW, col: 0, code: "#VALUE!" }], draws });
 
+/** `[mayHoldDecisions(), mayHoldLetDecisions()]` at each draw while the sheet `data` calculates, RAND answering the
+ *  failing draw. */
+function flagsAtEachDraw(data: { v: number | string }[][]): boolean[][] {
+  const held: boolean[][] = [];
+  const rand = functionRegistry.get("RAND");
+  assert.ok(rand);
+  functionRegistry.register({ ...rand, handler: () => (held.push([mayHoldDecisions(), mayHoldLetDecisions()]), FAILING_DRAW) });
+  try {
+    new SpreadsheetEngine().calculate({ name: "S", data });
+  } finally {
+    functionRegistry.register(rand);
+  }
+  return held;
+}
+
 /** `formula` with each `INDIRECT("ref")` written as `ref`. */
 const writtenInPlace = (formula: string): string => formula.replace(/INDIRECT\("([$A-Z0-9:]+)"\)/g, "$1");
 
@@ -56,16 +71,13 @@ describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
   const ISSUE_FORMULA = '=LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A1"))';
   // The calculator widens only the LET gates for a permitted cell; every other reader in it keeps the veto.
   it("draws with decisions held in LET bindings only", () => {
-    const held: boolean[][] = [];
-    const rand = functionRegistry.get("RAND");
-    assert.ok(rand);
-    functionRegistry.register({ ...rand, handler: () => (held.push([mayHoldDecisions(), mayHoldLetDecisions()]), FAILING_DRAW) });
-    try {
-      new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: "" }], [{ v: 4 }], [{ v: ISSUE_FORMULA }]] });
-    } finally {
-      functionRegistry.register(rand);
-    }
-    assert.deepEqual(held, [[false, true]]);
+    assert.deepEqual(flagsAtEachDraw([[{ v: 1 }], [{ v: 2 }], [{ v: "" }], [{ v: 4 }], [{ v: ISSUE_FORMULA }]]), [[false, true]]);
+  });
+
+  it("reads an ASCII INDIRECT in any case", () => {
+    const formula = '=LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+indirect("a1"))';
+    answersAs(formula, "=LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+a1)");
+    assert.deepEqual(answered(formula, [FAILING_DRAW]), { rows: [[7]], errors: [], draws: 1 });
   });
 
   it("answers the issue's rows", () =>
@@ -171,6 +183,23 @@ describe("a cell read while a LET is bound", () => {
       ];
       assert.deepEqual(outcomeOf(data, script).rows[0]?.[0], "#VALUE!", script.join(","));
     }));
+  // A5 is permitted and reads B6, a drawing cell holding its decisions; A5's LET gate must survive B6's scope.
+  it("leaves a permitted reading cell its LET gate", () => {
+    const a5 = (calculation: string): { v: number | string }[][] => [
+      [{ v: 1 }],
+      [{ v: 2 }],
+      [{ v: BLANK_A3 }],
+      [{ v: 4 }],
+      [{ v: `=LET(z,B6+0,d,IF(RAND()<0.5,A2,A3),${calculation}+z)` }],
+      [{ v: "" }, { v: "=RAND()" }],
+    ];
+    const permitted = a5('SUM(d:A4)+INDIRECT("A1")');
+    assert.deepEqual(flagsAtEachDraw(permitted), [
+      [true, true],
+      [false, true],
+    ]);
+    SCRIPTS.forEach((script) => assert.deepEqual(outcomeOf(permitted, script), outcomeOf(a5("SUM(d:A4)+A1"), script), script.join(",")));
+  });
 });
 
 // Drawn choices and catchers a LET binds, the bodies reading them, and literal INDIRECT calls beside them.
