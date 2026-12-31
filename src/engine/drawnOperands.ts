@@ -40,20 +40,29 @@ function scansAsDraw(text: string, isBuiltIn: (name: string) => boolean): boolea
 }
 
 /** Whether `call` draws by its text once each LET passing a plain reference is read as that reference
- *  (plainLetsWritten.ts): PERMITTED only where every range operator in it and in the cell formula joins two cells, so
- *  nothing around it is a computed range end, and the cell formula, written and evaluated, draws nowhere else and holds
- *  past it only calls in `READ_ONCE_BESIDE` (`drawsOnlyIn`), so no held decision, drawing table, choice or catcher draws
- *  around it or reads it again. Anything else keeps its turn, as on main; this rejects some formulas that would spread
- *  safely. */
+ *  (plainLetsWritten.ts): PERMITTED only in the shape of an aggregate or rounding of it lifted over one table, where
+ *  every range operator in it and in the cell formula joins two cells (nothing is a computed range end), and the cell
+ *  formula, written and evaluated, writes it once and holds past it one table at most (`liftedOverOneTable`), and
+ *  otherwise only cells, values, operators and calls in `READ_ONCE_BESIDE` (`drawsOnlyIn`), so no other draw, held
+ *  decision, choice, catcher or outer lift draws around it or evaluates it again. Anything else keeps its turn, as on
+ *  main; this rejects some formulas that would spread safely. */
 function drawsThroughPlainLets(call: string, isBuiltIn: (name: string) => boolean): boolean {
   const scanned = withPlainLetsWritten(call, takesLetArguments);
   if (scanned === call || !rangesJoinCells(spokenTokens(scanned)) || !scansAsDraw(scanned, isBuiltIn)) return false;
   const formulas = cellFormulaTexts();
-  return formulas.length > 0 && formulas.every((formula) => rangesJoinCells(spokenTokens(formula)) && drawsOnlyIn(formula, call, READ_ONCE_BESIDE));
+  return formulas.length > 0 && formulas.every((formula) => liftedOverOneTable(formula, call) && drawsOnlyIn(formula, call, READ_ONCE_BESIDE));
 }
 
-// Calls that read each argument once, decide nothing and answer no reference: what may stand in the cell beside it.
-const READ_ONCE_BESIDE: ReadonlySet<string> = new Set(["SUM", "COUNT", "COUNTA", "MAX", "MIN", "AVERAGE", "PRODUCT", "ABS", "INT", "ROUND", "SEQUENCE"]);
+// Calls that read each argument once, decide nothing, answer no reference and make no table: what may stand beside it.
+const READ_ONCE_BESIDE: ReadonlySet<string> = new Set(["SUM", "COUNT", "COUNTA", "MAX", "MIN", "AVERAGE", "PRODUCT", "ABS", "INT", "ROUND"]);
+
+/** Whether `formula` joins two cells at each range operator and writes past `operand` at most one table: one range or
+ *  one array constant. */
+function liftedOverOneTable(formula: string, operand: string): boolean {
+  const tokens = spokenTokens(formula.split(operand).join("0"));
+  const tables = tokens.filter(({ text }) => text === ":" || text === "{").length;
+  return rangesJoinCells(tokens) && tables <= 1;
+}
 
 /** Whether every range operator among `tokens` stands between two cells. */
 const rangesJoinCells = (tokens: readonly FormulaToken[]): boolean =>

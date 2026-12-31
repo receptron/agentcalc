@@ -54,8 +54,8 @@ describe("a lifted aggregate of a drawn choice answering a LET passing a referen
       lets.forEach((written) =>
         [RANGE_FIRST, ONE_FIRST].forEach((draws) => {
           const letForm = formula.replaceAll(PLACE, written);
-          const expected = drawnAnswer(formula.replaceAll(PLACE, RANGE), draws);
-          assert.deepEqual(drawnAnswer(letForm, draws), expected, letForm);
+          const expected = drawnSpill(formula.replaceAll(PLACE, RANGE), draws);
+          assert.deepEqual(drawnSpill(letForm, draws), expected, letForm);
           assert.equal(expected.draws, 1, letForm);
         }),
       ),
@@ -91,8 +91,15 @@ describe("a lifted aggregate of a drawn choice answering a LET passing a referen
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawnAnswer(String(formula), CYCLE), { answer, draws }, String(formula)));
   });
 
-  it("spills as on main where an array decision reads it", () => {
-    const formula = "=IF(SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1/0))+A1:A2,A1:A3,1)";
-    assert.deepEqual(drawnSpill(formula, CYCLE), { spill: [1, "#DIV/0!", "#N/A"], draws: 2 });
+  it("spills as on main where an array decision or an outer lift reads it", () => {
+    const drawn = "SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1))";
+    // Each spill and draw count is main's, with RAND answering CYCLE in turn.
+    [
+      ["=IF(SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1/0))+A1:A2,A1:A3,1)", [1, "#DIV/0!", "#N/A"], 2],
+      [`=ABS(SUM(${drawn}+{1;2})+A1:A2)`, [15, 16], 4],
+      [`=ROUND(SUM(ROUND(${drawn},{0;1}))+A1:A2,0)`, [12, 13], 4],
+      [`=SUM(${drawn}+{1;2})+SUM(1)+A1:A2`, [16, 17], 4],
+      [`=INT(SUM(INT(${drawn}+{0;1}))+A1:A2)`, [13, 14], 4],
+    ].forEach(([formula = "", spill, draws]) => assert.deepEqual(drawnSpill(String(formula), CYCLE), { spill, draws }, String(formula)));
   });
 });
