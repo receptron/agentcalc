@@ -137,6 +137,24 @@ describe("a LAMBDA with an invalid parameter among the choices a call is handed 
     );
   });
 
+  it("answers and draws as with the unchosen choice renamed valid, whatever main makes of the call written out", () => {
+    const renamedChoice: readonly (readonly [string, string])[] = [
+      [
+        "=IF(FALSE,LAMBDA(rc,1),LAMBDA(q,IF(TRUE,q,ABS)(-5)))(IF(ISERR(LAMBDA(rc,1)),ABS,SUM))",
+        "=IF(FALSE,LAMBDA(zz,1),LAMBDA(q,IF(TRUE,q,ABS)(-5)))(IF(ISERR(LAMBDA(rc,1)),ABS,SUM))",
+      ],
+      [
+        "=IF(FALSE,LAMBDA(rc,1),LAMBDA(q,IF(TRUE,q,ABS)(RAND())))(IF(TRUE,ABS,SUM))",
+        "=IF(FALSE,LAMBDA(zz,1),LAMBDA(q,IF(TRUE,q,ABS)(RAND())))(IF(TRUE,ABS,SUM))",
+      ],
+      ["=IF(FALSE,LAMBDA(rc,1),LOG10)(100)", "=IF(FALSE,LAMBDA(zz,1),LOG10)(100)"],
+      ["=LET(fn,IF,fn(FALSE,LAMBDA(rc,1),ABS)(RAND()))", "=LET(fn,IF,fn(FALSE,LAMBDA(zz,1),ABS)(RAND()))"],
+    ];
+    renamedChoice.forEach(([formula, twin]) => assert.deepEqual(drawn(formula), drawn(twin), formula));
+    assert.deepEqual(drawn("=IF(FALSE,LAMBDA(rc,1),LAMBDA(q,IF(TRUE,q,ABS)(RAND())))(IF(TRUE,ABS,SUM))"), { answer: 0.3, draws: 1 });
+    assert.deepEqual(drawn("=CHOOSE(1,LAMBDA(rc,1),ABS)(RAND())"), { answer: NAME, draws: 0 }, "the chosen call's argument is not drawn");
+  });
+
   it("reads as before where a parameter is spelled otherwise than as a name or the body is no literal", () => {
     OTHER_SPELLINGS_AS_BEFORE.forEach(([formula, expected, draws]) => assert.deepEqual(drawn(formula), { answer: expected, draws }, formula));
   });
