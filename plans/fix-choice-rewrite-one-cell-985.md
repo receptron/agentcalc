@@ -29,9 +29,12 @@ that rule.
   through `handedOperandsOf`) use it, so they cannot drift apart.
 - Review round 1 found two cases the choice alone cannot see: another decision in the cell formula, held and drawn
   before the choice (`=SUM(IF(SORT(RAND()>0.5),TAKE(A1:A3,1),6),IF(RAND(),A1,A3))`), and a sibling naming a missing
-  sheet, which the rewritten choice reports where its LET form does not. So the one-cell case is PERMITTED only where
-  the cell formula, as written and as evaluated, writes the operand once and past it only built-in calls that answer
-  alike and no sheet-qualified reference (operandAlone.ts `drawsOnlyIn`). The cell formula's texts are recorded as it
+  sheet, which the rewritten choice reports where its LET form does not. Round 2 found a draw `evaluatesAlike` cannot
+  see (a function handed by name to `REDUCE`). That is the second finding on the rule, so it is stated as what is
+  PERMITTED: the cell formula, as written and as evaluated, writes the operand once and past it only calls in a short
+  list that neither draw, take a function nor read a name (`CALLS_BESIDE_DRAW`), cells of the same sheet, logicals,
+  numbers, text, error literals and operators (operandAlone.ts `drawsOnlyIn`). It refuses some safe formulas (any
+  other function, a whole-column reference, a defined name) on purpose. The cell formula's texts are recorded as it
   begins (cellFormulaTexts.ts, beside drawingOffsetBase.ts's depth, adding no frame per cell); outside a cell formula
   the one-cell case is refused.
 - Anything else reads as on main.

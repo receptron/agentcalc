@@ -2,8 +2,8 @@ import { isCellArray } from "./cellArray";
 import { lastUnreadPlace } from "./readsNothingBefore";
 import { oneCellReading } from "./oneCellReading";
 import { blankedLiterals } from "./percentOperator";
-import { evaluatesAlike } from "./answersAlike";
-import { isPublicBuiltIn } from "./registry";
+import { formulaTokens, type FormulaToken } from "./formulaTokens";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
 /** An operand a decision kept for its choice: where it is written in the choice, and its text. */
@@ -53,12 +53,57 @@ export function isHandedAcross(choice: string, operand: KeptOperand, values: rea
   return isOneCellEach(values) && isOnlyDraw && oneCellReading(choice)(operand.place, operand.text);
 }
 
-/** Whether `formula` writes `operand` once and, past it, only built-in calls that answer alike and no sheet-qualified
- *  reference: PERMITTED alone, as any other draw may be held and drawn before the operand, and a reference to another
- *  sheet is read by the rewritten choice otherwise than by its LET form. */
+// Calls that neither draw, nor take a callback, nor read a name: what may stand in a cell formula beside its one draw.
+const CALLS_BESIDE_DRAW: ReadonlySet<string> = new Set([
+  "IF",
+  "IFS",
+  "IFERROR",
+  "IFNA",
+  "CHOOSE",
+  "SWITCH",
+  "NOT",
+  "AND",
+  "OR",
+  "ISNUMBER",
+  "ISERROR",
+  "ISNA",
+  "ISREF",
+  "ISBLANK",
+  "SUM",
+  "COUNT",
+  "COUNTA",
+  "MAX",
+  "MIN",
+  "AVERAGE",
+  "ROWS",
+  "COLUMNS",
+  "SINGLE",
+  "INDEX",
+  "TAKE",
+  "DROP",
+  "OFFSET",
+  "XLOOKUP",
+  "SEQUENCE",
+  "SORT",
+  "ABS",
+  "ROUND",
+  "INT",
+]);
+const CELL = /^\$?[A-Z]{1,3}\$?\d+$/i;
+const LOGICAL_WORD = /^(?:TRUE|FALSE)$/i;
+
+/** Whether `formula` writes `operand` once and, past it, only what is PERMITTED: calls in `CALLS_BESIDE_DRAW`, cells
+ *  of this sheet, logicals, numbers, text, error literals and operators. Anything else (another draw, a function handed
+ *  by name, a defined name, another sheet) may draw before the operand or be read otherwise than by its LET form. */
 export function drawsOnlyIn(formula: string, operand: string): boolean {
   const pieces = formula.split(operand);
   if (operand.length === 0 || pieces.length !== 2) return false;
-  const rest = pieces.join("0");
-  return !blankedLiterals(rest).includes("!") && evaluatesAlike(rest, isPublicBuiltIn);
+  const tokens = formulaTokens(blankedLiterals(pieces.join("0")), SPREADSHEET_ERRORS);
+  return tokens.every((token, at) => isPermittedBesideDraw(token, tokens[at + 1]));
 }
+
+const isPermittedBesideDraw = ({ kind, text }: FormulaToken, next: FormulaToken | undefined): boolean => {
+  if (kind === "sheet" || (kind === "other" && text === "!")) return false;
+  if (kind !== "word") return true;
+  return next?.text === "(" ? CALLS_BESIDE_DRAW.has(text.toUpperCase()) : CELL.test(text) || LOGICAL_WORD.test(text);
+};

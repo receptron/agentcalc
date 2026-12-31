@@ -94,6 +94,8 @@ describe("a choice rewritten before it is taken element by element", () => {
       ["=SUM(IF(SORT(RAND()>0.5),TAKE(A1:A3,1),6),IF(RAND(),A1,A3))", 3],
       ["=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)),IF(RAND(),A1,A3))", 3],
       ["=SUM(IF(SORT(RAND()>0.5),INDEX(A1,1),Missing!A1))", 2],
+      ["=SUM(IFERROR(SORT(RANDBETWEEN(1,100)),INDEX(A1,1)),IF(REDUCE(1,{100},RANDBETWEEN),A1,A3))", 3],
+      ["=SUM(IFERROR(SORT(RANDBETWEEN(1,100)),INDEX(A1,1)),IF(REDUCE(1,{1},LHS),A1,A3))", 2],
     ];
     cases.forEach(([formula, draws]) => assert.equal(drawn(formula).draws, draws, formula));
   });

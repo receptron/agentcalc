@@ -182,17 +182,25 @@ describe("a kept value handed across a rewrite of its choice", () => {
     assert.equal(handed([`=SUM(${choice})`, `=SUM(${choice})+RAND()`]), false);
     assert.equal(isHandedAcross(choice, { place: 8, text: "SORT(RAND())" }, [[[1], [2]]], [`=SUM(${choice})+RAND()`]), true);
   });
-  it("finds the operand the only draw of a cell formula past which nothing draws, names a sheet or calls a name", () => {
+  it("finds the operand the only draw of a cell formula past which stand only permitted calls, cells and literals", () => {
     const operand = "SORT(RAND())";
-    ["=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)))", "=IF(SORT(RAND()),TAKE(A1:A3,1),2)", '=SUM(IFERROR(SORT(RAND()),"a!b"))'].forEach((formula) =>
-      assert.equal(drawsOnlyIn(formula, operand), true, formula),
-    );
+    [
+      "=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)))",
+      "=IF(SORT(RAND()),TAKE(A1:A3,1),2)",
+      '=SUM(IFERROR(SORT(RAND()),"a!b"))',
+      "=SUM(IFERROR(SORT(RAND()),$A$1:A3*2),TRUE,#N/A)",
+    ].forEach((formula) => assert.equal(drawsOnlyIn(formula, operand), true, formula));
     [
       "=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)),RAND())",
       "=SUM(IFERROR(SORT(RAND()),SORT(RAND())))",
       "=SUM(IF(SORT(RAND()),INDEX(A1,1),Missing!A1))",
       "=SUM(IF(SORT(RAND()),INDEX(A1,1),'S'!A1))",
       "=SUM(IFERROR(SORT(RAND()),MYFN(A1)))",
+      "=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)),IF(REDUCE(1,{100},RANDBETWEEN),A1,A3))",
+      "=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)),IF(REDUCE(1,{1},LHS),A1,A3))",
+      "=SUM(IFERROR(SORT(RAND()),LET(x,A1,x)))",
+      "=SUM(IFERROR(SORT(RAND()),total))",
+      "=SUM(IFERROR(SORT(RAND()),A:A))",
       "=SUM(IFERROR(SORT(RAND()),RANDARRAY(1)))",
       "=SUM(IFERROR(SORT(RAND()),INDEX(A1,1)))",
     ].forEach((formula, at, all) => assert.equal(drawsOnlyIn(formula, at === all.length - 1 ? "" : operand), false, formula));
