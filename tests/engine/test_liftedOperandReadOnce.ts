@@ -94,22 +94,6 @@ describe("a one-cell call operand of a function taking one value", () => {
     });
   });
 
-  // The cell formula draws nothing, so it is read keeping the one-cell table (#979); that read answers an error, so the
-  // cell is read again as before, each reading calculating the operand once.
-  it("calculates the operand once per reading where the cell is read again after a lift answering an error", () => {
-    (
-      [
-        ["=MATCH({2},{1;3},SEQUENCE(1,1,2))", [["#N/A"]]],
-        ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#N/A"]]],
-      ] as const
-    ).forEach(([formula, cells]) => {
-      const counted = countedIn(formula);
-      assert.deepEqual(counted.calls, ["SEQUENCE", "SEQUENCE"], formula);
-      assert.deepEqual(counted.answer.cells, cells, formula);
-      assert.deepEqual(counted.answer.errors, [], formula);
-    });
-  });
-
   it("answers from the one value it drew", () => {
     assert.deepEqual(drawnIn("=ROMAN(499,RANDARRAY(1,1,0,4,TRUE))", [0, 4]), { cells: [["CDXCIX"]], draws: 1 });
   });
@@ -139,6 +123,24 @@ describe("a one-cell call operand of a function taking one value", () => {
     assert.deepEqual(answerOf("=ISBLANK(FILTER(D9,TRUE))").cells, [[false]]);
     assert.deepEqual(answerOf("=LEN(VSTACK(D9))").cells, [[1]]);
     assert.deepEqual(answerOf('=LEN(VSTACK("a""b"))').cells, [[3]]);
+  });
+});
+
+describe("a one-cell call operand of a cell read again", () => {
+  // The cell formula draws nothing, so it is read keeping the one-cell table (#979); that read answers an error, so the
+  // cell is read again as before, each reading calculating the operand once.
+  it("calculates the operand once per reading where the cell is read again after a lift answering an error", () => {
+    (
+      [
+        ["=MATCH({2},{1;3},SEQUENCE(1,1,2))", [["#N/A"]]],
+        ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#N/A"]]],
+      ] as const
+    ).forEach(([formula, cells]) => {
+      const counted = countedIn(formula);
+      assert.deepEqual(counted.calls, ["SEQUENCE", "SEQUENCE"], formula);
+      assert.deepEqual(counted.answer.cells, cells, formula);
+      assert.deepEqual(counted.answer.errors, [], formula);
+    });
   });
 });
 

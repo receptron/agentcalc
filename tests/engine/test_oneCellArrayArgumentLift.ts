@@ -144,7 +144,8 @@ function generated(random: Random, depth: number): string {
   return `${name}(${Array.from({ length: arity }, () => generated(random, depth - 1)).join(",")})`;
 }
 
-const answersError = (cells: CellValue[][]): boolean => cells.some((row) => row.some((cell) => isSpreadsheetErrorValue(cell) || (typeof cell === "string" && cell.startsWith("#"))));
+const answersError = (cells: CellValue[][]): boolean =>
+  cells.some((row) => row.some((cell) => isSpreadsheetErrorValue(cell) || (typeof cell === "string" && cell.startsWith("#"))));
 
 describe(`a draw-free formula over one-cell arrays (seed ${baseSeed})`, () => {
   it("answers as its LET form wherever that form answers no error", () => {
