@@ -29,6 +29,7 @@ import { builtOnSecondUse } from "./secondUseIndex";
 import { rowLocalTallRanges, type TallRanges } from "./rowLocalExpression";
 import { isFormulaError } from "./formulaError";
 import { areaReadRefusal, refusesAreaRead } from "./layoutRefusal";
+import { noteLayoutRefusal } from "./layoutRefusalsMet";
 
 /** How a range is read: only its numbers, or every cell (a blank one as "" with `keepBlanks`, or
  *  left out with `skipBlanks`). `emptyText` collects the read positions of the cells holding a
@@ -251,6 +252,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
   // The stored cells are read before the refusal, so a loop through the reading cell is still found.
   const refuseAfterStoredCells = (range: string): never => {
     collectRangeValues(range, { numericOnly: false, skipBlanks: true });
+    noteLayoutRefusal();
     throw areaReadRefusal(range);
   };
 
