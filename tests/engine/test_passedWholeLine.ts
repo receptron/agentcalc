@@ -6,7 +6,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { passedBesideRange, passingBrackets } from "../../src/engine/passedWholeLine.ts";
-import { gridLinesBounded } from "../../src/engine/wholeReferences.ts";
+import { boundWholeReferences, gridLinesBounded } from "../../src/engine/wholeReferences.ts";
+import { passedLinesFor } from "../../src/engine/alikeEachTime.ts";
 import { passingReader } from "../../src/engine/answeredReferences.ts";
 import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
@@ -17,6 +18,8 @@ const baseSeed = Number(process.env["PASSED_WHOLE_LINE_SEED"] ?? Date.now() % 1_
 const SAMPLES = 40;
 // Excel holds no formula longer than this many characters.
 const EXCEL_FORMULA_LENGTH = 8192;
+// The most whole rows the engine lays out: its cap on laid-out cells over the grid's width.
+const LAID_OUT_ROWS = 8192;
 
 // A1 = 1, A2 = `=NA()`, B1:B3 = 1, 3, 5 and C2 = 2, the sheet #987 was observed on with an error to catch; Data is a second sheet.
 const SHEET = [
@@ -175,6 +178,19 @@ describe("a whole line passed where the formula is not permitted", () => {
 
   it("keeps an explicit range past the layout cap refused for its size", () => {
     assert.deepEqual(answers(["=ROWS(LET(x,B1:EZ1048576,x):B3)+ROWS(C:C)", "=ROWS(IFNA(A2,B1:EZ1048576):B3)"]), ["#NUM!", "#NUM!"]);
+  });
+
+  it("is read as on main where the fallback holds the caught error", () => {
+    assert.deepEqual(answers(["=COLUMNS(IFNA(A2,2:2):B2)", "=COLUMNS(IFERROR(A2,2:2):B2)"]), ["#VALUE!", "#VALUE!"]);
+  });
+
+  it("writes rows out to the grid while they lay out, and bounds past that to the data", () => {
+    const passedRows = (last: number): string => {
+      const formula = `COLUMNS(LET(x,1:${last},x):B1)`;
+      return boundWholeReferences(formula, () => ({ rows: 14, columns: 3 }), passedLinesFor(formula));
+    };
+    assert.equal(passedRows(LAID_OUT_ROWS), `COLUMNS(LET(x,A1:XFD${LAID_OUT_ROWS},x):B1)`);
+    assert.equal(passedRows(LAID_OUT_ROWS + 1), `COLUMNS(LET(x,A1:C${LAID_OUT_ROWS + 1},x):B1)`);
   });
 
   it("is read as on main for a catcher whose first argument is calculated", () => {
