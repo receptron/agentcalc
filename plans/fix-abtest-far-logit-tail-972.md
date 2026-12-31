@@ -23,8 +23,9 @@ the integrand spread over so wide a span reaches the subnormal range and loses d
   g's tail (`belowCeilingLogits`). The breaks from A's centre need not place it, nor the large-count route's x
   breaks where both means round to 1. Its centre and spread are taken from halves where αA + αB or βA + βB
   overflows though each term does not. Breaks at B's own spreads were tried alongside and changed no answer tested.
-  A concentrated A (βA ≥ 1) is placed by its own spreads, and with B's centre at or above A's g is near flat over
-  A's mass: both keep main's breaks, as where the ceiling does not cut. A centre the ceiling would hide as infinite still gives no breaks, as on main.
+  A concentrated A (βA ≥ 1) and a B centred at or above A's (g near flat over A's mass) keep main's breaks, as where
+  the ceiling does not cut. Those are as accurate as on main, not more: at βA = 1 with B far below, the large-count
+  route stays off as main is (#1025). A centre the ceiling would hide as infinite still gives no breaks, as on main.
 - A decay `(βA + βB)·FAR_LOGIT` past the largest double gives a closed form of 0, not ∞ − ∞.
 - Where ln B(αA, βA) is past −ln of the smallest normal double, A's density over t is subnormal everywhere: both logit
   integrands lift it by that factor before exponentiating and return the integral by it before adding the closed form.

@@ -127,17 +127,20 @@ describe("the product's breaks below the ceiling", () => {
     assert.equal(belowCeilingLogits(tinyBetaA, { alpha: 50000, beta: 50 }).length > 0, true);
   });
   it("places none where B's centre is at or above A's", () => {
-    assert.deepEqual(belowCeilingLogits({ alpha: 1.7e308, beta: 2400 }, { alpha: 1.7e308, beta: 2400 }), []);
+    assert.deepEqual(belowCeilingLogits(tinyBetaA, tinyBetaA), []);
     assert.deepEqual(belowCeilingLogits(tinyBetaA, { alpha: 1e9, beta: 1e-98 }), []);
   });
-  it("places none for a concentrated A, whose own spreads place it", () => {
+  it("places none for a concentrated A, from βA = 1 up", () => {
+    assert.deepEqual(belowCeilingLogits({ alpha: 1.79e308, beta: 1 }, { alpha: 1.79e308, beta: 801 }), []);
     assert.deepEqual(belowCeilingLogits({ alpha: 1.7e308, beta: 2800 }, { alpha: 1.7e308, beta: 2801 }), []);
   });
   it("places none where the ceiling does not cut A's bound", () => {
     assert.deepEqual(belowCeilingLogits({ alpha: 1e9, beta: 0.5 }, { alpha: 50, beta: 50 }), []);
   });
   it("keeps the product's centre where its α sum overflows", () => {
-    assert.equal(belowCeilingLogits({ alpha: 1e308, beta: 1e-200 }, { alpha: 1e308, beta: 50 }).every(Number.isFinite), true);
+    const logits = belowCeilingLogits({ alpha: 1e308, beta: 1e-200 }, { alpha: 1e308, beta: 50 });
+    assert.ok(logits.includes(Math.log(1e308) + Math.LN2 - Math.log(50)), `${logits.join()}`);
+    assert.ok(logits.every(Number.isFinite));
   });
 });
 
