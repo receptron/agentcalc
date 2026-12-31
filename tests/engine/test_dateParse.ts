@@ -9,6 +9,7 @@ import { compileDatePattern, readWithPattern } from "../../src/engine/datePatter
 import { parseDatePattern, renderDatePattern } from "../../src/engine/textDateFormat.ts";
 import { expectAll, formulaValue } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
+import { pinRecordingClock, RECORDING_YEAR } from "./recordingClock.ts";
 
 const SECONDS_PER_DAY = 86_400;
 const MARCH_5_2024 = 45_356;
@@ -122,8 +123,12 @@ describe("DATEPARSE as a formula", () => {
     ]);
   });
 
-  it("reads a year left out as this year", () => {
-    assert.equal(formulaValue('=YEAR(DATEPARSE("5 Jul", "d mmm"))'), new Date().getFullYear());
+  describe("under the recording clock", () => {
+    pinRecordingClock();
+
+    it("reads a year left out as this year", () => {
+      assert.equal(formulaValue('=YEAR(DATEPARSE("5 Jul", "d mmm"))'), RECORDING_YEAR);
+    });
   });
 });
 
