@@ -191,9 +191,10 @@ export function rangesWithout(ref: string, isSkipped: (cellRef: string) => boole
   const spansOf = (part: Part): Span[] => (part.whole ? [{ first: startCol, last: endCol }] : rowSpans(part.first, startRow, startCol, endCol, pastSheet));
   const firstsOf = (part: Part): string[] => spansOf(part).map((span) => cellName(sheetPrefix, span.first, part.first));
   if (!someParts(bounds, pastSheet, (part) => firstsOf(part).some(isSkipped))) return [ref];
-  const kept: string[] = [];
-  someParts(bounds, pastSheet, (part) => kept.push(...partRuns(sheetPrefix, part, spansOf(part), isSkipped)) < 0);
-  return kept;
+  // Runs gathered per part and joined once: spreading a row's thousands of runs into push needs stack the checks used.
+  const kept: string[][] = [];
+  someParts(bounds, pastSheet, (part) => kept.push(partRuns(sheetPrefix, part, spansOf(part), isSkipped)) < 0);
+  return kept.flat();
 }
 
 /** The references SUBTOTAL and AGGREGATE were written, without those written empty: the function they
