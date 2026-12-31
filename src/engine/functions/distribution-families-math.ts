@@ -7,7 +7,7 @@
 
 import { scaledOnce } from "./scaled-once-math";
 import { SMALLEST_NORMAL } from "../decimalText";
-import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper, stirlingCorrection } from "./special-functions";
+import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper, stirlingRemainder } from "./special-functions";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
 import { isNearBetaMean } from "./largeShapeBeta";
@@ -177,10 +177,12 @@ function largeShapeBetaDensity(x: number, alpha: number, beta: number, lambda: n
 }
 
 /** x(1−x) times the beta density near the mean of two large shapes, which is the density of logit(x): Stirling's
- *  form above without its last division, so a 1 − x far below a double's spacing is never formed. */
+ *  form above without its last division, so a 1 − x far below a double's spacing is never formed. The form is exact
+ *  for any shapes and λ, and stays accurate beside one huge shape however small the other; where λ rounds to −α or
+ *  β it reads 0, in a tail far below anything an integral across it keeps. */
 export function largeShapeLogitDensity(alpha: number, beta: number, lambda: number): number {
   const f = -alpha * log1pmx(-lambda / alpha) - beta * log1pmx(lambda / beta);
-  const remainders = stirlingCorrection(alpha) + stirlingCorrection(beta) - stirlingCorrection(alpha + beta);
+  const remainders = stirlingRemainder(alpha) + stirlingRemainder(beta) - stirlingRemainder(alpha + beta);
   const root = Math.sqrt(beta / (1 + beta / alpha) / TWO_PI);
   return root * Math.exp(-f - remainders);
 }
