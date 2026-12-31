@@ -1,6 +1,15 @@
 import { evaluatesAlike } from "./answersAlike";
 import { cellFormulaDepth } from "./drawingOffsetBase";
-import { currentEvaluationDepth, liftHeldByReader } from "./oneCellLiftNotes";
+import {
+  beginOperandRelay,
+  beginOperandRead,
+  currentEvaluationDepth,
+  endOperandRelay,
+  liftHeldByReader,
+  type DecidingHold,
+  type OperandRead,
+  type OperandReadOpen,
+} from "./oneCellLiftNotes";
 import { blankedLiterals } from "./percentOperator";
 import { functionRegistry } from "./registry";
 
@@ -48,6 +57,35 @@ const namesWorkbookFunction = (text: string): boolean =>
 export function firstCellHeld(): boolean {
   if (liftHeldByReader()) return true;
   return cellsByDepth[cellFormulaDepth() - 1]?.rootDepth === currentEvaluationDepth();
+}
+
+/** How a reader takes a one-cell lift in what it reads: as its first cell, as the reader's own reader does, or whole. */
+export type LiftReading = "holds" | "inherits" | "refuses";
+
+/** Begins reading a formula one depth deeper as `reading` takes a lift in it; one inheriting holds only where its own
+ *  formula is held, so a wrapper read by a slice or a chosen arm passes the whole answer on. */
+export const beginHeldRead = (reading: LiftReading, deciding?: DecidingHold): OperandReadOpen =>
+  beginOperandRead(reading === "holds" || (reading === "inherits" && firstCellHeld()), deciding);
+
+/** What `beginSameCall` moved one depth deeper with the call answered now: its operand read and its cell's own formula. */
+export interface SameCallRelay {
+  readonly operand: OperandRead | undefined;
+  readonly cell: CellFormulas | undefined;
+}
+
+/** Begins evaluating a rewrite of the call answered now, or the call out of its brackets, as that same call, one depth
+ *  deeper; end it with `endSameCall` in a finally. */
+export function beginSameCall(): SameCallRelay {
+  const own = cellsByDepth[cellFormulaDepth() - 1];
+  const cell = own?.rootDepth === currentEvaluationDepth() ? own : undefined;
+  if (cell?.rootDepth !== undefined) cell.rootDepth += 1;
+  return { operand: beginOperandRelay(), cell };
+}
+
+/** Ends the relay `beginSameCall` began. */
+export function endSameCall(relay: SameCallRelay): void {
+  endOperandRelay(relay.operand);
+  if (relay.cell?.rootDepth !== undefined) relay.cell.rootDepth -= 1;
 }
 
 const answersAlikeThroughout = (text: string): boolean =>

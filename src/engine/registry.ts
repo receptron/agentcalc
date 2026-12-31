@@ -330,7 +330,7 @@ const DECIDING_ARGUMENTS: Readonly<Record<string, (argCount: number) => readonly
 export const answersChosenArgument = (name: string): boolean => Object.hasOwn(DECIDING_ARGUMENTS, name.toUpperCase());
 
 /** The places of a choosing function's deciding arguments, for a call with `argCount` arguments. */
-const decidingArgumentPlaces = (name: string, argCount: number): readonly number[] => DECIDING_ARGUMENTS[name.toUpperCase()]?.(argCount) ?? [];
+export const decidingArgumentPlaces = (name: string, argCount: number): readonly number[] => DECIDING_ARGUMENTS[name.toUpperCase()]?.(argCount) ?? [];
 
 /** The places of the arguments that decide which argument a choosing function's `call` answers. */
 function decidingPlaces(name: string, call: string): readonly number[] {
@@ -356,6 +356,10 @@ export const decidingOperands = (name: string, call: string): ArrayOperand[] =>
 /** Whether a choosing function's `call` may answer a table: an array operand stands in an argument, other than a held
  *  value marked as answering one value, which answers no table as its text written in place would not. */
 const choiceMayAnswerTable = (call: string): boolean => argumentArrayOperands(call, CALL_NAMES).some(({ text }) => !isOneValueHold(text));
+
+/** Whether `name` takes the argument at `position` as one value, lifting over an array given there. */
+export const liftsArgumentAt = (name: string, position: number): boolean =>
+  isElementwise(name) || (PARTLY_ELEMENTWISE[name.toUpperCase()]?.includes(position) ?? false);
 
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {

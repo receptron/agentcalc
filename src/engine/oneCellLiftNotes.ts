@@ -5,14 +5,25 @@ export interface OperandRead {
   liftedOverOneCell: boolean;
   /** Whether the reader takes a one-cell lift as an array: a call lifted over it, or a choice's deciding operand. */
   holds: boolean;
+  /** A choice's deciding arguments, read as `holds` says where the rest of the choice passes its arguments on whole. */
+  deciding?: DecidingHold;
+}
+
+/** The written deciding arguments of a choice, and whether they take a one-cell lift as an array. */
+export interface DecidingHold {
+  readonly texts: ReadonlySet<string>;
+  readonly holds: boolean;
 }
 
 const evaluation = { depth: 0 };
 const operandReads: OperandRead[] = [];
+// The formula opened at each depth, so a choice's reader can tell its deciding arguments from the rest.
+const openFormulas: string[] = [];
 
-/** Opens one formula's evaluation, a depth deeper. */
-export function enterEvaluationDepth(): void {
+/** Opens the evaluation of `formula`, a depth deeper. */
+export function enterEvaluationDepth(formula: string): void {
   evaluation.depth += 1;
+  openFormulas[evaluation.depth] = formula.trim();
 }
 
 /** Closes the evaluation `enterEvaluationDepth` opened. */
@@ -28,9 +39,9 @@ export interface OperandReadOpen {
 }
 
 /** Begins reading an operand formula one depth deeper; end it with `endOperandRead` in a finally. */
-export function beginOperandRead(holds: boolean): OperandReadOpen {
+export function beginOperandRead(holds: boolean, deciding?: DecidingHold): OperandReadOpen {
   const depth = evaluation.depth;
-  const operand: OperandRead = { depth: depth + 1, liftedOverOneCell: false, holds };
+  const operand: OperandRead = { depth: depth + 1, liftedOverOneCell: false, holds, deciding };
   operandReads.push(operand);
   return { operand, depth };
 }
@@ -48,7 +59,8 @@ export const currentEvaluationDepth = (): number => evaluation.depth;
 /** Whether an operand read holding a one-cell lift is open for the formula being evaluated now. */
 export function liftHeldByReader(): boolean {
   const operand = operandReads[operandReads.length - 1];
-  return operand !== undefined && operand.depth === evaluation.depth && operand.holds;
+  if (operand === undefined || operand.depth !== evaluation.depth) return false;
+  return operand.holds || (operand.deciding?.holds === true && operand.deciding.texts.has(openFormulas[evaluation.depth] ?? ""));
 }
 
 /** Notes that the call being answered at the current depth was lifted over a one-cell array. */
@@ -57,11 +69,17 @@ export function noteOneCellLift(): void {
   if (operand !== undefined && operand.depth === evaluation.depth) operand.liftedOverOneCell = true;
 }
 
-/** `formula`, a rewrite of the call being answered, whose own lift is then noted for the operand reading this call. */
-export function relayedToSameCall(formula: string): string {
+/** Moves the operand read open for the call answered now one depth deeper, to its rewrite; `endOperandRelay` moves it back. */
+export function beginOperandRelay(): OperandRead | undefined {
   const operand = operandReads[operandReads.length - 1];
-  if (operand !== undefined && operand.depth === evaluation.depth) operand.depth += 1;
-  return formula;
+  if (operand === undefined || operand.depth !== evaluation.depth) return undefined;
+  operand.depth += 1;
+  return operand;
+}
+
+/** Moves back the operand read `beginOperandRelay` moved. */
+export function endOperandRelay(operand: OperandRead | undefined): void {
+  if (operand !== undefined) operand.depth -= 1;
 }
 
 /** `answer`, its call's lift over a one-cell array noted where `lifted`. */

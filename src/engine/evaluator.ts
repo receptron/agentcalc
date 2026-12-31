@@ -9,7 +9,6 @@ import {
   drawnArgumentKeys,
   isCellCall,
   isSoleRangeLetCall,
-  keepsDrawingArguments,
   keptTableIn,
   readAheadTableIn,
   undrawnReadAheadTableIn,
@@ -21,7 +20,7 @@ import {
 import { type ReadAhead, emptyArgumentError, errorReadOnce, rangeReadingOf, readAheadFirst, refusesLogicalAhead, settlingTests } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import { answersAlikeOnce, liftedOnce } from "./liftedOnce";
+import { liftedOnce } from "./liftedOnce";
 import { blankAnswerFor, blankChosenBy, callArgumentsAsReferences, handingArguments, referencedOperands } from "./answeredReferences";
 import { unionMembersWrittenIn, withReferenceCallsResolved } from "./unionMemberReading";
 import { noteOwnFormulaRead } from "./ownFormulaRead";
@@ -50,7 +49,7 @@ import { withDefinedNames } from "./definedNameExpansion";
 import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { finiteAnswer } from "./finiteAnswer";
-import { arrayOperands, type ArrayOperand } from "./arrayExpression";
+import { arrayOperands } from "./arrayExpression";
 import { rekeyedCall } from "./rewrittenCallKeys";
 import { carryReadAheadThroughRewrite, enterReadAheadArgument, leaveReadAheadArgument } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
@@ -66,11 +65,12 @@ import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { readsArguments, spreadScan } from "./callSpreadScan";
-import { overArrayCall } from "./overArrayCalls";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
-import { calledAnswer, missingSheetAhead, readsArgumentsAsValue, type HandedCall } from "./handedCall";
-import { beginOperandRead, endOperandRead, notedIf, relayedToSameCall } from "./oneCellLiftNotes";
+import { calledAnswer, missingSheetAhead, argumentLiftReading, decidingHoldOf, type HandedCall } from "./handedCall";
+import { endOperandRead, notedIf } from "./oneCellLiftNotes";
+import { beginHeldRead, beginSameCall, endSameCall } from "./oneCellLiftPermitted";
+import { readerCell, sameCallRewrite } from "./sameCallRewrite";
 import { evaluationClosed, evaluationOpened } from "./evaluationOpening";
 import { advancedScan, callFoundAt, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
@@ -120,8 +120,7 @@ import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
 import { liftDrawHolding } from "./liftDrawReading";
-import { enterUndecidingReader, isUndecidedArgument, leaveUndecidingReader, type ReaderCell } from "./undecidedReaders";
-import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
+import { enterUndecidingReader, leaveUndecidingReader } from "./undecidedReaders";
 import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
 import { blankedLiterals, percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
@@ -328,8 +327,6 @@ type ReferencedReading = { answer: FormulaValue } | { expr: string } | { call: H
 /** What `evaluateNamed` reads ahead of the formula's calls: the answer, where reading settles one, or the forms read on. */
 type NamedReading = { answer: FormulaValue } | { resolved: string; probe: UnionAnswer; written: WrittenForms; context: EvaluatorContext };
 
-const readerCell = (context: EvaluatorContext): ReaderCell => ({ sheet: context.currentSheet, ...context.currentCell });
-
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): FormulaValue {
   // Read, and the evaluation opened, in calls that have returned: a chain of cells holds only this frame's values per cell.
@@ -343,7 +340,7 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
     if ("answer" in read) return read.answer;
     if ("expr" in read) return referencesEvaluated(read.expr, reading.context);
     let answer: FormulaValue;
-    const argumentsRead = beginOperandRead(readsArgumentsAsValue(read.call));
+    const argumentsRead = beginHeldRead(argumentLiftReading(read.call), decidingHoldOf(read.call));
     try {
       answer = finiteAnswer(read.call.func.handler(read.call.args, read.call.handed));
     } catch (failure) {
@@ -478,19 +475,6 @@ function referencesEvaluated(evaluated: string, context: EvaluatorContext): Form
   return leftoverAnswer(expr);
 }
 
-const DECISION_TESTS: DecisionTests = { answersAlike: answersAlikeOnce };
-
-/** `call` with the IF conditions `conditionsDecidedAhead` names calculated now, ahead of its lift over `lifted`. */
-function withIfDecisionsAhead(call: string, lifted: readonly ArrayOperand[], context: EvaluatorContext): string {
-  const spans = isUndecidedArgument(call, readerCell(context)) ? [] : conditionsDecidedAhead(call, lifted, DECISION_TESTS);
-  if (spans.length === 0) return call;
-  return withConditionsDecided(
-    call,
-    spans,
-    spans.map(({ start, end }) => context.evaluateFormula(call.slice(start, end)) === true),
-  );
-}
-
 /** `referenced` read up to its cell references, its calls evaluated: its answer, where one is settled first, or the expression left. */
 function callsEvaluated(referenced: string, written: WrittenForms, context: EvaluatorContext): ReferencedReading {
   const { inlined, resolved, ranges, isCellPart } = written;
@@ -519,7 +503,14 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
     if (cells) return { answer: normalizedValue(cells) };
   }
   const bracketedCall = callInBrackets(trimmed);
-  if (bracketedCall !== null) return { answer: evaluateKeepingBlanks(bracketedCall, context) };
+  if (bracketedCall !== null) {
+    const relay = beginSameCall();
+    try {
+      return { answer: evaluateKeepingBlanks(bracketedCall, context) };
+    } finally {
+      endSameCall(relay);
+    }
+  }
 
   // Check if it's a SIMPLE function call (not a complex expression)
   // We need to ensure the formula is JUST a function, not "FUNC(...) + something"
@@ -538,19 +529,15 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
       const { formula: call, argsStr } = callReadOn(funcName, func, argsText, formula, context);
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedSpreadingDraws(normalizedFuncName, call, liftedOnce(normalizedFuncName, call), spreadScan(normalizedFuncName, func, argsStr));
-      const decided = lifted.length > 0 ? withIfDecisionsAhead(call, lifted, context) : call;
-      if (decided !== call) {
-        carryReadAheadThroughRewrite(context.currentCell, call, decided, rekeyedCall(funcName, argsStr, decided));
-        return { answer: standingFor(isCellPart(), context)(relayedToSameCall(decided)) };
+      const rewrite = sameCallRewrite({ funcName, argsStr, call, lifted, isCellPart }, context);
+      if (rewrite !== null) {
+        const relay = beginSameCall();
+        try {
+          return { answer: standingFor(rewrite.standing, context)(rewrite.formula) };
+        } finally {
+          endSameCall(relay);
+        }
       }
-      const withReferences = referencedOperands(call, lifted, context);
-      if (withReferences !== call) {
-        carryReadAheadThroughRewrite(context.currentCell, call, withReferences, rekeyedCall(funcName, argsStr, withReferences));
-        return { answer: standingFor(isCellPart(), context)(relayedToSameCall(withReferences)) };
-      }
-      const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, call, context) : null;
-      if (rewrittenOverArray !== null)
-        return { answer: standingFor(isCellPart() && keepsDrawingArguments(argsStr, rewrittenOverArray), context)(relayedToSameCall(rewrittenOverArray)) };
       const liftFailures: KeptFailures = new Map();
       const liftHolding = lifted.length > 0 ? liftDrawHolding(operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges, liftFailures)) : null;
       const lift =

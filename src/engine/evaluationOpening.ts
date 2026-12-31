@@ -19,7 +19,7 @@ export interface OpenedEvaluation {
 /** Opens the evaluation of `reading`'s formula, its LET probes' holdings with it; its calls are read in the caller's frame,
  *  as the union reading's probes may read further cells. */
 export function evaluationOpened(reading: { resolved: string; probe: UnionAnswer; context: EvaluatorContext }): OpenedEvaluation {
-  enterEvaluationDepth();
+  enterEvaluationDepth(reading.resolved);
   const { answer, holdings } = letProbesHolding(reading.resolved, reading.context, reading.probe);
   return { answer, evaluation: enterHandedEvaluation(), holdings };
 }

@@ -9,7 +9,7 @@ import { calculateWith, loadCustomFunctions } from "../../src/engine/customFunct
 import { cellFormulaDepth, enterCellFormula, leaveCellFormulas } from "../../src/engine/drawingOffsetBase.ts";
 import { beginReplayedFormula, endReplayedFormula, enterOneCellLiftFormula, permitsOneCellLift } from "../../src/engine/oneCellLiftPermitted.ts";
 import type { CellValue, DefinedNameSpec } from "../../src/engine/types.ts";
-import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
+import { spilledBlockBeside, spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
 import { assertRecordedCase, recordedCases } from "./recordedExcelCases.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
@@ -383,5 +383,57 @@ describe("a call lifted over a one-cell array, read by a slice or a choice (#979
     ["=TYPE(TAKE(SEQUENCE({2},1,2),2))", "=TYPE(IF(TRUE,SEQUENCE({2})))"].forEach((formula) => assert.equal(valueBelow([], formula), 64, formula));
     assert.deepEqual(columnC("=IF(TRUE,SEQUENCE({2}))"), [1, 2, null]);
     assert.deepEqual(columnC("=ROWS(SEQUENCE({3}))"), [3, null, null]);
+  });
+});
+
+describe("a lift read through a wrapper, a rewrite or brackets (#979)", () => {
+  const A1_TO_A3 = [[1], [2], [3]];
+
+  it("passes a wrapper's whole answer to a slice or a choice, as on main", () => {
+    [
+      "=MAX(SEQUENCE(TAKE(SEQUENCE({2},1,2)+0,2)))",
+      "=MAX(SEQUENCE(TAKE(ABS(SEQUENCE({2},1,2)),2)))",
+      "=MAX(SEQUENCE(IF(TRUE,SEQUENCE({2},1,2)+0)))",
+      "=MAX(SEQUENCE(IFERROR(1/0,SEQUENCE({2},1,2)+0)))",
+      "=MAX(SEQUENCE(INDEX(SEQUENCE({2},1,2)+0,0)))",
+    ].forEach((formula) => assert.equal(valueBelow([], formula), 1, formula));
+    ["=TYPE(TAKE(SEQUENCE({2},1,2)+0,2))", "=TYPE(TAKE(ABS(SEQUENCE({2},1,2)),2))"].forEach((formula) => assert.equal(valueBelow([], formula), 64, formula));
+  });
+
+  it("answers the owner's case and its LET form alike", () => {
+    ["=MAX(SEQUENCE(TAKE(SEQUENCE({2},1,2),2)))", "=LET(h,SEQUENCE({2},1,2),MAX(SEQUENCE(TAKE(h,2))))", "=LET(h,{2},SUM(SEQUENCE(h,2)))"].forEach((formula) =>
+      assert.equal(valueBelow([], formula), 1, formula),
+    );
+  });
+
+  it("lifts under an aggregate inside the cell's own expression, and reads a shape whole", () => {
+    assert.equal(valueBelow([], "=SUM(SEQUENCE({2}))+0"), 1);
+    assert.equal(valueBelow([], "=SUM(SEQUENCE({2}))=1"), true);
+    ["=ROWS(MAKEARRAY({3},1,LAMBDA(r,c,r)))", "=LET(h,{3},ROWS(MAKEARRAY(h,1,LAMBDA(r,c,r))))"].forEach((formula) =>
+      assert.equal(valueBelow([], formula), 3, formula),
+    );
+  });
+
+  it("lifts a wrapper read where every argument is one value", () => {
+    ["=MAX(SEQUENCE(SEQUENCE({2},1,2)+0))", "=MAX(SEQUENCE(1+SEQUENCE({2},1,2)))", "=SUM(SEQUENCE(SEQUENCE({2},1,2)+0))"].forEach((formula) =>
+      assert.equal(valueBelow([], formula), 1, formula),
+    );
+  });
+
+  it("reads an argument after a rewritten one as it reads it in either order", () => {
+    [
+      ["=SUM(MATCH({3},A1:A3,0+0),SEQUENCE({2}))", "=SUM(SEQUENCE({2}),MATCH({3},A1:A3,0+0))"],
+      ["=SUM(IFERROR({2},INDEX(A3,1)),SEQUENCE({2}))", "=SUM(SEQUENCE({2}),IFERROR({2},INDEX(A3,1)))"],
+    ].forEach(([written, reversed = ""]) => {
+      assert.equal(valueBelow(A1_TO_A3, written), valueBelow(A1_TO_A3, reversed), written);
+    });
+    assert.equal(valueBelow(A1_TO_A3, "=SUM(MATCH({3},A1:A3,0+0),SEQUENCE({2}))"), 4);
+    assert.equal(valueBelow(A1_TO_A3, "=SUM(IFERROR({2},INDEX(A3,1)),SEQUENCE({2}))"), 3);
+  });
+
+  it("answers the cell's own call in brackets or rewritten as it answers it bare", () => {
+    ["=(SEQUENCE({2}))", "=((SEQUENCE({2})))", "=(INDEX(A1:A3,{0}))", "=SEQUENCE({2},1,IF(A1>0,INDEX(A1,1),3))", "=INDEX((A1:A2,A2:A3),{0},1,1+0)"].forEach(
+      (formula) => assert.deepEqual(spilledBlockBeside(formula, A1_TO_A3), [[1]], formula),
+    );
   });
 });

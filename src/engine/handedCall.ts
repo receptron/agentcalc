@@ -3,7 +3,7 @@
  * nests one per call), and what the call answers around the handler's answer or failure.
  */
 
-import { answersChosenArgument, type FunctionContext, type FunctionDefinition } from "./registry";
+import { answersChosenArgument, decidingArgumentPlaces, liftsArgumentAt, type FunctionContext, type FunctionDefinition } from "./registry";
 import { isFormulaError } from "./formulaError";
 import { refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
@@ -11,7 +11,8 @@ import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { holdsTable } from "./functions/let-lambda";
 import { noteOneCellLift, notedIf } from "./oneCellLiftNotes";
-import { firstCellHeld, permitsOneCellLift } from "./oneCellLiftPermitted";
+import type { DecidingHold } from "./oneCellLiftNotes";
+import { firstCellHeld, permitsOneCellLift, type LiftReading } from "./oneCellLiftPermitted";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
@@ -32,9 +33,24 @@ export function missingSheetAhead(call: Pick<HandedCall, "name" | "args" | "fail
   return failure;
 }
 
-/** Whether `call`'s handler takes a one-cell lift in its arguments as an array: it answers one value whatever they are,
- *  so their first cell is its answer too. One that spills or answers a chosen argument passes it on, and gets it whole. */
-export const readsArgumentsAsValue = (call: Pick<HandedCall, "name" | "func">): boolean => call.func.spills !== true && !answersChosenArgument(call.name);
+// These answer their argument's shape, which its first cell alone would change.
+const READS_ARGUMENT_SHAPE: ReadonlySet<string> = new Set(["ROWS", "COLUMNS"]);
+
+/** How `call`'s handler reads a one-cell lift in its arguments: as its first cell where it answers one value whatever
+ *  they are ("holds"); as its own reader does where it takes every argument as one value, or is a LET, whose
+ *  calculation is its answer ("inherits"); else whole, as one that spills, answers a chosen argument or reads a shape. */
+export function argumentLiftReading(call: Pick<HandedCall, "name" | "func" | "args">): LiftReading {
+  if (call.name === "LET" || call.args.every((_, position) => liftsArgumentAt(call.name, position))) return "inherits";
+  return call.func.spills !== true && !answersChosenArgument(call.name) && !READS_ARGUMENT_SHAPE.has(call.name) ? "holds" : "refuses";
+}
+
+/** A choice's deciding arguments, which inherit its reader's way of reading a lift while its other arguments pass
+ *  theirs on whole; none for another call. */
+export function decidingHoldOf(call: Pick<HandedCall, "name" | "args">): DecidingHold | undefined {
+  if (!answersChosenArgument(call.name)) return undefined;
+  const texts = new Set(decidingArgumentPlaces(call.name, call.args.length).map((place) => call.args[place]?.trim() ?? ""));
+  return { texts, holds: firstCellHeld() };
+}
 
 /** The call's answer for the handler's `answer`, or the #REF! of a missing sheet among its arguments when it is an error. */
 export function calledAnswer(call: HandedCall, handlerAnswer: FormulaValue): FormulaValue {

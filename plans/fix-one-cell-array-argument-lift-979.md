@@ -34,13 +34,23 @@ in, or any formula outside a cell, reads exactly as on main, spill and draws inc
 spilled on main from a one-cell table a call answers takes the draws a second reading would take, so that case fails
 closed (#1003).
 
-Only a permitted reader receives the first cell (`firstCellHeld`): the cell's own formula, an operand reader that takes
-the lift as an array (a call lifted over it, or a choice's deciding operand), and a handler that answers one value
-whatever its arguments are (`readsArgumentsAsValue`: neither spilling nor answering a chosen argument, such as `SUM` or
-`MAX`). Any other reader (a slice such as `TAKE`, a choice's chosen argument, `INDEX` with a zero index, a handler
-reading its argument's shape) gets the call's whole answer, as on main. The owner observed in Excel that
-`=MAX(SEQUENCE(TAKE(SEQUENCE({2},1,2),2)))` is 1, as main answers (`fixtures/one-cell-lift-owner-excel.json`, an
-owner observation, not a formulon recording).
+Only a permitted reader receives the first cell (`firstCellHeld`). Each reader reads a lift in what it reads in one
+of three ways (`LiftReading`):
+
+- it holds: a handler that answers one value whatever its arguments are (`argumentLiftReading`: neither spilling,
+  answering a chosen argument nor reading a shape, such as `SUM` or `MAX`);
+- it inherits its own reader's way: a handler that takes every argument as one value (`SEQUENCE`, `ABS`), a LET,
+  whose calculation is its answer, and an operand read that takes the lift as an array (a call lifted over it, a
+  choice's deciding operand, an operator's operand). The cell's own formula holds, and so does a rewrite of a call or
+  the call out of its brackets, which is read as that same call (`beginSameCall`, restored on return);
+- a choice's deciding argument (`IF`'s condition) inherits its choice's reader's way, told from its other arguments by
+  its written text (`decidingHoldOf`), so the handler reads a condition as the lift's deciding read did;
+- it refuses: a slice such as `TAKE`, a choice's chosen argument, `INDEX` with a zero index, `ROWS` and `COLUMNS`. It
+  gets the call's whole answer, as on main, and so does anything inheriting under it (`TAKE(SEQUENCE({2},1,2)+0,2)`).
+
+The owner observed in Excel that `=MAX(SEQUENCE(TAKE(SEQUENCE({2},1,2),2)))` is 1, as main answers
+(`fixtures/one-cell-lift-owner-excel.json`, an owner observation, not a formulon recording). Its LET form
+`LET(h,SEQUENCE({2},1,2),MAX(SEQUENCE(TAKE(h,2))))` now answers 1 too, where main answers 2.
 
 Where the read keeps a one-cell table's shape (`keepsOneCellTable`, a LET body) the call is lifted element by element as
 before. Elsewhere the call still reads its arguments as it always has, so draws, errors and read-ahead are unchanged,
@@ -50,7 +60,7 @@ A call lifted over a one-cell array answers its first cell as a value, as every 
 criteria, a cell) has always received it. That it was an array in Excel is noted for the operand reading it
 (`oneCellLiftNotes.ts`, its depth counted where `evaluateNamed` opens an evaluation): the note is taken only at the operand formula's own depth, so a call inside an aggregate
 (`SUM(INDEX(A3:A3,{0}))`) does not make the aggregate an array. A call answering one cell over a range beside a
-one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. So is a call answered through a rewrite of itself, which is evaluated a level deeper (`relayedToSameCall`), or a blank element. Outside a shape-keeping read a call operand is read as
+one-cell array (`IFERROR({2}+A1:A1,0)`) is noted the same way. So is a call answered through a rewrite of itself, which is evaluated a level deeper as that same call (`beginSameCall`, restored on return), or a blank element. Outside a shape-keeping read a call operand is read as
 it always was, and is an array where it answered a table or its call was noted; only a call `keepsOneCellAnswer`
 names (SORT, SEQUENCE, a slice of an array, LET) is noted where it answers a one-cell table (`calledAnswer`); no
 operand is read with its shape kept outside a shape-keeping read. A choosing function counts only its deciding operands: decided
@@ -65,7 +75,7 @@ refused it (`SUM(IF(ABS({1}),A1,A2):A3)`).
 - A call holding a draw, sample or clock read answers its whole answer over a one-cell array, as on main, where Excel
   and its LET form answer one cell (`ABS(SEQUENCE({2},1,RAND())+0)`, `SEQUENCE(ABS(RANDARRAY(1,1,2,2,TRUE)+0))`): #1003.
 - A lift read by any other reader answers whole, as on main, where Excel would pass a one-cell array on:
-  `=IF(TRUE,SEQUENCE({2}))` spills 1, 2 and `=ROWS(SEQUENCE({3}))` is 3.
+  `=IF(TRUE,SEQUENCE({2}))` spills 1, 2, and `=ROWS(SEQUENCE({3}))` and `=ROWS(MAKEARRAY({3},1,LAMBDA(r,c,r)))` are 3.
 - A lift whose first cell is an error answers as before (`MAX(SEQUENCE(IFERROR(INDEX({#N/A;3},{0}),2)))` 1, as on
   main): whether a reader takes that error as a one-cell array is not settled.
 - A database criterion replayed per record never lifts, so a criterion cell lifted on its own (`=SUM(SEQUENCE({2}))=1`,

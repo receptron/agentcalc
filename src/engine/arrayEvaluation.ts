@@ -8,10 +8,10 @@ import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell } from "./oneCellTables";
-import { beginOperandRead, endOperandRead, noteOneCellLift } from "./oneCellLiftNotes";
+import { endOperandRead, noteOneCellLift } from "./oneCellLiftNotes";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { answersChosenArgument, decidingOperands } from "./registry";
-import { permitsOneCellLift } from "./oneCellLiftPermitted";
+import { beginHeldRead, permitsOneCellLift } from "./oneCellLiftPermitted";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
@@ -70,7 +70,7 @@ function callValue(text: string, context: EvaluatorContext, handed?: FormulaValu
   }
   if (handed !== undefined) return { value: normalizedValue(handed), isArray: false, lifted: false };
   const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
-  const open = beginOperandRead(holdsLift);
+  const open = beginHeldRead(holdsLift ? "inherits" : "refuses");
   let read: FormulaValue;
   try {
     read = evaluate(text);
