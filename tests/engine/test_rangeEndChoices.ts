@@ -1,4 +1,4 @@
-// A formula that is one range ending at a choosing call that surely passes a cell is a spill candidate (rangeEndChoices.ts),
+// A formula that is one range ending at an IF or CHOOSE decided by a written value is a spill candidate (rangeEndChoices.ts),
 // so a cell reading where that range spills reads its table, and a loop through the table is reported.
 
 import assert from "node:assert/strict";
@@ -156,6 +156,8 @@ describe("a cell reading where a choosing call's range spills", () => {
 
   it("reports a loop through the spilled table, as with the range written out", () => {
     assert.deepEqual(beside("=A2:IF(TRUE,A3)", "=C2+10"), beside("=A2:A3", "=C2+10"));
-    assert.deepEqual(beside("=A2:IF(TRUE,A3)", "=C2+10"), beside("=A2:A3", "=C2+10"));
+    const looped = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: 1 }, { v: "" }, { v: "=A2:IF(TRUE,A3)" }], [{ v: 2 }], [{ v: "=C2+10" }]] });
+    const members = (looped.circularLoops ?? []).flat().map(({ row, col }) => `${row},${col}`);
+    assert.ok(members.includes("0,2") && members.includes("2,0"), JSON.stringify(looped.circularLoops));
   });
 });
