@@ -123,6 +123,9 @@ interface LogitExtras {
   ceiling?: number;
 }
 
+/** Where A's upper tail over t ends, from its centre, 0 and `reach`, uncapped. */
+const upperTailBound = (a: BetaShape, reach: readonly number[]): number => Math.max(logitCentreOf(a), 0, ...reach) + TAIL_E_FOLDS / Math.min(a.beta, 1);
+
 /** Breaks over t: the interior breaks' logits, `extra.logits` as they are, each of `placedShapes` at its logit spreads, 0, and doubling steps from
  *  A's centre out to each tail's bound; none when a tail's bound is past the largest double (a shape too small for
  *  its tail to be integrated). Over t the density falls as e^{αt} below 0 and e^{−βt} above it, so each bound is
@@ -133,7 +136,7 @@ export function logitBreaks(a: BetaShape, interior: readonly number[], placedSha
   // B's transition, where g turns, can lie past A's own tails: the weighted integrand then lives beyond it.
   const reach = (extra.reach ?? []).flatMap(aroundLogit).filter(Number.isFinite);
   const low = Math.min(centre, 0, ...reach) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
-  const high = Math.min(Math.max(centre, 0, ...reach) + TAIL_E_FOLDS / Math.min(a.beta, 1), extra.ceiling ?? Number.POSITIVE_INFINITY);
+  const high = Math.min(upperTailBound(a, reach), extra.ceiling ?? Number.POSITIVE_INFINITY);
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
   const around = placedShapes.flatMap(aroundLogit);
   const steps = (end: number): number[] =>
@@ -204,10 +207,10 @@ const overBetaUpperTail = (a: BetaShape, b: BetaShape): number =>
     far: upperTailPastFarLogit(a, b),
   });
 
-/** Where A's centre lies past FAR_LOGIT, no break from it reaches below the ceiling, where A's density turns about
- *  ln αA. On this route B's α is A's to within the counts, so B's spreads, which the large-count route places too,
- *  break the pieces where both A's density and g turn. */
-const belowCeilingLogits = (a: BetaShape, b: BetaShape): number[] => (logitCentreOf(a) > FAR_LOGIT ? aroundLogit(b) : []);
+/** Where the ceiling cuts A's upper bound, B's spreads, which the large-count route places too: below the ceiling
+ *  A's density turns about ln αA, which the breaks from its centre need not place, and on this route B's α is A's to
+ *  within the counts, so B's spreads break the pieces where both A's density and g turn. Elsewhere they are main's. */
+const belowCeilingLogits = (a: BetaShape, b: BetaShape): number[] => (upperTailBound(a, []) > FAR_LOGIT ? aroundLogit(b) : []);
 
 /** ∫ A's density · g(point) over (0, 1): over x where a double places A's spread there (`placedInX`), else over t,
  *  up to FAR_LOGIT and `far` past it where that is given; NaN where neither does (`PLACED_SPACINGS`), as no point

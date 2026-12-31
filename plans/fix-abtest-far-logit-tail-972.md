@@ -18,10 +18,11 @@ the integrand spread over so wide a span reaches the subnormal range and loses d
 - `logitBreaks` takes an optional ceiling: the upper bound stops there, and the centre with it where that lies past.
 - Both quadratures' `overBetaUpperTail` integrate up to FAR_LOGIT and add the closed form wherever A's tail bound
   reaches it; the lifted retry lifts it with the integrand. The loss and the lift interval keep their bound as before.
-- Where A's centre lies past FAR_LOGIT, no break from it reaches below the ceiling, where A's density turns about
-  ln αA and B's distribution falls: P(pB > pA) on the ordinary route adds B's logit spreads there
-  (`belowCeilingLogits`), as the large-count route already does. On this route B's α is A's to within the counts,
-  so they place A's turn as well; breaks at Beta(αA, 1)'s spreads were tried alongside and changed no answer tested.
+- Wherever the ceiling cuts A's upper bound, the ordinary route's P(pB > pA) adds B's logit spreads
+  (`belowCeilingLogits`), as the large-count route already does. Below the ceiling A's density turns about ln αA,
+  which the breaks from its centre need not place, whether that centre lies past FAR_LOGIT or short of it. On this
+  route B's α is A's to within the counts, so B's spreads place A's turn as well; breaks at Beta(αA, 1)'s spreads were
+  tried alongside and changed no answer tested. Where the ceiling does not cut, the breaks are main's.
 - A decay `(βA + βB)·FAR_LOGIT` past the largest double gives a closed form of 0, not ∞ − ∞.
 - Where ln B(αA, βA) is past −ln of the smallest normal double, A's density over t is subnormal everywhere: both logit
   integrands lift it by that factor before exponentiating and return the integral by it before adding the closed form.
@@ -32,8 +33,6 @@ the integrand spread over so wide a span reaches the subnormal range and loses d
   reached there, and on the quadrature route it stays NaN, as before. Its closed form is a difference of two terms near
   each other; it is left for its own issue.
 - The expected loss and the lift interval beside such a prior β still answer `#NUM!`.
-- A's centre short of FAR_LOGIT but far above ln αA (a prior β far below 1 beside a huge α) has the same structure
-  without the ceiling; main's breaks there are kept, and a probability it rounds to 0 there stays 0.
 
 ## Verification
 

@@ -355,6 +355,11 @@ def main():
         formula_case((0, 0, 0, 5), (1e305, 1e-310), "prob_b_better", whole_beta_b_probability),
         formula_case((0, 0, 0, 20), (1e305, 1e-300), "prob_b_better", whole_beta_b_probability),
         formula_case((0, 0, 0, 3), (1e100, 1e-300), "prob_b_better", whole_beta_b_probability),
+        # A's centre short of FAR_LOGIT, its upper bound past it or past the largest double: the same turn near ln aA.
+        formula_case((0, 0, 0, 30), (1e17, 1e-307), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 20), (1e12, 1e-307), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 30), (1e8, 1e-306), "prob_b_better", whole_beta_b_probability),
+        formula_case((0, 0, 0, 30), (1e50, 1e-250), "prob_b_better", whole_beta_b_probability),
     ]
     # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
     narrow = [
