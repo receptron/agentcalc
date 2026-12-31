@@ -63,6 +63,10 @@ describe("a grouped intersection ending a range", () => {
     assert.deepEqual(spilledDown("=(A2:A5 A1:B3):A4", SPILL_CHECKED), [2, 3, 4, undefined]);
   });
 
+  it("spills as before where the reader's name is parted from its bracket", () => {
+    assert.deepEqual(spilledDown("=SUM ((A2:A5 A1:B3):A4)", SPILL_CHECKED), ["#NAME?", "#NAME?", undefined, undefined]);
+  });
+
   it("extends the range under each plain reader", () => {
     expectWritten([
       ["=ROWS((A2:A5 A1:B3):A4)", "=ROWS(A2:A4)", 3],
@@ -90,6 +94,7 @@ describe("a grouped intersection ending a range", () => {
       ["=SUM(A1:B2 (A2:A5 A1:B3):B4)", "=SUM(A2:B2)", 22],
       ["=SUM((A2:A5 A1:B3):A4:A5)", "=SUM(A2:A5)", 14],
       ["=SUM(A1:A3 (A2:A5 A1:B3):A4)", "=SUM(A2:A3)", 5],
+      ["=SUM(A1,(A2:A5 A1:B3):A4)", "=SUM(A1,A2:A4)", 10],
       ["=SUM((A2:A5 A1:B3):A4,B1 B1:C2)", "=SUM(A2:A4,B1)", 19],
       ["=SUM((A1:B2) (A2:A5 A1:B3):A4)", "=SUM(A2)", 2],
       ["=(A2:A5 A1:B3):A4", "=A2:A4", 2],
@@ -154,6 +159,7 @@ describe("a grouped intersection ending a range, nested, erring or long, read as
       ["=ROWS(((A2:A5 A1:B3):A4 A1:A5):A6)", 5],
       ["=ROWS((((A2:A5 A1:B3):A4 A1:A5):A6 A1:A5):B5)", 5],
       ["=SUM(A6:(A1:A5 (A3 A1:B4):B4))", "#VALUE!"],
+      ["=SUM((A2:A5 A1:B3):A4,((A2):A4 A1:B5):A5)", 0],
     ];
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
     assert.deepEqual(decided("=CHOOSE(ROWS(((A2:A5 A1:B3):A4 A1:A5):A6),1,2,RAND(),4,5)"), { answer: 5, draws: 0 });

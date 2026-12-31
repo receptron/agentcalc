@@ -41,8 +41,8 @@ describe("mayReadGroupedRangeEndsAgain: what it permits", () => {
   });
 
   it("permits grouped range ends side by side, and a grouped intersection holding no range end inside it", () => {
-    ["=SUM((A2:A5 A1:B3):(B4 B1:B5),(A1):A2)", "=SUM((A1:B3 (A2:A5 A1:A4)):A4)", "=SUM((A1:B3 A2:A5):A4,(A1 A1:B2):A2)"].forEach((formula) =>
-      assert.equal(permits(formula), true, formula),
+    ["=SUM(A1,(A2:A5 A1:B3):A4)", "=SUM((A2:A5 A1:B3):(B4 B1:B5),(A1):A2)", "=SUM((A1:B3 (A2:A5 A1:A4)):A4)", "=SUM((A1:B3 A2:A5):A4,(A1 A1:B2):A2)"].forEach(
+      (formula) => assert.equal(permits(formula), true, formula),
     );
   });
 });
@@ -94,9 +94,13 @@ describe("mayReadGroupedRangeEndsAgain: the shapes it refuses", () => {
   });
 
   it("refuses a grouped range end standing inside another group beside `:`", () => {
-    ["=ROWS(((A2:A5 A1:B3):A4 A1:A5):A6)", "=SUM(A6:(A1:A5 (A3 A1:B4):B4))", "=SUM(A6:(A1:A5 (A3):B4))", "=SUM(((A2):A4 A1:B5):A5)"].forEach((formula) =>
-      assert.equal(permits(formula), false, formula),
-    );
+    [
+      "=ROWS(((A2:A5 A1:B3):A4 A1:A5):A6)",
+      "=SUM(A6:(A1:A5 (A3 A1:B4):B4))",
+      "=SUM(A6:(A1:A5 (A3):B4))",
+      "=SUM(((A2):A4 A1:B5):A5)",
+      "=SUM((A2:A5 A1:B3):A4,((A2):A4 A1:B5):A5)",
+    ].forEach((formula) => assert.equal(permits(formula), false, formula));
   });
 });
 
@@ -162,6 +166,7 @@ describe("mayReadGroupedRangeEndsAgain: the words it refuses", () => {
       "=ROWS((A2:A5 A1:B3):A4,FOO(A1))",
       "=ROWS((A2:A5 A1:B3):A4,$SUM(A1))",
       "=INDEX((A2:A5 A1:B3):A4)",
+      "=SUM ((A2:A5 A1:B3):A4)",
       "=FOO((A2:A5 A1:B3):A4,A1)",
       "=IF((A2:A5 A1:B3):A4)",
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
