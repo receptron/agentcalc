@@ -116,10 +116,6 @@ describe("a rewritten choice beside a later drawn decision or a missing sheet", 
         "=LET(b,IF(SORT(SEQUENCE(2,1,RAND())>0.5),TAKE(A1:A3,1),6),SUM(b,IF(RAND(),A1,A3)))",
       ],
       ["=SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),1,6),IF(RAND(),A1,A3))", "=LET(b,IF(SORT(SEQUENCE(2,1,RAND())>0.5),1,6),SUM(b,IF(RAND(),A1,A3)))"],
-      [
-        "=SUM(IFERROR(SORT(SEQUENCE(2,1,RAND())),INDEX(A1,1)),IF(RAND()>0.5,A1,A3))",
-        "=LET(b,IFERROR(SORT(SEQUENCE(2,1,RAND())),INDEX(A1,1)),SUM(b,IF(RAND()>0.5,A1,A3)))",
-      ],
       ["=SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),INDEX(A1,1),Missing!A1))", "=LET(b,IF(SORT(SEQUENCE(2,1,RAND())>0.5),INDEX(A1,1),Missing!A1),SUM(b))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(drawn(formula), drawn(bound), formula));
   });

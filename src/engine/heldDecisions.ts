@@ -26,7 +26,7 @@ import { splitSheetReference } from "./sheetReference";
 import { writesUnion } from "./unionArguments";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { withRangeChainsBoundedInEvaluatorForm } from "./evaluatorFormReading";
-import { drawsScalarOnly, othersReadOnce, standsInReaderOnce } from "./decisionDrawnInPlace";
+import { drawnInPlace } from "./decisionDrawnInPlace";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -204,39 +204,20 @@ function heldText(text: string, reader: DecisionReader, holding: Holding): strin
  *  binding them in that order. A choice an answer of which may answer anew is held only where nothing in the formula
  *  outside the held decisions and a held leading draw may answer anew, and bounding range chains and dropping a unary
  *  plus leave the text scanned as written (each fragment the evaluator reads again is scanned on its own). Decisions
- *  written after a draw none of them holds are left unheld where each may be drawn once in its place (`heldInWrittenOrder`). */
+ *  all written after a draw none of them holds are left unheld where each may be drawn once in its place (`heldInWrittenOrder`). */
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   return heldInWrittenOrder(formula, spansHeld(formula, reader), reader);
 }
 
-/** `spans` up to the first written after a draw none of them holds, where that one and every later one may be drawn in
- *  its place and every other argument is read once (decisionDrawnInPlace.ts): held, they would be drawn before that
- *  draw, where LET binds them after; unheld, each is drawn once. Otherwise all are held as before. */
+/** No span where a draw none of them holds is written before the first and the formula is a form decisionDrawnInPlace.ts
+ *  permits: held, they would be drawn before that draw, where LET binds them after; unheld, each is drawn once in its
+ *  place. Any other formula keeps every span, and one holding a decision ahead keeps them all, as an evaluator pass
+ *  reading that held value scans the formula again. */
 function heldInWrittenOrder(formula: string, spans: readonly Span[], reader: DecisionReader): Span[] {
-  const firstLate = spans.findIndex((span, at) => isLate(formula, span, spans.slice(0, at), reader));
-  if (firstLate < 0) return [...spans];
-  const moved = spans.slice(firstLate);
-  const movesAll = moved.every((span) => isDrawnInPlace(formula, span, reader));
-  const readOnce = othersReadOnce(
-    blanked(formula, spans.slice(0, firstLate)),
-    moved.map(({ start }) => start),
-  );
-  return movesAll && readOnce ? spans.slice(0, firstLate) : [...spans];
+  const [first] = spans;
+  if (first === undefined || drawsNothing(formula.slice(0, first.start), reader)) return [...spans];
+  return drawnInPlace(formula, spans) ? [] : [...spans];
 }
-
-/** `formula` with each of `spans` written as `0` padded with spaces, so every place in it stays where it was. */
-const blanked = (formula: string, spans: readonly Span[]): string =>
-  spans.reduce((text, { start, end }) => `${text.slice(0, start)}0${" ".repeat(end - start - 1)}${text.slice(end)}`, formula);
-
-/** Whether a draw that `held` does not hold is written in `formula` before `span`. */
-const isLate = (formula: string, span: Span, held: readonly Span[], reader: DecisionReader): boolean =>
-  !drawsNothing(masked(formula.slice(0, span.start), held), reader);
-
-/** Whether the decision at `span` is a whole argument of a reader calculating it once, decided by a draw of one value. */
-const isDrawnInPlace = (formula: string, { start, end }: Span, reader: DecisionReader): boolean => {
-  const decider = drawnDecision(formula.slice(start, end), reader)?.decider;
-  return decider !== undefined && drawsScalarOnly(decider) && standsInReaderOnce(formula, start, end);
-};
 
 function spansHeld(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
