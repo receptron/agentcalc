@@ -7,7 +7,7 @@
  * argument is one: A1-style cells joined by `:` and spaces and grouped by brackets, well formed (no number, call,
  * union, whole row or column, empty bracket, dangling `:` or bracket touching a `)` before it); holding a group beside
  * `:` whose inside is an intersection (operands spaced apart) and no such group inside another (the read unbrackets no
- * range end inside a group beside `:`); and only where no read writes an error and a third read changes nothing, else
+ * range end inside a group beside `:`), no longer than the grammar's stack allows; and only where no read writes an error and a third read changes nothing, else
  * the first read stands.
  * Pure: whether a name is a function's, and which functions are the plain readers, are injected.
  */
@@ -15,6 +15,8 @@
 import { isGridCellWord } from "./excelGrid";
 
 const FORMULA_MARK = /^=/;
+// The grammar recurses once per operand and bracket; past this length the permit refuses rather than risk the stack.
+const LONGEST_PERMITTED_BODY = 1024;
 const READER_CALL = /^([A-Za-z][A-Za-z0-9]*)\((.*)\)$/;
 const CELL_WORD = /^[A-Za-z0-9$]+/;
 const PADDING = /^ */;
@@ -125,10 +127,11 @@ const nestsRangeEnds = (pairs: readonly [number, number][]): boolean =>
  *  header says. */
 export function mayReadGroupedRangeEndsAgain(written: string, functions: PermittedFunctions): boolean {
   const body = written.replace(FORMULA_MARK, "");
-  const expressions = referenceExpressions(body, functions.readers);
-  if (expressions === null || !expressions.every((expression) => isReferenceExpression(expression, functions.isFunctionName))) return false;
+  if (body.length > LONGEST_PERMITTED_BODY) return false;
   const pairs = groupsBesideRange(body);
-  return !nestsRangeEnds(pairs) && pairs.some(([open, close]) => isGroupedIntersection(body.slice(open + 1, close)));
+  if (nestsRangeEnds(pairs) || !pairs.some(([open, close]) => isGroupedIntersection(body.slice(open + 1, close)))) return false;
+  const expressions = referenceExpressions(body, functions.readers);
+  return expressions !== null && expressions.every((expression) => isReferenceExpression(expression, functions.isFunctionName));
 }
 
 /** `firstRead` read again by `readAgain`, so each grouped overlap beside `:` extends its range; the first read where a

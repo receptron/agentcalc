@@ -17,6 +17,10 @@ const COLUMN_SCALE = 10;
 const ROWS = Array.from({ length: ROW_COUNT }, (_, row) => COLUMNS.map((_, col) => ({ v: (row + 1) * COLUMN_SCALE ** col })));
 const FORMULA_ROW = ROW_COUNT + 1;
 const HALF = 1 / 2;
+// Far past what the permit reads, as long as a written intersection the engine already answers.
+const LONG_INTERSECTION_OPERANDS = 25_000;
+// The longest formula body, after its `=`, the permit reads.
+const LONGEST_PERMITTED_BODY = 1024;
 
 const shown = (answer: CellValue | undefined): CellValue | undefined => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
@@ -125,7 +129,9 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
     ];
     asBefore.forEach(([formula, before]) => assert.equal(answer(formula), before, formula));
   });
+});
 
+describe("a grouped intersection ending a range, nested, erring or long, read as before", () => {
   it("reads as before where a grouped range end stands inside another group beside `:`", () => {
     const asBefore: readonly (readonly [string, CellValue])[] = [
       ["=ROWS(((A2:A5 A1:B3):A4 A1:A5):A6)", 5],
@@ -141,6 +147,14 @@ describe("a grouped intersection ending a range, in a formula the permit refuses
     assert.equal(answer("=SUM((A2:A5 A1:B3):A4,ROWS(A1 B1))"), "#NULL!");
     assert.equal(answer("=SUM((A2:A5 A1:B3):A4,COUNTA(A1 B1))"), 1);
     assert.equal(answer("=SUM(A1 (A2:A5 A1:B3):A4)"), 0);
+    assert.equal(answer("=COUNT((A2:A5 A1:B3):A4,A1 B1)"), 0);
+  });
+
+  it("reads as before past the length the permit reads, with or without a grouped range end", () => {
+    assert.equal(answer(`=SUM(${"A1 ".repeat(LONG_INTERSECTION_OPERANDS)}A1)`), 1);
+    const paddedTo = (length: number): string => `=SUM((A2:A5 A1:B3):A4${" ".repeat(length - "SUM((A2:A5 A1:B3):A4)".length)})`;
+    assert.equal(answer(paddedTo(LONGEST_PERMITTED_BODY)), 9);
+    assert.equal(answer(paddedTo(LONGEST_PERMITTED_BODY + 1)), 0);
   });
 });
 
@@ -191,6 +205,8 @@ const GROUPS: readonly ((first: string, second: string) => string)[] = [
   (first, second) => `(${first} (${second}))`,
   (first, second) => `( ${first}  ${second} )`,
 ];
+// Readers that take one reference: an extra argument is an error on both sides of a comparison.
+const ONE_REFERENCE = new Set(["ROWS", "COLUMNS"]);
 const READERS = ["ROWS", "COLUMNS", "SUM", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"];
 const EXTRAS = ["", ",A1:A3", ",A1 A1:B2", ",(A1:A2):A3", ",B1"];
 const SEEDS = 150;
@@ -211,11 +227,13 @@ function groupedRange(random: Random): { text: string; area: Area } | null {
 function generatedPair(random: Random): [string, string] | null {
   const range = groupedRange(random);
   const outer = random() < HALF ? randomArea(random) : null;
-  const [reader, extra] = [pick(random, READERS), pick(random, EXTRAS)];
+  const reader = pick(random, READERS);
+  const extra = pick(random, EXTRAS);
   const met = range === null ? null : outer === null ? range.area : overlap(outer, range.area);
   if (range === null || met === null) return null;
   const outerText = outer === null ? "" : `${areaText(outer)} `;
-  return [`=${reader}(${outerText}${range.text}${extra})`, `=${reader}(${areaText(met)}${extra})`];
+  const others = ONE_REFERENCE.has(reader) ? "" : extra;
+  return [`=${reader}(${outerText}${range.text}${others})`, `=${reader}(${areaText(met)}${others})`];
 }
 
 describe(`generated grouped intersections ending a range (seeds ${BASE_SEED}–${BASE_SEED + SEEDS - 1})`, () => {
@@ -225,7 +243,9 @@ describe(`generated grouped intersections ending a range (seeds ${BASE_SEED}–$
         const pair = generatedPair(random);
         if (pair === null) return;
         const [formula, area] = pair;
-        assert.equal(answer(formula), answer(area), `${where}: ${formula}`);
+        const expected = answer(area);
+        assert.equal(typeof expected, "number", `${where}: ${area}`);
+        assert.equal(answer(formula), expected, `${where}: ${formula}`);
       },
     ]);
   });

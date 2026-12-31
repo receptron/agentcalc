@@ -11,6 +11,9 @@ import { groupsBesideRange, mayReadGroupedRangeEndsAgain, withGroupedRangeEndsRe
 const FUNCTIONS = new Set(["SUM", "ROWS", "INDEX", "LET", "LOG10", "IF"]);
 const READERS = new Set(["SUM", "ROWS", "COLUMNS", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "PRODUCT"]);
 const isFunctionName = (name: string): boolean => FUNCTIONS.has(name.toUpperCase()) || READERS.has(name.toUpperCase());
+// The permit's longest body, and an intersection far past it that would overflow the stack were it read.
+const LONGEST_PERMITTED_BODY = 1024;
+const LONG_OPERANDS = 25_000;
 const permits = (formula: string): boolean => mayReadGroupedRangeEndsAgain(formula, { isFunctionName, readers: READERS });
 
 describe("mayReadGroupedRangeEndsAgain: what it permits", () => {
@@ -159,6 +162,21 @@ describe("mayReadGroupedRangeEndsAgain: the words it refuses", () => {
       "=FOO((A2:A5 A1:B3):A4,A1)",
       "=IF((A2:A5 A1:B3):A4)",
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
+  });
+});
+
+describe("mayReadGroupedRangeEndsAgain: how long a formula it reads", () => {
+  const padded = (length: number): string => `=ROWS((A2:A5 A1:B3):A4${" ".repeat(length - PERMITTED.length)})`;
+  const PERMITTED = "ROWS((A2:A5 A1:B3):A4)";
+
+  it("permits up to its longest body and refuses one character more", () => {
+    assert.equal(permits(padded(LONGEST_PERMITTED_BODY)), true);
+    assert.equal(permits(padded(LONGEST_PERMITTED_BODY + 1)), false);
+  });
+
+  it("refuses a long formula without reading it, a grouped range end or not", () => {
+    assert.equal(permits(`=SUM(${"A1 ".repeat(LONG_OPERANDS)}A1)`), false);
+    assert.equal(permits(`=SUM((A2:A5 A1:B3):A4 ${"A1 ".repeat(LONG_OPERANDS)}A1)`), false);
   });
 });
 

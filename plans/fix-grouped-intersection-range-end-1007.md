@@ -28,6 +28,8 @@ formula, as written in the sheet, with names and tables writing nothing into it 
   unbracket a grouped range end inside a call used as a range operand, a choosing call in the chain is resolved later
   against the written formula, and a scalar (`SUM(A1)`, `(1)`) intersected with the extended range reads otherwise
   than Excel's; a union beside the extended range reads otherwise than Excel's too;
+- no longer than `LONGEST_PERMITTED_BODY`: the grammar recurses once per operand and bracket, so a longer body is
+  refused before it is read rather than risk the stack (a long written intersection keeps its answer);
 - holding a bracket that only groups, beside `:`, whose inside is an intersection of references: operands parted by a
   space (a space beside `:` or inside the bracket's padding parts nothing);
 - with no such bracket beside `:` inside another (`((A2:A5 A1:B3):A4 A1:A5):A6`): the read does not unbracket a range
