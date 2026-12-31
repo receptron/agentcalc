@@ -12,7 +12,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { rationalBody } from "./generatedRatios.ts";
-import { finiteAcross, moderateGrid } from "./integrandGrid.ts";
+import { finiteAcross, moderateGrid, peaks } from "./integrandGrid.ts";
 import {
   baseSeed,
   closeTo,
@@ -563,12 +563,23 @@ describe("the any-body check skips a pole its grid steps over (#1023)", () => {
     assert.ok(typeof text === "string" && derivativeMatches(body, text, 2.38), `F' of ${String(text)}`);
   });
 
-  it("skips a simple pole the first finer grids also step over", () => {
+  it("skips a simple pole the first finer grids also step over, down to a small weight", () => {
     assert.equal(finiteAcross("TAN(x)", 2.38, 0.64), false);
+    assert.equal(finiteAcross("x^-1", -2.65, 0.29), false);
+    assert.equal(finiteAcross("0.5/(3*x)", -3.93, 4), false);
+  });
+
+  it("skips a pole in the grid's last or first cell", () => {
+    assert.deepEqual(peaks([3, 2, 1]), [0]);
+    assert.deepEqual(peaks([1, 2, 3]), [2]);
+    assert.equal(finiteAcross("(TAN(x))^3", -1.38, 1.59), false);
+    assert.equal(finiteAcross("(TAN(x))^3", 1.59, -1.38), false);
   });
 
   it("still checks an interval clear of the pole", () => {
     assert.equal(finiteAcross(body, 0.64, 1.5), true);
+    assert.equal(finiteAcross("(TAN(x))^3", -1.38, 1.5), true);
+    assert.equal(finiteAcross("1/(x^2 + 1)", -1, 1), true);
     const text = integralOf(body);
     assert.ok(typeof text === "string" && integralMatches(body, text, 0.64, 1.5), String(text));
   });

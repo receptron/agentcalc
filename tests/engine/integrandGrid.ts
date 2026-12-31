@@ -7,8 +7,8 @@ const GRID = 40;
 const LARGEST_SAMPLE = 1e6;
 
 // A pole between two grid points shows only as a peak of |f|; this many finer grids around it reach past
-// LARGEST_SAMPLE for a simple pole of moderate weight.
-const REFINEMENTS = 4;
+// LARGEST_SAMPLE for a simple pole of small weight.
+const REFINEMENTS = 5;
 
 interface Grid {
   points: number[];
@@ -24,9 +24,11 @@ export function moderateGrid(body: string, a: number, b: number): Grid | undefin
   return values.every(moderate) ? { points, values } : undefined;
 }
 
-/** The indices where |f| is at least its neighbours' and above the one before. */
-const peaks = (values: readonly number[]): number[] =>
-  values.flatMap((value, k) => (Math.abs(value) > Math.abs(values[k - 1] ?? -Infinity) && Math.abs(value) >= Math.abs(values[k + 1] ?? -Infinity) ? [k] : []));
+/** The indices where |f| is at least its neighbours' and above the one before; an end has one neighbour. */
+export function peaks(values: readonly number[]): number[] {
+  const sizes = values.map(Math.abs);
+  return sizes.flatMap((size, k) => (size > (sizes[k - 1] ?? -Infinity) && size >= (sizes[k + 1] ?? -Infinity) ? [k] : []));
+}
 
 /** f moderate on finer grids over the two cells beside `peak`, each time around the largest |f| of the last. */
 function moderateNear(body: string, grid: Grid, peak: number, refinements: number): boolean {
@@ -37,7 +39,8 @@ function moderateNear(body: string, grid: Grid, peak: number, refinements: numbe
   return moderateNear(body, inner, largest, refinements - 1);
 }
 
-/** f finite and moderate on a grid over [a, b] and around each peak of |f|, so INTEGRATE's value is a fair check. */
+/** f finite and moderate on a grid over [a, b] and around each peak of |f|, so INTEGRATE's value is a fair check. A
+ *  pole a larger smooth term hides, with no peak of |f| beside it on the grid, is not caught. */
 export function finiteAcross(body: string, a: number, b: number): boolean {
   const grid = moderateGrid(body, a, b);
   return grid !== undefined && peaks(grid.values).every((peak) => moderateNear(body, grid, peak, REFINEMENTS));
