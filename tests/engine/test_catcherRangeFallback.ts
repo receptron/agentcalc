@@ -115,19 +115,7 @@ describe("the edges of a catcher's range fallback beside `:`", () => {
       ["", ""],
       [5, ""],
     ];
-    const pastDoubles: StoredCellValue[][] = [
-      [2, ""],
-      [Infinity, ""],
-      ["", ""],
-      [5, ""],
-    ];
     assert.equal(countedBelow("=SUM(IFERROR(1/0,A1:A2):A4)", withFormula).answer, "#VALUE!");
-    // Past the doubles the cell reads as an error, which the cell's formula here lets the fallback pass.
-    assert.deepEqual(countedBelow("=SUM(IFERROR(RAND()/0,A1:A2):A4)", pastDoubles), {
-      answer: countedBelow("=SUM(A1:A2:A4)", pastDoubles).answer,
-      calls: { RAND: 1 },
-    });
-    assert.equal(countedBelow("=ROWS(IFERROR(RAND()/0,A1:A2):A4)", pastDoubles).answer, 4);
     assert.equal(countedBelow("=SUM(IFERROR(1/0,S!A1:A2):A4)").answer, "#VALUE!");
     const spillReaches: StoredCellValue[][] = [
       [1, "=SEQUENCE(2)"],
@@ -136,5 +124,22 @@ describe("the edges of a catcher's range fallback beside `:`", () => {
       [5, ""],
     ];
     assert.equal(countedBelow("=SUM(IFERROR(1/0,B2:B3):A4)", spillReaches).answer, "#VALUE!");
+  });
+});
+
+describe("a calculated-first catcher whose fallback holds a number past the doubles", () => {
+  it("passes a fallback holding a number past the doubles as the range written, drawing once", () => {
+    // Past the doubles the cell reads as an error, which the cell's formula here lets the fallback pass.
+    const pastDoubles: StoredCellValue[][] = [
+      [2, ""],
+      [Infinity, ""],
+      ["", ""],
+      [5, ""],
+    ];
+    assert.deepEqual(countedBelow("=SUM(IFERROR(RAND()/0,A1:A2):A4)", pastDoubles), {
+      answer: countedBelow("=SUM(A1:A2:A4)", pastDoubles).answer,
+      calls: { RAND: 1 },
+    });
+    assert.equal(countedBelow("=ROWS(IFERROR(RAND()/0,A1:A2):A4)", pastDoubles).answer, 4);
   });
 });
