@@ -14,9 +14,8 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
-import { answersAgree } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
-import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { NA_ERROR, DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
 import { A1_B2, A1_C3, B2_A11, GRID, ROWS, answer, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -73,6 +72,7 @@ const STUB_READER: PassingReader = {
   liftsOverTable: () => false,
   // C3:C4 and E8:E9 hold only written values; B2:C3 holds a formula.
   holdsWrittenValues: (text) => ["C3:C4", "E8:E9"].includes(text.trim()),
+  passesErrors: true,
   passesPlainLetsUnread: false,
 };
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
@@ -93,37 +93,22 @@ describe("directlyPassed", () => {
     assert.equal(directlyPassed("IFNA(B2,1)", tableReader), null);
   });
 
-  it("passes the second argument, a plain reference holding no error, when the first's error is the one caught", () => {
+  it("passes the second argument, a plain reference, when the first's error is the one caught, its cells unread", () => {
+    const read: string[] = [];
+    const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
     assert.equal(directlyPassed("IFERROR(F8,C3)", reader), "C3");
     assert.equal(directlyPassed("IFNA(E8,C3)", reader), "C3");
     assert.equal(directlyPassed("IFERROR(F8,B2:C3)", reader), "B2:C3");
-    assert.equal(directlyPassed("IFNA(F8,C3)", reader), null);
-    assert.equal(directlyPassed("IFERROR(F8,E8)", reader), null);
+    assert.equal(directlyPassed("IFERROR(F8,E8)", recording), "E8");
+    assert.equal(directlyPassed("IFNA(E8,E8:E9)", recording), "E8:E9");
+    assert.deepEqual(read, ["F8", "E8"]);
     assert.equal(directlyPassed("IFERROR(F8,1)", reader), null);
     assert.equal(directlyPassed("IFERROR(F8,)", reader), null);
   });
 
-  it("passes LET's plain reference when the LET answers what it does", () => {
-    assert.equal(directlyPassed("LET(x,B2,x)", reader), "B2");
-    assert.equal(directlyPassed("LET(x,B2,y,x,y)", reader), "B2");
-    assert.equal(directlyPassed("LET(DISAGREE,B2,C3)", reader), null);
-    assert.equal(directlyPassed("LET(x,F8,x)", reader), null);
-  });
-
-  it("passes LET's plain reference unread where the reader permits it, and reads any other LET as before", () => {
-    const unread: PassingReader = { ...reader, passesPlainLetsUnread: true, evaluateKeepingTables: () => assert.fail("read") };
-    assert.equal(directlyPassed("LET(x,B2,x)", unread), "B2");
-    assert.equal(directlyPassed("LET(x,B2,y,x,y)", unread), "B2");
-    assert.equal(directlyPassed("LET(DISAGREE,B2,C3)", unread), "C3");
-    assert.equal(directlyPassed("LET(x,F8,x)", unread), "F8");
-    assert.throws(() => directlyPassed("LET(x,IF(TRUE,A11,B2),x)", unread), /read/);
-    assert.equal(directlyPassed("LET(x,1,B2)", unread), null);
-  });
-
-  it("passes the reference a LET answers with its choices decided, when the LET answers what it does", () => {
-    assert.equal(directlyPassed("LET(x,IF(TRUE,A11,B2),x)", reader), "A11");
-    assert.equal(directlyPassed("LET(DISAGREE,IF(TRUE,B2),DISAGREE)", reader), null);
-    assert.equal(directlyPassed("LET(x,IF(TRUE,B2),x+1)", reader), null);
+  it("passes the first, a plain cell, whose error the call does not catch", () => {
+    assert.equal(directlyPassed("IFNA(F8,C3)", reader), "F8");
+    assert.equal(directlyPassed("IFNA(F8,1)", reader), "F8");
   });
 
   it("passes nothing for any other form", () => {
@@ -142,6 +127,34 @@ describe("directlyPassed", () => {
       "B2",
       "",
     ].forEach((text) => assert.equal(directlyPassed(text, reader), null, text));
+  });
+});
+
+describe("directlyPassed with LET", () => {
+  const reader = STUB_READER;
+
+  it("passes LET's plain reference when the LET answers what it does", () => {
+    assert.equal(directlyPassed("LET(x,B2,x)", reader), "B2");
+    assert.equal(directlyPassed("LET(x,B2,y,x,y)", reader), "B2");
+    assert.equal(directlyPassed("LET(DISAGREE,B2,C3)", reader), null);
+    assert.equal(directlyPassed("LET(x,F8,x)", reader), "F8");
+    assert.equal(directlyPassed("LET(x,E8:E9,x)", reader), "E8:E9");
+  });
+
+  it("passes LET's plain reference unread where the reader permits it, and reads any other LET as before", () => {
+    const unread: PassingReader = { ...reader, passesPlainLetsUnread: true, evaluateKeepingTables: () => assert.fail("read") };
+    assert.equal(directlyPassed("LET(x,B2,x)", unread), "B2");
+    assert.equal(directlyPassed("LET(x,B2,y,x,y)", unread), "B2");
+    assert.equal(directlyPassed("LET(DISAGREE,B2,C3)", unread), "C3");
+    assert.equal(directlyPassed("LET(x,F8,x)", unread), "F8");
+    assert.throws(() => directlyPassed("LET(x,IF(TRUE,A11,B2),x)", unread), /read/);
+    assert.equal(directlyPassed("LET(x,1,B2)", unread), null);
+  });
+
+  it("passes the reference a LET answers with its choices decided, when the LET answers what it does", () => {
+    assert.equal(directlyPassed("LET(x,IF(TRUE,A11,B2),x)", reader), "A11");
+    assert.equal(directlyPassed("LET(DISAGREE,IF(TRUE,B2),DISAGREE)", reader), null);
+    assert.equal(directlyPassed("LET(x,IF(TRUE,B2),x+1)", reader), null);
   });
 });
 
@@ -211,6 +224,31 @@ describe("directlyPassed with a calculated first argument", () => {
     const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
     assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", recording), "#N/A");
     assert.deepEqual(read, ["RAND()/0", "E8"]);
+  });
+});
+
+describe("directlyPassed where the cell's formula does not permit passing an error", () => {
+  const strict = { ...STUB_READER, passesErrors: false };
+
+  it("passes a plain first cell, its fallback or a plain LET only where its cells hold no error, as before", () => {
+    const read: string[] = [];
+    const recording = { ...strict, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    assert.equal(directlyPassed("IFNA(F8,C3)", strict), null);
+    assert.equal(directlyPassed("IFERROR(F8,E8)", recording), null);
+    assert.deepEqual(read, ["F8", "E8"]);
+    assert.equal(directlyPassed("LET(x,F8,x)", strict), null);
+    assert.equal(directlyPassed("IFERROR(F8,C3)", strict), "C3");
+    assert.equal(directlyPassed("LET(x,B2,x)", strict), "B2");
+  });
+});
+
+describe("directlyPassed with a name spaced from its bracket", () => {
+  const reader = STUB_READER;
+
+  it("passes nothing for a name spaced from its bracket, which the evaluator reads as no call", () => {
+    ["IFERROR (F8,C3)", "IFNA (F8,C3)", "LET (x,F8,x)", "(LET (x,B2,x))", "IFERROR (1/0,E8)"].forEach((text) =>
+      assert.equal(directlyPassed(text, reader), null, text),
+    );
   });
 });
 
@@ -333,29 +371,6 @@ describe("plainLetReference", () => {
   });
 });
 
-describe("answersAgree", () => {
-  it("agrees on one value, or a table of the same shape, cell by cell", () => {
-    assert.equal(answersAgree(12, 12), true);
-    assert.equal(answersAgree("t", "t"), true);
-    assert.equal(answersAgree(BLANK_ELEMENT, BLANK_ELEMENT), true);
-    assert.equal(answersAgree([[1, 2]], [[1, 2]]), true);
-  });
-
-  it("disagrees on another value, shape or kind, any error, and no answer", () => {
-    assert.equal(answersAgree(12, 13), false);
-    assert.equal(answersAgree(0, -0), false);
-    assert.equal(answersAgree(0, ""), false);
-    assert.equal(answersAgree([[12]], 12), false);
-    assert.equal(answersAgree(12, [[12]]), false);
-    assert.equal(answersAgree([[1, 2]], [[1], [2]]), false);
-    assert.equal(answersAgree([[1, 2]], [[1, 3]]), false);
-    assert.equal(answersAgree(NA_ERROR, NA_ERROR), false);
-    assert.equal(answersAgree([[NA_ERROR]], [[NA_ERROR]]), false);
-    assert.equal(answersAgree(null, 12), false);
-    assert.equal(answersAgree(12, null), false);
-  });
-});
-
 describe("the issue's formulas", () => {
   it("answer as their IF spelling", () => {
     expectAnswers([
@@ -400,15 +415,15 @@ describe("the permitted forms in the engine", () => {
     ]);
   });
 
-  it("pass the second reference when the first cell's error is caught, and nothing when it holds an error", () => {
+  it("pass the second reference when the first cell's error is caught, and the first when it is not, whatever it holds", () => {
     assert.deepEqual(
       engineValues(["ROWS(A1:IFERROR(F8,D5))", "ROWS(A1:IFNA(E8,D5))", "ROWS(A1:IFERROR(F8,B2:C3))", "ROWS(A1:IFERROR(F8,E8:F8))", "ROWS(A1:IFNA(F8,D5))"]),
       new Map<string, FormulaValue>([
         ["ROWS(A1:IFERROR(F8,D5))", 5],
         ["ROWS(A1:IFNA(E8,D5))", 5],
         ["ROWS(A1:IFERROR(F8,B2:C3))", 3],
-        ["ROWS(A1:IFERROR(F8,E8:F8))", VALUE_ERROR],
-        ["ROWS(A1:IFNA(F8,D5))", DIV_ZERO_ERROR],
+        ["ROWS(A1:IFERROR(F8,E8:F8))", 8],
+        ["ROWS(A1:IFNA(F8,D5))", 8],
       ]),
     );
   });
@@ -515,8 +530,8 @@ describe("forms outside the permitted ones", () => {
     assert.equal(values.get("ROWS(A1:F8)"), 8);
   });
 
-  it("answer as on main where an argument holds an error", () => {
-    const texts = ["ROWS(A1:IFERROR(F8,F8))", "ROWS(A1:IFNA(IFNA(F8,D5),D5))", "ROWS(A1:IFERROR(1/0,(F8)))", "ROWS(A1:IFNA(INDEX(F1:F9,8),D5))"];
+  it("answer as on main where an argument outside the permitted forms holds an error", () => {
+    const texts = ["ROWS(A1:IFNA(IFNA(F8,D5),D5))", "ROWS(A1:IFERROR(1/0,(F8)))", "ROWS(A1:IFNA(INDEX(F1:F9,8),D5))"];
     engineValues(texts).forEach((value, text) => assert.deepEqual(value, DIV_ZERO_ERROR, text));
   });
 });
@@ -573,11 +588,11 @@ function answerWithB2(formula: string, b2: number): CellValue {
 }
 
 describe("a first cell holding a number that is not finite", () => {
-  it("is caught by IFERROR, as its handler catches it, and not passed by IFNA", () =>
+  it("is caught by IFERROR, as its handler catches it, and passed by IFNA and LET as the cell written", () =>
     [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY].forEach((b2) => {
       assert.equal(answerWithB2("=ROWS(A1:IFERROR(B2,D5))", b2), 5, String(b2));
-      assert.equal(answerWithB2("=ROWS(A1:IFNA(B2,D5))", b2), "#NUM!", String(b2));
-      // A plain LET passes its reference unread, as `ROWS(A1:B2)` written there reads it.
+      // IFNA and a plain LET pass B2 as `ROWS(A1:B2)` written there reads it.
+      assert.equal(answerWithB2("=ROWS(A1:IFNA(B2,D5))", b2), 2, String(b2));
       assert.equal(answerWithB2("=ROWS(A1:LET(x,B2,x))", b2), 2, String(b2));
     }));
 });
