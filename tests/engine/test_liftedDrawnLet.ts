@@ -11,18 +11,25 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 // A1:A3 hold 1, 2 and 7.
 const STORED_ROWS = [[{ v: 1 }], [{ v: 2 }], [{ v: 7 }]];
 
-/** What `formula` answers with RAND answering `draws` in turn, and how many times RAND was called. */
-function drawnAnswer(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
+/** The column `formula` spills from its own cell down, with RAND answering `draws` in turn, and how many times RAND was
+ *  called. */
+function drawnSpill(formula: string, draws: readonly number[]): { spill: CellValue[]; draws: number } {
   const rand = functionRegistry.get("RAND");
   assert.ok(rand);
   const taken: number[] = [];
   functionRegistry.register({ ...rand, handler: () => (taken.push(1), draws[(taken.length - 1) % draws.length] ?? 0) });
   try {
     const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }]);
-    return { answer: sheet?.data[STORED_ROWS.length]?.[0] ?? null, draws: taken.length };
+    return { spill: (sheet?.data.slice(STORED_ROWS.length) ?? []).map((row) => row[0] ?? null), draws: taken.length };
   } finally {
     functionRegistry.register(rand);
   }
+}
+
+/** What `formula` answers in its own cell with RAND answering `draws` in turn, and how many times RAND was called. */
+function drawnAnswer(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
+  const { spill, draws: taken } = drawnSpill(formula, draws);
+  return { answer: spill[0] ?? null, draws: taken };
 }
 
 const RANGE_FIRST = [0.2, 0.8];
@@ -75,6 +82,15 @@ describe("a lifted aggregate of a drawn choice answering a LET passing a referen
       ["=ROUND(SUM(IF(RAND()<0.5,LET(x,A1,x),A2):A3),{1;2})", 9, 4],
       ["=IF(RAND()<0.5,ROWS(IF(RAND()<0.5,LET(x,A1:A3,x),1))+A1:A2,0)", 4, 5],
       ["=IF(RAND()<0.5,SUM((LET(x,A1:A3,x),A2),RAND())+A1:A2,0)", "#VALUE!", 3],
+      ["=SUM(IFERROR(SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1/0))+SEQUENCE(2),0))", 11, 4],
+      ["=SUM(IFERROR(SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1/0))+SORT(A1:A2),0))", 11, 4],
+      [`=SUM(IF(${drawn}+SEQUENCE(2)<5,1,2))`, 3, 4],
+      ["=SUM(IF(ROWS(IF(RAND()<0.5,LET(x,A1:A3,x),1))+A1:A2,A1,1):A3)", "#VALUE!", 15],
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawnAnswer(String(formula), CYCLE), { answer, draws }, String(formula)));
+  });
+
+  it("spills as on main where an array decision reads it", () => {
+    const formula = "=IF(SUM(IF(RAND()<0.5,LET(x,A1:A3,x),1/0))+A1:A2,A1:A3,1)";
+    assert.deepEqual(drawnSpill(formula, CYCLE), { spill: [1, "#DIV/0!", "#N/A"], draws: 2 });
   });
 });

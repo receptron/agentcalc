@@ -40,15 +40,20 @@ function scansAsDraw(text: string, isBuiltIn: (name: string) => boolean): boolea
 }
 
 /** Whether `call` draws by its text once each LET passing a plain reference is read as that reference
- *  (plainLetsWritten.ts): PERMITTED only where every range operator in it joins two cells, so no LET or choice is a
- *  computed range end, and the cell formula draws nowhere else (`drawsOnlyIn`), so no held decision, drawing table or
- *  enclosing choice takes a draw before or around it. Anything else keeps its turn, as on main. */
+ *  (plainLetsWritten.ts): PERMITTED only where every range operator in it and in the cell formula joins two cells, so
+ *  nothing around it is a computed range end, and the cell formula, written and evaluated, draws nowhere else and holds
+ *  past it only calls in `READ_ONCE_BESIDE` (`drawsOnlyIn`), so no held decision, drawing table, choice or catcher draws
+ *  around it or reads it again. Anything else keeps its turn, as on main; this rejects some formulas that would spread
+ *  safely. */
 function drawsThroughPlainLets(call: string, isBuiltIn: (name: string) => boolean): boolean {
   const scanned = withPlainLetsWritten(call, takesLetArguments);
   if (scanned === call || !rangesJoinCells(spokenTokens(scanned)) || !scansAsDraw(scanned, isBuiltIn)) return false;
   const formulas = cellFormulaTexts();
-  return formulas.length > 0 && formulas.every((formula) => drawsOnlyIn(formula, call));
+  return formulas.length > 0 && formulas.every((formula) => rangesJoinCells(spokenTokens(formula)) && drawsOnlyIn(formula, call, READ_ONCE_BESIDE));
 }
+
+// Calls that read each argument once, decide nothing and answer no reference: what may stand in the cell beside it.
+const READ_ONCE_BESIDE: ReadonlySet<string> = new Set(["SUM", "COUNT", "COUNTA", "MAX", "MIN", "AVERAGE", "PRODUCT", "ABS", "INT", "ROUND", "SEQUENCE"]);
 
 /** Whether every range operator among `tokens` stands between two cells. */
 const rangesJoinCells = (tokens: readonly FormulaToken[]): boolean =>
