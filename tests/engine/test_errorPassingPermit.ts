@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
-import { passesErrorsAround } from "../../src/engine/errorPassingPermit.ts";
+import { isPermittedDecidedLet, passesErrorsAround } from "../../src/engine/errorPassingPermit.ts";
 
 const permitted = (around: string): boolean => passesErrorsAround(around, `=${around}`);
 
@@ -34,5 +34,65 @@ describe("passesErrorsAround", () => {
     );
     assert.equal(passesErrorsAround("COLUMNS(A1)", ""), false);
     assert.equal(passesErrorsAround('COUNT(A1,"A:A")', '=COUNT(IFNA(B3,A1):A5,"A:A")'), true);
+  });
+});
+
+const LET_MOST_ARGUMENTS = 253;
+// Deeper than any bracket depth the permit walks, and than the stack would take.
+const DEEP = 3000;
+// The counts each call takes, as the registry gives them and IFS's pairs, so only the permit's own list refuses a call.
+const COUNTS: Readonly<Record<string, (count: number) => boolean>> = {
+  LET: (count) => count >= 3 && count <= LET_MOST_ARGUMENTS,
+  IF: (count) => count >= 2 && count <= 3,
+  IFS: (count) => count >= 2 && count % 2 === 0,
+  CHOOSE: (count) => count >= 2,
+  SWITCH: (count) => count >= 3,
+  IFNA: (count) => count === 2,
+  IFERROR: (count) => count === 2,
+  AND: (count) => count >= 1,
+  OR: (count) => count >= 1,
+  NOT: (count) => count === 1,
+};
+const takesArguments = (name: string, count: number): boolean => COUNTS[name]?.(count) ?? false;
+const permits = (call: string): boolean => isPermittedDecidedLet(call, takesArguments);
+
+describe("isPermittedDecidedLet", () => {
+  it("permits a LET binding cells, constants, bound names and picks of them, each pick given a count it takes", () => {
+    [
+      "LET(x,IF(TRUE,B3,A1),x)",
+      "LET(x,IFNA(B3,A1),y,x,y)",
+      "LET(x,IFS(FALSE,A1,TRUE,B3),x)",
+      "LET(x,B1,y,IF(x,CHOOSE(2,A1,$B$3),A2),y)",
+      "LET(x,SWITCH(2,1,A1,B3),x)",
+      "LET(x,IF(TRUE,IFERROR(C2,B3),1),x)",
+      "LET(x, \tIF(TRUE,\nB3) ,x)",
+    ].forEach((call) => assert.equal(permits(call), true, JSON.stringify(call)));
+  });
+
+  it("refuses a spaced bracket, a miscount, an empty slot, a group, an operator, a nested LET or another call", () => {
+    [
+      "LET(x,IF (TRUE,B3,A1),x)",
+      "LET (x,IF(TRUE,B3),x)",
+      "LET(x,IF(TRUE,B3,A1,A2),x)",
+      "LET(x,IFS(TRUE,B3,FALSE),x)",
+      "LET(x,IFNA(B3),x)",
+      "LET(x,IF(TRUE,B3),x,1)",
+      `LET(${"x,1,".repeat(126)}y,IF(TRUE,B3,A1),y)`,
+      "LET(x,,y,IF(x,B3,A1),y)",
+      "LET(x,IF(TRUE,B3,A1),)",
+      "LET(x,(B1),y,IF(x,B3,A1),y)",
+      "LET(x,IF(A1=0,B3,A1),x)",
+      "LET(x,IF(AND(TRUE,TRUE),B3,A1),x)",
+      "LET(y,A1,x,IF(TRUE,B3,LET(y,A1,y)),x)",
+      "LET(x,IF(NOT(FALSE),B3,A1),x)",
+      "LET(x,IF(OR(TRUE,FALSE),B3,A1),x)",
+      `LET(x,IF(TRUE,B3,${"IF(TRUE,".repeat(DEEP)}1${")".repeat(DEEP)}),x)`,
+      "LET(x,x,x)",
+      "LET(x,IF(TRUE,B3,A1),y)",
+      "LET(A2,B3,A2)",
+      "(LET(x,B3,x))",
+      "IF(TRUE,B3,A1)",
+      "",
+    ].forEach((call) => assert.equal(permits(call), false, JSON.stringify(call)));
   });
 });
