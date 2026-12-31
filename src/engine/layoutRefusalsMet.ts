@@ -1,28 +1,19 @@
 /**
  * The refusals made for a value's size (layoutRefusal.ts), counted as they are made: the cap's #NUM! cannot be told
  * apart from a #NUM! a calculation answers once it is a value, so a reader that must tell them apart asks whether its
- * read met one.
+ * read met one. Each is counted at the depth of cell formulas under evaluation (drawingOffsetBase.ts), so a cell another
+ * formula calculates on first read keeps its refusals: they are its own answer, not the reader's.
  */
+import { cellFormulaDepth } from "./drawingOffsetBase";
 
-const made = { count: 0 };
+// The refusals made at each depth of cell formulas, outermost first; only ever counted up.
+const madeAtDepth: number[] = [];
 
-/** Counts one value refused for its size. */
+/** Counts one value refused for its size, at the cell formula being evaluated. */
 export const noteLayoutRefusal = (): void => {
-  made.count += 1;
+  const depth = cellFormulaDepth();
+  madeAtDepth[depth] = (madeAtDepth[depth] ?? 0) + 1;
 };
 
-/** What `read` answers, and whether a value was refused for its size while it ran. */
-export function readNotingLayoutRefusals<T>(read: () => T): { value: T; refusalMet: boolean } {
-  const before = made.count;
-  const value = read();
-  return { value, refusalMet: made.count > before };
-}
-
-/** How many refusals have been made, to restore once a cell's own formula is calculated: a cell is calculated when another
- *  formula first reads it, and its refusals are its own answer, not the reader's. */
-export const layoutRefusalsMade = (): number => made.count;
-
-/** Forgets the refusals made since `count`, as `layoutRefusalsMade` read it. */
-export const forgetLayoutRefusalsSince = (count: number): void => {
-  made.count = count;
-};
+/** How many refusals the cell formula being evaluated has made, its reads of other cells' formulas apart. */
+export const layoutRefusalsHere = (): number => madeAtDepth[cellFormulaDepth()] ?? 0;

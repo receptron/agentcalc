@@ -268,6 +268,12 @@ describe("a LAMBDA helper's array argument whose value is refused for its size (
       ["=REDUCE(0,SQRT(-1),LAMBDA(a,x,7))", 7],
       ["=ROWS(MAP(OFFSET(S!A1,0*RAND(),0,3,2),LAMBDA(x,7)))", 3],
       ["=REDUCE(0,OFFSET(S!A1,0*RAND(),0,3,2),LAMBDA(a,x,a+1))", 6],
+      // A refusal the argument catches is gone: its fallback is handed on, one value, an error or a table.
+      ["=MAP(IFERROR(ROUND(1,@),9),LAMBDA(x,x))", 9],
+      ["=MAP(IFERROR(ROUND(1,@),1/0),LAMBDA(x,ERROR.TYPE(x)))", 2],
+      ["=ROWS(MAP(IFERROR(ROUND(1,@),{1;2;3}),LAMBDA(x,x)))", 3],
+      // A function answering #NUM! for the size of its own answer answers an error value, as OLS(@) does.
+      ["=MAP(CORRMATRIX(@),LAMBDA(x,7))", 7],
     ];
     assert.deepEqual(
       cases.map(([formula]) => onEmpty(formula)),
@@ -288,6 +294,7 @@ describe("a LAMBDA helper's array argument whose value is refused for its size (
   it("calls the LAMBDA as before the refusal, so its draws and a loop through the cell stay", () => {
     assert.deepEqual(builtIn(`=MAP(${DRAWN_HUGE},LAMBDA(x,RAND()))`), { answer: NUM, draws: 2 });
     assert.deepEqual(builtIn(`=REDUCE(0,${DRAWN_HUGE},LAMBDA(a,x,RAND()))`), { answer: NUM, draws: 2 });
+    assert.deepEqual(builtIn(`=SCAN(0,${DRAWN_HUGE},LAMBDA(a,x,RAND()))`), { answer: NUM, draws: 2 });
     // The loop is met before the answer; the draws are main's, the argument read again on the way to the loop.
     assert.deepEqual(builtIn(`=BYROW(${DRAWN_HUGE},LAMBDA(r,~))`), { answer: "#REF!", draws: 3 });
   });

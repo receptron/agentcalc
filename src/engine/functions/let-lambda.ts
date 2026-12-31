@@ -50,7 +50,7 @@ import type { CellArray, CellValue, FormulaValue } from "../types";
 import { alignedIndex, arrayOperands, combinedShape } from "../arrayExpression";
 import { refusedOversizedTable } from "../hugeTableAnswer";
 import { LAYOUT_REFUSAL } from "../layoutRefusal";
-import { readNotingLayoutRefusals } from "../layoutRefusalsMet";
+import { layoutRefusalsHere } from "../layoutRefusalsMet";
 import { soleErrorOf } from "./soleError";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
@@ -392,9 +392,10 @@ const elementsReadAsWritten = (arg: string): boolean => !isSoleReference(arg) &&
 function elementSource(arg: string, context: FunctionContext, holdings: Holdings): ElementSource {
   const range = isSoleRangeReference(arg) ? rangeSource(arg) : null;
   if (range) return range;
-  const read = readNotingLayoutRefusals(() => normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context)));
-  const table = isCellArray(read.value) ? read.value : [[read.value]];
-  const refused = read.refusalMet && soleErrorOf(table)?.code === LAYOUT_REFUSAL.code;
+  const refusalsBefore = layoutRefusalsHere();
+  const value = normalizedValue(shapedValueOf(emptyValueText(arg) ?? arg, context));
+  const table = isCellArray(value) ? value : [[value]];
+  const refused = layoutRefusalsHere() > refusalsBefore && soleErrorOf(table)?.code === LAYOUT_REFUSAL.code;
   return tableSource(table, holdings, elementsReadAsWritten(arg), refused);
 }
 

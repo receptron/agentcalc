@@ -22,21 +22,28 @@ argument that calculates over such a reference (`S!A1:XFD262144+1`, `ABS(S!A1:XF
 Once the cap's `#NUM!` is a value, it looks the same as a `#NUM!` the argument calculates, and `MAP(SQRT(-1),LAMBDA(x,7))`
 must still answer `7`. So the refusal is noted where it is made:
 
-- `layoutRefusalsMet.ts` counts each refusal of a value for its size. There are two places that make one: a range read
-  past the cap (`rangeReading.ts`, `refuseAfterStoredCells`) and a table built past it (`hugeTableAnswer.ts`,
-  `tableRefusal`).
+- `layoutRefusalsMet.ts` counts each refusal the engine's layout makes for a value's size: a range read past the cap
+  (`rangeReading.ts`, `refuseAfterStoredCells`) and a table built past it (`hugeTableAnswer.ts`, `tableRefusal`).
 - A helper's array argument read as a value is the refusal when its read met one and its value is one `#NUM!`.
-- A cell's formula that another formula calculates on first read keeps its own refusals (`forgetLayoutRefusalsSince` in
-  `calculator.ts`). A drawn one-cell `OFFSET` onto a cell whose own formula was refused still hands that cell's `#NUM!`
-  to the LAMBDA.
+- Each refusal is counted at the depth of cell formulas under evaluation (`drawingOffsetBase.ts`). A cell's formula that
+  another formula calculates on first read is one level deeper, so its refusals stay its own: a drawn one-cell `OFFSET`
+  onto a cell whose own formula was refused still hands that cell's `#NUM!` to the LAMBDA. Nothing is added to a cell's
+  calculation, so a chain of cells holds as many cells as before.
 - The helper still calls its LAMBDA exactly as before. Then it answers the cap's `#NUM!` in place of what the LAMBDA
-  answered. Draws and reads stay as they were on main. A loop through the cell is still found.
+  answered. The helper's own draws and reads stay as they were on main, and a loop through the cell is still found.
+  What reads the helper's answer may then take another path, such as an `IFERROR` fallback.
 
 ## Left out
 
 - `MAP` and `SCAN` over a computed argument answer `#NUM!`, where the direct form answers `#SPILL!` because there is no
   room to spill. The computed argument's shape is unknown once its value is refused, so the spill-room check cannot be
   asked. Both answers are refusals.
+- A function that answers `#NUM!` for the size of its own answer (`CORRMATRIX`, `COVMATRIX`, `DISTANCE.MATRIX`, the
+  table profiles, clustering) answers an error value, as `OLS` over such a reference does. That value is handed to the
+  LAMBDA as before.
+- A refusal the argument meets and then turns into a `#NUM!` of its own still counts as the argument's refusal:
+  `MAP(IFERROR(ROUND(1,S!A1:XFD262144),SQRT(-1)),LAMBDA(x,7))` answers `#NUM!`, not 7. A fallback that is not one `#NUM!`
+  is handed on as before.
 - The direct form calls the LAMBDA once at the source's first line, and `REDUCE`/`SCAN` call nothing. The computed form
   keeps main's single call on the one error element, so its draw count does not change.
 
