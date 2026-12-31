@@ -3,21 +3,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { valueBelow } from "./formulaAnswers.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { drawnBelowGap } from "./shownAnswers.ts";
 
-// A1 = 1, A2 blank, A3 = 3: the formula is written in A4.
-const ROWS: StoredCellValue[][] = [[1], [""], [3]];
 const SCRIPT = [0.4, 0.7, 0.2, 0.9];
 
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
-
-const drawn = (formula: string): { answer: CellValue; draws: number } => {
-  const { answer, draws } = withScriptedDraws(SCRIPT, () => valueBelow(ROWS, formula));
-  return { answer: shown(answer), draws };
-};
+const drawn = (formula: string): { answer: CellValue; draws: number } => drawnBelowGap(formula, SCRIPT);
 
 const DRAWING = ["SORT(RAND())", "SEQUENCE(1,1,RAND())", "UNIQUE(RAND())", "TOCOL(RAND())", "SORT(RANDBETWEEN(1,9))", "SORT(RAND()*2)", "RANDARRAY(1,1)"];
 const STEADY = ["SORT(ABS(-2))", "SEQUENCE(ABS(1))", "TRANSPOSE(SUM(1,2))", "SORT(NA())", "SEQUENCE(1,1,1/0)", "SORT(CHOOSE(1,0.5))", "SORT(IF(TRUE,2))"];

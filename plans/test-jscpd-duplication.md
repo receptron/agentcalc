@@ -21,6 +21,9 @@ shared helper module under `tests/engine/` and route the suites through it, with
 1. Call and draw counting and the lookup sheet: `countedCalls.ts` (`withCountedCalls`), `scriptedAnswers.ts`
    (`measured`, `assertMeasuredAsOracle`), `lookupRows.ts` (`answersBelowOnS`, `LOOKUP_ROWS`,
    `answersOnLookupRows`).
+2. Draws below a column and shown answers: `columnBelow.ts` (`rowsBelowColumn`, `ONE_TO_FOUR`, `filledCells`),
+   `withScriptedFunction` in `scriptedDraws.ts`, `shownAnswers.ts` (`shown`, `GAP_ROWS`, `drawnBelowGap`) and
+   `measuredBesideOwnStream` in `scriptedAnswers.ts`.
 
 ## Verification
 

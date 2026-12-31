@@ -4,13 +4,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { shown } from "./shownAnswers.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 
 // A1:A4 = 1 to 4, B1:B2 = 1 and 2; the formula is written in A5.
 const ROWS: StoredCellValue[][] = [[1, 1], [2, 2], [3], [4]];
-
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
 /** The formula's answer with its positions written as `B1:B2`, and with them written as `array`. */
 const bothWays = (formula: string, array: string): [CellValue, CellValue] => [

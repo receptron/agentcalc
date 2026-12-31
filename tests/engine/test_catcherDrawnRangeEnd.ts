@@ -5,16 +5,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { shown } from "./shownAnswers.ts";
 import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { withCountedCalls } from "./countedCalls.ts";
 
 // A1 = 1, A2:A3 blank: the issue's sheet. The formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [""], [""]];
-
-/** The answer's error code, or the answer itself. */
-const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
 /** How many times RANDBETWEEN's handler runs during `run`, and what `run` answers. */
 function drawsDuring<T>(run: () => T): { draws: number; answer: T } {

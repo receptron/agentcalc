@@ -3,8 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
+import { measuredBesideOwnStream } from "./scriptedAnswers.ts";
 import { decisionReader } from "../../src/engine/decisionReader.ts";
 import { decisionSpans } from "../../src/engine/heldDecisions.ts";
 import "../../src/engine/index.ts";
@@ -13,10 +12,7 @@ import "../../src/engine/index.ts";
 const SCRIPT = [0.3, 0.8, 0.6, 0.1];
 
 /** What `formula` (no `=`) answers from the engine's own stream, what it answers with RAND scripted, and the draws. */
-const measured = (formula: string): [unknown, unknown, number] => {
-  const scripted = withScriptedDraws(SCRIPT, () => answer(`=${formula}`));
-  return [answer(`=${formula}`), scripted.answer, scripted.draws];
-};
+const measured = (formula: string): [unknown, unknown, number] => measuredBesideOwnStream(formula, SCRIPT);
 
 const READER = decisionReader(["S", "Sheet2"]);
 const heldTexts = (formula: string): string[] => decisionSpans(formula, READER).map(({ start, end }) => formula.slice(start, end));
