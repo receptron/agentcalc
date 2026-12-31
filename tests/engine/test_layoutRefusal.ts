@@ -297,6 +297,7 @@ describe("a LAMBDA helper's array argument whose value is refused for its size (
     assert.deepEqual(builtIn(`=MAP(${DRAWN_HUGE},LAMBDA(x,RAND()))`), { answer: NUM, draws: 2 });
     assert.deepEqual(builtIn(`=REDUCE(0,${DRAWN_HUGE},LAMBDA(a,x,RAND()))`), { answer: NUM, draws: 2 });
     assert.deepEqual(builtIn(`=SCAN(0,${DRAWN_HUGE},LAMBDA(a,x,RAND()))`), { answer: NUM, draws: 2 });
+    assert.deepEqual(builtIn(`=MAP(${DRAWN_HUGE},{1,2},LAMBDA(x,y,RAND()))`), { answer: NUM, draws: 3 });
     // The loop is met before the answer; the draws are main's, the argument read again on the way to the loop.
     assert.deepEqual(builtIn(`=BYROW(${DRAWN_HUGE},LAMBDA(r,~))`), { answer: "#REF!", draws: 3 });
   });
