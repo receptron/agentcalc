@@ -30,7 +30,8 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
   no draw, sampler or clock name; no name other than a plain one), calls nothing back (LAMBDA and the helpers that
   call a function back) and calls no INDIRECT, whose text writes a line the bounding never sees. Narrowed after a third
   round of findings against this rule: the bounded formula also holds no string literal (read by Excel's rules here
-  and the evaluator's later) and no space (an intersection may cut the passed line), and leaves no whole line as
+  and the evaluator's later), no character past ASCII (a name such as `ſUM` upper-cases to a built-in the evaluator
+  does not call) and no space (an intersection may cut the passed line), and leaves no whole line as
   written (one the bounding did not read, such as `3:3%`), and is no longer than Excel holds a formula, which bounds
   the plain-name scan's work. Decided once per cell
   formula.

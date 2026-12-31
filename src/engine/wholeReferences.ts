@@ -177,8 +177,9 @@ function passedIn(code: string, lines: PassedLines): PassedAt | null {
 }
 
 const wholeReferencesIn = (code: string, lines: PassedLines): WholeReference[] => {
-  const passedAt = passedIn(code, lines);
-  return [...code.matchAll(WHOLE_REFERENCE)].map((match) => referenceOf(match, code, passedAt));
+  const matches = [...code.matchAll(WHOLE_REFERENCE)];
+  const passedAt = matches.length === 0 ? null : passedIn(code, lines);
+  return matches.map((match) => referenceOf(match, code, passedAt));
 };
 
 /** `references` with each passed one read from the grid's size, when any is, every other is read from it too, and

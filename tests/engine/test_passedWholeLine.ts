@@ -109,8 +109,8 @@ describe(`a whole line passed beside a range operator (seed ${baseSeed})`, () =>
 
   it("answers as Excel where the engine drops a space or brackets beside the range operator, and through IFNA", () => {
     assert.deepEqual(
-      answers(["=ROWS((LET(x,B:B,x)):B3)", "=ROWS(LET(x,B:B,x) :B3)", "=ROWS(IFNA(A2,C:C):B3)", "=COLUMNS(B3:IFNA(A2,1:1))", "=ROWS(LET(𠮷,B:B,𠮷):B3)"]),
-      [1048576, 1048576, 1048576, 16384, 1048576],
+      answers(["=ROWS((LET(x,B:B,x)):B3)", "=ROWS(LET(x,B:B,x) :B3)", "=ROWS(IFNA(A2,C:C):B3)", "=COLUMNS(B3:IFNA(A2,1:1))"]),
+      [1048576, 1048576, 1048576, 16384],
     );
   });
 
@@ -164,9 +164,11 @@ describe("a whole line passed where the formula is not permitted", () => {
       '=COLUMNS(LET(x,1:1,x):B1)+0*LEN("\\")',
       "=COLUMNS(LET(x,1:1,x):B1)+0*IF(FALSE,3:3%,0)",
       "=COLUMNS(LET(x,1:1,x):B1)+0*IF(FALSE,INDIRECT(B1),0)",
+      "=COLUMNS(LET(x,1:1,x):B1)+IFERROR(\u017FUM(B1),0)",
+      "=COLUMNS(LET(\u{20BB7},1:1,\u{20BB7}):B1)",
       `=COLUMNS(LET(x,1:1,x):B1)${"+0".repeat(EXCEL_FORMULA_LENGTH)}`,
     ];
-    assert.deepEqual(answers(formulas), [3, 3, 3, 3, 3, 3]);
+    assert.deepEqual(answers(formulas), [3, 3, 3, 3, 3, 3, 3, 3]);
   });
 
   it("keeps an explicit range past the layout cap refused for its size", () => {
@@ -193,12 +195,15 @@ describe("gridLinesBounded", () => {
     assert.equal(gridLinesBounded("LET(x,B1:C1048576,y,x,y)", "b1:c1048576", bound), "LET(x,<B:C>,y,x,y)");
     assert.equal(gridLinesBounded("Data!A2:XFD3+'My S'!A1:XFD1", "Data!A2:XFD3", bound), "<Data!2:3>+'My S'!A1:XFD1");
     assert.equal(gridLinesBounded("'My S'!A1:XFD1", "'my s'!a1:xfd1", bound), "<'My S'!1:1>");
+    assert.equal(gridLinesBounded("B1:B1048576+A2:XFD2*B1:B1048576", "B1:B1048576", bound), "<B:B>+A2:XFD2*<B:B>");
   });
 
   it("leaves a range short of the grid, one glued to another operand, and one past the layout cap as written", () => {
     assert.equal(gridLinesBounded("B1:B1048575+A1:XFE1", "B1:B1048575", bound), "B1:B1048575+A1:XFE1");
+    assert.equal(gridLinesBounded("B1:B1048575+A1:XFE1", "A1:XFE1", bound), "B1:B1048575+A1:XFE1");
     assert.equal(gridLinesBounded("B1:B1048576:C3", "B1:B1048576", bound), "B1:B1048576:C3");
     assert.equal(gridLinesBounded("B1:EZ1048576+A1:XFD9000", "B1:EZ1048576", bound), "B1:EZ1048576+A1:XFD9000");
+    assert.equal(gridLinesBounded("B1:EZ1048576+A1:XFD9000", "A1:XFD9000", bound), "B1:EZ1048576+A1:XFD9000");
   });
 
   it("leaves a line the bounding leaves as written, as a missing sheet's is", () => {
