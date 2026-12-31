@@ -2,9 +2,10 @@
  * Where a call ending a range stands so that the range is always read, and read as a range, by the choosing calls
  * around it: the range, its other end one A1-style cell and `:` touching both, is the whole first argument of an IF,
  * IFS, CHOOSE, SWITCH, IFERROR or IFNA, its name touching its bracket; that call is the whole formula or, the same way,
- * the whole first argument of another. A first argument is evaluated whatever the call decides, so replacing the call
- * by the cell it passes decides no branch that might not be taken. Anything else (spaces, brackets, an operation, a
- * sheet name, a later argument, a reader around it) is refused, some safe forms with it.
+ * the whole first argument of another. A first argument is evaluated whatever the call decides, once the call is read
+ * at all, so replacing the call by the cell it passes decides no branch that might not be taken; a call refused for its
+ * argument count reads nothing, which the caller checks. Anything else (spaces, brackets, an operation, a sheet name, a
+ * later argument, a reader around it) is refused, some safe forms with it.
  * Pure: reads literal-blanked formula text.
  */
 

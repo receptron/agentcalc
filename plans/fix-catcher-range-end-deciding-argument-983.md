@@ -15,25 +15,35 @@ that value and A2 answered #VALUE!.
 A cell-level permit, decided once on the cell's formula as written (`decidingRangeEnd.ts`): the range, its other
 end one A1-style cell and `:` touching both, is the whole first argument of an IF, IFS, CHOOSE, SWITCH, IFERROR or
 IFNA whose name touches its bracket, and that call is the whole formula or, the same way, the whole first argument of
-another. A first argument is evaluated whatever the call decides, so replacing the catcher there decides nothing a
+another. A first argument is evaluated whatever the call decides, once the call is read at all, so replacing the catcher there decides nothing a
 branch not taken would. Spaces, grouping brackets, an operation, a sheet name, a later argument or a reader around it
 are refused.
 
-Inside the permit, and only for IFERROR and IFNA, the catcher is replaced as one at the top level of the formula is:
-the rest of the formula, with the catcher written as one cell, must pass the existing error-passing permit
+Inside the permit, and only for IFERROR and IFNA, the catcher is replaced as one at the top level of the formula is,
+where the evaluator's text is the cell's own formula as written (a text already rewritten, spaces closed or a slice
+written in, is refused), no call around the catcher is refused for its argument count (such a call reads nothing),
+the rest of the formula, with the catcher written as one cell, passes the existing error-passing permit
 (`errorPassingPermit.ts`: no whole row or column, no other range operator beside a call, no draw, no callback, only
-plain names), and the formula must be unchanged so far. The catcher's first argument may then be read ahead, since it
-is the first thing the formula evaluates. Anything outside reads as on main.
+plain names), and the whole formula, the catcher included, writes only plain names and calls nothing back
+(`passesDecidingErrorsAround`). The catcher's first argument, a drawing pick included, may then be read ahead, since
+it is the first thing the formula evaluates. Anything outside reads as on main.
 
 ## Left out
 
 - A calculated first argument whose fallback holds an error still answers the error, as at the top level (#991):
   `=IFNA(IFERROR(1/0,A1):A2,5)` with A1 `=NA()` answers 5, not 5, 2. So this is part of #983.
 - An inner IF, CHOOSE or another choosing call that is no catcher, in the same place, still answers #VALUE!.
+- `$` or a quoted sheet anywhere in the formula, and a reference call held back elsewhere in it (OFFSET, INDIRECT or
+  INDEX in another argument), which keeps a calculated first unread: both read as on main.
+- The spill-candidate scan does not know a catcher range end, so a cell reading such a spill reads 0 and a loop
+  through it is not reported, as for a catcher range end at the top level on main (#1021).
+- Referenced cells are calculated in the order the catcher reads them, as at the top level: a drawing cell the
+  catcher reads is calculated before the range's other end.
 
 ## Verification
 
 - A generated comparison of the old and new engine over outer choices, catchers, first arguments, fallbacks, range
   sides and sheet values: every changed answer equals the range written out, and every form outside the permit
   answers as on main.
-- Unit tests of the permit in both directions, and engine tests of the reported formulas.
+- Unit tests of the permit in both directions, and engine tests of the reported formulas, single draws, refused
+  argument counts (no draw) and the refused shapes as on main.

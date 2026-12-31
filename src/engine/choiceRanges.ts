@@ -3,8 +3,9 @@
  * `A1:IFERROR(B2,1)` in the forms passedReference.ts permits) answers a reference there, as in Excel: the call is
  * replaced by the cell it passes before the formula is read, as an INDEX call there is. One inside a choosing,
  * LET or LAMBDA call is left as written, so a branch never taken is never decided; that piece is read this way
- * when it is evaluated on its own. A catcher whose range is a first argument always read (decidingRangeEnd.ts) is
- * the exception, so the choosing call around it reads the range. Calls are replaced last first, after any drawing catcher that may be read ahead
+ * when it is evaluated on its own. A catcher whose range is a first argument always read (decidingRangeEnd.ts), in a
+ * cell formula as written that passes `passesDecidingErrorsAround`, is the exception, so the choosing call around it
+ * reads the range. Calls are replaced last first, after any drawing catcher that may be read ahead
  * before the drawn choices written after it (`readsBeforeLaterChoices`), so its draw keeps its written turn.
  */
 
@@ -37,7 +38,7 @@ import { takesArgumentCount as takesCount } from "./functionArity";
 import type { Evaluate } from "./unionCalls";
 import { endErrorCode, passedThrough, type PassingReader, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
-import { passesErrorsAround } from "./errorPassingPermit";
+import { passesDecidingErrorsAround, passesErrorsAround } from "./errorPassingPermit";
 import { boundReferenceOf, calledReferenceOf, passingReader } from "./answeredReferences";
 import { reachesOwnCell } from "./ownCellReach";
 import { namesMissingSheet } from "./rangeArguments";
@@ -233,7 +234,7 @@ function readAhead(text: string, blanked: string, at: CallAt, close: number, dec
     at.beforeLater === true ? readsBeforeLaterChoices(text, blanked, start, close) : readsCallAhead(text, blanked, start, close, inChain, deciding);
   const anew = permitted && !/\s\($/.test(opening);
   const value = anew && !standsUnread(blanked, start);
-  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, picks: value && decidesPickAhead(at) };
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew, value, picks: value && (deciding || decidesPickAhead(at)) };
 }
 
 /** Whether the call at `at` may have a drawing pick decided ahead: in the cell's own formula as written it ends a
@@ -278,13 +279,17 @@ function rewrittenAt(text: string, at: CallAt, isBracketed: () => boolean, conte
 const heldAt = (formula: string, start: number, end: number): string => `${formula.slice(0, start)}${PLACE_HELD}${formula.slice(end)}`.replace(/^=/, "");
 
 /** For a catcher ending at `end` whose range is always read by the choosing calls around it (decidingRangeEnd.ts), in
- *  the cell's own formula as written and unchanged so far: that formula with the catcher written as one cell, where the
- *  whole of it permits passing a reference holding an error (errorPassingPermit.ts); else null, and the catcher, inside
- *  a choosing call, is left as on main. */
+ *  the cell's own formula as written, unchanged so far and in no call refused for its argument count: that formula with
+ *  the catcher written as one cell, where `passesDecidingErrorsAround` holds (errorPassingPermit.ts); else null, and the
+ *  catcher, inside a choosing call, is left as on main. */
 function decidingAround(text: string, at: CallAt, end: number, cellFormula: string | null, context: EvaluatorContext): string | null {
-  if (cellFormula !== text || !CATCHER_OPENING.test(at.opening) || !endsInDecidingArgument(cellFormula, at.start, end)) return null;
-  const around = heldAt(cellFormula, at.start, end);
-  return passesErrorsAround(around, ownFormula(context)) ? around : null;
+  // The evaluator's text may already be rewritten (spaces closed, a slice written in), so the cell's own text decides.
+  const written = ownFormula(context);
+  if (cellFormula !== text || written.replace(/^=/, "") !== text.replace(/^=/, "") || !CATCHER_OPENING.test(at.opening)) return null;
+  // A choosing call refused for its argument count reads no argument, so nothing in it may be read ahead.
+  if (!endsInDecidingArgument(text, at.start, end) || standsUnread(blankedLiterals(text), at.start)) return null;
+  const around = heldAt(text, at.start, end);
+  return passesDecidingErrorsAround(around, written) ? around : null;
 }
 
 /** `text` with the choosing call at `at` replaced by its cell, and in a permitted chain each next catcher read ahead in

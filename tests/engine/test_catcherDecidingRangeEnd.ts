@@ -69,8 +69,10 @@ describe("a catcher range end as an outer choice's deciding argument", () => {
     assert.deepEqual(spilled("=SUM(IFERROR(1/0,A1):A2)", NA_FIRST), [["#N/A"]]);
   });
 
-  it("draws a drawing first once", () => {
+  it("draws a drawing first once, a drawing pick included", () => {
     assert.deepEqual(drawsWhile("=IFNA(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5)"), { draws: 1, answer: [[1], [2]] });
+    assert.deepEqual(drawsWhile("=IFNA(IFERROR(IF(RANDBETWEEN(1,1),A1,A3),A3):A2,5)"), { draws: 1, answer: [[1], [2]] });
+    assert.deepEqual(drawsWhile("=IFNA(IFERROR(CHOOSE(RANDBETWEEN(1,1),A1,A3),A3):A2,5)"), { draws: 1, answer: [[1], [2]] });
     assert.deepEqual(drawsWhile('=IF(A1:IFERROR(RANDBETWEEN(1,1)/0,A3),"y","n")'), { draws: 1, answer: [["y"], ["y"], ["y"]] });
   });
 });
@@ -126,6 +128,31 @@ describe("a catcher range end the permit refuses reads as on main", () => {
       ["=IFNA(IFERROR(1/0,A1):A2,RANDBETWEEN(5,5))", [["#VALUE!"]]],
       ["=IFNA(IFERROR(1/0,A1):A2,IF(TRUE,A1):A3)", [["#VALUE!"]]],
     ].forEach(([formula, answer]) => assert.deepEqual(spilled(String(formula)), answer, String(formula)));
+  });
+
+  it("draws nothing inside a choosing call refused for its argument count", () => {
+    [
+      "=IFNA(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)",
+      "=IF(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)",
+      "=IFERROR(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5,6)",
+      "=IFNA(IF(IFERROR(RANDBETWEEN(1,1)/0,A1):A2),5)",
+    ].forEach((formula) => assert.deepEqual(drawsWhile(formula), { draws: 0, answer: [["#ERROR!"]] }, formula));
+  });
+
+  it("keeps an absolute reference in the catcher, and a formula the evaluator rewrites before reading it", () => {
+    [
+      "=IFNA(IFERROR(1/0,$A$1):A2,5)",
+      "=IFNA(IFERROR($A$1,A3):A2,5)",
+      "=IFNA(IFERROR(1/0,A1): A2,5)",
+      "=IFNA(IFERROR(1/0,A1):(A2),5)",
+      "=IFNA(IFERROR(1/0,A1):TAKE(A2:A3,1),5)",
+    ].forEach((formula) => assert.deepEqual(spilled(formula), [["#VALUE!"]], formula));
+  });
+
+  it("keeps a calculated first unread where a reference call elsewhere is held back", () => {
+    ["=IFNA(IFERROR(1/0,A1):A2,OFFSET(A1,0,0))", '=IFNA(IFERROR(1/0,A1):A2,INDIRECT("A1"))'].forEach((formula) =>
+      assert.deepEqual(spilled(formula), [["#VALUE!"]], formula),
+    );
   });
 
   it("keeps a choosing call other than a catcher in the same place", () => {
