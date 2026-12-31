@@ -12,6 +12,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { rationalBody } from "./generatedRatios.ts";
+import { finiteAcross, moderateGrid } from "./integrandGrid.ts";
 import {
   baseSeed,
   closeTo,
@@ -550,16 +551,28 @@ function randomTree(random: Random, depth: number): string {
   return operator === "^" ? `(${below()})^${pick(random, [2, 3, -1, 0.5])}` : `(${below()} ${operator} ${below()})`;
 }
 
-const GRID = 40;
-// Past this the quadrature of a near-singular f is no check on F.
-const LARGEST_SAMPLE = 1e6;
+// INTEG_SEED=876244 drew TAN(−x)³ on [2.38, 0.64]: the integral diverges at π/2 (mpmath), and F(b) − F(a) is its
+// principal value, which no quadrature is a check on.
+describe("the any-body check skips a pole its grid steps over (#1023)", () => {
+  const body = "(TAN((x * -1)))^3";
 
-/** f finite and moderate on a grid over [a, b], so INTEGRATE's value is a fair check. */
-function finiteAcross(body: string, a: number, b: number): boolean {
-  return Array.from({ length: GRID + 1 }, (_, k) => valueAt(body, a + ((b - a) * k) / GRID)).every(
-    (value) => typeof value === "number" && Math.abs(value) < LARGEST_SAMPLE,
-  );
-}
+  it("skips TAN(−x)³ on [2.38, 0.64], though f is moderate at every grid point, and keeps F' = f", () => {
+    assert.notEqual(moderateGrid(body, 2.38, 0.64), undefined);
+    assert.equal(finiteAcross(body, 2.38, 0.64), false);
+    const text = integralOf(body);
+    assert.ok(typeof text === "string" && derivativeMatches(body, text, 2.38), `F' of ${String(text)}`);
+  });
+
+  it("skips a simple pole the first finer grids also step over", () => {
+    assert.equal(finiteAcross("TAN(x)", 2.38, 0.64), false);
+  });
+
+  it("still checks an interval clear of the pole", () => {
+    assert.equal(finiteAcross(body, 0.64, 1.5), true);
+    const text = integralOf(body);
+    assert.ok(typeof text === "string" && integralMatches(body, text, 0.64, 1.5), String(text));
+  });
+});
 
 describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("TAN, COT, SEC and CSC of a linear u: always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {

@@ -1,0 +1,30 @@
+# test: the generated INTEG.TEXT 'any body' check skips a pole its grid steps over (#1023)
+
+## Symptom
+
+`INTEG_SEED=876244` fails "any body": for `(TAN((x * -1)))^3` on [2.38, 0.64], F(b) − F(a) of INTEG.TEXT's
+`-(1/2*TAN(x*-1)^2) - LN(ABS(COS(x*-1)))` differs from INTEGRATE's value.
+
+## Evidence (engine or test?)
+
+- [0.64, 2.38] holds the pole of TAN(−x) at π/2, where TAN(−x)³ behaves as 1/(x − π/2)³.
+- mpmath: the integral from 0.64 up to π/2 − ε grows as 1/(2ε²), so the improper integral does not exist. The
+  symmetric limit (principal value) exists and equals the text's F(b) − F(a) to every digit printed. Script:
+  integrate each side to π ± ε with `mpmath.quad` at 40 digits, for several ε, symmetric and not.
+- F' = f holds at the sampled point, so the text is a right antiderivative. The engine is unchanged.
+
+So the check's verdict is the defect: `finiteAcross` samples f on a 41-point grid only, and the grid stepped over the
+pole with every sample below `LARGEST_SAMPLE`, so INTEGRATE was compared across a divergent integral.
+
+## What the check now asserts
+
+f is moderate on the grid over [a, b], and again on finer grids around each peak of |f|: a pole between two grid points
+shows as a peak, so the two cells beside it are sampled again, each time around the largest |f| of the last grid,
+`REFINEMENTS` times. A simple pole of moderate weight passes `LARGEST_SAMPLE` within them; a bounded peak stays
+moderate and the interval is still checked.
+
+## Tests
+
+- The seed's body and interval pinned: f moderate at every grid point, the interval skipped, F' = f.
+- TAN(x) on the same interval: a simple pole that the first finer grids also step over is skipped.
+- TAN(−x)³ on [0.64, 1.5], clear of the pole, is still checked against INTEGRATE.
