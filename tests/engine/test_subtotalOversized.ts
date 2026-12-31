@@ -115,6 +115,14 @@ describe("SUBTOTAL and AGGREGATE over the rows past the sheet and a sheet that d
     assert.ok(Date.now() - started < QUICK_MS, `took ${Date.now() - started} ms`);
   });
 
+  it("answer a row past the integers a double holds as main does, the row a bound name too", () => {
+    const calculated = ["=IF(TRUE,SUBTOTAL(9,A9007199254740992),LET(A9007199254740992,1,1))", "=LET(A9007199254740992,1,2)+AGGREGATE(9,4,A9007199254740992)"];
+    assert.deepEqual(
+      calculated.map((formula) => answerOn([], formula)),
+      [0, 2],
+    );
+  });
+
   it("answer at once where a hidden span's bounds are fractional, as the whole rows between them", () => {
     const fractional = (spans: Partial<SheetData>): SheetData[] => [{ name: "S", data: [[1], [2]], ...spans }];
     const wholeRows = { hiddenRows: [{ first: 3, last: 4 }] };

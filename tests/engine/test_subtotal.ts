@@ -233,6 +233,18 @@ describe("rangesWithout told the rows wholly past the sheet (#936)", () => {
     assert.deepEqual(rangesWithout("S!A1:XFD1048576", skipped, empty), ["S!A1:XFD1048576"]);
     assert.deepEqual(checked, ["S!A1"]);
   });
+
+  it("checks a row past the integers a double holds once, its rows told or not, as a row plus one is the row itself", () => {
+    const empty: PastSheet = { blankAt: () => true, pastRow: () => 0, apart: null, hidingRunEnd: () => Infinity };
+    [null, empty].forEach((told) => {
+      const checked: string[] = [];
+      assert.deepEqual(
+        rangesWithout("A9007199254740992", (ref) => checked.push(ref) > 0, told),
+        [],
+      );
+      assert.deepEqual(checked, ["A9007199254740992", "A9007199254740992"]);
+    });
+  });
 });
 
 describe("namesCell", () => {

@@ -143,34 +143,37 @@ interface Part {
   whole: boolean;
 }
 
-/** Whether `row` and every row of the reference below it hold nothing and no table can spill into them, asked when the
- *  scan reaches the row: a check of a row above may have calculated a table that spilled. */
-function pastFrom(row: number, { startRow, startCol, endCol }: RangeBounds, pastSheet: PastSheet): boolean {
-  const within = row - startRow;
-  return within >= pastSheet.pastRow() && pastSheet.blankAt(within, 0) && pastSheet.blankAt(within, endCol - startCol);
+/** Whether the row `offset` rows into the reference and every row below it hold nothing and no table can spill into
+ *  them, asked when the scan reaches the row: a check of a row above may have calculated a table that spilled. */
+function pastFrom(offset: number, { endCol, startCol }: RangeBounds, pastSheet: PastSheet): boolean {
+  return offset >= pastSheet.pastRow() && pastSheet.blankAt(offset, 0) && pastSheet.blankAt(offset, endCol - startCol);
 }
 
-/** Rows `row` to the reference's end, past the sheet, cut where their hiding changes, the row of the cell being
- *  calculated on its own: a check of a place there answers by its row's hiding alone, as the first of a run does. */
-function restParts(row: number, bounds: RangeBounds, pastSheet: PastSheet): Part[] {
-  const { sheetPrefix, startCol, endCol, endRow } = bounds;
-  const apart = pastSheet.apart !== null && pastSheet.apart.col >= startCol && pastSheet.apart.col <= endCol ? pastSheet.apart.row : null;
+/** Rows `from` rows into the reference to its end, past the sheet, cut where their hiding changes, the row of the cell
+ *  being calculated on its own: a check of a place there answers by its row's hiding alone, as the first of a run does. */
+function restParts(from: number, bounds: RangeBounds, pastSheet: PastSheet): Part[] {
+  const { sheetPrefix, startRow, startCol, endCol, endRow } = bounds;
+  const apart = pastSheet.apart !== null && pastSheet.apart.col >= startCol && pastSheet.apart.col <= endCol ? pastSheet.apart.row - startRow : null;
   const parts: Part[] = [];
-  // A loop, not recursion: a sheet may hide every other row.
-  for (let first = row; first <= endRow; first = (parts.at(-1)?.last ?? endRow) + 1) {
-    // At least the row itself, so the scan moves on whatever the sheet's spans hold.
-    const runEnd = Math.max(first, Math.min(endRow, pastSheet.hidingRunEnd(cellName(sheetPrefix, startCol, first))));
-    if (first === apart) parts.push({ first, last: first, whole: false });
-    else parts.push({ first, last: apart !== null && apart > first && apart <= runEnd ? apart - 1 : runEnd, whole: true });
+  const cut = (first: number, last: number, whole: boolean): number => {
+    parts.push({ first: startRow + first, last: startRow + last, whole });
+    return last + 1;
+  };
+  // A loop, not recursion, as a sheet may hide every other row; at least the row itself, whatever the spans hold.
+  for (let offset = from; offset <= endRow - startRow;) {
+    const runEnd = Math.max(offset, Math.min(endRow, pastSheet.hidingRunEnd(cellName(sheetPrefix, startCol, startRow + offset))) - startRow);
+    offset = offset === apart ? cut(offset, offset, false) : cut(offset, apart !== null && apart > offset && apart <= runEnd ? apart - 1 : runEnd, true);
   }
   return parts;
 }
 
 /** Visits the reference's parts in reading order until `visit` answers true, and whether it did: each row on its own
- *  until the scan reaches the rows past the sheet. */
+ *  until the scan reaches the rows past the sheet. Offsets, not rows: past the integers a double holds, a row plus one
+ *  is the row itself. */
 function someParts(bounds: RangeBounds, pastSheet: PastSheet | null, visit: (part: Part) => boolean): boolean {
-  for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-    if (pastSheet !== null && pastFrom(row, bounds, pastSheet)) return restParts(row, bounds, pastSheet).some(visit);
+  for (let offset = 0; offset <= bounds.endRow - bounds.startRow; offset += 1) {
+    if (pastSheet !== null && pastFrom(offset, bounds, pastSheet)) return restParts(offset, bounds, pastSheet).some(visit);
+    const row = bounds.startRow + offset;
     if (visit({ first: row, last: row, whole: false })) return true;
   }
   return false;
@@ -186,7 +189,8 @@ export function rangesWithout(ref: string, isSkipped: (cellRef: string) => boole
   if (bounds === null) return [ref];
   const { sheetPrefix, startCol, endCol, startRow } = bounds;
   const spansOf = (part: Part): Span[] => (part.whole ? [{ first: startCol, last: endCol }] : rowSpans(part.first, startRow, startCol, endCol, pastSheet));
-  if (!someParts(bounds, pastSheet, (part) => spansOf(part).some((span) => isSkipped(cellName(sheetPrefix, span.first, part.first))))) return [ref];
+  const firstsOf = (part: Part): string[] => spansOf(part).map((span) => cellName(sheetPrefix, span.first, part.first));
+  if (!someParts(bounds, pastSheet, (part) => firstsOf(part).some(isSkipped))) return [ref];
   const kept: string[] = [];
   someParts(bounds, pastSheet, (part) => kept.push(...partRuns(sheetPrefix, part, spansOf(part), isSkipped)) < 0);
   return kept;
