@@ -84,9 +84,67 @@ function adaptive(f: (x: number) => number, start: Piece, tolerance: number, bud
  *  its value, past which halving cannot settle a piece: an integrand rounded more coarsely than
  *  QUADPACK's default would otherwise spend the budget on its noise. */
 export function integrate(f: (x: number) => number, breaks: readonly number[], relative: number, roundoff = ROUNDOFF): number {
-  const pieces = breaks.slice(1).map((high, index) => piece(f, breaks[index] ?? high, high));
-  const first = pieces.reduce((sum, { kronrod }) => sum + Math.abs(kronrod), 0);
-  const tolerance = (relative * first) / Math.max(1, pieces.length);
+  const { pieces, tolerance } = firstPieces(f, breaks, relative);
   const budget: Budget = { intervals: 0, roundoff };
   return pieces.reduce((sum, start) => sum + adaptive(f, start, tolerance, budget), 0);
+}
+
+/** Each piece's first estimate, and the tolerance each is given from them. */
+function firstPieces(f: (x: number) => number, breaks: readonly number[], relative: number): { pieces: Piece[]; tolerance: number } {
+  const pieces = breaks.slice(1).map((high, index) => piece(f, breaks[index] ?? high, high));
+  const first = pieces.reduce((sum, { kronrod }) => sum + Math.abs(kronrod), 0);
+  return { pieces, tolerance: (relative * first) / Math.max(1, pieces.length) };
+}
+
+/** A piece of `integrateWidestFirst`'s tree: its share of the tolerance, its depth, and its halves once halved. */
+interface Node extends Piece {
+  tolerance: number;
+  halvings: number;
+  halves?: readonly [Node, Node];
+}
+
+const disagreement = ({ kronrod, gauss }: Piece): number => Math.abs(kronrod - gauss);
+const isOpen = (node: Node, roundoff: number): boolean => !settled(node, node.tolerance, roundoff) && node.halvings < MAX_HALVINGS;
+
+/** The node whose rules disagree most, taken out of `nodes`. */
+function takeWidest(nodes: Node[]): Node | undefined {
+  const index = nodes.reduce((widest, node, i) => (disagreement(node) > disagreement(nodes[widest] ?? node) ? i : widest), 0);
+  return nodes.splice(index, 1)[0];
+}
+
+function halvesOf(f: (x: number) => number, node: Node): readonly [Node, Node] {
+  const middle = midpointOf(node.low, node.high);
+  const half = (from: number, to: number): Node => ({ ...piece(f, from, to), tolerance: node.tolerance / 2, halvings: node.halvings + 1 });
+  return [half(node.low, middle), half(middle, node.high)];
+}
+
+/** Halves the open node whose rules disagree most, and so on, until none is open or the budget is spent. */
+function refineWidest(f: (x: number) => number, open: Node[], charged: number, roundoff: number): void {
+  // A loop, not recursion: the budget allows far more halvings in all than MAX_HALVINGS bounds on one path.
+  let intervals = charged;
+  while (intervals < MAX_INTERVALS) {
+    const node = takeWidest(open);
+    if (node === undefined) return;
+    node.halves = halvesOf(f, node);
+    open.push(...node.halves.filter((half) => isOpen(half, roundoff)));
+    intervals += node.halves.length;
+  }
+}
+
+const sumOf = (node: Node): number => (node.halves === undefined ? node.kronrod : sumOf(node.halves[0]) + sumOf(node.halves[1]));
+
+/** `integrate`, but the piece whose rules disagree most is halved first. Depth first, an integrand whose rounding no
+ *  halving settles can spend the whole budget on the first pieces and leave the rest at their first estimate. The
+ *  tree is summed in `integrate`'s order, so where the whole tree, every first piece counted, fits in the budget the
+ *  answers agree bit for bit; past it they can differ, as the budget is charged in a different order. */
+export function integrateWidestFirst(f: (x: number) => number, breaks: readonly number[], relative: number, roundoff = ROUNDOFF): number {
+  const { pieces, tolerance } = firstPieces(f, breaks, relative);
+  const roots: Node[] = pieces.map((start) => ({ ...start, tolerance, halvings: 0 }));
+  refineWidest(
+    f,
+    roots.filter((node) => isOpen(node, roundoff)),
+    roots.length,
+    roundoff,
+  );
+  return roots.reduce((sum, node) => sum + sumOf(node), 0);
 }

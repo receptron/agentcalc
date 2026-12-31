@@ -15,7 +15,7 @@ import { betaMeanWithoutOverflow } from "./beta-mean-math";
 import { betaDensity, largeShapeLogitDensity } from "./distribution-families-math";
 import { exactLambda } from "./exactLambda";
 import { isNearBetaMean } from "./largeShapeBeta";
-import { integrate } from "./quadrature";
+import { integrate, integrateWidestFirst } from "./quadrature";
 import {
   aroundLogit,
   belowCeilingLogits,
@@ -68,11 +68,11 @@ export const cdfAt = (point: UnitPoint, { alpha, beta }: BetaShape): number => r
 /** P(X > x) for X ~ shape. */
 export const upperTailAt = (point: UnitPoint, { alpha, beta }: BetaShape): number => regularizedAt(point.logComplement, point.logX, beta, alpha);
 
-/** The density of t = logit(x), x^α (1 − x)^β / B(α, β): near the mean of two large shapes by Stirling's form, whose
- *  logarithms do not cancel as the terms here do. */
-function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: number): number {
+/** The density of t = logit(x), x^α (1 − x)^β / B(α, β): near the mean of two large shapes, or everywhere where
+ *  `stirling` is set, by Stirling's form, whose logarithms do not cancel as the terms here do. */
+function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: number, stirling: boolean): number {
   const lambda = exactLambda(alpha, beta, point.x, Math.exp(point.logComplement));
-  if (isNearBetaMean(alpha, beta, lambda)) return largeShapeLogitDensity(alpha, beta, lambda);
+  if ((stirling && Number.isFinite(lambda)) || isNearBetaMean(alpha, beta, lambda)) return largeShapeLogitDensity(alpha, beta, lambda);
   return Math.exp(alpha * point.logX + beta * point.logComplement - normaliser);
 }
 
@@ -182,9 +182,11 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   }
   const logLift = densityLogLift(a);
   const normaliser = logBeta(a.alpha, a.beta) - logLift;
+  // Beside a huge shape the plain exponent rounds at β·ln α, noise P(pB > pA)'s pieces are halved on till the budget ends.
+  const stirling = far !== null && Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE;
   const integrand = (t: number): number => {
     const point = keptSubnormal(pointAtLogit(t));
-    const density = logitDensity(point, a, normaliser);
+    const density = logitDensity(point, a, normaliser, stirling);
     return density === 0 ? 0 : density * g(point);
   };
   // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks and its logit
@@ -197,10 +199,17 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
   if (placedSpacings(a) >= PLACED_SPACINGS)
-    return integrate(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(a, far)) / Math.exp(logLift) + pastCeiling(breaks, far);
+    return integratorOf(a, stirling)(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(a, far)) / Math.exp(logLift) + pastCeiling(breaks, far);
   // A shape whose sum overflowed has no spread to integrate across, as before or now.
   return spreadOf(a) > 0 ? asBefore(a, b, g, scale) : Number.NaN;
 }
+
+// Past it, on an A as narrow as equal arms at huge β, halving the widest piece first lands further off than depth first.
+const WIDEST_FIRST_LARGEST_SHAPE = 100;
+
+// Beside a huge shape B's own tail can still round past 50ε and spend the budget: up to the bound, widest pieces first.
+const integratorOf = (a: BetaShape, stirling: boolean): typeof integrate =>
+  stirling && Math.min(a.alpha, a.beta) <= WIDEST_FIRST_LARGEST_SHAPE ? integrateWidestFirst : integrate;
 
 // P(pB > pA)'s e^E integrand rounds past QUADPACK's 50ε where A has a shape below `SMOOTH_SHAPE`, the shapes taken only over t.
 const roundoffOf = (a: BetaShape, far: number | null): number | undefined =>

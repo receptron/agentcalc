@@ -382,6 +382,66 @@
     },
     {
       "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,800,1.79e+308,3,\"prob_b_better\")",
+      "expected": [1.5203926299273907e-237]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,400,1.79e+308,6,\"prob_b_better\")",
+      "expected": [1.8257821285673322e-113]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,400,1e+300,10,\"prob_b_better\")",
+      "expected": [7.596564752294096e-109]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,700,1e+300,12,\"prob_b_better\")",
+      "expected": [1.507379435597863e-194]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,1202,1.687e+308,100,\"prob_b_better\")",
+      "expected": [1.8982022972358562e-268]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,1200,1.79e+308,102,\"prob_b_better\")",
+      "expected": [9.257378832931471e-267]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,1300,1.79e+308,110,\"prob_b_better\")",
+      "expected": [4.744345066260749e-289]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,40,10000000000.0,10000000000.0,1.79e+308,30,\"prob_b_better\")",
+      "expected": [0.9999769687851782]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,993,1e+300,48,\"prob_b_better\")",
+      "expected": [2.3469076091736365e-245]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,955,1e+300,46,\"prob_b_better\")",
+      "expected": [3.362577182876351e-236]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,0,1,1e+300,70000000.0,\"prob_b_better\")",
+      "expected": [0.49996628322349296]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,10000000000.0,10000000000.0,1.79e+308,460000000.0,\"prob_b_better\")",
+      "expected": [0.5]
+    },
+    {
+      "kind": "formula",
       "formula": "=BAYES.ABTEST(10000000000.0,10000000000.0,10000000000.0,10000000000.0,1e+30,100000000.0,\"prob_b_better\")",
       "expected": [0.5]
     },
