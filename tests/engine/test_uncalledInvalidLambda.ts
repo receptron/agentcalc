@@ -66,7 +66,8 @@ const shown = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ?
 const drawn = (formula: string): { answer: CellValue; draws: number } => withScriptedDraws(SCRIPT, () => shown(answer(formula)));
 
 // Answers and draws recorded from origin/main: the name used after its binding, perhaps through a LAMBDA bound before it
-// and written into one bound after it, so nothing can be written in its place; and such a LAMBDA a call answers, no choice.
+// and written into one bound after it, or written in where an older name answers the same text, so nothing can be written
+// in its place; and such a LAMBDA a call answers, no choice.
 const USED_AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
   ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),f))", 0, 0],
   ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),f(3)))", 0, 0],
@@ -75,6 +76,8 @@ const USED_AS_BEFORE: readonly (readonly [string, CellValue, number])[] = [
   ["=ISREF(LET(g,LAMBDA(x,f(x)),f,IF(TRUE,LAMBDA(rc,1),1),h,LAMBDA(y,g(y)),IFERROR(h(3),A11)))", false, 0],
   ["=SUM(LET(g,LAMBDA(x,ABS(x)),k,LAMBDA(x,LAMBDA(rc,1)),ABS,k(1),h,LAMBDA(y,g(y)),IF(h(3)=3,(A1,B1),RAND())))", "#CALC!", 0],
   ["=SUM(LET(g,LAMBDA(x,LAMBDA(rc,1)),f,g(1),d,RAND(),IF(FALSE,(A1,B1),d)))", 0.3, 1],
+  ["=SUM(LET(F,LAMBDA(x,y,1),f,IF(TRUE,LAMBDA(rc,1),1),f(3)))", "#CALC!", 0],
+  ["=ROW(LET(F,LAMBDA(x,y,1),f,IF(TRUE,LAMBDA(rc,1),1),g,ISERR(f(3)),IF(g,A11,A1)))", "#VALUE!", 0],
   ["=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),g,f,A11))", 1, 0],
 ];
 
@@ -96,6 +99,13 @@ describe("a choice LET binds to a LAMBDA with an invalid parameter, never used",
         .flatMap(READERS)
         .forEach((formula) => assert.deepEqual(drawn(formula), drawn(formula.replaceAll(invalid, twin)), formula)),
     );
+  });
+
+  it("reads each copy on its own: one a choice binds as its twin, one LET binds directly refused as before", () => {
+    const formula = "=COUNT(LET(f,IF(TRUE,LAMBDA(rc,1),1),A11))+IFERROR(LET(k,LAMBDA(rc,1),2),9)";
+    assert.deepEqual(drawn(formula), drawn(formula.replace("rc", "zz")), formula);
+    const expanded = "=LET(g,LAMBDA(x,LAMBDA(rc,1)),COUNT(LET(f,IF(TRUE,g(1),1),A11))+IFERROR(LET(k,g(2),2),9))";
+    assert.deepEqual(drawn(expanded), drawn(formula), expanded);
   });
 
   it("reads as before where the name is written after its binding", () => {

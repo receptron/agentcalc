@@ -7,7 +7,7 @@
 import { stripOuterParens } from "./outerParens";
 import { bracketedOperand } from "./numberOperand";
 import { parseFunctionArgs, renderOperand } from "./expressionText";
-import { hasInvalidParameter, isAcceptedLetBinding, parseLambda, substituteNames, type Binding } from "./nameBinding";
+import { hasInvalidParameter, isAcceptedLetBinding, parseLambda, substituteName, type Binding } from "./nameBinding";
 import { chooseOutcome, ifOutcome, ifsOutcome, switchOutcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
@@ -105,33 +105,29 @@ function letCalculation(args: string[], evaluate: Evaluate, inPlace?: InPlaceWri
   if (args.length < 3 || args.length % 2 === 0) return null;
   const pairs = Array.from({ length: (args.length - 1) / 2 }, (_, index) => ({ name: args[2 * index] ?? "", written: args[2 * index + 1] ?? "" }));
   if (!pairs.every(isAcceptedLetBinding)) return null;
-  const bound: BoundNames = { written: [], probed: [] };
+  const bound: BoundName[] = [];
   const allWritten = pairs.every(({ name, written }) => {
     const text = writtenAlike(written, bound);
     const binding = text === null ? null : bindingOf(name, text, evaluate, inPlace, mayAnswer);
-    if (binding === null) return false;
-    const isUnwritable = "unwritableLambda" in binding;
-    bound.probed.push(isUnwritable ? { name, lambda: PROBE_LAMBDA } : binding);
-    if (!isUnwritable) bound.written.push(binding);
-    return true;
+    if (binding !== null) bound.push(binding);
+    return binding !== null;
   });
   return allWritten ? writtenAlike(args.at(-1) ?? "", bound) : null;
 }
 
-/** The names a LET has bound so far: as written in, an unwritable LAMBDA left out; and with that LAMBDA bound as a probe. */
-interface BoundNames {
-  written: Binding[];
-  probed: Binding[];
-}
+type BoundName = Binding | UnwritableLambda;
 
 // Every LAMBDA bound to a name is written into the same places, so a text this one leaves unchanged any other leaves too.
 const PROBE_LAMBDA = { params: [], body: "0" };
 
-/** `text` with the bound names written in, or null where an unwritable LAMBDA would be written into it. */
-function writtenAlike(text: string, bound: BoundNames): string | null {
-  const written = substituteNames(text, bound.written);
-  if (bound.probed.length === bound.written.length) return written;
-  return written === substituteNames(text, bound.probed) ? written : null;
+/** `text` with the bound names written in, the latest first, or null where an unwritable LAMBDA would be written into it
+ *  at its turn, before an older name could write the same text over it. */
+function writtenAlike(text: string, bound: readonly BoundName[]): string | null {
+  return bound.toReversed().reduce<string | null>((written, binding) => {
+    if (written === null) return null;
+    if (!("unwritableLambda" in binding)) return substituteName(written, binding);
+    return substituteName(written, { name: binding.name, lambda: PROBE_LAMBDA }) === written ? written : null;
+  }, text);
 }
 
 /** The LET call `text` is, with its names written into its calculation as they read in place
