@@ -21,6 +21,10 @@ const PEAK_WIDTH = 0.003;
 // The noise's sampled share of the answer, far below the peak integrate leaves at its first estimate.
 const NOISY_AGREEMENT = 1e-10;
 
+// Integrate's budget of pieces, filled by this many units each halved once, and one settled unit after them.
+const STEPPED_UNITS = 1333;
+const HALF = 0.5;
+
 type Case = [(x: number) => number, number[]];
 const smooth = (random: Random): Case => {
   const k = 1 + random() * 20;
@@ -39,6 +43,14 @@ describe("integrateWidestFirst", () => {
         assert.ok(Object.is(integrateWidestFirst(f, breaks, RELATIVE), integrate(f, breaks, RELATIVE)), `${make.name} over ${breaks.join(", ")}`);
       }),
     );
+  });
+
+  it("answers integrate's bits for a tree that fills the budget, a settled first piece last", () => {
+    // Each stepped unit is halved once, three pieces; with the settled last unit they fill the budget exactly.
+    const breaks = Array.from({ length: STEPPED_UNITS + 2 }, (_, i) => i);
+    const f = (x: number): number => Number(x < STEPPED_UNITS && x % 1 < HALF);
+    assert.ok(Object.is(integrateWidestFirst(f, breaks, RELATIVE), integrate(f, breaks, RELATIVE)));
+    assert.equal(integrate(f, breaks, RELATIVE), STEPPED_UNITS * HALF);
   });
 
   it("refines a later peak when a first piece no halving settles spends the budget", () => {

@@ -404,6 +404,9 @@ def main():
         # B's upper tail itself rounds past QUADPACK's 50ε here and still spends the budget: the widest pieces go first.
         formula_case((1e10, 1e10, 0, 993), (1e300, 48), "prob_b_better", wide_whole_beta_a_probability),
         formula_case((1e10, 1e10, 0, 955), (1e300, 46), "prob_b_better", wide_whole_beta_a_probability),
+        # A far narrower, where halving the widest piece first would land further off than depth first.
+        formula_case((1e10, 1e10, 0, 1), (1e300, 7e7), "prob_b_better", next_beta_half_probability),
+        formula_case((1e10, 1e10, 1e10, 1e10), (1.79e308, 4.6e8), "prob_b_better", equal_arms_half),
         formula_case((1e10, 1e10, 1e10, 1e10), (1e30, 1e8), "prob_b_better", equal_arms_half),
         formula_case((1e10, 1e10, 0, 1), (1e200, 4e7), "prob_b_better", next_beta_half_probability),
     ]

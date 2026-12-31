@@ -154,13 +154,17 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
   if (placedSpacings(a) >= PLACED_SPACINGS)
-    return (
-      (far === null ? integrate : integrateWidestFirst)(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(a, far)) / Math.exp(logLift) +
-      pastCeiling(breaks, far)
-    );
+    return integratorOf(a, stirling)(integrand, breaks, RELATIVE_TOLERANCE, roundoffOf(a, far)) / Math.exp(logLift) + pastCeiling(breaks, far);
   // A shape whose sum overflowed has no spread to integrate across, as before or now.
   return spreadOf(a) > 0 ? asBefore(a, b, g, scale) : Number.NaN;
 }
+
+// Past it, on an A as narrow as equal arms at huge β, halving the widest piece first lands further off than depth first.
+const WIDEST_FIRST_LARGEST_SHAPE = 100;
+
+// Beside a huge shape B's own tail can still round past 50ε and spend the budget: up to the bound, widest pieces first.
+const integratorOf = (a: BetaShape, stirling: boolean): typeof integrate =>
+  stirling && Math.min(a.alpha, a.beta) <= WIDEST_FIRST_LARGEST_SHAPE ? integrateWidestFirst : integrate;
 
 // P(pB > pA)'s e^E integrand rounds past QUADPACK's 50ε where A has a shape below `SMOOTH_SHAPE`, the shapes taken only over t.
 const roundoffOf = (a: BetaShape, far: number | null): number | undefined =>

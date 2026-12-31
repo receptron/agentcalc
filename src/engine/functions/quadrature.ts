@@ -119,19 +119,24 @@ function halvesOf(f: (x: number) => number, node: Node): readonly [Node, Node] {
 }
 
 /** Halves the open node whose rules disagree most, and so on, until none is open or the budget is spent. */
-function refineWidest(f: (x: number) => number, open: Node[], intervals: number, roundoff: number): void {
-  const node = intervals < MAX_INTERVALS ? takeWidest(open) : undefined;
-  if (node === undefined) return;
-  node.halves = halvesOf(f, node);
-  open.push(...node.halves.filter((half) => isOpen(half, roundoff)));
-  refineWidest(f, open, intervals + node.halves.length, roundoff);
+function refineWidest(f: (x: number) => number, open: Node[], charged: number, roundoff: number): void {
+  // A loop, not recursion: the budget allows far more halvings in all than MAX_HALVINGS bounds on one path.
+  let intervals = charged;
+  while (intervals < MAX_INTERVALS) {
+    const node = takeWidest(open);
+    if (node === undefined) return;
+    node.halves = halvesOf(f, node);
+    open.push(...node.halves.filter((half) => isOpen(half, roundoff)));
+    intervals += node.halves.length;
+  }
 }
 
 const sumOf = (node: Node): number => (node.halves === undefined ? node.kronrod : sumOf(node.halves[0]) + sumOf(node.halves[1]));
 
 /** `integrate`, but the piece whose rules disagree most is halved first. Depth first, an integrand whose rounding no
  *  halving settles can spend the whole budget on the first pieces and leave the rest at their first estimate. The
- *  tree is summed in `integrate`'s order, so where the budget suffices the answers agree bit for bit. */
+ *  tree is summed in `integrate`'s order, so where the whole tree, every first piece counted, fits in the budget the
+ *  answers agree bit for bit; past it they can differ, as the budget is charged in a different order. */
 export function integrateWidestFirst(f: (x: number) => number, breaks: readonly number[], relative: number, roundoff = ROUNDOFF): number {
   const { pieces, tolerance } = firstPieces(f, breaks, relative);
   const roots: Node[] = pieces.map((start) => ({ ...start, tolerance, halvings: 0 }));

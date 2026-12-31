@@ -25,21 +25,27 @@ a looser stopping rule. The density's rounding is the fault; the budget order de
   `STIRLING_FROM`, ln Γ itself below it).
 - `distribution-families-math.ts`: `largeShapeLogitDensity` takes its remainders from `stirlingRemainder`. Its form,
   √(αβ / 2π(α+β))·e^(−f − δ) with f from λ through log1pmx, is exact for any shapes; with the remainders defined
-  below `STIRLING_FROM` it stays accurate beside one huge shape however small the other. Its existing callers (both
+  below `STIRLING_FROM` it stays accurate beside one huge shape however small the other. Where λ rounds to −α or β
+  it reads 0, in a tail far below anything the integral keeps. Its existing callers (both
   shapes past TOMS 708's least) get the same bits.
 - `beta-quadrature-large-count-math.ts`: for P(pB > pA), where A's smaller shape is at least `SMOOTH_SHAPE`, the logit
   branch takes A's density by that form at every point, not only near the mean of two large shapes.
 - `quadrature.ts`: `integrateWidestFirst`, `integrate` with the open piece whose rules disagree most halved first,
-  the tree summed in `integrate`'s order. Where `integrate`'s budget suffices it answers the same bits; where B's
-  upper tail still rounds past 50ε and the budget runs out, the later pieces are refined before that noise is. The
-  large-count probability's logit branch uses it.
+  the tree summed in `integrate`'s order. Where the whole tree, every first piece counted, fits in the budget it
+  answers the same bits; where B's upper tail still rounds past 50ε and the budget runs out, the later pieces are
+  refined before that noise is. The large-count probability's logit branch uses it only where A's smaller shape is
+  from `SMOOTH_SHAPE` to `WIDEST_FIRST_LARGEST_SHAPE`: on far narrower arms (equal arms, or one failure, at prior βs
+  in the tens of millions) it lands further from the reference than depth first, which those keep.
 
 ## Scope
 
 - Only P(pB > pA) on the large-count route's logit branch (`far` set). The expected loss and the lift interval keep
   their density and `integrate`; the x branches are unchanged.
-- Stirling's form only for A's smaller shape at or above `SMOOTH_SHAPE`. Below it #1034's rounding floor applies. At
-  those shapes ln B is negative, so A's density lift (`densityLogLift`) is 0 and Stirling's form needs none.
+- Stirling's form only for A's smaller shape at or above `SMOOTH_SHAPE`. Below it #1034's rounding floor and
+  `integrate` apply unchanged. At those shapes ln B is negative, so A's density lift (`densityLogLift`) is 0 and
+  Stirling's form needs none.
+- Left open: arms in the gamma limit with prior βs from thousands to tens of millions (the mirrored-gamma sweep) are
+  still off past rounding, as on main; there B's tail spends the budget and widest-first is not used.
 
 ## Verification
 
@@ -50,5 +56,6 @@ a looser stopping rule. The density's rounding is the fault; the budget order de
 - `integrate` (copied from `origin/main`) beside `integrateWidestFirst` over generated integrands: every answer that
   differs is one where `integrate`'s budget ran out.
 - `tests/tools/generate_bayes_extreme_prior_reference.py`: the issue's rows, βA at `SMOOTH_SHAPE` and past a hundred,
-  and the arms swapped, beside #1034's rows; fixture regenerated.
+  the arms swapped, two rows that need widest-first, and two far narrower rows that need depth first, beside #1034's
+  rows; fixture regenerated.
 - `tests/engine/test_stirlingRemainder.ts`, `tests/engine/test_integrateWidestFirst.ts`.
