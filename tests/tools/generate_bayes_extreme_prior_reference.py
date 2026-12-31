@@ -389,7 +389,9 @@ def main():
         # Large counts, A's β at or just past 1 and B far below: settled at the integrand's rounding, not halved on it.
         formula_case((1e10, 1e10, 0, 800), (1.79e308, one), "prob_b_better", wide_whole_beta_a_probability),
         formula_case((1e10, 1e10, 0, 800), (1.79e308, 1.00000000000001), "prob_b_better", whole_beta_b_probability),
-        # Concentrated arms with large βs, whose density near the mean takes Stirling's form: they settle as before.
+        # A's β past `SMOOTH_SHAPE`: settled at QUADPACK's 50ε as before, as the integrand's rounding floor loses digits there.
+        formula_case((1e10, 1e10, 0, 800), (1.79e308, 92), "prob_b_better", wide_whole_beta_a_probability),
+        formula_case((1e10, 1e10, 0, 800), (1.79e308, 97), "prob_b_better", wide_whole_beta_a_probability),
         formula_case((1e10, 1e10, 1e10, 1e10), (1e30, 1e8), "prob_b_better", equal_arms_half),
         formula_case((1e10, 1e10, 0, 1), (1e200, 4e7), "prob_b_better", next_beta_half_probability),
     ]
