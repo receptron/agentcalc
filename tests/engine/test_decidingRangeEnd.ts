@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { endsInDecidingArgument } from "../../src/engine/decidingRangeEnd.ts";
+import { MAX_BRACKET_DEPTH } from "../../src/engine/drawingFallback.ts";
 
 // The counts each choosing call takes here: IF two or three, IFS in pairs, CHOOSE and SWITCH from two and three, the
 // catchers two.
@@ -113,6 +114,14 @@ describe("endsInDecidingArgument: argument counts and literals", () => {
       `=IFNA(IFS(${CALL}:A2,1,2),5)`,
     ].forEach((formula) => assert.equal(permits(formula), false, formula));
     assert.equal(permits(`=IFS(${CALL}:A2,1,2,3)`), true);
+  });
+
+  it("refuses a formula nested deeper than the bracket bound, and permits one at it", () => {
+    const nested = (depth: number): string => `=${"IFNA(".repeat(depth)}${CALL}:A2${",5)".repeat(depth)}`;
+    // The catcher's own bracket is one level deeper than the choosing calls around it.
+    assert.equal(permits(nested(MAX_BRACKET_DEPTH - 1)), true);
+    assert.equal(permits(nested(MAX_BRACKET_DEPTH)), false);
+    assert.doesNotThrow(() => permits(nested(MAX_BRACKET_DEPTH * MAX_BRACKET_DEPTH)));
   });
 
   it("reads the formula with its literals blanked", () => {

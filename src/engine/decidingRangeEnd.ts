@@ -12,6 +12,8 @@
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { parseFunctionArgs } from "./expressionText";
+import { deepestBracket } from "./aggregateDrawnValues";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 
 const DECIDERS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
 const CELL_BEFORE = /(?<![\w.$])\$?[A-Z]{1,3}\$?\d+$/i;
@@ -59,6 +61,8 @@ const isAlwaysRead = (blanked: string, span: Span, takes: TakesCount): boolean =
  *  choosing call around it given a count it takes (`takes`): one refused for its count reads no argument. */
 export function endsInDecidingArgument(formula: string, start: number, end: number, takes: TakesCount): boolean {
   const blanked = blankedLiterals(formula);
+  // The walk recurses once per enclosing call, so a deeper formula is refused before it could exhaust the stack.
+  if (deepestBracket(blanked) > MAX_BRACKET_DEPTH) return false;
   const range = rangeAround(blanked, start, end);
   return range !== null && isFirstDecidingArgument(blanked, range, takes);
 }
