@@ -8,6 +8,8 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import type { ErrorPosition } from "../../src/engine/errorPositions.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { mayHoldDecisions, mayHoldLetDecisions } from "../../src/engine/heldDecisionVeto.ts";
 import { pick, runSeededChecks } from "./seededRandom.ts";
 
 // A1:A4 = 1, 2, blank, 4 and B1 the text "A1": the formula is written in A5. The issue's sheet holds 3 in A3.
@@ -51,6 +53,21 @@ const answersAs = (formula: string, expected: string, where = formula): void =>
   SCRIPTS.forEach((script) => assert.deepEqual(answered(formula, script), answered(expected, script), `${where} under ${script.join(",")}`));
 
 describe("a LET binding a drawn choice beside a literal INDIRECT", () => {
+  const ISSUE_FORMULA = '=LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A1"))';
+  // The calculator widens only the LET gates for a permitted cell; every other reader in it keeps the veto.
+  it("draws with decisions held in LET bindings only", () => {
+    const held: boolean[][] = [];
+    const rand = functionRegistry.get("RAND");
+    assert.ok(rand);
+    functionRegistry.register({ ...rand, handler: () => (held.push([mayHoldDecisions(), mayHoldLetDecisions()]), FAILING_DRAW) });
+    try {
+      new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: "" }], [{ v: 4 }], [{ v: ISSUE_FORMULA }]] });
+    } finally {
+      functionRegistry.register(rand);
+    }
+    assert.deepEqual(held, [[false, true]]);
+  });
+
   it("answers the issue's rows", () =>
     [
       ['=LET(d,IFERROR(1/(RAND()>0.5),A2),SUM(d:A4)+INDIRECT("A1"))', 1],
@@ -116,6 +133,7 @@ describe("a formula outside the permit", () => {
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+COUNT(TRANSPOSE(1/0+#NUM!)))', 1],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+SUM(#N/A,TRANSPOSE(1/0+#NUM!)))', 1],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+#SPILL!+INDIRECT("A1"))', 1],
+    ['LET(d,IF(RAND()<1,A2,#NAME?),SUM(d:A4)+INDIRECT("A1"))', 1],
     // A one-cell range named in text, and a draw the choice defers.
     ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+COUNTIF(0+INDIRECT("A1:A1"),1))', 1],
     ['LET(d,IF(IF(TRUE,IFERROR(SUM(RAND(),IF(RAND()<0.5,A1,A2)),A3),1)>2,A1,A2),SUM(d:A4)+INDIRECT("A1"))', 2],

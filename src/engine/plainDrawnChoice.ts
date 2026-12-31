@@ -15,8 +15,8 @@ const CHOICES = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
 const CATCHERS = new Set(["IFERROR", "IFNA"]);
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
 const OPERATORS = ["+", "-", "*", "/", "^", "<", ">", "=", "&", "%", "(", ")", ","];
-// A `!` outside text sends SUM and COUNT down a reader of the veto (statistical.ts): no error literal but `#N/A`.
-const SHEET_MARK = "!";
+// The one error literal kept: a `!` in most others sends SUM and COUNT down a reader of the veto (statistical.ts).
+const PLAIN_ERROR = "#N/A";
 
 /** The calls, operators and names a plain text may write; any other word must be a cell on the grid or a logical. */
 interface Vocabulary {
@@ -45,12 +45,12 @@ function isPlainWord(tokens: readonly FormulaToken[], at: number, vocabulary: Vo
 }
 
 /** Whether the token at `at` may stand in a plain text: a plain word, an operator `vocabulary` lists, a number, text
- *  or an error literal writing no `!`. */
+ *  or `#N/A`. */
 function isPlainToken(tokens: readonly FormulaToken[], at: number, vocabulary: Vocabulary): boolean {
   const kind = tokens[at]?.kind;
   if (kind === "word") return isPlainWord(tokens, at, vocabulary);
   if (kind === "other") return vocabulary.others.has(tokens[at]?.text ?? "");
-  return kind === "number" || kind === "text" || (kind === "error" && !(tokens[at]?.text ?? "").includes(SHEET_MARK));
+  return kind === "number" || kind === "text" || (kind === "error" && (tokens[at]?.text ?? "").toUpperCase() === PLAIN_ERROR);
 }
 
 /** Whether `text` (in the evaluator's form) is non-empty and every token of it `isPlainToken` under `vocabulary`. */

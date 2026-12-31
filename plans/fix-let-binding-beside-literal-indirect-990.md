@@ -26,7 +26,7 @@ cell may not hold decisions otherwise:
 - every bound value but one at most, and its calculation, is a plain piece (`plainDrawnChoice.ts` `isPlainPiece`):
   cells on Excel's grid, the LET's own names, logicals, numbers, text, errors, operators including `:`, and calls of
   SUM, ROWS, COUNT, COUNTBLANK, ISBLANK, ISREF, TRANSPOSE and the literal INDIRECT only. Every word is spelled in
-  ASCII and no error literal writes `!`. A plain piece draws nothing and keeps out what the readers of the veto the
+  ASCII and `#N/A` is the one error literal. A plain piece draws nothing and keeps out what the readers of the veto the
   formula keeps act on: `statistical.ts` reads a `!` outside text, the others calls the grammar does not admit;
 - the one other value is a plain drawn choice (`isPlainDrawnChoice`): one IF, IFS, CHOOSE, SWITCH, IFERROR or IFNA
   spelled in ASCII, whose first argument is a plain expression (cells, numbers, text, errors, TRUE / FALSE,
@@ -63,7 +63,8 @@ drawing nothing, and the walk of nested catchers running before the depth veto; 
 found drawing functions passed by name through aliases; the formula now writes no LAMBDA and calls every draw. Round 7
 found other readers of the veto (SORT's error order) and samplers handed on inside the calculation; the whole LET was
 closed to the grammar above, which subsumes the round 5 and round 6 checks. Round 8 found
-forward aliases, an error literal's `!` reaching `statistical.ts`, and lookalike spellings; each narrowed the grammar.
+forward aliases, an error literal's `!` reaching `statistical.ts`, and lookalike spellings; each narrowed the grammar. Round 9 kept
+`#N/A` as the one error, read the names in one pass, and checked both flags through the calculator.
 
 ## Left open (part of #990)
 

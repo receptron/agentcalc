@@ -147,6 +147,8 @@ const DRAWING_ELSEWHERE = [
   'LET(d,IF(RAND()<0.5,A2,A3),e,e,SUM(d:A4)+e+INDIRECT("A1"))',
   'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+COUNT(TRANSPOSE(1/0+#NUM!)))',
   'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+#SPILL!+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,#NAME?),SUM(d:A4)+INDIRECT("A1"))',
+  'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+#NULL!)',
   'LET(d,IF(RAND()<0.5,A2,#DIV/0!),SUM(d:A4)+INDIRECT("A1"))',
   'LET(d,IF(RAND()<0.5,A2,ı1),SUM(d:A4)+INDIRECT("A1"))',
   'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+ſUM(A1))',
@@ -155,6 +157,19 @@ const DRAWING_ELSEWHERE = [
   'LET(d e,IF(RAND()<0.5,A2,A3),SUM(A2:A4)+INDIRECT("A1"))',
   'LET(d,IFERROR(1/(RAND()>0.5),CHOOSE(1,SUM,A2)),SUM(d:A4)+INDIRECT("A1"))',
 ];
+
+// Wide enough that a scan rebuilding the bound names for every value takes many times the deadline.
+const WIDE_BINDINGS = 16000;
+const WIDE_DEADLINE_MS = 3000;
+
+describe("a LET of many bindings", () => {
+  it("is read in one pass over its names", () => {
+    const formula = `LET(${Array.from({ length: WIDE_BINDINGS }, (_, at) => `v_${at},A1,`).join("")}d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1"))`;
+    const started_ms = performance.now();
+    const permitted = permits(formula);
+    assert.deepEqual([permitted, performance.now() - started_ms < WIDE_DEADLINE_MS], [true, true]);
+  });
+});
 
 describe("the cell scope a permitted LET enters", () => {
   // The permit widens the LET gates only; every other reader in the cell keeps the veto.
@@ -193,6 +208,7 @@ describe("letHoldsBesideLiteralIndirects", () => {
       'LET(d,IF(RAND()<0.5,A2),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A2,A3),e,d,f,e,SUM(f:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+INDIRECT("A1")+#N/A)',
+      'LET(d,IF(RAND()<0.5,A2,#n/a),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IFNA(IFERROR(IF(RAND()<0.5,NA(),A1),A2),A3),SUM(d:A4)+INDIRECT("A1"))',
       'LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+INDIRECT("A1")+("\\"="x"))',
     ].forEach((formula) => assert.equal(permits(formula), true, formula)));
