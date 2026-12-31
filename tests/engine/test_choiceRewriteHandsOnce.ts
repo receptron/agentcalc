@@ -61,6 +61,16 @@ describe("a choice rewritten before it is taken element by element", () => {
     });
   });
 
+  it("answers and draws as LET beside a later decision of one drawn value, and beside a missing sheet", () => {
+    // The missing sheet's diagnostic is not compared: the formula reports it with no draw and no rewrite as well.
+    [
+      ["=SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),TAKE(A1:A3,1),6),IF(RAND(),A1,A3))", "=LET(b,IF(SORT(SEQUENCE(2,1,RAND())>0.5),TAKE(A1:A3,1),6),SUM(b,IF(RAND(),A1,A3)))"],
+      ["=SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),1,6),IF(RAND(),A1,A3))", "=LET(b,IF(SORT(SEQUENCE(2,1,RAND())>0.5),1,6),SUM(b,IF(RAND(),A1,A3)))"],
+      ["=SUM(IFERROR(SORT(SEQUENCE(2,1,RAND())),INDEX(A1,1)),IF(RAND()>0.5,A1,A3))", "=LET(b,IFERROR(SORT(SEQUENCE(2,1,RAND())),INDEX(A1,1)),SUM(b,IF(RAND()>0.5,A1,A3)))"],
+      ["=SUM(IF(SORT(SEQUENCE(2,1,RAND())>0.5),INDEX(A1,1),Missing!A1))", "=LET(b,IF(SORT(SEQUENCE(2,1,RAND())>0.5),INDEX(A1,1),Missing!A1),SUM(b))"],
+    ].forEach(([formula = "", bound = ""]) => assert.deepEqual(drawn(formula), drawn(bound), formula));
+  });
+
   it("answers and draws as the same choice bound by LET, whichever sibling is rewritten", () =>
     DRAWING.forEach((operand) =>
       REWRITTEN.forEach((sibling) =>
