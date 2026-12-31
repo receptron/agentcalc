@@ -71,6 +71,7 @@ describe("passedBesideRange", () => {
       ["COLUMNS(LET(xfd,B1,1:1):B3)", "1:1"],
       ["ROWS(LET(b,B:B,b):B3)", "B:B"],
       ["ROWS(LET(x,B:B,x)+B3)", "B:B"],
+      ["ROWS(LET(x,B:B,y,SUM(1),x):B3)", "B:B"],
       ["ROWS(LET(x,B:B,x)+0:B3)", "B:B"],
       ["ROWS(LET(x,B:B,SUM(x)):B3)", "B:B"],
       ["ROWS(LET(x,SUM(B:B),x):B3)", "B:B"],
@@ -111,9 +112,9 @@ describe(`a whole line passed beside a range operator (seed ${baseSeed})`, () =>
     );
   });
 
-  it("passes every whole line a formula passes, and reads text naming INDIRECT as text", () => {
-    const formulas = ["=ROWS(LET(x,B:B,x):B3)+ROWS(IFNA(A2,C:C):B3)", "=COLUMNS(LET(x,B:B,x):LET(y,C:C,y))", '=COLUMNS(LET(x,1:1,x):B3)&"INDIRECT("'];
-    assert.deepEqual(answers(formulas), [2 * 1048576, 2, "16384INDIRECT("]);
+  it("passes every whole line a formula passes", () => {
+    const formulas = ["=ROWS(LET(x,B:B,x):B3)+ROWS(IFNA(A2,C:C):B3)", "=ROWS(LET(x,B:B,x):LET(y,C:C,y))", "=COLUMNS(LET(x,1:1,x):LET(y,3:3,y))"];
+    assert.deepEqual(answers(formulas), [2 * 1048576, 1048576, 16384]);
   });
 
   it("answers the issue's cases", () => {
@@ -149,12 +150,30 @@ describe("a whole line passed where the formula is not permitted", () => {
     assert.deepEqual(answers(formulas), [35, columns, rows, rows]);
   });
 
+  it("is read as on main where the formula holds a literal or a space, or leaves a whole line unbounded", () => {
+    const formulas = [
+      "=COLUMNS(LET(x,1:1,x):B1 A1:C1)",
+      "=COLUMNS(IFERROR(A2,1:1):B1 A1:C1)",
+      '=COLUMNS(LET(x,1:1,x):B1)+0*LEN("\\")',
+      "=COLUMNS(LET(x,1:1,x):B1)+0*IF(FALSE,3:3%,0)",
+    ];
+    assert.deepEqual(answers(formulas), [3, 3, 3, 3]);
+  });
+
   it("keeps an explicit range past the layout cap refused for its size", () => {
     assert.deepEqual(answers(["=ROWS(LET(x,B1:EZ1048576,x):B3)", "=ROWS(IFNA(A2,B1:EZ1048576):B3)"]), ["#NUM!", "#NUM!"]);
   });
 
   it("is read as on main for a catcher whose first argument is calculated", () => {
     assert.deepEqual(answers(["=ROWS(IFERROR(NA(),B:B):B3)", "=ROWS(IFNA(1/0,B:B):B3)"]), [SHEET.length + 2, "#DIV/0!"]);
+  });
+});
+
+describe("passingBrackets", () => {
+  it("marks each bracket that encloses another, so a call holding more than plain arguments is not read", () => {
+    const code = "LET(x,SUM(N(1)),x):B3";
+    assert.deepEqual([...(passingBrackets(code)?.nesting ?? [])], [3, 9]);
+    assert.equal(passingBrackets("SUM(B:B)"), null);
   });
 });
 

@@ -28,7 +28,10 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
 - Only where the cell's formula permits it (`alikeEachTime.ts` `passedLinesFor`): the formula as written names no
   defined name or table, and, bounded, answers alike each time (built-ins only, a database function counting as none;
   no draw, sampler or clock name; no name other than a plain one), calls nothing back (LAMBDA and the helpers that
-  call a function back) and calls no INDIRECT, whose text writes a line the bounding never sees. Decided once per cell
+  call a function back) and calls no INDIRECT, whose text writes a line the bounding never sees. Narrowed after a third
+  round of findings against this rule: the bounded formula also holds no string literal (read by Excel's rules here
+  and the evaluator's later) and no space (an intersection may cut the passed line), and leaves no whole line as
+  written (one the bounding did not read, such as `3:3%`). Decided once per cell
   formula.
 - `passedReference.ts` reads the passed reference's cells (a plain LET's answer check, a caught fallback's error check)
   with each grid-wide reference that lays out bounded to its sheet's data (`gridLinesBounded`): past the data every
@@ -42,7 +45,8 @@ The rule is stated as what is PERMITTED; anything else is bounded as on main.
 - A fallback holding an error (#841), a whole reference passed anywhere but right beside `:`, one on a quoted sheet or
   on a sheet whose name a function answers to (`T!B:B`: the plain-name scan reads those as no plain name), a call
   written with a space before its bracket (`LET (x,B:B,x):B3`), a LET binding a column its line writes, a line past the
-  layout cap, and a formula calling INDIRECT.
+  layout cap, a formula calling INDIRECT, and a formula holding a string literal, a space or a whole line the bounding
+  left as written.
 - Where a passed line holds an error, the call reads as on main, but over the grid-wide reference; that reading builds
   the line, so it costs more than main's bounded one (the answer is main's).
 - A whole reference passed by a LET or catcher that is not beside `:` (`ROWS(LET(x,B:B,x))`): bounded as on main.

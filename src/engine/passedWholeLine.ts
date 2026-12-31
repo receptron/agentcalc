@@ -4,8 +4,9 @@
  * engine reads it, spaces beside `:` and brackets that change nothing already dropped, as Excel reads them alike.
  * Permitted: the reference is an argument of the call around it, a LET binding no name its grid form writes as a column (`xfd` beside `1:1`) whose plain
  * reference (plainLetReference.ts) is that reference, or an IFERROR or IFNA of two arguments whose first is a plain cell
- * and whose second is that reference; the call's name stands right against its bracket, as Excel calls a function only
- * then; and the call stands right against a `:` on either side. Anything else is no passed line. Pure: LET's argument
+ * and whose second is that reference; the call holds no bracket of its own, which such a call never does; the call's name
+ * stands right against its bracket, as Excel calls a function only then; and the call stands right against a `:` on
+ * either side. Anything else is no passed line. Pure: LET's argument
  * count check is injected.
  */
 
@@ -31,6 +32,8 @@ const ARGUMENTS_PER_BINDING = 2;
 export interface Brackets {
   closes: readonly number[];
   enclosing: readonly number[];
+  /** Each `(` that encloses another, whose call holds more than plain arguments. */
+  nesting: ReadonlySet<number>;
   /** What each call passes, by its opening bracket, read once however many references it holds. */
   passedBy: Map<number, string | null>;
 }
@@ -38,7 +41,9 @@ export interface Brackets {
 /** `code`'s brackets, read in one pass; null where no passing call is named in it, so nothing there can pass. */
 export function passingBrackets(code: string): Brackets | null {
   if (!NAMES_PASSING_CALL.test(code)) return null;
-  return { closes: closingBrackets(code), enclosing: enclosingOpens(code), passedBy: new Map() };
+  const enclosing = enclosingOpens(code);
+  const nesting = new Set(codeUnits(code).flatMap((char, at) => (char === "(" && (enclosing[at] ?? -1) !== -1 ? [enclosing[at] ?? -1] : [])));
+  return { closes: closingBrackets(code), enclosing, nesting, passedBy: new Map() };
 }
 
 /** Which `(` encloses each position of `code`, -1 at the top. */
@@ -83,8 +88,9 @@ function passedReference(call: string, takesLetArguments: TakesLetArguments): st
 }
 
 /** The reference the passing call opened at `open` passes to a range operator written right against it; null where
- *  no passing call opens there, it stands beside no range operator, or it passes none. */
+ *  no passing call opens there, it holds a bracket, it stands beside no range operator, or it passes none. */
 function passedReferenceAt(code: string, open: number, brackets: Brackets, takesLetArguments: TakesLetArguments): string | null {
+  if (brackets.nesting.has(open)) return null;
   const name = PASSING_CALL_BEFORE.exec(code.slice(Math.max(0, open - NAME_WINDOW), open));
   const close = brackets.closes[open] ?? -1;
   if (name === null || close === -1) return null;

@@ -6,7 +6,6 @@ import { callsBack, writesDrawingName, writesOnlyPlainNames } from "./chosenRang
 import { REGISTERED_BUILT_INS } from "./registeredBuiltIns";
 import { functionRegistry } from "./registry";
 import { takesLetArguments } from "./answeredReferences";
-import { blankedLiterals } from "./percentOperator";
 import { NO_PASSED_LINES, type PassedLines } from "./wholeReferences";
 
 // A database function evaluates its criteria cells' formulas once per record, out of sight of the cell's formula.
@@ -20,12 +19,22 @@ export const answersAlikeEachTime = (text: string): boolean =>
 
 // INDIRECT writes a whole reference from text, bounded only once it is read, beside one written out here.
 const NAMES_INDIRECT = /(?<![\w.])INDIRECT\s*\(/i;
+// A literal reads by Excel's rules here and the evaluator's later, and a space may be an intersection of the passed line.
+const LITERAL_OR_SPACE = /["\s]/;
+// A whole line left as written once every whole reference is bounded is one the bounding did not read (`3:3%`).
+const WHOLE_LINE_SPELLING = /(?<![\w.$])\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![\w(])|(?<![\w.$])\$?\d+:\$?\d+(?!\d)/;
+
+/** Whether the formula `bounded`, every whole reference bounded to the data, may pass a whole line out to the grid. */
+const permitsPassedLines = (bounded: string): boolean =>
+  !LITERAL_OR_SPACE.test(bounded) &&
+  !WHOLE_LINE_SPELLING.test(bounded) &&
+  answersAlikeEachTime(bounded) &&
+  !callsBack(bounded) &&
+  !NAMES_INDIRECT.test(bounded);
 
 /** How a cell's formula reads a whole reference a call passes to a range operator (passedWholeLine.ts): out to the
  *  whole grid only where the formula as written names no defined name or table (`writtenSource` is null where it does)
- *  and, bounded, answers alike each time, calls nothing back and calls no INDIRECT, so one passed line is read once,
- *  one way, and every other line is one the bounding sees. */
+ *  and, bounded, holds no literal or space, leaves no whole line as written, answers alike each time, calls nothing back
+ *  and calls no INDIRECT, so one passed line is read once, one way, and every other line is one the bounding sees. */
 export const passedLinesFor = (writtenSource: string | null): PassedLines =>
-  writtenSource === null
-    ? NO_PASSED_LINES
-    : { takesLetArguments, permits: (bounded) => answersAlikeEachTime(bounded) && !callsBack(bounded) && !NAMES_INDIRECT.test(blankedLiterals(bounded)) };
+  writtenSource === null ? NO_PASSED_LINES : { takesLetArguments, permits: permitsPassedLines };
