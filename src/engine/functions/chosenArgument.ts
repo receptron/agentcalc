@@ -33,7 +33,8 @@ import { withDefinedNames, type NameScope } from "../definedNameExpansion";
 import { CELL_FORM } from "../textForm";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
-import { answersAlikeReadAhead, closingBracket, indexCallReference, ownFormula, resolvedCall } from "../referenceCalls";
+import { answersAlikeReadAhead, closingBracket, indexCallReference, ownFormula, resolveReferenceCalls, resolvedCall } from "../referenceCalls";
+import { takesOwnCount } from "../heldDecisions";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
@@ -41,7 +42,7 @@ import { isDrawnTableExpression } from "../drawnTableExpression";
 import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
 import { keepCaughtArgument } from "../caughtArgument";
 import { argumentStarts, wholeCallIn } from "../argumentStarts";
-import { passedRange } from "../passingRangeChain";
+import { passedRange, writesChainAsRead } from "../passingRangeChain";
 import { passesByText } from "../passingCall";
 import { resolveChoiceRanges } from "../choiceRanges";
 import { callsBack, rangeOperatorsBesideCalls } from "../chosenRangeChainReaders";
@@ -109,7 +110,7 @@ const takesArgumentCount = (name: string, count: number): boolean => {
   return definition !== undefined && takesCount(definition, count);
 };
 
-const takesLetArguments = (count: number): boolean => takesArgumentCount("LET", count);
+const takesCountAsWritten = (name: string, count: number): boolean => takesArgumentCount(name, count) && takesOwnCount(name, count);
 
 /** `evaluate` with a failure answered as its error value, as LET holds a failed value. */
 const caught =
@@ -250,7 +251,8 @@ function cellFormulaReadsChains(body: string, names: NameScope | undefined): boo
 }
 
 /** What an aggregate reading its argument `arg` reads it as (`chosenOf`), a chosen range chain passing references
- *  (passingRangeChain.ts) read as the range it bounds, as the evaluator reads that answer on its own. Only a permitted
+ *  (passingRangeChain.ts) read as the range it bounds, its choices then its reference calls resolved as the evaluator
+ *  resolves that answer on its own (`withReferenceCallsResolved`). Only a permitted
  *  reader resolves it (chosenRangeChainReaders.ts), and only for an argument answering alike each time: a probe ahead of
  *  the call would read the chain's end cells early, and a call lifted over the aggregate decides a drawn choice again. */
 export function aggregateChosenOf(arg: string, context: FunctionContext): ChosenReading | null {
@@ -259,7 +261,8 @@ export function aggregateChosenOf(arg: string, context: FunctionContext): Chosen
   if (!answersAlikeEachTime(arg) || !cellFormulaAnswersAlike(context.evaluatorContext)) return reading;
   // A context built from an evaluator's (a handed argument's) is that evaluator's own.
   const evaluator = context.evaluatorContext ?? context;
-  const passed = passedRange(reading.text, passesByText(takesLetArguments), (text) => resolveChoiceRanges(text, evaluator));
+  const passes = passesByText(takesCountAsWritten, writesChainAsRead(reading.text, ownFormula(evaluator)));
+  const passed = passedRange(reading.text, passes, (text) => resolveReferenceCalls(resolveChoiceRanges(text, evaluator), evaluator));
   return passed === null ? reading : { ...reading, text: passed };
 }
 
