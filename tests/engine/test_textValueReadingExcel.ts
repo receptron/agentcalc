@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { errorCodeOf, type CellValue } from "../../src/engine/index.ts";
 import { RELATIVE_TOLERANCE } from "./closeness.ts";
 import { calculatedAround, hasRecordedFields } from "./recordedExcelCases.ts";
+import { pinRecordingClock } from "./recordingClock.ts";
 import { referenceCases } from "./referenceFixture.ts";
 
 type RecordedValue = string | number | boolean | null | { error: string };
@@ -42,6 +43,8 @@ function sameAnswer(actual: CellValue, expected: RecordedValue): boolean {
 }
 
 describe("text read as a value against Excel's recorded answers", () => {
+  pinRecordingClock();
+
   it("has the recorded cases", () => assert.ok(RECORDED_CASES.length > 0));
 
   RECORDED_CASES.forEach((recorded) => {
