@@ -6,6 +6,7 @@ import { callsBack, writesDrawingName, writesOnlyPlainNames } from "./chosenRang
 import { REGISTERED_BUILT_INS } from "./registeredBuiltIns";
 import { functionRegistry } from "./registry";
 import { takesLetArguments } from "./answeredReferences";
+import { blankedLiterals } from "./percentOperator";
 import { NO_PASSED_LINES, type PassedLines } from "./wholeReferences";
 
 // A database function evaluates its criteria cells' formulas once per record, out of sight of the cell's formula.
@@ -27,4 +28,4 @@ const NAMES_INDIRECT = /(?<![\w.])INDIRECT\s*\(/i;
 export const passedLinesFor = (writtenSource: string | null): PassedLines =>
   writtenSource === null
     ? NO_PASSED_LINES
-    : { takesLetArguments, permits: (bounded) => answersAlikeEachTime(bounded) && !callsBack(bounded) && !NAMES_INDIRECT.test(bounded) };
+    : { takesLetArguments, permits: (bounded) => answersAlikeEachTime(bounded) && !callsBack(bounded) && !NAMES_INDIRECT.test(blankedLiterals(bounded)) };

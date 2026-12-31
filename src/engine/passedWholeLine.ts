@@ -31,12 +31,14 @@ const ARGUMENTS_PER_BINDING = 2;
 export interface Brackets {
   closes: readonly number[];
   enclosing: readonly number[];
+  /** What each call passes, by its opening bracket, read once however many references it holds. */
+  passedBy: Map<number, string | null>;
 }
 
 /** `code`'s brackets, read in one pass; null where no passing call is named in it, so nothing there can pass. */
 export function passingBrackets(code: string): Brackets | null {
   if (!NAMES_PASSING_CALL.test(code)) return null;
-  return { closes: closingBrackets(code), enclosing: enclosingOpens(code) };
+  return { closes: closingBrackets(code), enclosing: enclosingOpens(code), passedBy: new Map() };
 }
 
 /** Which `(` encloses each position of `code`, -1 at the top. */
@@ -67,24 +69,35 @@ function bindsGridColumn(args: readonly string[], reference: string): boolean {
   return args.slice(0, -1).some((arg, at) => at % ARGUMENTS_PER_BINDING === 0 && columns.includes(arg.trim().toUpperCase()));
 }
 
-/** Whether the call `call` passes the reference `reference` it holds as an argument. */
-function passes(call: string, reference: string, takesLetArguments: TakesLetArguments): boolean {
+/** The reference, upper-cased, that the call `call` passes as an argument: a LET's plain reference, a catcher's
+ *  fallback; null where it passes none. */
+function passedReference(call: string, takesLetArguments: TakesLetArguments): string | null {
   const parts = callParts(call);
-  if (parts === null) return false;
-  const written = reference.toUpperCase();
-  if (parts.name === "LET") return !bindsGridColumn(parts.args, reference) && plainLetReference(call, takesLetArguments)?.trim().toUpperCase() === written;
+  if (parts === null) return null;
+  if (parts.name === "LET") {
+    const plain = plainLetReference(call, takesLetArguments)?.trim().toUpperCase() ?? null;
+    return plain !== null && !bindsGridColumn(parts.args, plain) ? plain : null;
+  }
   const [first = "", second = ""] = parts.args;
-  return parts.args.length === FALLBACK_ARGUMENTS && isPlainCell(first) && second.trim().toUpperCase() === written;
+  return parts.args.length === FALLBACK_ARGUMENTS && isPlainCell(first) ? second.trim().toUpperCase() : null;
+}
+
+/** The reference the passing call opened at `open` passes to a range operator written right against it; null where
+ *  no passing call opens there, it stands beside no range operator, or it passes none. */
+function passedReferenceAt(code: string, open: number, brackets: Brackets, takesLetArguments: TakesLetArguments): string | null {
+  const name = PASSING_CALL_BEFORE.exec(code.slice(Math.max(0, open - NAME_WINDOW), open));
+  const close = brackets.closes[open] ?? -1;
+  if (name === null || close === -1) return null;
+  const callStart = open - (name[1] ?? "").length;
+  const besideRange = code[callStart - 1] === RANGE_OPERATOR || code[close + 1] === RANGE_OPERATOR;
+  return besideRange ? passedReference(code.slice(callStart, close + 1), takesLetArguments) : null;
 }
 
 /** Whether the whole reference at `start` to `end` of `code`, text holding no literal whose `brackets` are read, is
  *  passed by the call around it to a range operator written right against that call. */
 export function passedBesideRange(code: string, start: number, end: number, brackets: Brackets, takesLetArguments: TakesLetArguments): boolean {
   const open = brackets.enclosing[start] ?? -1;
-  const name = open === -1 ? null : PASSING_CALL_BEFORE.exec(code.slice(Math.max(0, open - NAME_WINDOW), open));
-  const close = open === -1 ? -1 : (brackets.closes[open] ?? -1);
-  if (name === null || close === -1) return false;
-  const callStart = open - (name[1] ?? "").length;
-  const besideRange = code[callStart - 1] === RANGE_OPERATOR || code[close + 1] === RANGE_OPERATOR;
-  return besideRange && passes(code.slice(callStart, close + 1), code.slice(start, end), takesLetArguments);
+  if (open === -1) return false;
+  if (!brackets.passedBy.has(open)) brackets.passedBy.set(open, passedReferenceAt(code, open, brackets, takesLetArguments));
+  return brackets.passedBy.get(open) === code.slice(start, end).toUpperCase();
 }

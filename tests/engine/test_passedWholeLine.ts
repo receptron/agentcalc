@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { passedBesideRange, passingBrackets } from "../../src/engine/passedWholeLine.ts";
 import { gridLinesBounded } from "../../src/engine/wholeReferences.ts";
+import { passingReader } from "../../src/engine/answeredReferences.ts";
+import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
 import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
@@ -68,6 +70,7 @@ describe("passedBesideRange", () => {
       ["ROWS(LET (x,B:B,x):B3)", "B:B"],
       ["COLUMNS(LET(xfd,B1,1:1):B3)", "1:1"],
       ["ROWS(LET(b,B:B,b):B3)", "B:B"],
+      ["ROWS(LET(x,B:B,x)+B3)", "B:B"],
       ["ROWS(LET(x,B:B,x)+0:B3)", "B:B"],
       ["ROWS(LET(x,B:B,SUM(x)):B3)", "B:B"],
       ["ROWS(LET(x,SUM(B:B),x):B3)", "B:B"],
@@ -106,6 +109,11 @@ describe(`a whole line passed beside a range operator (seed ${baseSeed})`, () =>
       answers(["=ROWS((LET(x,B:B,x)):B3)", "=ROWS(LET(x,B:B,x) :B3)", "=ROWS(IFNA(A2,C:C):B3)", "=COLUMNS(B3:IFNA(A2,1:1))", "=ROWS(LET(𠮷,B:B,𠮷):B3)"]),
       [1048576, 1048576, 1048576, 16384, 1048576],
     );
+  });
+
+  it("passes every whole line a formula passes, and reads text naming INDIRECT as text", () => {
+    const formulas = ["=ROWS(LET(x,B:B,x):B3)+ROWS(IFNA(A2,C:C):B3)", "=COLUMNS(LET(x,B:B,x):LET(y,C:C,y))", '=COLUMNS(LET(x,1:1,x):B3)&"INDIRECT("'];
+    assert.deepEqual(answers(formulas), [2 * 1048576, 2, "16384INDIRECT("]);
   });
 
   it("answers the issue's cases", () => {
@@ -169,5 +177,27 @@ describe("gridLinesBounded", () => {
       gridLinesBounded("Gone!B1:B1048576", (whole) => whole),
       "Gone!B1:B1048576",
     );
+  });
+});
+
+describe("the evaluator's passing reader", () => {
+  const AHEAD = { anew: false, value: false, picks: false, lets: false };
+  const contextBounding = (bounded: string[]): EvaluatorContext => ({
+    getCellValue: () => "",
+    getRangeValues: () => [],
+    evaluateFormula: () => "",
+    boundWholeReferences: (whole) => {
+      bounded.push(whole);
+      return `${whole}!bounded`;
+    },
+  });
+
+  it("reads a reference written out to the grid bounded by the context, and text as written without one", () => {
+    const bounded: string[] = [];
+    const reader = passingReader(contextBounding(bounded), AHEAD, () => false);
+    assert.equal(reader.withinData("SUM(B1:B1048576)"), "SUM(B:B!bounded)");
+    assert.deepEqual(bounded, ["B:B"]);
+    const plain = passingReader({ ...contextBounding([]), boundWholeReferences: undefined }, AHEAD, () => false);
+    assert.equal(plain.withinData("SUM(B1:B1048576)"), "SUM(B1:B1048576)");
   });
 });
