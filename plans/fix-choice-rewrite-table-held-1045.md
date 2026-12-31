@@ -27,36 +27,30 @@ Neither comes from the hand-off.
 
 ## Change
 
-- heldDecisions.ts `decisionSpans`: where a draw none of the spans holds is written before the first span, and the
-  formula is a form decisionDrawnInPlace.ts permits, no span is held: each decision is drawn once in its place, as
-  LET binds it. Any other formula keeps every span as before. A formula holding a decision ahead of the first unheld
-  draw keeps them all: an evaluator pass reading the held value scans the formula again with `LET.VALUE` in its place.
-- decisionDrawnInPlace.ts (new, pure) is a closed grammar of PERMITTED forms; everything else is refused:
-  - the formula is one call of `SUM`, `COUNT`, `COUNTA`, `MAX`, `MIN`, `AVERAGE` or `PRODUCT` (ASCII spelling);
-  - each moved decision is a whole argument, written as `IF`, `IFS`, `CHOOSE` or `SWITCH` whose first argument is a
-    draw of one value (`drawsScalarOnly`: `RAND` / `RANDBETWEEN` calls, grid cells, numbers, logicals, operators, no
-    union) and whose other arguments are plain (grid cells, numbers, logicals, operators);
-  - every other argument is plain, a draw of one value, a table draw (`SEQUENCE(rows, columns, start)` with literal
-    counts making more than one cell and a start drawing one value at most, or `SORT` of one), or `IF` deciding by a
-    table draw compared with a number (perhaps inside `SORT`) between plain values or `TAKE(cell:cell, count)`.
-- Each bound came from a measured break: a table decider unheld is decided again; another reader calculates the
-  decision again; a choice answering a computed reference loses blanks unheld; a one-cell table a choice hands on, a
-  drawing answer, a draw added to a table or a bare range is read again or read otherwise. The rule refuses some safe
-  formulas on purpose; the unit tests pin near misses of each permitted form.
+- heldDecisions.ts `decisionSpans` is unchanged. A new `spansInWrittenOrder` returns no span where a draw none of the
+  spans holds is written before the first and decisionDrawnInPlace.ts permits the formula; otherwise every span.
+- decisionsHeld.ts applies it only where the formula is the whole cell formula (cellFormulaTexts.ts): a fragment the
+  evaluator reads on its own (inside `IF(TRUE, ...)` or a `LET` binding) sits among draws it cannot see.
+- decisionDrawnInPlace.ts (new, pure) permits only #1045's shapes: one `SUM` call whose last argument is the one
+  decision `IF(RAND(), a, b)` (the draw perhaps compared with a number, answers grid cells or numbers); every other
+  argument a grid cell, a number, `RAND()`, `-RAND()`, `SEQUENCE(int, int, RAND())` of more than one cell, or `IF`
+  deciding by such a table compared with a number (perhaps sorted) between cells, numbers or `TAKE(cell:cell, count)`.
+- Why this narrow: two Codex rounds found ways past wider rules (other readers drawing twice, `COUNTA`'s error path,
+  computed references losing blanks, one-cell tables, erroring starts, logical siblings coerced otherwise when bound,
+  invalid arities, re-entry). The owner's rule is to keep the fix to the issue's own shapes.
 - The hand-off (operandAlone.ts) is unchanged. Case 2 is unchanged and documented.
 
 ## Left as on main
 
-- Every formula outside the grammar: its decisions are still held ahead of earlier draws, as #718 describes.
+- Every formula outside these shapes, and every fragment: decisions still held ahead of earlier draws (#718).
 - A one-cell operand beside another draw stays refused by #1044's `drawsOnlyIn`, so it is still drawn again.
 - A formula naming a missing sheet answering `#REF!` with the sheet reported, where its LET form may not (#847, #870).
 
 ## Tests
 
-- `test_heldDecisionDrawOrder.ts`: the decisions the old list pinned as held after an unheld draw now go unheld and
-  answer as LET in the order written (ten rows checked against LET), a prefix before the first unheld draw stays held,
-  and a table decider keeps every hold.
+- `test_heldDecisionDrawOrder.ts`: unchanged; its pins of main's holds still pass.
 - `test_choiceRewriteHandsOnce.ts`: the issue's rows (and the literal-sibling form) answer and draw as LET.
-- `test_decisionDrawnInPlace.ts`: each permitted form and its near misses.
+- `test_decisionDrawnInPlace.ts`: each permitted shape and its near misses; the shapes answer as written-order LET; a
+  fragment and shapes outside the rule draw the decision first, as main.
 - Differential against origin/main over generated formulas beside their LET forms (draws before decisions × decisions
   × readers, and the hand-off grid with extra arguments), under two draw scripts.

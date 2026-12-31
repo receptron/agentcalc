@@ -3,7 +3,17 @@
  * value is evaluated once, in the order the decisions are written, as an outer LET binds its values.
  */
 
-import { decisionSpans, drawnDecision, isDirectDraw, namesSampler, withDecisionsHeld, type DecisionReader, type Span } from "./heldDecisions";
+import {
+  decisionSpans,
+  drawnDecision,
+  isDirectDraw,
+  namesSampler,
+  spansInWrittenOrder,
+  withDecisionsHeld,
+  type DecisionReader,
+  type Span,
+} from "./heldDecisions";
+import { cellFormulaTexts } from "./cellFormulaTexts";
 import { askedCalls, type UnionAnswer } from "./unionArguments";
 import { isCellArray } from "./cellArray";
 import { bindsDrawFirst, letWithLeadingDrawsHeld, type DrawHolding } from "./letDrawsHeld";
@@ -30,11 +40,19 @@ const DECIDING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH)\s*\(/i;
 export function evaluatedWithDecisionsHeld(formula: string, context: EvaluatorContext, evaluate: (formula: string) => FormulaValue): FormulaValue | null {
   if (!mayHoldDecisions() || !DECIDING_CALL.test(formula)) return null;
   const reader = decisionReader(context.sheetNames);
-  const spans = decisionSpans(formula, reader);
+  const spans = heldSpans(formula, reader);
   if (spans.length === 0 || isDecidedAlready(formula, spans, reader, context.currentCell)) return null;
   const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);
   const reference = pickedReferenceOf(context);
   return withHoldingScope((hold) => evaluate(withDecisionsHeld(formula, spans, reader, { evaluate: evaluateShaped, hold, reference })));
+}
+
+/** The decisions `formula` holds: in written order (heldDecisions.ts `spansInWrittenOrder`) only where it is the whole cell
+ *  formula, as a fragment the evaluator reads on its own sits among draws of the cell it cannot see. */
+function heldSpans(formula: string, reader: DecisionReader): Span[] {
+  const spans = decisionSpans(formula, reader);
+  const isCellFormula = cellFormulaTexts().some((text) => text.trim().replace(/^=/, "").trim() === formula.trim());
+  return isCellFormula ? spansInWrittenOrder(formula, spans, reader) : spans;
 }
 
 /** Whether every decision `spans` holds in `formula` is decided by one operand a decision of `formula` itself kept for

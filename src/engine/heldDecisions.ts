@@ -203,23 +203,8 @@ function heldText(text: string, reader: DecisionReader, holding: Holding): strin
  *  formula reads first (`leadingDraw`) when nothing else in it draws and it reads no value held ahead, so both are drawn in the order written, as LET
  *  binding them in that order. A choice an answer of which may answer anew is held only where nothing in the formula
  *  outside the held decisions and a held leading draw may answer anew, and bounding range chains and dropping a unary
- *  plus leave the text scanned as written (each fragment the evaluator reads again is scanned on its own). Decisions
- *  all written after a draw none of them holds are left unheld where each may be drawn once in its place (`heldInWrittenOrder`). */
+ *  plus leave the text scanned as written (each fragment the evaluator reads again is scanned on its own). */
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
-  return heldInWrittenOrder(formula, spansHeld(formula, reader), reader);
-}
-
-/** No span where a draw none of them holds is written before the first and the formula is a form decisionDrawnInPlace.ts
- *  permits: held, they would be drawn before that draw, where LET binds them after; unheld, each is drawn once in its
- *  place. Any other formula keeps every span, and one holding a decision ahead keeps them all, as an evaluator pass
- *  reading that held value scans the formula again. */
-function heldInWrittenOrder(formula: string, spans: readonly Span[], reader: DecisionReader): Span[] {
-  const [first] = spans;
-  if (first === undefined || drawsNothing(formula.slice(0, first.start), reader)) return [...spans];
-  return drawnInPlace(formula, spans) ? [] : [...spans];
-}
-
-function spansHeld(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
   const loose = spansIn(formula, reader, 0, true);
   const held = withLeadingDraw(formula, loose, reader);
@@ -423,3 +408,12 @@ function firstSignificant(text: string, at: number, step: number, skipped: RegEx
 /** Whether a range operator stands next to the call, spaces and brackets aside. */
 const besideRange = (blanked: string, { start, end }: Span): boolean =>
   firstSignificant(blanked, start - 1, -1, BEFORE_CALL) === ":" || firstSignificant(blanked, end, 1, AFTER_CALL) === ":";
+
+/** `spans` (decisionSpans) of the whole cell formula `formula`, or none where a draw none of them holds is written before
+ *  the first and decisionDrawnInPlace.ts permits the formula: held, they would be drawn before that draw, where LET binds
+ *  them after; unheld, each is drawn once in its place. Any other formula keeps every span. */
+export function spansInWrittenOrder(formula: string, spans: readonly Span[], reader: DecisionReader): Span[] {
+  const [first] = spans;
+  if (first === undefined || drawsNothing(formula.slice(0, first.start), reader)) return [...spans];
+  return drawnInPlace(formula, spans) ? [] : [...spans];
+}
