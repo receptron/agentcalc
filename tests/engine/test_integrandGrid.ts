@@ -28,6 +28,25 @@ describe("the any-body check skips a pole its grid steps over (#1023)", () => {
     assert.equal(finiteAcross("(3*x)^2 + 1/x", -3.93, 4), false);
   });
 
+  it("follows a pole past a lower peak, and on through the finer grids from an end or a peak below 1", () => {
+    // The third peak's first finer grid has its largest |f| at its second peak, the one beside the pole.
+    assert.equal(finiteAcross("(3*x)^2 + 1/(x-3)", -3.93, 4), false);
+    assert.equal(finiteAcross("(3*x)^2 + 1/(x-3)", 4, -3.93), false);
+    assert.equal(finiteAcross("1/x", -0.03, 3.94), false);
+    assert.equal(finiteAcross("1/x", 3.94, -0.03), false);
+    assert.equal(finiteAcross("0.5/((3^3)*x)", -3.93, 4), false);
+  });
+
+  it("samples GRID + 1 points from a to b and refuses an error or a value of size 10^6 at any of them", () => {
+    const grid = moderateGrid("x", 0, 40);
+    const integers = Array.from({ length: 41 }, (_, k) => k);
+    assert.deepEqual(grid, { points: integers, values: integers });
+    assert.equal(moderateGrid("1/x", -1, 1), undefined);
+    assert.equal(finiteAcross("1/x", -1, 1), false);
+    ["1000000*x", "-1000000*x", "1000000*(1 - x)", "-1000000*(1 - x)"].forEach((end) => assert.equal(finiteAcross(end, 0, 1), false, end));
+    ["999999*x", "-999999*(1 - x)"].forEach((end) => assert.equal(finiteAcross(end, 0, 1), true, end));
+  });
+
   it("skips a pole where f is negative on both sides", () => {
     assert.deepEqual(peaks([-1, -3, -2]), [1]);
     // A pole midway between two samples gives them equal |f|: the first of the two is the peak.

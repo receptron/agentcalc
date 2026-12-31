@@ -38,3 +38,6 @@ as on main.
 - A pole in the grid's last or first cell is skipped: (TAN(x))^3 on [−1.38, 1.59], either way round.
 - Still checked: TAN(−x)³ on [0.64, 1.5], (TAN(x))^3 on [−1.38, 1.5], and the bounded interior peak 1/(x^2 + 1) on
   [−1, 1].
+- A pole past a lower peak, where a finer grid's largest |f| is not its first peak, both ways round; an end and a
+  peak below 1 followed on through the finer grids (Codex round 4).
+- The grid itself: GRID + 1 points from a to b, an error or a value of size 10^6 refused at either end or inside.
