@@ -9,8 +9,10 @@ import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { isGridCellWord } from "./excelGrid";
 import { wholeCall } from "./heldDecisions";
 import { internalLiterals } from "./stringLiterals";
-import { isPlainDrawnChoice } from "./plainDrawnChoice";
-import { evaluatesAlike } from "./answersAlike";
+import { drawsNothing, isPlainDrawnChoice } from "./plainDrawnChoice";
+import { deepestBracket } from "./aggregateDrawnValues";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
+import { blankedLiterals } from "./percentOperator";
 
 const NAMING_CALL = "INDIRECT";
 // One cell, no range: `INDIRECT("A1:A1")` reads otherwise than `A1:A1` in COUNTIF.
@@ -94,19 +96,23 @@ export interface PermitReader {
 function drawsInOneBinding(evaluatorForm: string, reader: PermitReader): boolean {
   const call = wholeCall(evaluatorForm);
   if (call?.name !== "LET") return false;
-  const drawing = call.args.flatMap((arg, at) => (evaluatesAlike(arg, reader.isBuiltIn) ? [] : [at]));
+  const drawing = call.args.flatMap((arg, at) => (drawsNothing(arg, reader.isBuiltIn) ? [] : [at]));
   const [only] = drawing;
   if (only === undefined) return true;
   return drawing.length === 1 && only !== call.args.length - 1 && isPlainDrawnChoice(call.args[only] ?? "", reader.isBuiltIn);
 }
 
 /** Whether a cell's LET bindings may hold drawn decisions: its formula writes no defined name or table and is one LET
- *  call drawing in one bound value at most (`drawsInOneBinding`); every INDIRECT in it is `INDIRECT("ref")` of one cell
+ *  call drawing in one bound value at most (`drawsInOneBinding`) within the bracket depth the evaluator reads; every INDIRECT in it is `INDIRECT("ref")` of one cell
  *  on its own sheet read by arithmetic (`literalCallAt`); and with each written as that reference the
  *  cell may hold decisions. */
 export function letHoldsBesideLiteralIndirects(forms: CellFormulaForms, reader: PermitReader): boolean {
-  if (forms.resolved !== forms.source || !drawsInOneBinding(internalLiterals(forms.source), reader)) return false;
+  if (forms.resolved !== forms.source) return false;
   const excelForm = withLiteralIndirectsWritten(forms.resolved);
   const written = withLiteralIndirectsWritten(forms.written);
-  return excelForm !== null && written !== null && reader.mayHold(excelForm, written);
+  if (excelForm === null || written === null) return false;
+  const evaluatorForm = internalLiterals(forms.source);
+  // The depth veto first: the LET's catchers are walked one nested call at a time.
+  if (deepestBracket(blankedLiterals(evaluatorForm)) > MAX_BRACKET_DEPTH) return false;
+  return drawsInOneBinding(evaluatorForm, reader) && reader.mayHold(excelForm, written);
 }

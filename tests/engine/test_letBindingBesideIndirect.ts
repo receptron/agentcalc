@@ -104,6 +104,8 @@ describe("a formula outside the permit", () => {
     ['LET(e,INDIRECT("A1"):A2,d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(e))', 1],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+ISREF(@INDIRECT("A1")))', 1],
     ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+SUM(INDIRECT("A1:A3") A2:A4))', 1],
+    // A draw handed to a helper by name in the calculation.
+    ['LET(d,IF(RAND()<0.5,A2,A3),SUM(d:A4)+LET(g,IF(REDUCE(1,{100},RANDBETWEEN)<50,A1,A2),SUM(g:A4))+INDIRECT("A1"))', 4],
     // A one-cell range named in text, and a draw the choice defers.
     ['LET(d,IF(RAND()<0.5,A1,A2),SUM(d:A4)+COUNTIF(0+INDIRECT("A1:A1"),1))', 1],
     ['LET(d,IF(IF(TRUE,IFERROR(SUM(RAND(),IF(RAND()<0.5,A1,A2)),A3),1)>2,A1,A2),SUM(d:A4)+INDIRECT("A1"))', 2],

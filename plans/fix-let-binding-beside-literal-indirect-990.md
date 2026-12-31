@@ -21,8 +21,8 @@ cell may not hold decisions otherwise:
 - the formula writes no defined name or table (its text with names written in is the text as written);
 - it is one LET call, brackets around it aside, its name touching its bracket (read with Excel's literals), so nothing
   outside the LET draws ahead of its bindings;
-- it draws in at most one bound value; its other values and its calculation answer alike each time they are read
-  (`evaluatesAlike`). The formula itself still holds INDIRECT, so the evaluator's pass over it keeps the veto and would
+- it draws in at most one bound value; its other values and its calculation draw nothing: they answer alike each time
+  they are read (`evaluatesAlike`) and hand no draw to a helper by name (`handedDrawStarts`, `REDUCE(…,RANDBETWEEN)`). The formula itself still holds INDIRECT, so the evaluator's pass over it keeps the veto and would
   no longer hold a decision in the calculation or a second value ahead of the LET as the written form does;
 - the drawing value is a plain drawn choice (`plainDrawnChoice.ts`): one IF, IFS, CHOOSE, SWITCH, IFERROR or IFNA
   spelled in ASCII, whose first argument is a plain expression (cells on Excel's grid such as `A2`, `$A$2`, `LOG10`,
@@ -39,6 +39,8 @@ cell may not hold decisions otherwise:
   end: there the call and the reference it names read alike. This is a deliberately small shape: spaces around the
   operator, a left operand ending in `}` or `%`, and every other placement (beside `:`, a space or `@`, inside a call
   such as SUM or ISREF, bound alone) read as on main;
+- its brackets nest no deeper than the evaluator reads (`MAX_BRACKET_DEPTH`), checked after the linear INDIRECT
+  rewrite and before the LET is walked, so a cell the permit refuses costs no walk of nested catchers;
 - with each such call written as its reference, the cell may hold decisions (`cellMayHoldDecisions`).
 
 Where it holds, the LET binding of a catcher (`bindingAfter`) and of a choice of references (`withDecisionHeld`) read as
@@ -54,7 +56,8 @@ reference (`:`, a space, `@`, ISREF); the rule was narrowed to plain drawing val
 Round 3 found a LET name standing for a function in the drawing value and a cell named like a function (`LOG10`);
 the drawing value was narrowed to cells, logicals and built-in calls. Round 4 found draws deferred inside the
 drawing value, a one-cell range named in text and lookalike spellings of built-ins; the drawing value was narrowed to
-the fixed grammar above and the literal to one cell.
+the fixed grammar above and the literal to one cell. Round 5 found a draw handed to a helper by name passing as
+drawing nothing, and the walk of nested catchers running before the depth veto; both were closed.
 
 ## Left open (part of #990)
 
@@ -69,6 +72,8 @@ the fixed grammar above and the literal to one cell.
 
 ## Verification
 
+- The written-in-place form is the oracle, except for a formula reading its own text (`FORMULATEXT`), whose text the
+  rewrite changes.
 - Old vs new over generated formulas (drawn catchers and choices bound by LET, bodies using the name as a range end,
   as a reference and as a value, literal and refused INDIRECT forms, LETs within and beside other calls, draws before,
   after and around the binding; run `p990/gen.py` then `run.mts` in the scratchpad): every changed answer and draw count
@@ -77,5 +82,6 @@ the fixed grammar above and the literal to one cell.
   formulas outside the permit pinned to main's answer, and a seeded generated check.
 - `tests/engine/test_literalIndirectPermit.ts`: the permit in both directions. Dropping the LET-only scope, either LET
   gate, the whole-LET, one-drawing-value or calculation condition, any condition of the plain drawn choice grammar,
-  the arithmetic placement, ASCII, name, one-cell literal or veto re-check condition, or the cell scope's restore,
+  the arithmetic placement, handed-draw, depth, ASCII, name, one-cell literal or veto re-check condition, or the cell
+  scope's restore,
   each turns a test red on its own.

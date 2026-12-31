@@ -10,6 +10,7 @@ import { isOther, type FormulaToken } from "./formulaTokens";
 import { wholeCall } from "./heldDecisions";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { evaluatesAlike } from "./answersAlike";
+import { handedDrawStarts } from "./drawnOperands";
 
 const CHOICES = new Set(["IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
 const CATCHERS = new Set(["IFERROR", "IFNA"]);
@@ -34,6 +35,11 @@ function isPlainToken(tokens: readonly FormulaToken[], at: number): boolean {
   return kind === "number" || kind === "text" || kind === "error";
 }
 
+/** Whether `text` (in the evaluator's form) answers alike each time it is read and hands no draw to a helper
+ *  (`REDUCE(1,{1},RANDBETWEEN)`), which `evaluatesAlike` reads as a name. */
+export const drawsNothing = (text: string, isBuiltIn: (name: string) => boolean): boolean =>
+  evaluatesAlike(text, isBuiltIn) && handedDrawStarts(text).size === 0;
+
 /** Whether `text` (in the evaluator's form) is a plain expression: every token `isPlainToken`. */
 export function isPlainExpression(text: string): boolean {
   const tokens = evaluatorFormTokens(text);
@@ -47,5 +53,5 @@ export function isPlainDrawnChoice(text: string, isBuiltIn: (name: string) => bo
   if (call === null || !CHOICES.has(call.name)) return false;
   const [first = "", ...rest] = call.args;
   const firstFits = isPlainExpression(first) || (CATCHERS.has(call.name) && isPlainDrawnChoice(first, isBuiltIn));
-  return firstFits && rest.length > 0 && rest.every((arg) => isPlainExpression(arg) && evaluatesAlike(arg, isBuiltIn));
+  return firstFits && rest.length > 0 && rest.every((arg) => isPlainExpression(arg) && drawsNothing(arg, isBuiltIn));
 }
