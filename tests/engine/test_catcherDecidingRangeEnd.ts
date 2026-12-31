@@ -7,11 +7,14 @@ import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { passesDecidingErrorsAround } from "../../src/engine/errorPassingPermit.ts";
 import { spilledBlockBeside } from "./formulaAnswers.ts";
 
 // A1 = 1, A2 = 2, A3 = 3: the issue's sheet, a cell below it.
 const ROWS: StoredCellValue[][] = [[1], [2], [3]];
 const NA_FIRST: StoredCellValue[][] = [["=NA()"], [2], [3]];
+// A1 an error, A2 an error the catcher's fallback passes, A3 = 3.
+const ERROR_FALLBACK: StoredCellValue[][] = [["=1/0"], ["=NA()"], [3]];
 
 const shown = (cell: CellValue): CellValue => (isSpreadsheetErrorValue(cell) ? cell.code : cell);
 const spilled = (formula: string, rows: StoredCellValue[][] = ROWS): CellValue[][] => spilledBlockBeside(formula, rows).map((row) => row.map(shown));
@@ -55,6 +58,7 @@ describe("a catcher range end as an outer choice's deciding argument", () => {
       ["=IFNA(IFNA(A1,A2):A3,5)", "=IFNA(A2:A3,5)", NA_FIRST],
       ["=IFNA(IFNA(A3,A1):A2,5)", "=IFNA(A3:A2,5)", NA_FIRST],
       ["=IFERROR(IFERROR(A2,A1):A3,5)", "=IFERROR(A2:A3,5)", NA_FIRST],
+      ["=IFNA(IFERROR(A1,A2):A3,5)", "=IFNA(A2:A3,5)", ERROR_FALLBACK],
     ];
     cases.forEach(([written, out, rows]) => assert.deepEqual(spilled(written, rows), spilled(out, rows), written));
   });
@@ -123,7 +127,7 @@ describe("a catcher range end the permit refuses reads as on main", () => {
     ].forEach(([formula, answer]) => assert.deepEqual(spilled(String(formula)), answer, String(formula)));
   });
 
-  it("keeps a formula that draws, samples or reads the clock anywhere, drawing once", () => {
+  it("keeps a formula writing a name that answers anew, drawing once", () => {
     [
       "=IFNA(IFERROR(RANDBETWEEN(1,1)/0,A1):A2,5)",
       "=IFNA(IFERROR(IF(RANDBETWEEN(1,1),A1,A3),A3):A2,5)",
@@ -145,7 +149,9 @@ describe("a catcher range end the permit refuses reads as on main", () => {
       "=IFNA(IFS(IFERROR(C1,A1):A2,1,2),5)",
     ].forEach((formula) => assert.deepEqual(spilled(formula), [["#ERROR!"]], formula));
   });
+});
 
+describe("a catcher range end the permit refuses for what else the formula writes", () => {
   it("keeps an absolute reference in the catcher, and a formula the evaluator rewrites before reading it", () => {
     [
       "=IFNA(IFERROR(1/0,$A$1):A2,5)",
@@ -154,6 +160,12 @@ describe("a catcher range end the permit refuses reads as on main", () => {
       "=IFNA(IFERROR(1/0,A1):(A2),5)",
       "=IFNA(IFERROR(1/0,A1):TAKE(A2:A3,1),5)",
     ].forEach((formula) => assert.deepEqual(spilled(formula), [["#VALUE!"]], formula));
+  });
+
+  it("refuses a formula that calls back anywhere, though its answer is the range's on main too", () => {
+    const around = "IFNA(A1:A2,5)";
+    assert.equal(passesDecidingErrorsAround(around, "=IFNA(IFERROR(A1,A2):A2,5)"), true);
+    assert.equal(passesDecidingErrorsAround(around, "=IFNA(IFERROR(A1,MAP(A2,LAMBDA(x,x))):A2,5)"), false);
   });
 
   it("keeps a calculated first unread where a reference call elsewhere is held back", () => {
