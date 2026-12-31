@@ -17,6 +17,7 @@ import {
   holdsHeldReferenceCall,
   indexCallReference,
   joinedAtRangeOperator,
+  ownFormula,
   readsReferenceCallsAhead,
   referenceCallAnswer,
 } from "./referenceCalls";
@@ -262,7 +263,7 @@ function rewrittenAt(text: string, at: CallAt, isBracketed: () => boolean, conte
       ? `${cellFormula.slice(0, start)}${PLACE_HELD}${cellFormula.slice(close + 1)}`.replace(/^=/, "")
       : null;
   const lets = around !== null && cellFormula !== null && mayWriteLetBeside(cellFormula, around, (name) => functionRegistry.hasFunction(name));
-  const ahead = { ...readAhead(text, blanked, at, close), lets, errors: passesErrorsAround(around) };
+  const ahead = { ...readAhead(text, blanked, at, close), lets, errors: passesErrorsAround(around, ownFormula(context)) };
   const cell = chosenCell(call, caughtEvaluate(context), context, ahead, around);
   if (cell === null) return null;
   const joined = joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);

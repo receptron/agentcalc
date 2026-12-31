@@ -50,6 +50,9 @@ the whole formula or a whole argument of a plain reader held by no other call (`
 written-LET permit uses), the formula holds no other range end beside a call (round 13: two ends each
 hiding only itself could be decided apart), and the formula around the call draws, samples, reads the clock and calls back nothing and
 writes no name but a called built-in (database functions excluded), a cell, a number or a logical (the #995 scans).
+The cell's own formula as written must also write no whole row or column: the evaluator bounds one by probing the
+sheet before the call is read, the same refusal #1006 makes for a plain LET passed unread. Where #1006 passes a plain
+LET unread, that already answers as the reference written, so the permit only widens the LET comparison elsewhere.
 Without the permit every path reads as on main. `CHAIN_NAMES` moved to `chainNames.ts` so `choiceRanges.ts` can share
 it without importing `functions/chosenArgument.ts`.
 
