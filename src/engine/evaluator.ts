@@ -117,7 +117,7 @@ import { isCellFormula } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
-import { evaluateCallOverArrays, evaluateOverArrays, OneElementLift } from "./arrayEvaluation";
+import { evaluateCallOverArrays, evaluateOverArrays, isOneElementLift, type OneElementLift } from "./arrayEvaluation";
 import { liftDrawHolding } from "./liftDrawReading";
 import { enterUndecidingReader, isUndecidedArgument, leaveUndecidingReader, type ReaderCell } from "./undecidedReaders";
 import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
@@ -574,7 +574,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         liftHolding === null
           ? null
           : evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep);
-      if (liftedValue !== null) return liftedValue instanceof OneElementLift ? { element: liftedValue } : { answer: liftedValue };
+      if (liftedValue !== null) return isOneElementLift(liftedValue) ? { element: liftedValue } : { answer: liftedValue };
       const heldAnswer = liftHolding?.answer({ name: funcName, argsStr, call }, lifted, context, () => standingFor(isCellPart(), context)) ?? null;
       if (heldAnswer !== null) return { answer: heldAnswer };
 

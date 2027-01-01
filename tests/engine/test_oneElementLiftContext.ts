@@ -5,11 +5,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
-import { evaluateFormula } from "../../src/engine/evaluator.ts";
+import { evaluateFormula, evaluateKeepingBlanks } from "../../src/engine/evaluator.ts";
 import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
 import type { TableShape } from "../../src/engine/arrayExpression.ts";
 import { insideElements } from "../../src/engine/elementCalls.ts";
 import { divZeroError } from "../../src/engine/formulaError.ts";
+import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 
 const INSIDE = 4;
@@ -118,6 +119,22 @@ describe("a lift over one cell or more reads the shape as a lift over a table do
         return false;
       };
       assert.deepEqual(evaluateFormula("ABS(A1:A1)", context), side === "rows" ? [[1], [2]] : [[1, 2]], side);
+    });
+  });
+
+  it("hands back a host's answer without reading its prototype once the element is left", () => {
+    ["ABS(A1:A1)", "ABS(A1:A2)"].forEach((formula) => {
+      const answer = new Proxy(DIV_ZERO_ERROR, {
+        getPrototypeOf: () => {
+          throw new Error("prototype read");
+        },
+      });
+      const context = sheetContext(() => answer);
+      context.refusesTable = (shape: TableShape): boolean => {
+        Object.defineProperty(shape, "rows", { get: () => 1 });
+        return false;
+      };
+      assert.equal(evaluateKeepingBlanks(formula, context), answer, formula);
     });
   });
 });

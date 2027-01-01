@@ -159,6 +159,12 @@ function firstCell(answered: FormulaValue): CellValue {
   return isCellArray(value) ? (value[0]?.[0] ?? "") : value;
 }
 
+const liftsMade = new WeakSet<object>();
+
+/** Whether `value` is a lift made here, told without reading the prototype of a value a host handed back. */
+export const isOneElementLift = (value: FormulaValue | OneElementLift): value is OneElementLift =>
+  typeof value === "object" && value !== null && liftsMade.has(value);
+
 /** A call lifted over one-cell operands, its one element's formula left for the reading that met the call to evaluate,
  *  so a chain of cells each lifting one holds the element's evaluation per cell but not the frames of a table's lift. */
 export class OneElementLift {
@@ -167,7 +173,9 @@ export class OneElementLift {
     private readonly tables: OperandTable[],
     private readonly context: EvaluatorContext,
     private readonly cell: CellCoordinates | undefined,
-  ) {}
+  ) {
+    liftsMade.add(this);
+  }
 
   /** The call's answer: the element's formula evaluated as `evaluateElement` runs it inside `byElements`, a formula error
    *  its answer. */
