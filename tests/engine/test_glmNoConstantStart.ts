@@ -8,6 +8,7 @@ import { type FreeSolver, orientedStart, positiveStart, type ProgramSolver, sign
 import { LINEAR_WORK_BUDGET } from "../../src/engine/functions/linear-program-math.ts";
 import { solveLinear, type LinearProgram } from "../../src/engine/functions/simplex-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { fitNumberAt, relativelyNear } from "./fitTables.ts";
 
 const COEFFICIENT_COLUMN = 1;
 const SE_COLUMN = 2;
@@ -168,12 +169,8 @@ const NO_CONSTANT_SLOPE = 1 / 8;
 const NO_CONSTANT_OTHER_COEFFICIENT = 1 / 4;
 const NO_CONSTANT_SCALES = [2, 4, 0.5];
 
-const numberAt = (table: CellValue[][], row: number, column: number): number => {
-  const value = table[row]?.[column];
-  assert.equal(typeof value, "number", JSON.stringify(table[0]));
-  return Number(value);
-};
-const isNear = (value: number, reference: number, tolerance = RELATIVE_TOLERANCE): boolean => Math.abs(value - reference) <= tolerance * Math.abs(reference);
+const numberAt = fitNumberAt;
+const isNear = relativelyNear(RELATIVE_TOLERANCE);
 const meansOf = (design: readonly (readonly number[])[], beta: readonly number[]): number[] =>
   (design[0] ?? []).map((_, row) => design.reduce((total, column, j) => total + (column[row] ?? 0) * (beta[j] ?? 0), 0));
 /** The cells of the simplex's tableau for a program, as the start counts them. */
