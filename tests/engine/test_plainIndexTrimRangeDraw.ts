@@ -5,29 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
-
-// A1:A4 hold 1 to 4.
-const STORED_ROWS = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }]];
-
-/** What `formula` answers with RAND answering `draws` in turn, and how many times RAND was called. */
-function drawnAnswer(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
-  const rand = functionRegistry.get("RAND");
-  assert.ok(rand);
-  const taken: number[] = [];
-  functionRegistry.register({ ...rand, handler: () => (taken.push(1), draws[(taken.length - 1) % draws.length] ?? 0) });
-  try {
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }]);
-    return { answer: sheet?.data[STORED_ROWS.length]?.[0] ?? null, draws: taken.length };
-  } finally {
-    functionRegistry.register(rand);
-  }
-}
-
-const AREA_ONE_FIRST = [0.1, 0.9];
-const AREA_TWO_FIRST = [0.9, 0.1];
+import { AREA_ONE_FIRST, AREA_TWO_FIRST, drawnAnswer } from "./drawnColumn.ts";
 
 /** `formula` with `{area}` written as each spelling of a drawn area: arithmetic, ROUND, and a choice. */
 const spellings = (formula: string): string[] => ["1+INT(2*RAND())", "ROUND(RAND(),0)+1", "IF(RAND()<0.5,1,2)"].map((area) => formula.replace("{area}", area));

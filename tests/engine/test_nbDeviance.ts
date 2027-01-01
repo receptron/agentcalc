@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose } from "./summaryTable.ts";
-import { referenceCases } from "./referenceFixture.ts";
+import { field, isNumber, referenceCases } from "./referenceFixture.ts";
 import { familyOf } from "../../src/engine/functions/glm-families.ts";
 import { negativeBinomialHalfDeviance } from "../../src/engine/functions/nb-deviance-math.ts";
 
@@ -30,8 +30,6 @@ interface FitCase {
   logLikelihood: number;
 }
 
-const isNumber = (value: unknown): value is number => typeof value === "number";
-const field = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined);
 const isDevianceCase = (value: unknown): value is DevianceCase => ["y", "mean", "alpha", "halfDeviance"].every((key) => isNumber(field(value, key)));
 const isFitCase = (value: unknown): value is FitCase => {
   const counts = field(value, "counts");

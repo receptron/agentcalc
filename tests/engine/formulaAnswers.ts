@@ -93,3 +93,20 @@ export function valuesOn(dataSheets: SheetData[], formulas: string[]): CellValue
   assert.ok(formulaSheet, "the formula sheet is calculated");
   return formulas.map((_, row) => cellAt(formulaSheet.data, row, 0));
 }
+
+/** Sheet S with A1:A3 holding 1 to 3. */
+export const ONE_TO_THREE_SHEET: SheetData = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }]] };
+
+/** What `formula` answers alone in the first cell of the formula sheet beside `ONE_TO_THREE_SHEET`, so its draws are
+ *  seeded as any other's there. */
+export const answerBesideOneToThree = (formula: string): CellValue => valuesOn([ONE_TO_THREE_SHEET], [formula])[0] ?? null;
+
+/** Sheet S with A1:A3 holding 1, 2, 4 and B1:B3 holding 4, 2, 1. */
+export const RISING_FALLING_SHEET: SheetData = {
+  name: "S",
+  data: [
+    [{ v: 1 }, { v: 4 }],
+    [{ v: 2 }, { v: 2 }],
+    [{ v: 4 }, { v: 1 }],
+  ],
+};

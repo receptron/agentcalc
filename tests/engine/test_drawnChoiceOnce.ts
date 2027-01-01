@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { valuesOn } from "./formulaAnswers.ts";
+import { RISING_FALLING_SHEET, valuesOn } from "./formulaAnswers.ts";
 import { handedDrawStarts } from "../../src/engine/drawnOperands.ts";
 import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
 import { withoutOneValueFolds } from "../../src/engine/oneValueFolds.ts";
@@ -13,14 +13,7 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { holdsDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
 import { withCountedCalls } from "./countedCalls.ts";
 
-const STORED = {
-  name: "S",
-  data: [
-    [{ v: 1 }, { v: 4 }],
-    [{ v: 2 }, { v: 2 }],
-    [{ v: 4 }, { v: 1 }],
-  ],
-};
+const STORED = RISING_FALLING_SHEET;
 
 /** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
 const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] ?? null;

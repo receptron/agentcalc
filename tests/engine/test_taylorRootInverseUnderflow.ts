@@ -5,11 +5,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { functionView } from "../../src/engine/functions/taylor-function-bounds.ts";
-import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { taylorAt } from "./taylorAnswers.ts";
 
 const NUM = ["#NUM!"];
 
-const answerOf = (body: string, order: number): unknown[] => spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]);
+const answerOf = taylorAt;
 
 describe("TAYLOR of ASIN, ACOS, ASINH and ACOSH, bounded as the integral of ±a′/√(±1 ± a²) (#737)", () => {
   it("refuses a lifted lost coefficient at 0, away from it, near an endpoint and where a² passes the doubles", () =>

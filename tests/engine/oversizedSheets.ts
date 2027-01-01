@@ -1,7 +1,8 @@
 // The sheets the oversized-reference suites read: an empty sheet behind a reference too large to lay out, and two
 // tall sheets whose full-width blocks are too large to lay out while their cells fit in a few columns.
 
-import type { CellValue, SourceCell } from "../../src/engine/types.ts";
+import assert from "node:assert/strict";
+import type { CellValue, SourceCell, StoredCellValue } from "../../src/engine/types.ts";
 import type { SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 
@@ -35,3 +36,27 @@ export const staggeredSheet = (): SheetData => ({
   name: "U",
   data: Array.from({ length: TALL }, (_, row): SourceCell[] => [row % STAGGER, row, row % STAGGER === 0 ? row * STAGGER : null]),
 });
+
+/** A cell's row, column and value. */
+export type Placed = readonly [number, number, StoredCellValue];
+
+/** A sheet named `name` whose cell at each `[row, column]` holds its value; the rest blank. */
+export function placedSheet(name: string, cells: readonly Placed[]): SheetData {
+  const rows = Math.max(0, ...cells.map(([row]) => row + 1));
+  const data: SourceCell[][] = Array.from({ length: rows }, () => []);
+  cells.forEach(([row, column, value]) => {
+    const line = data[row] ?? [];
+    line[column] = value;
+  });
+  return { name, data: data.map((line) => Array.from({ length: line.length }, (_, column) => line[column] ?? null)) };
+}
+
+/** Asserts that each of `huge` answers a number on `sheets`, the same as the formula at its place in `inside`, calculated
+ *  together; each failure names the formula from `huge`. */
+export function assertHugeAsInside(sheets: SheetData[], huge: readonly string[], inside: readonly string[]): void {
+  const answers = valuesOn(sheets, [...huge, ...inside]);
+  huge.forEach((formula, index) => {
+    assert.equal(typeof answers[index], "number", formula);
+    assert.equal(answers[index], answers[huge.length + index], formula);
+  });
+}

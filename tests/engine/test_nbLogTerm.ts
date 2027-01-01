@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { referenceCases } from "./referenceFixture.ts";
+import { field, isNumber, referenceCases } from "./referenceFixture.ts";
 import { isClose } from "./summaryTable.ts";
 import { familyOf } from "../../src/engine/functions/glm-families.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
@@ -23,8 +23,6 @@ interface LogTermCase {
   logLikelihood: number;
 }
 
-const isNumber = (value: unknown): value is number => typeof value === "number";
-const field = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined);
 const isLogTermCase = (value: unknown): value is LogTermCase => ["alpha", "y", "mean", "logLikelihood"].every((key) => isNumber(field(value, key)));
 
 describe("the negative binomial's log-likelihood term", () => {

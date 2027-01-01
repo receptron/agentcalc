@@ -4,15 +4,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { shownChart, valuesOn } from "./formulaAnswers.ts";
+import { answerBesideOneToThree, ONE_TO_THREE_SHEET, shownChart, valuesOn } from "./formulaAnswers.ts";
 import { operandsSpreadingDraws } from "../../src/engine/drawnOperands.ts";
 import { CALL_NAMES, functionRegistry } from "../../src/engine/registry.ts";
 import { withCountedCalls } from "./countedCalls.ts";
 
-const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }]] };
-
-/** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
-const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] ?? null;
+const STORED = ONE_TO_THREE_SHEET;
+const answer = answerBesideOneToThree;
 
 const CLOCK_ELEMENTS = 2000;
 const NESTING_DEPTHS = [1, 2, 4, 8];

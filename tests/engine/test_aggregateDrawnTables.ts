@@ -7,19 +7,11 @@ import assert from "node:assert/strict";
 import { calculateWorkbook, SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
+import { nextDrawMeasure } from "./drawOrder.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
-const SEPARATOR = "|";
 const DRAWS_SEEN = 30;
-const FIRST_DRAWS = String(answer(`=${Array.from({ length: DRAWS_SEEN }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`)).split(SEPARATOR);
-
-/** What `formula` (no `=`) answers, and the draw a RAND() after it takes, read past an error the formula answers. */
-function measured(formula: string): [unknown, number] {
-  const written = String(answer(`=ISERROR(${formula})&"${SEPARATOR}"&RAND()`));
-  const draw = FIRST_DRAWS.indexOf(written.slice(written.lastIndexOf(SEPARATOR) + 1));
-  assert.ok(draw >= 0, `the draw after ${formula} is among the first ${DRAWS_SEEN}`);
-  return [answer(`=${formula}`), draw];
-}
+const measured = nextDrawMeasure(DRAWS_SEEN);
 
 const FUNCTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 const OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7];

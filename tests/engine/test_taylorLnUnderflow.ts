@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { lnSeries, scaledLnSeries } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { assertSeriesNear, closeTo } from "./taylorAnswers.ts";
 import { absolute, atMostRational, dividedBy, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { firstLnLoss } from "./lnStepLoss.ts";
@@ -36,15 +37,12 @@ const MOST_REFUSED = 0.2;
 
 const REFERENCE: Reference[] = JSON.parse(readFileSync(new URL("./fixtures/taylor-ln-underflow-reference.json", import.meta.url), "utf8"));
 
-const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
-const isClose = (value: number, reference: number): boolean => Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference) + SUBNORMAL_STEP;
+const isClose = closeTo(RELATIVE_TOLERANCE, SUBNORMAL_STEP);
 
 describe("TAYLOR of LN whose recurrence underflows before its division by a₀ (#632)", () => {
   REFERENCE.filter(({ coefficients }) => coefficients.every((value) => value !== null)).forEach(({ formula, coefficients }) => {
     it(formula, () => {
-      const answer = spilledColumnBeside(formula, [[0]]);
-      assert.ok(isNumbers(answer) && answer.length === coefficients.length, `${formula}: ${JSON.stringify(answer)}`);
-      answer.forEach((value, k) => assert.ok(isClose(value, coefficients[k] ?? Number.NaN), `${formula} at k = ${k}: ${value}, mpmath ${coefficients[k]}`));
+      assertSeriesNear(formula, coefficients, isClose);
     });
   });
 

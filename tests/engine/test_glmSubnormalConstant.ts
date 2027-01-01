@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { referenceCases } from "./referenceFixture.ts";
+import { field, referenceCases } from "./referenceFixture.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { exactlyRestoredRow } from "../../src/engine/functions/exact-coefficient-row-math.ts";
@@ -17,7 +17,6 @@ interface SubnormalCase {
   coefficient: number;
 }
 
-const field = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined);
 const isRow = (row: unknown): row is number[] => Array.isArray(row) && row.every((cell) => typeof cell === "number");
 const isSubnormalCase = (value: unknown): value is SubnormalCase => {
   const rows = field(value, "rows");

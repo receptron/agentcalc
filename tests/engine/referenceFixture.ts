@@ -16,3 +16,9 @@ export function listedCases<T>(fileName: string, isCase: (value: unknown) => val
   const parsed: unknown = JSON.parse(readFileSync(new URL(`./fixtures/${fileName}`, import.meta.url), "utf8"));
   return Array.isArray(parsed) ? parsed.filter(isCase) : [];
 }
+
+/** Whether `value` is a number. */
+export const isNumber = (value: unknown): value is number => typeof value === "number";
+
+/** `value`'s entry under `key`, where `value` is an object. */
+export const field = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined);

@@ -5,37 +5,14 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { answerInC1, COLUMN_A, drawnInC1, spillInC } from "./columnCBesideT.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { liftedOnce, readsChoiceEndsItself } from "../../src/engine/liftedOnce.ts";
 import { endsRangeBesideCell, isDrawnChoice, readsDrawnChoiceEnds, standsAsWholeFormula, type ChoiceEndReading } from "../../src/engine/drawnChoiceEnds.ts";
-import { withCountedCalls } from "./countedCalls.ts";
 
-// A1:A5 hold 2, 5, 7, 11, 13; the formula sits in C1 of sheet S, beside a sheet T.
-const VALUES = [2, 5, 7, 11, 13];
-const OTHER_SHEET = { name: "T", data: [[{ v: 3 }, { v: 4 }, { v: 6 }]] };
-const DRAWS = ["RAND", "RANDBETWEEN"];
-const ITERATIONS = 5;
-const SPILL_ROWS = [0, 1, 2];
 const BLOCKER = 42;
 // What a cell shows once calculated: a value, or null where it is blank.
 type Shown = CellValue | null;
-
-/** What C1:C3 of sheet S hold once `formula` in C1 is calculated, iterating loops where `iterate`, with `c2` in C2. */
-function spillOf(formula: string, iterate = false, c2: number | null = null): Shown[] {
-  const data = VALUES.map((v, row) => [{ v }, { v: null }, { v: row === 0 ? formula : row === 1 ? c2 : null }]);
-  const sheet = iterate ? { name: "S", data, iterativeCalculation: { enabled: true, maxIterations: ITERATIONS } } : { name: "S", data };
-  const [calculated] = new SpreadsheetEngine().calculateWorkbook([sheet, OTHER_SHEET]);
-  return SPILL_ROWS.map((row) => calculated?.data[row]?.[2] ?? null);
-}
-
-/** What `formula` answers in C1 of sheet S, iterating loops where `iterate`. */
-const answerOf = (formula: string, iterate = false): Shown => spillOf(formula, iterate)[0] ?? null;
-
-/** What `formula` answers and how many times RAND and RANDBETWEEN are called while it is calculated. */
-function drawnAnswer(formula: string, iterate = false): { answer: Shown; draws: number } {
-  const { answer, calls } = withCountedCalls(DRAWS, () => answerOf(formula, iterate));
-  return { answer, draws: calls };
-}
 
 /** `formula` with its first `RAND()` bound by a LET as `r`. */
 const boundForm = (formula: string): string => `=LET(r,RAND(),${formula.slice(1).replace("RAND()", "r")})`;
@@ -67,16 +44,16 @@ describe("a catcher or a choosing call over a range ending at a drawn choice", (
       ["=IFS(IF(RAND()<2,INDEX(A1:C2,1,1)):A1,1)", 1],
     ];
     rows.forEach(([formula, answer]) => {
-      const drawn = drawnAnswer(formula);
+      const drawn = drawnInC1(formula);
       assert.deepEqual(drawn.answer, answer, formula);
-      assert.equal(drawn.draws, drawnAnswer(boundForm(formula)).draws, formula);
+      assert.equal(drawn.draws, drawnInC1(boundForm(formula)).draws, formula);
     });
   });
 
   it("decides a RANDBETWEEN decider once, as the choice passing the cell it picks written", () => {
-    const drawn = drawnAnswer("=IFERROR(IF(RANDBETWEEN(1,1),INDEX(A1:A2,1)):A1,99)");
+    const drawn = drawnInC1("=IFERROR(IF(RANDBETWEEN(1,1),INDEX(A1:A2,1)):A1,99)");
     assert.deepEqual(drawn, { answer: 2, draws: 1 });
-    assert.deepEqual(drawn, drawnAnswer("=IFERROR(IF(RANDBETWEEN(1,1),A1):A1,99)"));
+    assert.deepEqual(drawn, drawnInC1("=IFERROR(IF(RANDBETWEEN(1,1),A1):A1,99)"));
   });
 
   it("draws as the LET form and answers as the choice passing the cell it picks, iterating or not", () => {
@@ -85,9 +62,9 @@ describe("a catcher or a choosing call over a range ending at a drawn choice", (
         CHOICES.forEach((choice) => {
           const written = formulasPassing(choice, cell);
           formulasPassing(choice, passed).forEach((formula, at) => {
-            const drawn = drawnAnswer(formula, iterate);
-            assert.deepEqual(drawn.answer, answerOf(written[at] ?? "", iterate), formula);
-            assert.equal(drawn.draws, drawnAnswer(boundForm(formula), iterate).draws, formula);
+            const drawn = drawnInC1(formula, iterate);
+            assert.deepEqual(drawn.answer, answerInC1(written[at] ?? "", iterate), formula);
+            assert.equal(drawn.draws, drawnInC1(boundForm(formula), iterate).draws, formula);
           });
         }),
       ),
@@ -105,7 +82,7 @@ interface Overrides {
 /** What C1 answers, and how many draws it takes, while RAND answers `script`, with `overrides` written in. */
 function loopRead(formula: string, script: readonly number[], overrides: Overrides): { answer: Shown; draws: number } {
   const columnA = (row: number, v: number): string | number => (row === 0 ? overrides.A1 : row === 1 ? overrides.A2 : undefined) ?? v;
-  const data = VALUES.map((v, row) => [{ v: columnA(row, v) }, { v: row === 0 ? (overrides.B1 ?? null) : null }, { v: row === 0 ? formula : null }]);
+  const data = COLUMN_A.map((v, row) => [{ v: columnA(row, v) }, { v: row === 0 ? (overrides.B1 ?? null) : null }, { v: row === 0 ? formula : null }]);
   return withScriptedDraws(script, () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2] ?? null);
 }
 
@@ -154,8 +131,8 @@ describe("two drawn choices ending ranges in one call", () => {
     pairs.forEach(([formula, written]) =>
       [null, BLOCKER].forEach((c2) =>
         assert.deepEqual(
-          withScriptedDraws([], () => spillOf(formula, false, c2)),
-          withScriptedDraws([], () => spillOf(written, false, c2)),
+          withScriptedDraws([], () => spillInC(formula, false, c2)),
+          withScriptedDraws([], () => spillInC(written, false, c2)),
           formula,
         ),
       ),
@@ -170,7 +147,7 @@ describe("a drawn choice ending a range decided anew after answering no cell, or
     [0.9, 0.9, 0.1],
   ];
   const mayAnswerNone = ["IF(RAND()<0.5,x)", "IFS(RAND()<0.5,x)", "SWITCH(RAND()<0.5,TRUE,x)", "CHOOSE(RAND()*3+1,x,A4)", "IF(1/(RAND()<0.5),x,A4)"];
-  const read = (text: string, script: readonly number[]): { answer: Shown[]; draws: number } => withScriptedDraws(script, () => spillOf(text));
+  const read = (text: string, script: readonly number[]): { answer: Shown[]; draws: number } => withScriptedDraws(script, () => spillInC(text));
 
   it("answers and draws as the choice passing the cell its INDEX picks, whichever way each draw goes", () => {
     scripts.forEach((script) =>
@@ -210,7 +187,7 @@ describe("a drawn choice ending a range, decided one way or the other, or answer
           decided.forEach((choice) => {
             const written = formulasPassing(choice, cell);
             formulasPassing(choice, passed).forEach((formula, at) => {
-              const read = (text: string): { answer: Shown[]; draws: number } => withScriptedDraws(script, () => spillOf(text, false, c2));
+              const read = (text: string): { answer: Shown[]; draws: number } => withScriptedDraws(script, () => spillInC(text, false, c2));
               assert.deepEqual(read(formula), read(written[at] ?? ""), formula);
             });
           }),
@@ -236,13 +213,13 @@ describe("a drawn choice ending a range, decided one way or the other, or answer
     ];
     pinned.forEach(([formula, spill, draws]) => {
       assert.deepEqual(
-        withScriptedDraws([], () => spillOf(formula)),
+        withScriptedDraws([], () => spillInC(formula)),
         { answer: spill, draws },
         formula,
       );
       const blocked = spill[1] === null ? [spill[0], BLOCKER, null] : ["#SPILL!", BLOCKER, null];
       assert.deepEqual(
-        withScriptedDraws([], () => spillOf(formula, false, BLOCKER)),
+        withScriptedDraws([], () => spillInC(formula, false, BLOCKER)),
         { answer: blocked, draws },
         formula,
       );
@@ -260,7 +237,7 @@ describe("a call over a drawn choice end the rule does not reach", () => {
       ["=IFERROR(IF(RAND()<2,INDEX(A1:C2,1,1)):A3,B1:B2)", 0, 1],
       ["=IFERROR(IF(RAND()<2,INDEX(A1:A5,RANDBETWEEN(1,1))):A3,99)", 99, 4],
     ];
-    pinned.forEach(([formula, answer, draws]) => assert.deepEqual(drawnAnswer(formula), { answer, draws }, formula));
+    pinned.forEach(([formula, answer, draws]) => assert.deepEqual(drawnInC1(formula), { answer, draws }, formula));
   });
 });
 

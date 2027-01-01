@@ -40,3 +40,16 @@ export function withScriptedFunction<T>(name: string, script: readonly FormulaVa
     functionRegistry.register(original);
   }
 }
+
+/** What `run` answers while RAND answers `script` round and round (0 for an empty script), and how many draws it took. */
+export function withCyclingRand<T>(script: readonly number[], run: () => T): { answer: T; draws: number } {
+  const rand = functionRegistry.get("RAND");
+  assert.ok(rand);
+  const taken = { count: 0 };
+  functionRegistry.register({ ...rand, handler: () => ((taken.count += 1), script[(taken.count - 1) % script.length] ?? 0) });
+  try {
+    return { answer: run(), draws: taken.count };
+  } finally {
+    functionRegistry.register(rand);
+  }
+}

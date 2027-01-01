@@ -4,11 +4,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { drawnInB1 } from "./drawnColumn.ts";
 import { rangeChainCallEnds } from "../../src/engine/rangeChainCallEnds.ts";
 import { readsInTurn } from "../../src/engine/rangeChainReadAhead.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const NUMBERS: readonly (string | number | null)[] = [1, 2, 3, 4];
 // A number, a blank cell, a formula's "", numeric text: the readers read each otherwise.
@@ -22,12 +21,6 @@ const SCRIPTS: readonly (readonly number[])[] = [
 const HALF = 0.5;
 // A draw and the choice it decides, `IF(RAND()<0.5,low,high)`, or a draw alone.
 const DRAW = /IF\(RAND\(\)<0\.5,([^,()]+),([^,()]+)\)|RAND\(\)/g;
-
-/** The answer of `formula` beside a column holding `column`, `RAND()` answering `draws` in turn, and the draws taken. */
-function answerOf(formula: string, draws: readonly number[], column: readonly (string | number | null)[] = NUMBERS): { answer: CellValue; draws: number } {
-  const data = column.map((v, row) => [{ v }, { v: row === 0 ? formula : null }]);
-  return withScriptedDraws(draws, () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[1] ?? null);
-}
 
 /** `formula` with each drawn choice written as the branch its draw picks, the draws taken in written order, and the draws
  *  left for the draws written alone; the number of draws written. */
@@ -48,8 +41,8 @@ function decided(formula: string, script: readonly number[]): { formula: string;
 function assertReadAsDecided(formula: string, column: readonly (string | number | null)[] = NUMBERS): void {
   SCRIPTS.forEach((script) => {
     const oracle = decided(formula, script);
-    const expected = { answer: answerOf(oracle.formula, oracle.left, column).answer, draws: oracle.count };
-    assert.deepEqual(answerOf(formula, script, column), expected, `${formula} ${script.join()}`);
+    const expected = { answer: drawnInB1(oracle.formula, oracle.left, column).answer, draws: oracle.count };
+    assert.deepEqual(drawnInB1(formula, script, column), expected, `${formula} ${script.join()}`);
   });
 }
 
@@ -78,19 +71,19 @@ describe("a range chain ending at a drawn reference call (#823)", () => {
   });
 
   it("draws nothing for a branch left unread", () => {
-    assert.deepEqual(answerOf("=IF(FALSE,SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))),42)", [0.9]), { answer: 42, draws: 0 });
+    assert.deepEqual(drawnInB1("=IF(FALSE,SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))),42)", [0.9]), { answer: 42, draws: 0 });
   });
 
   it("keeps a failed end's error, drawing no later end after it", () => {
-    assert.deepEqual(answerOf("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,9,9)))", [0.9]), { answer: "#REF!", draws: 1 });
-    assert.deepEqual(answerOf("=COUNTA(INDEX(A1:A4,9):INDEX(A1:A4,1+INT(2*RAND())))", [0.9]), { answer: 1, draws: 0 });
-    assert.deepEqual(answerOf("=SUM(Missing!A1,A1:INDEX(A1:A4,IF(RAND()<0.5,1,3)))", [0.9]), { answer: "#REF!", draws: 0 });
+    assert.deepEqual(drawnInB1("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,9,9)))", [0.9]), { answer: "#REF!", draws: 1 });
+    assert.deepEqual(drawnInB1("=COUNTA(INDEX(A1:A4,9):INDEX(A1:A4,1+INT(2*RAND())))", [0.9]), { answer: 1, draws: 0 });
+    assert.deepEqual(drawnInB1("=SUM(Missing!A1,A1:INDEX(A1:A4,IF(RAND()<0.5,1,3)))", [0.9]), { answer: "#REF!", draws: 0 });
   });
 
   it("takes an INDEX end's drawn row before its drawn area, in written order", () => {
     const formula = "=SUM(A1:INDEX((A1:A2,A3:A4),IF(RAND()<0.5,1,2),1,IF(RAND()<0.5,1,2)))";
-    assert.deepEqual(answerOf(formula, [0.9, 0.1]), { answer: 3, draws: 2 });
-    assert.deepEqual(answerOf(formula, [0.1, 0.9]), { answer: 6, draws: 2 });
+    assert.deepEqual(drawnInB1(formula, [0.9, 0.1]), { answer: 3, draws: 2 });
+    assert.deepEqual(drawnInB1(formula, [0.1, 0.9]), { answer: 6, draws: 2 });
   });
 });
 
@@ -149,7 +142,7 @@ describe("a formula outside the shape read in turn (#823)", () => {
       [`=COUNTA(${chosen},(A1,TRIMRANGE(A1:A4)))`, 2, 1],
       [`=SUM(${chosen},OFFSET(IF(TRUE,A2,A3),0,0))`, "#VALUE!", 1],
     ];
-    rows.forEach(([formula, answer, draws]) => assert.deepEqual(answerOf(formula, SCRIPT), { answer, draws }, formula));
+    rows.forEach(([formula, answer, draws]) => assert.deepEqual(drawnInB1(formula, SCRIPT), { answer, draws }, formula));
   });
 });
 

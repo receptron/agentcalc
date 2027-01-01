@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { drawnInB1 } from "./drawnColumn.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { READS_INDEX_ENDS } from "../../src/engine/indexRangeEnds.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
@@ -12,12 +13,6 @@ const [HIGH, LOW] = [0.9, 0.1];
 const NUMBERS = [1, 2, 3, 4];
 // A number, a blank cell, a formula's "", numeric text and a number: the aggregates read each otherwise.
 const MIXED: readonly (string | number | null)[] = [1, null, '=""', "7", 5];
-
-/** The answer of `formula` beside a column holding `column`, `RAND()` answering `draws` in turn, and the draws taken. */
-function answerOf(formula: string, draws: readonly number[], column: readonly (string | number | null)[] = NUMBERS): { answer: CellValue; draws: number } {
-  const data = column.map((v, row) => [{ v }, { v: row === 0 ? formula : null }]);
-  return withScriptedDraws(draws, () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[1] ?? null);
-}
 
 describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
   it("answers the issue's examples, each drawing once", () => {
@@ -28,11 +23,11 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
       ["=SUM(A1:INDEX(A1:A4,CHOOSE(1+INT(2*RAND()),1,3)))", 6],
       ["=SUM(A1:INDEX(A1:A4,IFERROR(1/(RAND()<0.5),3)))", 6],
     ];
-    cases.forEach(([formula, answer]) => assert.deepEqual(answerOf(formula, [HIGH, LOW]), { answer, draws: 1 }, formula));
+    cases.forEach(([formula, answer]) => assert.deepEqual(drawnInB1(formula, [HIGH, LOW]), { answer, draws: 1 }, formula));
   });
 
   it("reads the other branch when the draw decides the other way", () => {
-    assert.deepEqual(answerOf("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3)))", [LOW, HIGH]), { answer: 1, draws: 1 });
+    assert.deepEqual(drawnInB1("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,3)))", [LOW, HIGH]), { answer: 1, draws: 1 });
   });
 
   it("answers as the range with the decision written as its value, for every reader of range values", () => {
@@ -44,8 +39,8 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
     ];
     [...READS_INDEX_ENDS].forEach((reader) =>
       picks.forEach(([draw, row]) => {
-        const drawn = answerOf(`=${reader}(A1:INDEX(A1:A5,IF(RAND()<0.5,5,3))${tail(reader)})`, [draw], MIXED);
-        const written = answerOf(`=${reader}(A1:INDEX(A1:A5,${row})${tail(reader)})`, [], MIXED);
+        const drawn = drawnInB1(`=${reader}(A1:INDEX(A1:A5,IF(RAND()<0.5,5,3))${tail(reader)})`, [draw], MIXED);
+        const written = drawnInB1(`=${reader}(A1:INDEX(A1:A5,${row})${tail(reader)})`, [], MIXED);
         assert.deepEqual(drawn, { answer: written.answer, draws: 1 }, `${reader} at row ${row}`);
       }),
     );
@@ -53,17 +48,17 @@ describe("a range ending at an INDEX picked by a drawn choice (#823)", () => {
 
   it("takes each draw in its written turn", () => {
     const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
-    assert.deepEqual(answerOf(`=SUM(RAND(),${range})`, [HIGH, LOW]), { answer: 1.9, draws: 2 });
-    assert.deepEqual(answerOf(`=SUM(${range},RAND())`, [HIGH, LOW]), { answer: 6.1, draws: 2 });
-    assert.deepEqual(answerOf(`=SUM(${range},${range})`, [HIGH, LOW]), { answer: 7, draws: 2 });
+    assert.deepEqual(drawnInB1(`=SUM(RAND(),${range})`, [HIGH, LOW]), { answer: 1.9, draws: 2 });
+    assert.deepEqual(drawnInB1(`=SUM(${range},RAND())`, [HIGH, LOW]), { answer: 6.1, draws: 2 });
+    assert.deepEqual(drawnInB1(`=SUM(${range},${range})`, [HIGH, LOW]), { answer: 7, draws: 2 });
     // Two ends that each draw are read left to right (A2:A3).
-    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,2)):INDEX(A1:A4,IF(RAND()<0.5,3,4)))", [HIGH, LOW]), { answer: 5, draws: 2 });
+    assert.deepEqual(drawnInB1("=SUM(INDEX(A1:A4,IF(RAND()<0.5,1,2)):INDEX(A1:A4,IF(RAND()<0.5,3,4)))", [HIGH, LOW]), { answer: 5, draws: 2 });
   });
 
   it("keeps a failed pick's error as the written pick has it", () => {
-    assert.deepEqual(answerOf("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,9,9)))", [HIGH]), { answer: "#REF!", draws: 1 });
-    assert.deepEqual(answerOf("=COUNTA(A1:INDEX(A1:A4,IF(RAND()<0.5,9,9)))", [HIGH]), { answer: 1, draws: 1 });
-    assert.deepEqual(answerOf("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1/0,1)))", [LOW]), { answer: "#DIV/0!", draws: 1 });
+    assert.deepEqual(drawnInB1("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,9,9)))", [HIGH]), { answer: "#REF!", draws: 1 });
+    assert.deepEqual(drawnInB1("=COUNTA(A1:INDEX(A1:A4,IF(RAND()<0.5,9,9)))", [HIGH]), { answer: 1, draws: 1 });
+    assert.deepEqual(drawnInB1("=SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1/0,1)))", [LOW]), { answer: "#DIV/0!", draws: 1 });
   });
 });
 
@@ -81,8 +76,8 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
   });
 
   it("leaves an end picking from a whole column or row read as before", () => {
-    assert.deepEqual(answerOf("=COUNTA(A1:INDEX(Missing!A:A,1,1,IF(RAND()<1,1,1)))", [HIGH]), { answer: 1, draws: 1 });
-    assert.deepEqual(answerOf("=SUM(A1:INDEX((Missing!A:A,A1:A4),1,1,IF(RAND()<0.5,2,1)))", [HIGH]), { answer: "#REF!", draws: 1 });
+    assert.deepEqual(drawnInB1("=COUNTA(A1:INDEX(Missing!A:A,1,1,IF(RAND()<1,1,1)))", [HIGH]), { answer: 1, draws: 1 });
+    assert.deepEqual(drawnInB1("=SUM(A1:INDEX((Missing!A:A,A1:A4),1,1,IF(RAND()<0.5,2,1)))", [HIGH]), { answer: "#REF!", draws: 1 });
   });
 
   it("reads the picked range wherever the reader reads its argument, drawing once", () => {
@@ -118,10 +113,10 @@ describe("an INDEX range end read as the evaluator reads the written pick (#823)
 
   it("leaves the call as before where an argument names a missing sheet or an earlier one draws", () => {
     const range = "A1:INDEX(A1:A4,IF(RAND()<0.5,1,3))";
-    assert.deepEqual(answerOf(`=IFERROR(SUM(Missing!A1,${range}),RAND())`, [HIGH, LOW]), { answer: HIGH, draws: 1 });
-    assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),OFFSET(A1,INT(2*RAND()),0))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
-    assert.deepEqual(answerOf(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),A2:INDEX(A1:A4,1+INT(2*RAND())))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
-    assert.deepEqual(answerOf("=SUM(INDEX(A1:A4,1+INT(2*RAND())):INDEX(A1:A4,2-INT(2*RAND())),IF(TRUE,0,0))", [HIGH, LOW]), { answer: 2, draws: 2 });
+    assert.deepEqual(drawnInB1(`=IFERROR(SUM(Missing!A1,${range}),RAND())`, [HIGH, LOW]), { answer: HIGH, draws: 1 });
+    assert.deepEqual(drawnInB1(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),OFFSET(A1,INT(2*RAND()),0))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
+    assert.deepEqual(drawnInB1(`=SUM(A1:INDEX(A1:A4,IF(TRUE,1,1)),RAND(),A2:INDEX(A1:A4,1+INT(2*RAND())))`, [LOW, 0.8]), { answer: 3.1, draws: 2 });
+    assert.deepEqual(drawnInB1("=SUM(INDEX(A1:A4,1+INT(2*RAND())):INDEX(A1:A4,2-INT(2*RAND())),IF(TRUE,0,0))", [HIGH, LOW]), { answer: 2, draws: 2 });
   });
 });
 
@@ -158,7 +153,7 @@ describe("an INDEX range end beside other arguments (#823)", () => {
       ["=SUM(A1:INDEX(A1:A4,SUM(IF({TRUE;TRUE},IF(RAND()<0.5,1,2),1))))", [HIGH, LOW], "#VALUE!", 2],
       ["=SUM(LARGE(A1:INDEX(A1:A4,IF(RAND()<1,3,1)+SUM(MAP({1},{1},RANDBETWEEN))),{1;2}))", [HIGH, LOW, 0.6, 0.2], "#VALUE!", 4],
     ];
-    cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(answerOf(formula, draws), { answer, draws: count }, formula));
+    cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(drawnInB1(formula, draws), { answer, draws: count }, formula));
   });
 
   it("leaves an INDEX end in a position the reader lifts over as before, spilling as it did", () => {
@@ -173,6 +168,6 @@ describe("an INDEX range end beside other arguments (#823)", () => {
       ["=IFERROR(SUM(A1:INDEX((A1:A2,A3:A4),IF(RAND()<0.5,1,2),1,9)),RAND())", HIGH, 1],
       ["=IFERROR(SUM(A1:INDEX(A1:A4,IF(RAND()<0.5,1,9))),RAND())", LOW, 2],
     ];
-    cases.forEach(([formula, answer, count]) => assert.deepEqual(answerOf(formula, [HIGH, LOW]), { answer, draws: count }, formula));
+    cases.forEach(([formula, answer, count]) => assert.deepEqual(drawnInB1(formula, [HIGH, LOW]), { answer, draws: count }, formula));
   });
 });

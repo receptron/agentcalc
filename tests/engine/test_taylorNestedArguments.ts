@@ -5,10 +5,10 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { taylorAt } from "./taylorAnswers.ts";
 
 const NUM = ["#NUM!"];
-const answerOf = (body: string, order: number): unknown[] => spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]);
+const answerOf = taylorAt;
 const LOST = "2^-550*2^-550";
 // Lost like LOST, but small enough that 2^60 leaves it below half a subnormal step.
 const UNLIFTED = "1E-200*1E-200";
