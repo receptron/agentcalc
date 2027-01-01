@@ -23,6 +23,13 @@ export const READINGS: Readonly<Record<string, Reading>> = {
   "through AGGREGATE beside a bound value": (row) => `=AGGREGATE(9,4,A${row + 2},ABS(0))`,
   "through AGGREGATE beside a draw": (row) => `=AGGREGATE(9,4,A${row + 2},0*RAND())`,
   "through AGGREGATE beside a LET, drawing": (row) => `=AGGREGATE(9,4,LET(x,0,x),A${row + 2}+0*RAND())`,
+  "through ROUND beside a one-cell array": (row) => `=ROUND(A${row + 2},{0})`,
+  "through IF beside a one-cell array": (row) => `=IF({1},A${row + 2},0)`,
+  "through SEQUENCE beside a one-cell array": (row) => `=SEQUENCE({1},1,A${row + 2})`,
+  "through ROUND lifted over a one-cell range": (row) => `=ROUND(A${row + 2}:A${row + 2},0)`,
+  "through ROUND lifted over a one-cell array LET binds": (row) => `=LET(x,{0},ROUND(A${row + 2},x))`,
+  "through IF lifted over a one-cell array LET binds": (row) => `=LET(x,{1},IF(x,A${row + 2},0))`,
+  "through SEQUENCE lifted over a one-cell array LET binds": (row) => `=LET(x,{1},SEQUENCE(x,1,A${row + 2}))`,
 };
 
 // What column A holds left of each chained cell, for the readings whose chain runs down column B.

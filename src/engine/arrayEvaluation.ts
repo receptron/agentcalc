@@ -159,8 +159,8 @@ function firstCell(answered: FormulaValue): CellValue {
   return isCellArray(value) ? (value[0]?.[0] ?? "") : value;
 }
 
-/** A call lifted over one-cell operands, its one element's formula left for the reading that met the call to evaluate in
- *  its own frame, so a chain of cells each lifting one holds none of the lift's frames per cell. */
+/** A call lifted over one-cell operands, its one element's formula left for the reading that met the call to evaluate,
+ *  so a chain of cells each lifting one holds the element's evaluation per cell but not the frames of a table's lift. */
 export class OneElementLift {
   constructor(
     private readonly written: string,
