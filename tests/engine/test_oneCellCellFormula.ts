@@ -27,6 +27,14 @@ function columnC(formula: string, below?: number): CellValue[] {
   return (sheet?.data ?? []).map((row) => row[2] ?? "");
 }
 
+/** Column C, the formula in C1, on a sheet defining `Rate` as 5 and the table `Sales` over A1:A3, headed `Qty`. */
+function columnCBesideNames(formula: string): CellValue[] {
+  const data = [[{ v: "Qty" }, { v: "" }, { v: formula }], [{ v: 2 }], [{ v: 3 }]];
+  const names = [{ name: "Rate", refersTo: "=5" }];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names, tables: [{ name: "Sales", range: "A1:A3" }] }]);
+  return (sheet?.data ?? []).map((row) => row[2] ?? "");
+}
+
 const inLet = (formula: string): string => `=LET(x,1,${formula.slice(1)})`;
 
 describe("a cell formula lifted over a one-cell array", () => {
@@ -72,10 +80,24 @@ describe("a cell formula lifted over a one-cell array", () => {
     });
   });
 
+  it("still snaps the cell formula's final cancellation, as main does with no lift and over a range, where LET does not", () => {
+    assert.deepEqual(columnC("=SEQUENCE({2})+1E16+1.3-1E16"), [0, "", ""]);
+    assert.deepEqual(columnC("=1+1E16+1.3-1E16"), [0, "", ""]);
+    assert.deepEqual(columnC("=A1:A2+1E16+1.3-1E16"), [0, 0, ""]);
+    assert.deepEqual(columnC(inLet("=1+1E16+1.3-1E16")), [2, "", ""]);
+  });
+
   it("reads as before a formula that draws, reads the clock, or calls a database function or a function handed by name", () => {
     ["=SEQUENCE({2})+0*RAND()", "=SEQUENCE({2})+0*TODAY()", "=SEQUENCE({2})+0*DSUM(A1:A3,1,A1:A2)", "=SEQUENCE({2})+0*REDUCE(0,{1},SUM)"].forEach((formula) =>
       assert.deepEqual(columnC(formula), [1, 2, ""], formula),
     );
+  });
+
+  it("reads as before a formula naming a defined name or a table, where the same text written out is read kept", () => {
+    assert.deepEqual(columnCBesideNames("=SEQUENCE({2})+0*Rate"), [1, 2, ""]);
+    assert.deepEqual(columnCBesideNames("=SEQUENCE({2})+0*SUM(Sales[Qty])"), [1, 2, ""]);
+    assert.deepEqual(columnCBesideNames("=SEQUENCE({2})+0*5"), [1, "", ""]);
+    assert.deepEqual(columnCBesideNames("=SEQUENCE({2})+0*SUM(A2:A3)"), [1, "", ""]);
   });
 });
 

@@ -16,7 +16,13 @@ A cell formula whose call takes a one-cell array where it takes one value answer
    A source naming a defined name or table (`writtenSource` null) is refused. Anything refused reads as before.
 3. **Error order follows the LET form.** Where two errors compete, the kept read answers the LET form's error; a lifted
    call answering an error reports nothing, as in the LET form. Each changed pin says so.
-4. **Depth.** The lifted direct forms now take stage 1's one-element path. Their chain pins move down; plain chains
+4. **Still the cell's own formula.** Only the lift and its shape follow the LET form. What wrapping a formula in LET
+   changes on main with no lift at all stays as main reads a cell formula: the final subtraction's cancellation snap
+   (`=1+1E16+1.3-1E16` is 0, its LET form 2, so `=SEQUENCE({2})+1E16+1.3-1E16` answers 0, as each element of
+   `=A1:A2+1E16+1.3-1E16` does), and a "Propagated error" report for an error the formula answers where no lift
+   answered it. A formula reading the clock implicitly (yearless date text, QUERY's `now()`) is read kept: it is read
+   once, as its LET form is; only the clock functions' names are refused, with the drawing names.
+5. **Depth.** The lifted direct forms now take stage 1's one-element path. Their chain pins move down; plain chains
    (`=A2+0`, `=SUM(A2)`, `=LET(x,A2,x)`) are unchanged.
 
 ## Left for later in #979
