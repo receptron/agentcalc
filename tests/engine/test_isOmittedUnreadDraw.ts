@@ -5,23 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { answerWithNames } from "./formulaAnswers.ts";
 import { answer } from "./passedReferenceSheet.ts";
-
-const DRAWS = 4;
-const SEPARATOR = "|";
-
-/** The first draws of a cell's calculation, in order. */
-const draws = (): number[] =>
-  String(answer(`=${Array.from({ length: DRAWS }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`))
-    .split(SEPARATOR)
-    .map(Number);
-
-/** How many draws `formula` takes before a RAND() written after it. */
-function drawsBefore(formula: string): number {
-  const last = String(answer(`=${formula}&"${SEPARATOR}"&RAND()`))
-    .split(SEPARATOR)
-    .at(-1);
-  return draws().indexOf(Number(last));
-}
+import { drawsBefore } from "./drawOrder.ts";
 
 describe("nothing inside ISOMITTED draws", () => {
   const cases: readonly (readonly [string, number, unknown])[] = [

@@ -11,7 +11,7 @@ import {
   predictorRounding,
 } from "../../src/engine/functions/glm-observed-math.ts";
 import { DEFAULT_ALPHA } from "../../src/engine/functions/glm-families.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import { fitNumberAt, relativelyNear } from "./fitTables.ts";
 
 // x's units, from small to large; each fit should only rescale its slope and standard error by 1/s.
 const SCALES = [1e-12, 1e-3, 1, 1e3, 1e12];
@@ -114,12 +114,8 @@ const INVERSE_ERROR_FACTOR = 4 * Math.sqrt(3);
 const strata = (scale: number): number[][] => STRATA_OUTCOMES.map((y, row) => [y, row < STRATA_OUTCOMES.length / 2 ? -scale : scale]);
 const countLine = (scale: number): number[][] => COUNTS.map((y, row) => [y, (row + 1) * scale]);
 
-const numberAt = (table: CellValue[][], row: number, column: number): number => {
-  const value = table[row]?.[column];
-  assert.equal(typeof value, "number", JSON.stringify(table[0]));
-  return Number(value);
-};
-const isNear = (value: number, reference: number, tolerance = RELATIVE_TOLERANCE): boolean => Math.abs(value - reference) <= tolerance * Math.abs(reference);
+const numberAt = fitNumberAt;
+const isNear = relativelyNear(RELATIVE_TOLERANCE);
 
 /** The slope and its standard error, each times the scale. */
 function scaledSlope(formula: string, rowsAt: (scale: number) => number[][], slopeRow: number, scale: number): [number, number] {

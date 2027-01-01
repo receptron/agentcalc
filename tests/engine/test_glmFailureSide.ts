@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import { fitNumberAt, relativelyNear } from "./fitTables.ts";
 
 // The binomial identity fits taken on their failures, and those kept on their successes.
 
@@ -68,12 +68,8 @@ const isUpperEdgeCase = (value: unknown): value is UpperEdgeCase =>
   typeof Reflect.get(value, "trials") === "number" &&
   ["successes", "xs", "coefficients", "failureCoefficients", "standardErrors"].every((key) => isNumberList(Reflect.get(value, key)));
 
-const numberAt = (table: CellValue[][], row: number, column: number): number => {
-  const value = table[row]?.[column];
-  assert.equal(typeof value, "number", JSON.stringify(table[0]));
-  return Number(value);
-};
-const isNear = (value: number, reference: number, tolerance = RELATIVE_TOLERANCE): boolean => Math.abs(value - reference) <= tolerance * Math.abs(reference);
+const numberAt = fitNumberAt;
+const isNear = relativelyNear(RELATIVE_TOLERANCE);
 
 describe("GLM's binomial identity fit near all its trials, taken on its failures", () => {
   it("answers an upper-edge fit as mpmath does in any units, in either orientation", () => {

@@ -5,21 +5,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import type { CellArray, CellValue } from "../../src/engine/types.ts";
-import { withScriptedFunction } from "./scriptedDraws.ts";
-import { ONE_TO_FOUR, filledCells, rowsBelowColumn } from "./columnBelow.ts";
+import type { CellArray } from "../../src/engine/types.ts";
+import { FIRST, SECOND, assertFirstDrawEverywhere, drawnBelow, once } from "./drawnTableDecisions.ts";
 
-const FIRST: CellArray = [[0.1, 0.9]];
-const SECOND: CellArray = [[0.9, 0.1]];
 const UNEVEN: CellArray = [[0.8, 0.7]];
 const PINNED_SQUARE = { answer: [[4]], draws: 2 };
-
-/** Everything `formula` below A1:A4 holding 1 to 4 spills, RANDARRAY answering `tables` in turn, and how many it answered. */
-function drawnBelow(formula: string, tables: readonly CellArray[]): { answer: CellValue[][]; draws: number } {
-  return withScriptedFunction("RANDARRAY", tables, () => filledCells(rowsBelowColumn(ONE_TO_FOUR, formula)));
-}
-
-const once = (answer: CellValue[][]): { answer: CellValue[][]; draws: number } => ({ answer, draws: 1 });
 
 describe("a choice decided by a table a call operand answers takes that operand once", () => {
   it("AGGREGATE's k answers from the first table", () => {
@@ -199,20 +189,6 @@ const DECIDERS = [
   "RANDARRAY(1,A2)",
   " ( (RANDARRAY(1,A2)) ) ",
 ];
-const CHOOSERS: readonly ((decider: string, x: string, y: string) => string)[] = [
-  (d, x, y) => `IF(${d},${x},${y})`,
-  (d, x) => `IFERROR(${d},${x})`,
-  (d, x) => `IFNA(${d},${x})`,
-  (d, x, y) => `IFS(${d},${x},TRUE,${y})`,
-  (d, x, y) => `CHOOSE((${d})+1,${x},${y})`,
-  (d, x, y) => `SWITCH(${d},TRUE,${x},${y})`,
-];
-const BRANCHES: readonly (readonly [string, string])[] = [
-  ["1", "2"],
-  ["A1", "A2:A3"],
-  ['"t"', "TRUE"],
-  ["#N/A", "{1,2}"],
-];
 const READERS = [
   "=AGGREGATE(14,4,A1:A4,_)",
   "=AGGREGATE(9,6,_)",
@@ -238,17 +214,7 @@ const READERS = [
 
 describe("a choice decided by a table a call operand answers answers from its first draw, whatever reads it", () => {
   it("answers as a RANDARRAY answering the first table every time, from one draw", () => {
-    DECIDERS.forEach((decider) =>
-      CHOOSERS.forEach((choose) =>
-        BRANCHES.forEach(([x, y]) =>
-          READERS.forEach((reader) => {
-            const formula = reader.replace("_", choose(decider, x, y));
-            const scripted = drawnBelow(formula, [FIRST, SECOND]);
-            assert.deepEqual(scripted, once(drawnBelow(formula, [FIRST, FIRST, FIRST]).answer), formula);
-          }),
-        ),
-      ),
-    );
+    assertFirstDrawEverywhere(DECIDERS, READERS);
   });
 });
 

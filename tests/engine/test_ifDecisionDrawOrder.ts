@@ -8,6 +8,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
+import { assertDrawnAsBound, boundCall, writtenCall, type DrawingCall } from "./drawnCallTemplates.ts";
 
 const DIVIDING = { name: "D", data: [[{ v: "=1/0" }]] };
 /** A cell of a calculated workbook: its sheet's index and its row, in the first column. */
@@ -40,7 +41,7 @@ function spilledRows(formula: string): (CellValue | null)[][] {
 
 // Each call: `%T` the drawing table, `%O` the later argument the lift probe reads; the table the first draw takes is the
 // one each answers from in the LET form.
-const CALLS: readonly (readonly [string, string, string, string])[] = [
+const CALLS: readonly DrawingCall[] = [
   ["SMALL(%T,%O)", "{1;2}", "{3;4}", "INDEX(1+0*RAND()+{0},1)"],
   ["MATCH(1,%T,%O)", "{1;2}", "{2;1}", "INDEX(0*RAND()+{0},1)"],
   ["XMATCH(1,%T,%O)", "{1;2}", "{2;1}", "INDEX(0*RAND()+{0},1)"],
@@ -59,23 +60,16 @@ const CALLS: readonly (readonly [string, string, string, string])[] = [
   ["PERCENTILE.EXC(%T,%O)", "{1;2;3;4}", "{5;6;7;8}", "SORT(0.25+0.5*RAND())"],
 ];
 
-const written = (call: string, table: string, option: string): string => `=${call.replace("%T", table).replace("%O", option)}&"|"&RAND()`;
-const boundByLet = (call: string, table: string, option: string): string =>
-  `=LET(t,${table},o,${option},${call.replace("%T", "t").replace("%O", "o")})&"|"&RAND()`;
+const written = writtenCall;
+const boundByLet = boundCall;
 
 describe("a drawing IF table and a later argument the lift probe reads", () => {
   it("are drawn in written order, as LET binds them", () => {
-    CALLS.forEach(([call, taken, other, option]) => {
-      const table = choiceByFirstDraw(taken, other);
-      assert.equal(answer(written(call, table, option)), answer(boundByLet(call, table, option)), call);
-    });
+    assertDrawnAsBound(CALLS, choiceByFirstDraw, answer);
   });
 
   it("are drawn in written order where the first draw decides the IF false", () => {
-    CALLS.forEach(([call, taken, other, option]) => {
-      const table = falseByFirstDraw(taken, other);
-      assert.equal(answer(written(call, table, option)), answer(boundByLet(call, table, option)), call);
-    });
+    assertDrawnAsBound(CALLS, falseByFirstDraw, answer);
   });
 
   it("spill over an array as the LET form does, the call failing or not", () => {

@@ -15,6 +15,7 @@ import { scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
 import { expSeries, sineCosine } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { taylorAt } from "./taylorAnswers.ts";
 import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
 import { taylorCoefficients } from "../../src/engine/functions/taylor-mode.ts";
@@ -25,7 +26,7 @@ const REACHED = ["EXP", "SIN", "COS", "SINH", "COSH"].map(reachedRouteName);
 const NUM = ["#NUM!"];
 const LARGE = 1e300;
 
-const answerOf = (body: string, order: number): unknown[] => spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]);
+const answerOf = taylorAt;
 const factorial = (k: number): number => Array.from({ length: k }, (_, i) => i + 1).reduce((product, i) => product * i, 1);
 const isNear = (value: unknown, expected: number): boolean => typeof value === "number" && Math.abs(value - expected) <= LIMIT * Math.abs(expected);
 

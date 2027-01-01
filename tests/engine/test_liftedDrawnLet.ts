@@ -4,26 +4,18 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { rowsBelowColumn } from "./columnBelow.ts";
+import { withCyclingRand } from "./scriptedDraws.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 
 // A1:A3 hold 1, 2 and 7.
-const STORED_ROWS = [[{ v: 1 }], [{ v: 2 }], [{ v: 7 }]];
+const STORED_VALUES = [1, 2, 7];
 
 /** The column `formula` spills from its own cell down, with RAND answering `draws` in turn, and how many times RAND was
  *  called. */
 function drawnSpill(formula: string, draws: readonly number[]): { spill: CellValue[]; draws: number } {
-  const rand = functionRegistry.get("RAND");
-  assert.ok(rand);
-  const taken: number[] = [];
-  functionRegistry.register({ ...rand, handler: () => (taken.push(1), draws[(taken.length - 1) % draws.length] ?? 0) });
-  try {
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...STORED_ROWS, [{ v: formula }]] }]);
-    return { spill: (sheet?.data.slice(STORED_ROWS.length) ?? []).map((row) => row[0] ?? null), draws: taken.length };
-  } finally {
-    functionRegistry.register(rand);
-  }
+  const drawn = withCyclingRand(draws, () => rowsBelowColumn(STORED_VALUES, formula));
+  return { spill: drawn.answer.map((row) => row[0] ?? null), draws: drawn.draws };
 }
 
 /** What `formula` answers in its own cell with RAND answering `draws` in turn, and how many times RAND was called. */

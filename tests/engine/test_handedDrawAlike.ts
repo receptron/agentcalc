@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankChosen, type BlankChoiceReader } from "../../src/engine/blankChoice.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
-import { valuesOn } from "./formulaAnswers.ts";
+import { RISING_FALLING_SHEET, valuesOn } from "./formulaAnswers.ts";
 
 const HANDED = "REDUCE(1,{100},RANDBETWEEN)";
 const DIRECT = "RANDBETWEEN(1,100)";
@@ -34,14 +34,7 @@ describe("blankChosen and a draw handed to a helper", () => {
   });
 });
 
-const SHEET = {
-  name: "S",
-  data: [
-    [{ v: 1 }, { v: 4 }],
-    [{ v: 2 }, { v: 2 }],
-    [{ v: 4 }, { v: 1 }],
-  ],
-};
+const SHEET = RISING_FALLING_SHEET;
 const answerOf = (formula: string): unknown => valuesOn([SHEET], [formula])[0];
 
 describe("a catcher around a choice deciding by a handed draw", () => {

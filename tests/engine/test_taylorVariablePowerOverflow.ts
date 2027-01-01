@@ -10,7 +10,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { recoveredVariablePower } from "../../src/engine/functions/taylor-variable-power-math.ts";
 import { power } from "../../src/engine/functions/taylor-rules.ts";
-import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { assertSeriesNear, closeTo, itRefuses } from "./taylorAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["TAYLOR_POWER_SEED"] ?? Date.now() % 1_000_000);
@@ -59,21 +59,16 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(power,POWER(0.25+power,1+1.5E308*power)),0,1)",
 ];
 
-const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
-const isClose = (value: number, reference: number): boolean => Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference);
+const isClose = closeTo(RELATIVE_TOLERANCE);
 
 describe("TAYLOR of a variable power whose plain route passes the largest double", () => {
   REFERENCE.forEach(([formula, expected]) => {
     it(formula, () => {
-      const answer = spilledColumnBeside(formula, [[0]]);
-      assert.ok(isNumbers(answer) && answer.length === expected.length, `${formula}: ${JSON.stringify(answer)}`);
-      answer.forEach((value, k) => assert.ok(isClose(value, expected[k] ?? Number.NaN), `${formula} at k = ${k}: ${value}, mpmath ${expected[k]}`));
+      assertSeriesNear(formula, expected, isClose);
     });
   });
 
-  REFUSED.forEach((formula) => {
-    it(`refuses ${formula}`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
-  });
+  itRefuses(REFUSED);
 
   it("works a series the plain route cancels on (mpmath)", () => {
     const answer = recoveredVariablePower(CANCELLING_BASE, CANCELLING_EXPONENT);

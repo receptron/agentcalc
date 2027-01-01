@@ -14,6 +14,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { recoveredSineCosine, sineCosine, type Series } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { assertSeriesNear, closeTo, itRefuses } from "./taylorAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { at, sumOver } from "./truncatedSeries.ts";
 
@@ -63,25 +64,14 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(COSH,COSH(1E308*COSH^2)),0,2)",
 ];
 
-const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
-
-function assertClose(formula: string, expected: readonly number[]): void {
-  const answer = spilledColumnBeside(formula, [[0]]);
-  assert.ok(isNumbers(answer) && answer.length === expected.length, `${formula}: ${JSON.stringify(answer)}`);
-  answer.forEach((value, k) => {
-    const reference = expected[k] ?? Number.NaN;
-    assert.ok(Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference), `${formula} at k = ${k}: ${value}, mpmath ${reference}`);
-  });
-}
+const assertClose = (formula: string, expected: readonly number[]): void => assertSeriesNear(formula, expected, closeTo(RELATIVE_TOLERANCE));
 
 describe("TAYLOR of a sine or cosine whose recurrence passes the largest double", () => {
   REFERENCE.forEach(([formula, expected]) => {
     it(formula, () => assertClose(formula, expected));
   });
 
-  REFUSED.forEach((formula) => {
-    it(`refuses ${formula}`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
-  });
+  itRefuses(REFUSED);
 
   it("recovers the sine where the cosine beside it truly overflows", () => {
     const { sine, cosine } = recoveredSineCosine([0, 0, 1e308, 0, 0], false);

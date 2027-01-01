@@ -3,18 +3,14 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
-import { valueBelow, valuesOn } from "./formulaAnswers.ts";
+import { answerBesideOneToThree, valueBelow } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { liftedSpreadingDraws } from "../../src/engine/drawnOperands.ts";
 import { CALL_NAMES, functionRegistry, liftedOperands } from "../../src/engine/registry.ts";
 import { keepsDrawnArgument, readsAlikeAgain } from "../../src/engine/computedRangeReads.ts";
 import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
 
-const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }]] };
-
-/** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
-const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] ?? null;
+const answer = answerBesideOneToThree;
 
 /** The operands `call` is lifted over, a draw spread among them marked. */
 const spreadOperands = (call: string): { text: string; spreadDraw?: boolean }[] => {

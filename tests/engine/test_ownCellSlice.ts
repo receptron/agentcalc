@@ -4,28 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { answerInC1, drawnInC1 } from "./columnCBesideT.ts";
 import { isOwnCellSlice, writesOwnCellSlice, type SliceReading } from "../../src/engine/ownCellSlice.ts";
-import { withCountedCalls } from "./countedCalls.ts";
-
-// A1:A5 hold 2, 5, 7, 11, 13; the formula sits in C1 of sheet S, beside a sheet T.
-const VALUES = [2, 5, 7, 11, 13];
-const OTHER_SHEET = { name: "T", data: [[{ v: 3 }, { v: 4 }, { v: 6 }]] };
-const DRAWS = ["RAND", "RANDBETWEEN"];
-
-/** What `formula` answers in C1 of sheet S, iterating loops where `iterate`. */
-function answerOf(formula: string, iterate = false): CellValue {
-  const data = VALUES.map((v, row) => [{ v }, { v: null }, { v: row === 0 ? formula : null }]);
-  const sheet = iterate ? { name: "S", data, iterativeCalculation: { enabled: true, maxIterations: 5 } } : { name: "S", data };
-  const [calculated] = new SpreadsheetEngine().calculateWorkbook([sheet, OTHER_SHEET]);
-  return calculated?.data[0]?.[2] ?? null;
-}
-
-/** What `formula` answers and how many times RAND and RANDBETWEEN are called while it is calculated. */
-function drawnAnswer(formula: string, iterate = false): { answer: CellValue; draws: number } {
-  const { answer, calls } = withCountedCalls(DRAWS, () => answerOf(formula, iterate));
-  return { answer, draws: calls };
-}
 
 // Own-cell slices: each source holds C1.
 const OWN_CELL_SLICES = ["TAKE(A1:C2,1,1)", "DROP(A1:C2,1,2)", "TAKE(C1:C2,1)", "TAKE((A1:C2),1,1)", "TAKE(S!A1:C2,1,1)", "take($a$1:$c$5,-1)"];
@@ -46,8 +26,8 @@ describe("a drawn choice beside ':' passing a slice that holds its own cell", ()
   it("answers the issue's rows as before, drawing as a LET binding the decision does", () => {
     ["=SUM(IF(RAND()<2,TAKE(A1:C2,1,1)):A3)", "=ROWS(IF(RAND()<2,TAKE(A1:C2,1,1)):A3)"].forEach((formula) => {
       const bound = formula.replace("=", "=LET(r,RAND(),").replace("RAND()<2", "r<2") + ")";
-      assert.deepEqual(drawnAnswer(formula), drawnAnswer(bound), formula);
-      assert.equal(drawnAnswer(formula).answer, "#REF!", formula);
+      assert.deepEqual(drawnInC1(formula), drawnInC1(bound), formula);
+      assert.equal(drawnInC1(formula).answer, "#REF!", formula);
     });
   });
 
@@ -59,9 +39,9 @@ describe("a drawn choice beside ':' passing a slice that holds its own cell", ()
           const written = formulasPassing(slice);
           const bound = formulasPassing(boundChoice.replace("x", slice)).map((formula) => formula.replace("=", "=LET(r,RAND(),") + ")");
           chosen.forEach((formula, at) => {
-            const drawn = drawnAnswer(formula, iterate);
-            assert.deepEqual(drawn.answer, answerOf(written[at] ?? "", iterate), formula);
-            assert.deepEqual(drawn, drawnAnswer(bound[at] ?? "", iterate), formula);
+            const drawn = drawnInC1(formula, iterate);
+            assert.deepEqual(drawn.answer, answerInC1(written[at] ?? "", iterate), formula);
+            assert.deepEqual(drawn, drawnInC1(bound[at] ?? "", iterate), formula);
           });
         }),
       ),
@@ -73,9 +53,9 @@ describe("a drawn choice beside ':' passing a slice that holds its own cell", ()
     readers.forEach((catcher) =>
       RANGES.forEach((range) => {
         const formula = (passed: string): string => `=${catcher.replace("%", range.replace("x", `IF(RAND()<2,${passed})`))}`;
-        const drawn = drawnAnswer(formula("TAKE(A1:C2,1,1)"));
-        assert.deepEqual(drawn.answer, answerOf(formula("TAKE(A1:C2,1,1)").replace("IF(RAND()<2,TAKE(A1:C2,1,1))", "TAKE(A1:C2,1,1)")), catcher);
-        assert.equal(drawn.draws, drawnAnswer(formula("INDEX(A1:C2,1,3)")).draws, catcher);
+        const drawn = drawnInC1(formula("TAKE(A1:C2,1,1)"));
+        assert.deepEqual(drawn.answer, answerInC1(formula("TAKE(A1:C2,1,1)").replace("IF(RAND()<2,TAKE(A1:C2,1,1))", "TAKE(A1:C2,1,1)")), catcher);
+        assert.equal(drawn.draws, drawnInC1(formula("INDEX(A1:C2,1,3)")).draws, catcher);
       }),
     );
   });
@@ -87,17 +67,17 @@ describe("a drawn choice beside ':' passing a slice that holds its own cell", ()
       ["=SUM(IF(RAND()<2,IF(TRUE,TAKE(A1:C2,1,1),1,2)):A3)", "#ERROR!"],
       ["=IFERROR(SUM(IF(RAND()<2,TAKE(A1:C2,1,1),A4,A5):A3),99)", 99],
     ];
-    pinned.forEach(([formula, answer]) => assert.equal(answerOf(formula), answer, formula));
+    pinned.forEach(([formula, answer]) => assert.equal(answerInC1(formula), answer, formula));
     ["=SUM(A1:IF (RAND()<2,TAKE(A1:C2,1,1),A4))", "=SUM(A1:IF(RAND()<2,IF (TRUE,TAKE(A1:C2,1,1)),A4))"].forEach((formula) =>
-      assert.equal(answerOf(formula, true), "#NAME?", formula),
+      assert.equal(answerInC1(formula, true), "#NAME?", formula),
     );
   });
 
   it("reads a slice not holding its own cell, a calculated position or another call as before", () => {
-    assert.deepEqual(drawnAnswer("=SUM(IF(RAND()<2,TAKE(A1:B2,1,1)):A3)"), { answer: 14, draws: 1 });
-    assert.deepEqual(drawnAnswer("=SUM(IF(RAND()<2,INDEX(A1:C2,1,3)):A3)"), { answer: "#REF!", draws: 3 });
+    assert.deepEqual(drawnInC1("=SUM(IF(RAND()<2,TAKE(A1:B2,1,1)):A3)"), { answer: 14, draws: 1 });
+    assert.deepEqual(drawnInC1("=SUM(IF(RAND()<2,INDEX(A1:C2,1,3)):A3)"), { answer: "#REF!", draws: 3 });
     ["=SUM(IF(RAND()<2,TAKE(A1:C2,1+0,1)):A3)", "=SUM(IF(RAND()<2,TAKE(A1:C2,1,1,1)):A3)", "=SUM(IF(RAND()<2,ABS(C1)):A3)"].forEach((formula) =>
-      assert.equal(drawnAnswer(formula).answer, answerOf(formula.replace("RAND()<2", "TRUE")), formula),
+      assert.equal(drawnInC1(formula).answer, answerInC1(formula.replace("RAND()<2", "TRUE")), formula),
     );
   });
 });

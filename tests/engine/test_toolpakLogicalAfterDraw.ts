@@ -5,22 +5,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
+import { nextDrawMeasure } from "./drawOrder.ts";
 import { drawnArgumentKeys } from "../../src/engine/computedRangeReads.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
-const SEPARATOR = "|";
 // Draws that take the union probe past its first reading, so a second reading would show in the answer.
 const UNION_PROBE_DRAWS = [0.3, 0.8, 0.6];
 const DRAWS_SEEN = 40;
-const FIRST_DRAWS = String(answer(`=${Array.from({ length: DRAWS_SEEN }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`)).split(SEPARATOR);
-
-/** What `formula` (no `=`) answers, and the draw a RAND() after it takes, read past an error the formula answers. */
-function measured(formula: string): [unknown, number] {
-  const written = String(answer(`=ISERROR(${formula})&"${SEPARATOR}"&RAND()`));
-  const draw = FIRST_DRAWS.indexOf(written.slice(written.lastIndexOf(SEPARATOR) + 1));
-  assert.ok(draw >= 0, `the draw after ${formula} is among the first ${DRAWS_SEEN}`);
-  return [answer(`=${formula}`), draw];
-}
+const measured = nextDrawMeasure(DRAWS_SEEN);
 
 const DRAWING = ["RAND()*100", "ROWS(RANDARRAY(3))", "RANDBETWEEN(1,9)", "RAND()/0", "SUM(RANDARRAY(2))"];
 // A LET argument binding a draw, its own names values the call reads (#708).
