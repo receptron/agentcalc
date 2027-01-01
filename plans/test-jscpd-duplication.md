@@ -27,8 +27,9 @@ shared helper module under `tests/engine/` and route the suites through it, with
 3. Draw order, small sheets and per-family checks: `withCyclingRand` (`scriptedDraws.ts`); `rowsBelowColumn`'s
    `names` and `answerInB1` (`columnBelow.ts`); `drawOrder.ts`; `drawnCallTemplates.ts`; `drawnTableDecisions.ts`;
    `ONE_TO_THREE_SHEET`, `answerBesideOneToThree`, `RISING_FALLING_SHEET` (`formulaAnswers.ts`); `taylorAnswers.ts`;
-   `placedSheet` (`oversizedSheets.ts`); `describeAnswering` / `describeReadOnce` (`argumentReadOnce.ts`);
-   `fitTables.ts`; `isNumber` / `field` (`referenceFixture.ts`).
+   `placedSheet` / `assertHugeAsInside` (`oversizedSheets.ts`); `describeAnswering` / `describeReadOnce`
+   (`argumentReadOnce.ts`); `fitTables.ts`; `isNumber` / `field` (`referenceFixture.ts`); `drawnColumn.ts`;
+   `columnCBesideT.ts`.
 
 ## Verification
 

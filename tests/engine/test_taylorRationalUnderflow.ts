@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { isNumbers, itAnswersAndRefuses } from "./taylorAnswers.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
@@ -31,8 +32,6 @@ function namesRead(body: string, x0: number, parameters: readonly string[] = ["x
   taylorCoefficients(node, { variable: "x", x0, order: 1, constantValue: (text) => (read.push(text), 1) });
   return read;
 }
-
-const isNumbers = (values: readonly CellValue[]): values is number[] => values.every((value) => typeof value === "number");
 
 function assertCoefficients(formula: string, expected: readonly number[]): void {
   const got = answerOf(formula);
@@ -401,13 +400,7 @@ const QUOTIENT_REFUSED: [string, number][] = [
 ];
 
 describe("TAYLOR's quotient reads a loss only through the terms of its steps (#802)", () => {
-  QUOTIENT_ANSWERED.forEach(([body, order, expected]) => {
-    it(`answers ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), expected));
-  });
-
-  QUOTIENT_REFUSED.forEach(([body, order]) => {
-    it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
-  });
+  itAnswersAndRefuses(QUOTIENT_ANSWERED, QUOTIENT_REFUSED);
 
   it("reads a cell and its 0th to 64th powers as inputs it sees, as the bounded power takes those", () => {
     const quotientOver = (power: number): string => `=TAYLOR(LAMBDA(x,(1E-200*1E-200*x+x^2+2*x^4)/(A1^${power}/2+x^2)),0,4)`;
@@ -454,13 +447,7 @@ const PRODUCT_REFUSED: [string, number][] = [
 ];
 
 describe("TAYLOR's product reads a loss only through the terms of its steps (#802)", () => {
-  PRODUCT_ANSWERED.forEach(([body, order, expected]) => {
-    it(`answers ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), expected));
-  });
-
-  PRODUCT_REFUSED.forEach(([body, order]) => {
-    it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
-  });
+  itAnswersAndRefuses(PRODUCT_ANSWERED, PRODUCT_REFUSED);
 });
 
 // Each body at 0 to its order: a whole power's coefficient whose terms read no lost coefficient keeps its plain value;
@@ -520,11 +507,5 @@ const POWER_REFUSED: [string, number][] = [
 ];
 
 describe("TAYLOR's whole power reads a loss only through the terms of its steps (#802)", () => {
-  POWER_ANSWERED.forEach(([body, order, expected]) => {
-    it(`answers ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), expected));
-  });
-
-  POWER_REFUSED.forEach(([body, order]) => {
-    it(`refuses ${body}`, () => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x,${body}),0,${order})`, [[0]]), ["#NUM!"]));
-  });
+  itAnswersAndRefuses(POWER_ANSWERED, POWER_REFUSED);
 });

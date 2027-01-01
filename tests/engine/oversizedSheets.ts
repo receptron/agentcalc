@@ -1,6 +1,7 @@
 // The sheets the oversized-reference suites read: an empty sheet behind a reference too large to lay out, and two
 // tall sheets whose full-width blocks are too large to lay out while their cells fit in a few columns.
 
+import assert from "node:assert/strict";
 import type { CellValue, SourceCell, StoredCellValue } from "../../src/engine/types.ts";
 import type { SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
@@ -48,4 +49,14 @@ export function placedSheet(name: string, cells: readonly Placed[]): SheetData {
     line[column] = value;
   });
   return { name, data: data.map((line) => Array.from({ length: line.length }, (_, column) => line[column] ?? null)) };
+}
+
+/** Asserts that each of `huge` answers a number on `sheets`, the same as the formula at its place in `inside`, calculated
+ *  together; each failure names the formula from `huge`. */
+export function assertHugeAsInside(sheets: SheetData[], huge: readonly string[], inside: readonly string[]): void {
+  const answers = valuesOn(sheets, [...huge, ...inside]);
+  huge.forEach((formula, index) => {
+    assert.equal(typeof answers[index], "number", formula);
+    assert.equal(answers[index], answers[huge.length + index], formula);
+  });
 }

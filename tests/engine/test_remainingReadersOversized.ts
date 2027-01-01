@@ -9,7 +9,7 @@ import { gridReadUnlessOversized, isGridRead } from "../../src/engine/functions/
 import { invalidRefError } from "../../src/engine/formulaError.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { CALC_ERROR, DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue, SourceCell, StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import type { SheetData } from "../../src/engine/index.ts";
 import { answerOn, HUGE, onEmpty, placedSheet, type Placed } from "./oversizedSheets.ts";
 
@@ -25,12 +25,7 @@ function tallSheet(extra: readonly Placed[] = []): SheetData {
     [row, 0, row + 1],
     [row, 1, (row + 1) % 2],
   ]).flat();
-  const data: SourceCell[][] = Array.from({ length: TALL }, () => []);
-  [...cells, ...extra].forEach(([row, column, value]) => {
-    const line = data[row] ?? [];
-    line[column] = value;
-  });
-  return { name: "T", data: data.map((line) => Array.from({ length: line.length }, (_, column) => line[column] ?? null)) };
+  return placedSheet("T", [...cells, ...extra]);
 }
 
 const sheetOf = placedSheet;

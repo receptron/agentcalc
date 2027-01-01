@@ -7,8 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DIV_ZERO_ERROR, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { SheetData } from "../../src/engine/index.ts";
-import { valuesOn } from "./formulaAnswers.ts";
-import { answerOn, BLOCK, onEmpty, STAGGERED_BLOCK, staggeredSheet, TALL, tallSheet } from "./oversizedSheets.ts";
+import { answerOn, assertHugeAsInside, BLOCK, onEmpty, STAGGERED_BLOCK, staggeredSheet, TALL, tallSheet } from "./oversizedSheets.ts";
 
 const INSIDE_T = `T!A1:C${TALL}`;
 const INSIDE_U = `U!A1:C${TALL}`;
@@ -68,11 +67,7 @@ describe("the sample tests on a reference too large to lay out, holding cells (#
       `=INDEX(TOST(${block},${other},-1,1,2,TRUE),2,2)`,
     ];
     const [huge, inside] = [formulas(BLOCK, STAGGERED_BLOCK), formulas(INSIDE_T, INSIDE_U)];
-    const answers = valuesOn([tallSheet(), staggeredSheet()], [...huge, ...inside]);
-    huge.forEach((formula, index) => {
-      assert.equal(typeof answers[index], "number", formula);
-      assert.equal(answers[index], answers[huge.length + index], formula);
-    });
+    assertHugeAsInside([tallSheet(), staggeredSheet()], huge, inside);
   });
 
   it("pair two samples place by place, not by the order of their stored cells", () => {
@@ -85,11 +80,7 @@ describe("the sample tests on a reference too large to lay out, holding cells (#
       `=INDEX(TOST(${first},${second},-1,1,1,TRUE),2,2)`,
     ];
     const [huge, inside] = [formulas(BLOCK, STAGGERED_BLOCK), formulas(INSIDE_T, INSIDE_U)];
-    const answers = valuesOn([tallSheet(), staggeredSheet()], [...huge, ...inside]);
-    huge.forEach((formula, index) => {
-      assert.equal(typeof answers[index], "number", formula);
-      assert.equal(answers[index], answers[huge.length + index], formula);
-    });
+    assertHugeAsInside([tallSheet(), staggeredSheet()], huge, inside);
   });
 
   it("pair a table's cells by place where its stored cells hold fewer values than the other's", () => {
@@ -100,11 +91,7 @@ describe("the sample tests on a reference too large to lay out, holding cells (#
     ];
     const formulas = (first: string, second: string): string[] => [`=CHISQ.TEST(${first},${second})`, `=INDEX(NEMENYI.TEST(${first},${second},${first}),2,3)`];
     const [huge, inside] = [formulas("T!A1:XFD262144", "U!A1:XFD262144"), formulas("T!A1:B2", "U!A1:B2")];
-    const answers = valuesOn(sheets, [...huge, ...inside]);
-    huge.forEach((formula, index) => {
-      assert.equal(typeof answers[index], "number", formula);
-      assert.equal(answers[index], answers[huge.length + index], formula);
-    });
+    assertHugeAsInside(sheets, huge, inside);
   });
 
   it("answer the first error cell in reading order", () => {

@@ -10,8 +10,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { recoveredVariablePower } from "../../src/engine/functions/taylor-variable-power-math.ts";
 import { power } from "../../src/engine/functions/taylor-rules.ts";
-import { spilledColumnBeside } from "./formulaAnswers.ts";
-import { assertSeriesNear, closeTo } from "./taylorAnswers.ts";
+import { assertSeriesNear, closeTo, itRefuses } from "./taylorAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["TAYLOR_POWER_SEED"] ?? Date.now() % 1_000_000);
@@ -69,9 +68,7 @@ describe("TAYLOR of a variable power whose plain route passes the largest double
     });
   });
 
-  REFUSED.forEach((formula) => {
-    it(`refuses ${formula}`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
-  });
+  itRefuses(REFUSED);
 
   it("works a series the plain route cancels on (mpmath)", () => {
     const answer = recoveredVariablePower(CANCELLING_BASE, CANCELLING_EXPONENT);

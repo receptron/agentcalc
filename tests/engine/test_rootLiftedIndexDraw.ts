@@ -7,18 +7,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { ONE_TO_FOUR, rowsBelowColumn } from "./columnBelow.ts";
-import { withCyclingRand } from "./scriptedDraws.ts";
+import { AREA_ONE_FIRST, AREA_TWO_FIRST, drawnAnswer } from "./drawnColumn.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-
-/** What `formula` answers with RAND answering `draws` in turn, and how many times RAND was called. */
-function drawnAnswer(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
-  const drawn = withCyclingRand(draws, () => rowsBelowColumn(ONE_TO_FOUR, formula));
-  return { answer: drawn.answer[0]?.[0] ?? null, draws: drawn.draws };
-}
-
-const AREA_ONE_FIRST = [0.1, 0.9];
-const AREA_TWO_FIRST = [0.9, 0.1];
 
 describe("a lifted INDEX whose area draws without a choice, read outside a reader's scope", () => {
   it("is drawn once under TRIMRANGE, its answer from that draw", () => {

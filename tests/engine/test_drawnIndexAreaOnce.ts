@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { ONE_TO_FOUR, rowsBelowColumn } from "./columnBelow.ts";
 import { withCyclingRand } from "./scriptedDraws.ts";
+import { AREA_ONE_FIRST, AREA_TWO_FIRST } from "./drawnColumn.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { decidedLiteral, drawnIndexArea, withDrawnIndexAreaDecided } from "../../src/engine/drawnIndexArea.ts";
@@ -30,9 +31,6 @@ function decidedAnswer(template: string, area: string, draws: readonly number[])
 /** Asserts that `template` with `{area}` written as `area` draws once and answers as `decidedAnswer` for each of `orders`. */
 const assertDecidedOnce = (template: string, area: string, orders: readonly (readonly number[])[]): void =>
   orders.forEach((draws) => assert.deepEqual(drawnAnswer(template.replace("{area}", area), draws), decidedAnswer(template, area, draws), template + area));
-
-const AREA_ONE_FIRST = [0.1, 0.9];
-const AREA_TWO_FIRST = [0.9, 0.1];
 
 const ISSUE_ROWS: readonly (readonly [string, string])[] = [
   ["=ROWS(A1:INDEX((A1:A2,A3:A4),{1;2},1,{area}))", "1+INT(RAND()*3)"],

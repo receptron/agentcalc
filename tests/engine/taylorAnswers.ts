@@ -1,5 +1,6 @@
 // TAYLOR's coefficients as a cell spills them, and their check against reference coefficients one by one.
 
+import { it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 
@@ -27,5 +28,25 @@ export function assertSeriesNear(
   answer.forEach((value, k) => {
     const reference = expected[k] ?? Number.NaN;
     assert.ok(isClose(value, reference, k), `${formula} at k = ${k}: ${value}, mpmath ${reference}`);
+  });
+}
+
+/** Registers a test per formula that it spills #NUM! beside [[0]], titled `refuses <formula><detail>`. */
+export const itRefuses = (formulas: readonly string[], detail = ""): void =>
+  formulas.forEach((formula) => {
+    it(`refuses ${formula}${detail}`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
+  });
+
+/** Registers `answers <body>` for each answered body, spilling its expected column, and `refuses <body>` for each refused
+ *  one, spilling #NUM!; TAYLOR works each body at 0 to its order. */
+export function itAnswersAndRefuses(
+  answered: readonly (readonly [string, number, readonly number[]])[],
+  refused: readonly (readonly [string, number])[],
+): void {
+  answered.forEach(([body, order, expected]) => {
+    it(`answers ${body}`, () => assert.deepEqual(taylorAt(body, order), expected));
+  });
+  refused.forEach(([body, order]) => {
+    it(`refuses ${body}`, () => assert.deepEqual(taylorAt(body, order), ["#NUM!"]));
   });
 }

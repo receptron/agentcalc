@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
-import { answerOn, onEmpty } from "./oversizedSheets.ts";
+import { answerOn, assertHugeAsInside, onEmpty } from "./oversizedSheets.ts";
 
 // The fewest rows of a sheet's full width that are too large to lay out.
 const TALL = 8193;
@@ -57,11 +57,7 @@ describe("the table readers on a reference too large to lay out, holding cells (
   it("rate the stored units as the same cells inside the sheet rate them", () => {
     const formulas = (block: string): string[] => [`=KRIPPENDORFF.ALPHA(${block})`, `=KRIPPENDORFF.ALPHA(${block},"interval")`];
     const [huge, inside] = [formulas(HUGE_K), formulas("K!A1:C5")];
-    const answers = valuesOn([ratings], [...huge, ...inside]);
-    huge.forEach((formula, index) => {
-      assert.equal(typeof answers[index], "number", formula);
-      assert.equal(answers[index], answers[huge.length + index], formula);
-    });
+    assertHugeAsInside([ratings], huge, inside);
   });
 
   it("answer #NUM! for a complete row, which carries the table's width past the layout cap", () => {

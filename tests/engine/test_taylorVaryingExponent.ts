@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { power, type PowerSteadiness } from "../../src/engine/functions/taylor-rules.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { itRefuses } from "./taylorAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["TAYLOR_VARYING_EXPONENT_SEED"] ?? Date.now() % 1_000_000);
@@ -63,17 +64,11 @@ const KEPT: [string, number[]][] = [
 ];
 
 describe("TAYLOR of a power whose exponent varies past the order kept", () => {
-  REFUSED.forEach((formula) => {
-    it(`refuses ${formula}`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
-  });
+  itRefuses(REFUSED);
 
-  STEADY_ONLY.forEach((formula) => {
-    it(`refuses ${formula}, a power's rule only`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
-  });
+  itRefuses(STEADY_ONLY, ", a power's rule only");
 
-  REFUSED_UNPROVEN.forEach((formula) => {
-    it(`refuses ${formula}, not proven constant`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
-  });
+  itRefuses(REFUSED_UNPROVEN, ", not proven constant");
 
   KEPT.forEach(([formula, expected]) => {
     it(`keeps ${formula}`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), expected));
