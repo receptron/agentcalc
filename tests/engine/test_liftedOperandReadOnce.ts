@@ -81,7 +81,8 @@ describe("a one-cell call operand of a function taking one value", () => {
       ["=MATCH(SEQUENCE(1,1,2),{1;3},1)", [[1]], ["SEQUENCE"]],
       ["=MATCH({2},{1;3},SEQUENCE(1,1,1))", [[1]], ["SEQUENCE"]],
       ["=MATCH({2},{1;3},SEQUENCE(1,1,2))", [["#N/A"]], ["SEQUENCE"]],
-      ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#N/A"]], ["SEQUENCE"]],
+      // A cell formula lifts over the one-cell array SEQUENCE answers, as its LET form does: the operand's error first.
+      ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#DIV/0!"]], ["SEQUENCE"]],
       ['=IF(SEQUENCE(1,1,1),"y","n")', [["y"]], ["SEQUENCE"]],
       ['=CHOOSE(SEQUENCE(1,1,2),"a","b")', [["b"]], ["SEQUENCE"]],
       ["=ROWS(ABS(SEQUENCE(1,1,-2)))", [[1]], ["SEQUENCE"]],
@@ -167,15 +168,15 @@ describe("a one-cell call operand whose value another reading may not take", () 
 });
 
 describe("a one-cell call operand the call reads at its own place", () => {
-  it("decides as before what the value means there, and reports its failure", () => {
+  it("answers as its LET form, lifted over the one-cell array the operand answers", () => {
     (
       [
         ["=MATCH({2},{1;3},SEQUENCE(1,1,2))", [["#N/A"]], []],
         ["=IFERROR(MATCH({2},{1;3},SEQUENCE(1,1,2)),SEQUENCE(2))", [[1], [2]], []],
-        ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#N/A"]], []],
-        ["=HLOOKUP(2,{1,3},SEQUENCE(1)/0,FALSE)", [["#N/A"]], []],
-        ["=VLOOKUP(1,{1;3},SEQUENCE(1)/0,FALSE)", [["#DIV/0!"]], [["Propagated error: #DIV/0!", "div_zero"]]],
-        ["=MATCH(2,{1;3},SEQUENCE(1)/0)", [["#DIV/0!"]], [["Propagated error: #DIV/0!", "div_zero"]]],
+        ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#DIV/0!"]], []],
+        ["=HLOOKUP(2,{1,3},SEQUENCE(1)/0,FALSE)", [["#DIV/0!"]], []],
+        ["=VLOOKUP(1,{1;3},SEQUENCE(1)/0,FALSE)", [["#DIV/0!"]], []],
+        ["=MATCH(2,{1;3},SEQUENCE(1)/0)", [["#DIV/0!"]], []],
       ] as const
     ).forEach(([formula, cells, errors]) => {
       const { answer } = countedIn(formula);
@@ -232,10 +233,10 @@ describe("MATCH's match type over an array of lookup values", () => {
     assert.equal(call(2, "F1", false), "MATCH({2},{1;3},1)");
   });
 
-  it("answers a text match type that is no number as before", () => {
+  it("answers a text match type that is no number as its LET form, the lifted element's error reported by none", () => {
     const { answer } = countedIn('=MATCH({2},{1;3},CONCAT("x"))');
     assert.deepEqual(answer.cells, [["#VALUE!"]]);
-    assert.equal(answer.errors.length, 1);
+    assert.equal(answer.errors.length, 0);
   });
 });
 

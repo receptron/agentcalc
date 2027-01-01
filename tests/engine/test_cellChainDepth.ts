@@ -25,9 +25,10 @@ const CELL_FRAMES: Readonly<Record<string, number>> = {
   "through AGGREGATE beside a bound value": 23,
   "through AGGREGATE beside a draw": 24,
   "through AGGREGATE beside a LET, drawing": 26,
-  "through ROUND beside a one-cell array": 17,
-  "through IF beside a one-cell array": 15,
-  "through SEQUENCE beside a one-cell array": 25,
+  // A cell formula lifts over a one-cell array as its LET form does, its element evaluated where the call was met.
+  "through ROUND beside a one-cell array": 21,
+  "through IF beside a one-cell array": 18,
+  "through SEQUENCE beside a one-cell array": 29,
   // A lift over one cell evaluates its element where the call was met, not under the frames of a lift over a table.
   "through ROUND lifted over a one-cell range": 21,
   "through ROUND lifted over a one-cell array LET binds": 30,
@@ -52,9 +53,10 @@ const CHAIN_CELLS: Readonly<Record<string, number>> = {
   "through AGGREGATE beside a bound value": 200,
   "through AGGREGATE beside a draw": 200,
   "through AGGREGATE beside a LET, drawing": 200,
-  "through ROUND beside a one-cell array": 280,
-  "through IF beside a one-cell array": 270,
-  "through SEQUENCE beside a one-cell array": 210,
+  // Just short of the longest each answers lifting over its one-cell array.
+  "through ROUND beside a one-cell array": 240,
+  "through IF beside a one-cell array": 240,
+  "through SEQUENCE beside a one-cell array": 180,
   // Past the longest each answered under a lift over a table's frames.
   "through ROUND lifted over a one-cell range": 225,
   "through ROUND lifted over a one-cell array LET binds": 175,
