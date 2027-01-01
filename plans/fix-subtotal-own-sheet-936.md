@@ -48,7 +48,8 @@ for a table that reads the formula (a `SEQUENCE` sized by it), whose early calcu
   generated workbooks: array-form AGGREGATE spilling into its own
   reference over hidden and filtered rows, nested totals, errors, spills, self-reference, formulas reading the first
   place of a span, other sheets, defined names answering tables in a row: identical to asking every place; different from main only
-  where main differs from asking every place. The harness goes red with the row's start not asked again, with the span read not widened and with the
-  depth condition removed.
+  where main differs from asking every place. The harness goes red with the row's start not asked again and with the span read not widened. The depth
+  condition is a guard only: the stand-in is set while blank places are checked, which calculate nothing, and removing
+  it turns nothing red.
 - Tests: the whole sheet below the formula answers at once as the same cells laid out (times out on main); loops found
   or not found as on main where the table spills into a checked place past the sheet.
