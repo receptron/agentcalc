@@ -3,7 +3,7 @@
  * replaced by its element there.
  */
 
-import { byElements } from "./elementCalls";
+import { byElements, enterElements, leaveElements } from "./elementCalls";
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
@@ -17,6 +17,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, spreadsheetError, type SpreadsheetEr
 import { refusedTableAnswer } from "./hugeTableAnswer";
 import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
+import type { CellCoordinates } from "./cellCoordinates";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
 import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElement";
 import { noteDirectOperands, takeHandedOperands } from "./decidingOperands";
@@ -143,10 +144,81 @@ function evaluateElement(
  *  own formula, which shows it as 0. A table, from a function that spills (`REGEXEXTRACT(A1:A2,"[a-z]",1)`), is
  *  its first cell, as Excel answers TEXTSPLIT over a range with each text's first piece. */
 function elementValue(formula: string, context: EvaluatorContext): CellValue {
-  const evaluate = context.rootEvaluation ?? context.evaluateKeepingBlanks ?? context.evaluateValue;
+  const evaluate = elementEvaluation(context);
   if (!evaluate) return context.evaluateFormula(formula);
-  const value = normalizedValue(evaluate(formula));
+  return firstCell(evaluate(formula));
+}
+
+/** How an element's formula is evaluated: as the cell's formula, where one element stands for it, else keeping blanks. */
+const elementEvaluation = (context: EvaluatorContext): ((formula: string) => FormulaValue) | undefined =>
+  context.rootEvaluation ?? context.evaluateKeepingBlanks ?? context.evaluateValue;
+
+/** An element's value as its formula answered it, a table as its first cell. */
+function firstCell(answered: FormulaValue): CellValue {
+  const value = normalizedValue(answered);
   return isCellArray(value) ? (value[0]?.[0] ?? "") : value;
+}
+
+const liftsMade = new WeakSet<object>();
+
+/** Whether `value` is a lift made here, told without reading the prototype of a value a host handed back. */
+export const isOneElementLift = (value: FormulaValue | OneElementLift): value is OneElementLift =>
+  typeof value === "object" && value !== null && liftsMade.has(value);
+
+/** A call lifted over one-cell operands, its one element's formula left for the reading that met the call to evaluate,
+ *  so a chain of cells each lifting one holds the element's evaluation per cell but not the frames of a table's lift. */
+export class OneElementLift {
+  constructor(
+    private readonly written: string,
+    private readonly tables: OperandTable[],
+    private readonly context: EvaluatorContext,
+    private readonly cell: CellCoordinates | undefined,
+  ) {
+    liftsMade.add(this);
+  }
+
+  /** The call's answer: the element's formula evaluated as `evaluateElement` runs it inside `byElements`, a formula error
+   *  its answer. */
+  answer(): FormulaValue {
+    enterElements(this.cell);
+    try {
+      const element: CellValue[] = [];
+      try {
+        const evaluate = elementEvaluation(this.context);
+        element.push(evaluate ? firstCell(evaluate(this.written)) : this.context.evaluateFormula(this.written));
+      } catch (failure) {
+        if (!isFormulaError(failure)) throw failure;
+        element.push(spreadsheetError(failure.display));
+      }
+      return answerKeepingOneCell([element], keepsOneCell(this.tables, this.context));
+    } finally {
+      leaveElements(this.cell);
+    }
+  }
+}
+
+/** The answer over one-cell `tables`, refused or blank as `evaluateOverTables` answers it, else its element left to be
+ *  evaluated where the call was met. */
+function oneElementAnswer(
+  call: string,
+  operands: ArrayOperand[],
+  tables: OperandTable[],
+  context: EvaluatorContext,
+  answersBlank?: BlankAnswer,
+): FormulaValue | OneElementLift {
+  const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
+  const shape: TableShape = { rows: 1, columns: 1 };
+  const evaluateAt = (row: number, col: number): CellValue => evaluateElement(call, operands, piecesAt(tables, row, col), context, answersBlank);
+  const cell = context.currentCell;
+  return byElements(cell, () => {
+    const refusal = refusedTableAnswer(shape, ranges, () => evaluateAt(0, 0), context);
+    if (refusal !== null) return refusal;
+    // The sheet's refusal check is handed the shape it may reshape, as `evaluateOverTables` hands it; read without a getter.
+    if (!holdsOne(shape, "rows") || !holdsOne(shape, "columns")) return tableAnswer(shape, call, operands, tables, context, evaluateAt);
+    const written = elementFormula(call, operands, piecesAt(tables, 0, 0));
+    if (answersBlank?.(written) === true) return answerKeepingOneCell([[BLANK_ELEMENT]], keepsOneCell(tables, context));
+    return new OneElementLift(written, tables, context, cell);
+  });
 }
 
 /** Whether the range's cell at each of its places is blank past the sheet; null when that cannot be
@@ -264,7 +336,7 @@ export function evaluateCallOverArrays(
   errors: ErrorElements,
   answersBlank?: BlankAnswer,
   keep?: KeepOperand,
-): FormulaValue | null {
+): FormulaValue | OneElementLift | null {
   if (readsChoiceEndsItself(call, operands, context)) return null;
   const handed = eitherHanded(takeHandedOperands(context.currentCell, call, operands), caughtOperands(context.currentCell, call, operands));
   const tables = tablesOrNull(withHanded(operands, handed), context, errors, keep);
@@ -272,7 +344,8 @@ export function evaluateCallOverArrays(
   noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
-  if (hasRange || !isSingle || keepsOneCell(tables, context)) return evaluateOverTables(call, operands, tables, context, answersBlank);
+  if (hasRange || !isSingle || keepsOneCell(tables, context))
+    return isSingle ? oneElementAnswer(call, operands, tables, context, answersBlank) : evaluateOverTables(call, operands, tables, context, answersBlank);
   if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return BLANK_ELEMENT;
   if (keep !== undefined) keepEachOneCell(operands, tables, handed, keep);
   return null;
@@ -390,4 +463,21 @@ function evaluateOverTables(
     const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
     return answerKeepingOneCell(table, keepsOneCell(tables, context));
   });
+}
+
+/** Whether `side` of the shape is still a plain 1, told without calling a getter the refusal check may have put there. */
+const holdsOne = (shape: TableShape, side: keyof TableShape): boolean => Object.getOwnPropertyDescriptor(shape, side)?.value === 1;
+
+/** The table of `shape` each element of which `evaluateAt` answers, as `evaluateOverTables` builds it in its own frame. */
+function tableAnswer(
+  shape: TableShape,
+  formula: string,
+  operands: ArrayOperand[],
+  tables: OperandTable[],
+  context: EvaluatorContext,
+  evaluateAt: (row: number, col: number) => CellValue,
+): FormulaValue {
+  const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
+  const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
+  return answerKeepingOneCell(table, keepsOneCell(tables, context));
 }

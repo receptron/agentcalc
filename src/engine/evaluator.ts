@@ -117,7 +117,7 @@ import { isCellFormula } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
-import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { evaluateCallOverArrays, evaluateOverArrays, isOneElementLift, type OneElementLift } from "./arrayEvaluation";
 import { liftDrawHolding } from "./liftDrawReading";
 import { enterUndecidingReader, isUndecidedArgument, leaveUndecidingReader, type ReaderCell } from "./undecidedReaders";
 import { conditionsDecidedAhead, withConditionsDecided, type DecisionTests } from "./ifDecisionsAhead";
@@ -322,7 +322,7 @@ function answeredEarly(inlined: string, context: EvaluatorContext): FormulaValue
 }
 
 /** What `callsEvaluated` reads: the answer, where one is settled ahead of the cell references, or the expression left. */
-type ReferencedReading = { answer: FormulaValue } | { expr: string } | { call: HandedCall };
+type ReferencedReading = { answer: FormulaValue } | { expr: string } | { call: HandedCall } | { element: OneElementLift };
 
 /** What `evaluateNamed` reads ahead of the formula's calls: the answer, where reading settles one, or the forms read on. */
 type NamedReading = { answer: FormulaValue } | { resolved: string; probe: UnionAnswer; written: WrittenForms; context: EvaluatorContext };
@@ -341,6 +341,7 @@ function evaluateNamed(writtenFormula: string, givenContext: EvaluatorContext): 
     const read = callsEvaluated(spreadUnionArguments(reading.resolved, opened.answer), reading.written, reading.context);
     if ("answer" in read) return read.answer;
     if ("expr" in read) return referencesEvaluated(read.expr, reading.context);
+    if ("element" in read) return read.element.answer();
     let answer: FormulaValue;
     try {
       answer = finiteAnswer(read.call.func.handler(read.call.args, read.call.handed));
@@ -573,7 +574,7 @@ function callsEvaluated(referenced: string, written: WrittenForms, context: Eval
         liftHolding === null
           ? null
           : evaluateCallOverArrays(call, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context), liftHolding.keep);
-      if (liftedValue !== null) return { answer: liftedValue };
+      if (liftedValue !== null) return isOneElementLift(liftedValue) ? { element: liftedValue } : { answer: liftedValue };
       const heldAnswer = liftHolding?.answer({ name: funcName, argsStr, call }, lifted, context, () => standingFor(isCellPart(), context)) ?? null;
       if (heldAnswer !== null) return { answer: heldAnswer };
 
