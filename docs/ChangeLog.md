@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refactored: a call lifted over one-cell operands (a one-cell range such as `=ROUND(A2:A2,0)`, or a one-cell array a `LET` binds, such as `=LET(x,{0},ROUND(A2,x))`) now evaluates its one element where the call was met rather than under the frames of a lift over a table, so a chain of cells each reading the next through such a call reaches further before the stack runs out. Answers are unchanged (part of [#979](https://github.com/receptron/agentcalc/issues/979)).
+
 ## 1.6.0
 
 - Fixed: `AGGREGATE`'s array form (14-19) over a reference on its own sheet, such as `=AGGREGATE(14,6,A2:XFD4097,1)` in A1, ran without answering: the formula may spill into the places it reads, so every place was checked. A span of places past the sheet is now asked once where the only tables that may spill there are being calculated or wait for cells that are, that check's read standing for a read of every place of the span; the answers and the loops found are unchanged. A row's cells inside the sheet are now checked before the rest of the row is cut, so a cell whose defined name answers a table spilling into the row is read place by place: with S!A2 `=MyArray` naming `{1,2,#N/A}`, `=AGGREGATE(9,6,S!A2:C2)` answered #N/A, where it answers 3 (part of [#936](https://github.com/receptron/agentcalc/issues/936)).
