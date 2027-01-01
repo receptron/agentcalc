@@ -8,7 +8,7 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
 import type { ScoreSource } from "../../src/engine/functions/exact-scores-math.ts";
 import { exactWaldF, type ExactWald } from "../../src/engine/functions/exact-wald-math.ts";
-import { exactRank, isTestedBlockSingular, observationSpan, type ScoreSpan } from "../../src/engine/functions/exact-wald-rank-math.ts";
+import { eliminateBelow, exactRank, isTestedBlockSingular, observationSpan, type ScoreSpan } from "../../src/engine/functions/exact-wald-rank-math.ts";
 import { twoWayInputs } from "../../src/engine/functions/panel-exact-scores-math.ts";
 import { robustCovariance, waldF, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
 import type { WaldCovariance } from "../../src/engine/functions/wald-covariance-math.ts";
@@ -115,6 +115,15 @@ describe("exactRank", () => {
       2,
     );
     assert.equal(exactRank([], 2), 0);
+  });
+});
+
+describe("eliminateBelow", () => {
+  it("reads the pivot once per step, so a row that is the pivot row itself leaves later rows its value", () => {
+    const pivotRow = [2n, 3n];
+    const rows = [pivotRow, pivotRow, [1n, 4n]];
+    eliminateBelow(rows, 0, 0, 1n);
+    assert.deepEqual(rows[2], [2n, 8n]);
   });
 });
 

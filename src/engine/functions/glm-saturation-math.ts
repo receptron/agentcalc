@@ -4,6 +4,7 @@
  * largest likelihood any fit can.
  */
 
+import { designRowGroups } from "./design-row-groups-math";
 import { UNIT_EXPONENT, unitsOf } from "./exactRational";
 
 /** The successes, trials and design (each column with the power of two it was divided by) of a binomial fit. */
@@ -12,18 +13,6 @@ export interface SaturationData {
   trials: readonly number[];
   columns: readonly (readonly number[])[];
   exponents: readonly number[];
-}
-
-/** The rows of each distinct row of the user's design. */
-function groupsOf(columns: readonly (readonly number[])[], rows: number): number[][] {
-  const groups = new Map<string, number[]>();
-  Array.from({ length: rows }, (_, row) => row).forEach((row) => {
-    const key = JSON.stringify(columns.map((column) => column[row] ?? 0));
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [row]);
-    else group.push(row);
-  });
-  return [...groups.values()];
 }
 
 const unitsTotal = (values: readonly number[], rows: readonly number[]): bigint => rows.reduce((total, row) => total + unitsOf(values[row] ?? 0), 0n);
@@ -48,7 +37,7 @@ export function saturatedExactly(data: SaturationData, beta: readonly number[]):
   if (!wellFormed(data, beta)) return false;
   const top = Math.max(0, ...data.exponents);
   const shift = BigInt(2 * UNIT_EXPONENT + top);
-  return groupsOf(data.columns, data.successes.length).every((rows) => {
+  return designRowGroups(data.columns, data.successes.length).every((rows) => {
     const [successes, trials] = [unitsTotal(data.successes, rows), unitsTotal(data.trials, rows)];
     const first = rows[0] ?? 0;
     return successes > 0n && successes < trials && successes << shift === trials * predictorUnits(data, beta, first, top);

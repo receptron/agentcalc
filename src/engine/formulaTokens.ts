@@ -76,3 +76,13 @@ export const nextSolidToken = (tokens: readonly FormulaToken[], index: number): 
 
 /** The index of the last token before `index` that is not whitespace, or -1. */
 export const lastSolidIndex = (tokens: readonly FormulaToken[], index: number): number => tokens.slice(0, index).findLastIndex((token) => !isWhitespace(token));
+
+/** Where each token starts in the text it was cut from. */
+export function tokenStarts(tokens: readonly FormulaToken[]): number[] {
+  const starts: number[] = [];
+  tokens.reduce((at, token) => {
+    starts.push(at);
+    return at + token.text.length;
+  }, 0);
+  return starts;
+}

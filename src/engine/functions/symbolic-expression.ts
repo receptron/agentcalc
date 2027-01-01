@@ -102,13 +102,18 @@ export function treeSize(root: Expr, cap: number): number {
 
 /** A test of whether `name` (a parameter, case aside) occurs in an expression, remembering every node it has seen. */
 export function mentionsOf(name: string): (node: Expr) => boolean {
+  return memoizedPerNode((node, visit) => (node.kind === "variable" ? node.name.toUpperCase() === name.toUpperCase() : childrenOf(node).some(visit)));
+}
+
+/** A test of every node, `decide` reading its children through `visit`, each node decided once. */
+export function memoizedPerNode(decide: (node: Expr, visit: (node: Expr) => boolean) => boolean): (node: Expr) => boolean {
   const seen = new Map<number, boolean>();
   const visit = (node: Expr): boolean => {
     const known = seen.get(node.id);
     if (known !== undefined) return known;
-    const found = node.kind === "variable" ? node.name.toUpperCase() === name.toUpperCase() : childrenOf(node).some(visit);
-    seen.set(node.id, found);
-    return found;
+    const answer = decide(node, visit);
+    seen.set(node.id, answer);
+    return answer;
   };
   return visit;
 }

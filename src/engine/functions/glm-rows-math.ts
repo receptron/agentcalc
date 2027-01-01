@@ -6,6 +6,7 @@
 
 import { exactDot, exactSum, type Piece } from "./exact-residual-math";
 import { dyadicOf, exactTotal, productOf } from "./dyadic-sum-math";
+import { designRowGroups } from "./design-row-groups-math";
 
 /** Outcomes, weights and design columns, as GlmData holds them, with how many rows each merged row stands for. */
 export interface MergedRows {
@@ -14,18 +15,6 @@ export interface MergedRows {
   design: number[][];
   counts: number[];
   failures?: number[];
-}
-
-/** The rows of each distinct design row, in the order each first appears. */
-function rowGroups(design: readonly (readonly number[])[], rows: number): number[][] {
-  const groups = new Map<string, number[]>();
-  Array.from({ length: rows }, (_, row) => row).forEach((row) => {
-    const key = JSON.stringify(design.map((column) => column[row] ?? 0));
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [row]);
-    else group.push(row);
-  });
-  return [...groups.values()];
 }
 
 /** The weighted mean outcome of a group; the rows' common outcome itself where they share one, which the division
@@ -100,7 +89,7 @@ export interface CountRows extends MergedRows {
  *  not exact kept apart), and each column's fixed Σ x·w·y kept exactly: the score is then that sum less the merged
  *  rows' means, summed once, so no outcome is rounded into another before the means are taken from them. */
 export function countRows(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[]): CountRows {
-  const groups = rowGroups(design, ys.length).flatMap((group) => (isExactTotal(weights, group) ? [group] : group.map((row) => [row])));
+  const groups = designRowGroups(design, ys.length).flatMap((group) => (isExactTotal(weights, group) ? [group] : group.map((row) => [row])));
   const firsts = groups.map((group) => group[0] ?? 0);
   return {
     ys: groups.map((group) => groupOutcome(ys, weights, group)),
@@ -148,7 +137,7 @@ export function mergedRows(
   design: readonly (readonly number[])[],
   failures?: readonly number[],
 ): MergedRows {
-  const groups = mergeableGroups(ys, weights, rowGroups(design, ys.length), failures);
+  const groups = mergeableGroups(ys, weights, designRowGroups(design, ys.length), failures);
   const firsts = groups.map((group) => group[0] ?? 0);
   return {
     ...(failures === undefined ? {} : { failures: groups.map((group) => groupOutcome(failures, weights, group)) }),

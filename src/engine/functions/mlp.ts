@@ -8,7 +8,8 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
-import { classData, pointsOf, type ClassData } from "./class-data-math";
+import { classData, type ClassData } from "./class-data-math";
+import { predictPointsArg } from "./predict-points";
 import { ACTIVATIONS, type MlpFit, type Network } from "./mlp-math";
 import {
   hiddenSizes,
@@ -23,7 +24,7 @@ import {
   startingWeights,
   type Outcome,
 } from "./mlp-table-math";
-import { cellBlock, cellGridUnlessOversized, isLeftOut, type Read } from "./table-args";
+import { cellBlock, cellGridUnlessOversized, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 /** Where a call's settings stand: MLP.PREDICT has new_x fifth, which moves the rest one place on. */
@@ -80,17 +81,11 @@ const mlpHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(result) ? result : mlpTable(result.fit, part);
 };
 
-/** The points to predict at: new_x read as TREE reads it, or the training rows when left out. */
-function pointsArg(args: string[], context: FunctionContext, data: ClassData): Read<number[][]> {
-  if (isLeftOut(args, NEW_INDEX)) return data.rows;
-  return pointsOf(cellBlock(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
-}
-
 // MLP.PREDICT(known_x, known_y, hidden, initial_weights, [new_x], [activation], [output], [task])
 const predictHandler: FunctionHandler = (args, context) => {
   const output = wordArg(args, context, PREDICT_PLACES.word, MLP_OUTPUTS, "predict");
   if (isSpreadsheetErrorValue(output)) return output;
-  const result = fitted(args, context, PREDICT_PLACES, (data) => pointsArg(args, context, data));
+  const result = fitted(args, context, PREDICT_PLACES, (data) => predictPointsArg(args, context, data, NEW_INDEX));
   if (isSpreadsheetErrorValue(result)) return result;
   return mlpPrediction(result.fit, result.network, result.outcome.classes, result.points, output, result.data.byRows);
 };
