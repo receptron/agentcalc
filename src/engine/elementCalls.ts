@@ -12,11 +12,20 @@ export const insideElements = (cell: CellCoordinates | undefined): boolean => ce
 
 /** `calculate`, run as the elements of a lifted call in `cell`. */
 export function byElements<T>(cell: CellCoordinates | undefined, calculate: () => T): T {
-  if (cell === undefined) return calculate();
-  depths.set(cell, (depths.get(cell) ?? 0) + 1);
+  enterElements(cell);
   try {
     return calculate();
   } finally {
-    depths.set(cell, (depths.get(cell) ?? 1) - 1);
+    leaveElements(cell);
   }
+}
+
+/** Opens the elements of a lifted call in `cell`, for a caller that calculates them in its own frame; `leaveElements` closes them. */
+export function enterElements(cell: CellCoordinates | undefined): void {
+  if (cell !== undefined) depths.set(cell, (depths.get(cell) ?? 0) + 1);
+}
+
+/** Closes what `enterElements` opened. */
+export function leaveElements(cell: CellCoordinates | undefined): void {
+  if (cell !== undefined) depths.set(cell, (depths.get(cell) ?? 1) - 1);
 }
