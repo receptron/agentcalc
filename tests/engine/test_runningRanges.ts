@@ -87,6 +87,8 @@ function quietSheet(spilled: { count: number }): OpenSheet {
     read: () => 0,
     ensureSpillsReaching: () => undefined,
     spillsPendingReaching: () => false,
+    spillsProbedReaching: () => false,
+    readInPlaceOf: () => () => undefined,
     spillsMayReach: () => false,
     isCalculated: () => true,
     calculateAt: () => undefined,

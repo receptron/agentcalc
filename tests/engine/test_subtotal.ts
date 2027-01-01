@@ -92,6 +92,7 @@ function hiddenRunEnd(sheet: PlacesSheet, row: number): number {
 const toldPastSheet = (sheet: PlacesSheet, firstRow: number, firstCol: number): PastSheet => ({
   blankAt: (rowWithin, colWithin) => isPastSheet(sheet, firstRow + rowWithin, firstCol + colWithin),
   pastRow: () => Math.max(0, heldRows(sheet) - firstRow),
+  readInPlaceOf: () => () => undefined,
   apart: sheet.own,
   hidingRunEnd: (cellRef) => hiddenRunEnd(sheet, (parseSingleCellRef(cellRef.replace(/^S!/, ""))?.row ?? 0) + 1),
 });
@@ -204,7 +205,10 @@ describe("rangesWithout told the rows wholly past the sheet (#936)", () => {
     const skipped = (ref: string): boolean => checked.push(ref) < 0;
     // Past the first row a table may spill into column B, so the rows past the sheet are not blank at their end.
     const blankAt = (rowWithin: number, colWithin: number): boolean => (rowWithin === 0 ? colWithin >= 1 : colWithin < 1);
-    assert.deepEqual(rangesWithout("A1:B4", skipped, { blankAt, pastRow: () => 1, apart: null, hidingRunEnd: () => Infinity }), ["A1:B4"]);
+    assert.deepEqual(
+      rangesWithout("A1:B4", skipped, { blankAt, pastRow: () => 1, readInPlaceOf: () => () => undefined, apart: null, hidingRunEnd: () => Infinity }),
+      ["A1:B4"],
+    );
     assert.deepEqual(checked, ["A1", "B1", "A2", "B2", "A3", "B3", "A4", "B4"]);
   });
 
@@ -215,7 +219,7 @@ describe("rangesWithout told the rows wholly past the sheet (#936)", () => {
       return ref === "A3";
     };
     const blankAt = (rowWithin: number): boolean => rowWithin >= reach.rows;
-    const told: PastSheet = { blankAt, pastRow: () => reach.rows, apart: null, hidingRunEnd: () => Infinity };
+    const told: PastSheet = { blankAt, pastRow: () => reach.rows, readInPlaceOf: () => () => undefined, apart: null, hidingRunEnd: () => Infinity };
     assert.deepEqual(rangesWithout("A1:A5", spilling, told), ["A1:A1", "A2:A2", "A4:A5"]);
   });
 
@@ -229,13 +233,13 @@ describe("rangesWithout told the rows wholly past the sheet (#936)", () => {
   it("is the reference itself, checked once, where nothing is skipped and the sheet holds nothing", () => {
     const checked: string[] = [];
     const skipped = (ref: string): boolean => checked.push(ref) < 0;
-    const empty: PastSheet = { blankAt: () => true, pastRow: () => 0, apart: null, hidingRunEnd: () => Infinity };
+    const empty: PastSheet = { blankAt: () => true, pastRow: () => 0, readInPlaceOf: () => () => undefined, apart: null, hidingRunEnd: () => Infinity };
     assert.deepEqual(rangesWithout("S!A1:XFD1048576", skipped, empty), ["S!A1:XFD1048576"]);
     assert.deepEqual(checked, ["S!A1"]);
   });
 
   it("checks a row past the integers a double holds once, its rows told or not, as a row plus one is the row itself", () => {
-    const empty: PastSheet = { blankAt: () => true, pastRow: () => 0, apart: null, hidingRunEnd: () => Infinity };
+    const empty: PastSheet = { blankAt: () => true, pastRow: () => 0, readInPlaceOf: () => () => undefined, apart: null, hidingRunEnd: () => Infinity };
     [null, empty].forEach((told) => {
       const checked: string[] = [];
       assert.deepEqual(

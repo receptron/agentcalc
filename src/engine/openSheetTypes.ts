@@ -30,6 +30,12 @@ export interface OpenSheet {
   /** Whether a table not calculated yet could still spill into a cell up to (row, col), so that
    *  `ensureSpillsReaching` there would calculate something. */
   spillsPendingReaching: (row: number, col: number) => boolean;
+  /** Whether such a table could spill into a cell up to (row, col) that a read there would calculate, not only note as
+   *  read because it is being calculated or waits for cells that are. */
+  spillsProbedReaching: (row: number, col: number) => boolean;
+  /** Reads each area's top-left cell, from the calculation as it stands, as reading every cell of the area one by one,
+   *  until the answer is called; for areas where `spillsProbedReaching` holds for no cell, all read alike. */
+  readInPlaceOf: (areas: readonly ReadArea[]) => () => void;
   /** Whether any table, calculated or not, could spill into a cell up to (row, col). */
   spillsMayReach: (row: number, col: number) => boolean;
   /** Whether the formula in a cell is answered, so reading the cell calculates nothing. */
