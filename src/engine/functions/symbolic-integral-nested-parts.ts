@@ -7,7 +7,7 @@
 
 import type { Fraction } from "./rational-math";
 import { divide, fraction, type RationalPolynomial } from "./rational-polynomial-math";
-import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
+import { sumOfAll, type ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
 import { scaled } from "./symbolic-integral-table";
 
@@ -43,6 +43,5 @@ export function nestedParts(tools: NestedPartsTools, p: RationalPolynomial, line
     const integral = nestedMonomial(tools, line, i, 0);
     return integral === null ? null : scaled(tools.algebra, c, integral);
   });
-  const known = terms.filter((term): term is Expr => term !== null);
-  return known.length === terms.length && known.length > 0 ? balancedSum(tools.algebra, known) : null;
+  return sumOfAll(tools.algebra, terms);
 }

@@ -18,7 +18,7 @@ import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
 import { simplexClimbs, simplexMaximum } from "./simplex-fit-math";
 import { polishedPeak, sampleLoglik, type Point, type SpikeFamily } from "./spike-polish";
 import { hasFiniteTruncnormPeak } from "./truncnorm-fit-limit-math";
-import { heldTruncnormPeak, type HeldPeak } from "./truncnorm-held-fit-math";
+import { heldTruncnormPeak, largest, smallest, type HeldPeak } from "./truncnorm-held-fit-math";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
 
@@ -76,9 +76,6 @@ function standardised(values: number[], about: number | null = null): Standardis
   const [centre, spread] = [about ?? numpyMean(values), numpyStd(values)];
   return spread > 0 && Number.isFinite(spread) ? { values: values.map((x) => (x - centre) / spread), centre, spread } : null;
 }
-
-const smallest = (values: number[]): number => values.reduce((least, x) => Math.min(least, x), Infinity);
-const largest = (values: number[]): number => values.reduce((most, x) => Math.max(most, x), -Infinity);
 
 /** The common vector: the shapes (each through `shape`), then loc (left out when held), then log scale. */
 const locScaleVector =

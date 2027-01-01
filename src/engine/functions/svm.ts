@@ -8,7 +8,8 @@
 
 import { requiredArg, functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
-import { classData, pointsOf, type ClassData } from "./class-data-math";
+import { classData, type ClassData } from "./class-data-math";
+import { predictPointsArg } from "./predict-points";
 import { gammaOf, GAMMA_WORDS, SVM_KERNELS, type KernelSetting, type SvmKernel } from "./svm-kernel-math";
 import { fitsBounds, svmPrediction, svmTable, trainedSvm, SVM_OUTPUTS, SVM_PARTS, SVM_TASKS, type SvmFit } from "./svm-table-math";
 import { cellBlock, isLeftOut, optionalNumberArg, type Read } from "./table-args";
@@ -86,17 +87,11 @@ const svmHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(result) ? result : svmTable(result.fit, part);
 };
 
-/** The points to predict at: new_x read as TREE reads it, or the training rows when left out. */
-function pointsArg(args: string[], context: FunctionContext, data: ClassData): Read<number[][]> {
-  if (isLeftOut(args, NEW_INDEX)) return data.rows;
-  return pointsOf(cellBlock(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
-}
-
 // SVM.PREDICT(known_x, known_y, [new_x], [kernel], [C], [gamma], [output], [task])
 const predictHandler: FunctionHandler = (args, context) => {
   const output = wordArg(args, context, PREDICT_PLACES.word, SVM_OUTPUTS, "predict");
   if (isSpreadsheetErrorValue(output)) return output;
-  const result = fitted(args, context, PREDICT_PLACES, (data) => pointsArg(args, context, data));
+  const result = fitted(args, context, PREDICT_PLACES, (data) => predictPointsArg(args, context, data, NEW_INDEX));
   if (isSpreadsheetErrorValue(result)) return result;
   return svmPrediction(result.fit, result.points, output, result.data.byRows);
 };

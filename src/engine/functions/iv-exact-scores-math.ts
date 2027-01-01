@@ -17,24 +17,17 @@ import {
   type ExactScoreInputs,
   type WholeColumn,
 } from "./exact-scores-math";
+import { instrumentsAndRegressors, widestOf, type IvDesign } from "./iv-identification-math";
 
 /** y, the exogenous columns (the constant's among them), the endogenous columns and the excluded instruments. */
-export interface IvColumns {
+export interface IvColumns extends IvDesign {
   ys: readonly number[];
-  exog: readonly (readonly number[])[];
-  endog: readonly (readonly number[])[];
-  instruments: readonly (readonly number[])[];
 }
-
-const widestOf = (columns: readonly (readonly number[])[]): number => columns.reduce((bits, column) => Math.max(bits, columnBits(column)), 1);
 
 /** Whether both stages are within the work budget: ZᵀZ reduced, then H's Gram and the refit, H's entries as wide as
  *  Z's times adj(ZᵀZ)'s times ZᵀX's, and the factors carrying det(ZᵀZ) besides. */
 function isAffordable({ ys, exog, endog, instruments }: IvColumns, sumRows: number): boolean {
-  const [z, x] = [
-    [...exog, ...instruments],
-    [...exog, ...endog],
-  ];
+  const [z, x] = instrumentsAndRegressors({ exog, endog, instruments });
   const [zBits, xBits, count] = [widestOf(z), widestOf(x), ys.length];
   const sumBits = bitLength(BigInt(count + 1));
   const firstStage = { size: z.length, count, widest: zBits, weightBits: 0, factorBits: xBits, refitted: false };

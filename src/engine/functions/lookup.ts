@@ -9,7 +9,7 @@ import { approximateMatchIndex, isApproximateMatch, type LookupCell } from "./lo
 
 import { arrayFormVectors, lookupAnswer, vectorCells } from "./lookup-vector-math";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR, isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetError } from "../spreadsheet-errors";
-import { namedReference } from "./reference-calls";
+import { namedReference, readFirstNamedReference } from "./reference-calls";
 import { positionsOf, referenceBounds, spansSeveral } from "./reference-math";
 import { valueArea, valuePositions } from "../valueArgument";
 import { isLeftOut, numberArg } from "./table-args";
@@ -277,17 +277,11 @@ const positionHandler =
       if (!cell) return VALUE_ERROR;
       return axis === "row" ? cell.row + 1 : cell.col + 1;
     }
-    const written = readerArgument(requiredArg(context, args, 0));
-    enterReadAheadArgument(context.currentCell, written);
-    try {
-      const reference = namedReference(written, context);
-      if (isSpreadsheetError(reference)) return spreadsheetError(reference);
+    return readFirstNamedReference(args, context, (reference) => {
       const bounds = referenceBounds(reference);
       if (bounds) return positionsOf(bounds, axis);
       return namesValue(reference) ? valuePositions((context.evaluateValue ?? context.evaluateFormula)(reference)) : VALUE_ERROR;
-    } finally {
-      leaveReadAheadArgument();
-    }
+    });
   };
 
 /** Whether an argument ROW or COLUMN found no reference in is a value: not written as a reference or union

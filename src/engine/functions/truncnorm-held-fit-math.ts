@@ -139,8 +139,8 @@ function uniformSlopeTimes3n(count: number, width: DoubleDouble, gap: DoubleDoub
   return exactSum(terms);
 }
 
-const smallest = (values: number[]): number => values.reduce((least, x) => Math.min(least, x), Infinity);
-const largest = (values: number[]): number => values.reduce((most, x) => Math.max(most, x), -Infinity);
+export const smallest = (values: number[]): number => values.reduce((least, x) => Math.min(least, x), Infinity);
+export const largest = (values: number[]): number => values.reduce((most, x) => Math.max(most, x), -Infinity);
 
 /** Whether x times the power of two `unit` is exact: not rounded into the subnormals or past the largest double. */
 const scalesExactly = (x: number, unit: number): boolean => (x * unit) / unit === x;

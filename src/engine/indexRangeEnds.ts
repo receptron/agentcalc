@@ -4,7 +4,7 @@
  * reference, as Excel does, rather than the cells' values the chain's evaluation answers. Pure.
  */
 
-import { formulaTokens, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, tokenStarts, type FormulaToken } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
 import { wholeChainAwaitingCall, type RangeOperand } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
@@ -52,16 +52,6 @@ export function picksWrittenReference(text: string): boolean {
   const enough = args.length >= INDEX_FEWEST_ARGUMENTS && args.length <= INDEX_MOST_ARGUMENTS;
   const areas = unionPieces(args[0] ?? "");
   return enough && areas !== null && areas.every((area) => referenceBounds(area) !== null) && !liftsOverPositions(args);
-}
-
-/** Where each token starts in the text it was cut from. */
-function tokenStarts(tokens: readonly FormulaToken[]): number[] {
-  const starts: number[] = [];
-  tokens.reduce((at, token) => {
-    starts.push(at);
-    return at + token.text.length;
-  }, 0);
-  return starts;
 }
 
 /** The span of `operand` in the text `tokens` were cut from. */

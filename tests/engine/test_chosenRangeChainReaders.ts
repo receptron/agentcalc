@@ -3,8 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { CALLS_BACK } from "../../src/engine/callingBack.ts";
 import {
-  CALLS_BACK,
   callsBack,
   rangeOperatorsBesideCalls,
   readsChosenRangeChains,

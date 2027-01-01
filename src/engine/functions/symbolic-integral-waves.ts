@@ -8,7 +8,7 @@
 import { expTrigPolynomials, hyperbolicTrigPolynomials, type HyperbolicName, type TrigName, type WavePair } from "./exp-trig-integral-math";
 import type { Fraction } from "./rational-math";
 import type { RationalPolynomial } from "./rational-polynomial-math";
-import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
+import { sumOfAll, type ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
 import { fractionExpr, written } from "./symbolic-integral-table";
 
@@ -77,8 +77,7 @@ function wavesExpr(tools: WaveProductTools, v: Expr, { sine, cosine }: WavePair)
     const scale = factor.length === 1 && constant !== undefined ? fractionExpr(algebra, constant) : tools.polynomial(factor);
     return scale === null ? null : algebra.multiply(scale, algebra.call(kind, v));
   });
-  const known = terms.filter((term): term is Expr => term !== null);
-  return known.length === terms.length && known.length > 0 ? balancedSum(algebra, known) : null;
+  return sumOfAll(algebra, terms);
 }
 
 /** COSH(u)·(…) + SINH(u)·(…), a part left out where both its polynomials are 0; null past 10^15. */
@@ -94,8 +93,7 @@ function hyperbolicWaves(tools: WaveProductTools, { growth, wave, p }: WaveFacto
     const waves = wavesExpr(tools, wave.u, pair);
     return waves === null ? null : algebra.multiply(algebra.call(kind, growth.u), waves);
   });
-  const known = terms.filter((term): term is Expr => term !== null);
-  return known.length === terms.length && known.length > 0 ? balancedSum(algebra, known) : null;
+  return sumOfAll(algebra, terms);
 }
 
 /** ∫p·g(u)·SIN(v) or ∫p·g(u)·COS(v) for g among EXP, SINH and COSH, the factors in any order; else null. */

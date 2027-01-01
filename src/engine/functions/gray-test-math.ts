@@ -14,6 +14,7 @@ import { competingSteps, type CompetingStep, type CompetingSubject } from "./com
 import { chiSquareUpper } from "./distribution-families-math";
 import { dot, transpose } from "./linear-algebra-math";
 import { decompose, solve, type Matrix } from "./matrix-math";
+import { helmertContrasts } from "./multivariate-tests-math";
 import { sum } from "./survival-math";
 import { singularValues } from "./svd-math";
 
@@ -199,17 +200,6 @@ function covarianceOf(visits: readonly Visit[], groupCount: number): Backward {
   return sums;
 }
 
-/** The orthonormal Helmert contrasts: ng - 1 columns orthogonal to the all-ones vector, the space the scores lie in. */
-function contrasts(groupCount: number): Matrix {
-  return Array.from({ length: groupCount }, (_row, i) =>
-    Array.from({ length: groupCount - 1 }, (_column, j) => {
-      const norm = Math.sqrt((j + 1) * (j + 2));
-      if (i <= j) return 1 / norm;
-      return i === j + 1 ? -(j + 1) / norm : 0;
-    }),
-  );
-}
-
 /** Pᵀ M P and Pᵀ s, the covariance and score in the contrasts, whose spectrum is the same whatever the groups' order. */
 function inContrasts(matrix: Matrix, score: readonly number[], basis: Matrix): { matrix: Matrix; score: number[] } {
   const columns = transpose(basis);
@@ -245,7 +235,7 @@ export function grayTest(subjects: readonly CompetingSubject[], groupCount: numb
   if (!fitsWork(subjects.length, groupCount)) return NUM_ERROR;
   const visits = visitsOf(competingSteps(subjects, groupCount), groupCount);
   const sums = covarianceOf(visits, groupCount);
-  const { matrix, score } = inContrasts(sums.covariance, scoreOf(visits, groupCount), contrasts(groupCount));
+  const { matrix, score } = inContrasts(sums.covariance, scoreOf(visits, groupCount), helmertContrasts(groupCount));
   const decomposition = isFullRank(matrix, sums.magnitude) ? decompose(matrix) : null;
   if (decomposition === null) return DIV_ZERO_ERROR;
   const chisq = dot(score, solve(decomposition, score));

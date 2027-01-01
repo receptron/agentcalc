@@ -8,7 +8,7 @@
  */
 
 import { bitLength } from "./dyadic-sum-math";
-import { EXACT_WORK_BUDGET, wordsOf, type ExactDesign } from "./exact-scores-math";
+import { combineWithPivot, EXACT_WORK_BUDGET, wordsOf, type ExactDesign } from "./exact-scores-math";
 
 /** Rows spanning the same directions as the score rows, in the design's coordinates, and the design's G. */
 export interface ScoreSpan {
@@ -49,12 +49,7 @@ export function isRankAffordable(rows: readonly (readonly bigint[])[], width: nu
 export function eliminateBelow(rows: bigint[][], at: number, column: number, previous: bigint): void {
   const pivotRow = rows[at] ?? [];
   const pivot = pivotRow[column] ?? 0n;
-  rows.slice(at + 1).forEach((row) => {
-    const lead = row[column] ?? 0n;
-    row.forEach((value, j) => {
-      row[j] = (pivot * value - lead * (pivotRow[j] ?? 0n)) / previous;
-    });
-  });
+  rows.slice(at + 1).forEach((row) => combineWithPivot(row, pivotRow, column, pivot, previous));
 }
 
 /** The rank of whole-number rows, by fraction-free elimination: each entry stays a minor, so every division is exact. */
