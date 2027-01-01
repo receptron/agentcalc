@@ -8,11 +8,11 @@ sheet answers. No answer changes.
 
 - `evaluateCallOverArrays` (`arrayEvaluation.ts`): where every operand is one cell and the call lifts (a range, or a
   one-cell array whose shape is kept), it no longer builds the table through `evaluateOverTables`. Inside `byElements`
-  it asks for the refusal and the blank answer as before, then hands back a `OneElementLift`: the element's formula and
-  the evaluation `evaluateElement` would have used.
+  it asks for the refusal and the blank answer as before, then hands back a `OneElementLift`: the element's formula, its
+  operand tables and the context.
 - `callsEvaluated` passes it up as `{ element }`, and `evaluateNamed` answers it with `OneElementLift.answer()`: the
-  element scope opened again (`enterElements` / `leaveElements`, split out of `byElements`), the same evaluation run
-  on the same text, a formula error its answer, the answer kept as a one-cell table where it was before.
+  element scope opened again (`enterElements` / `leaveElements`, split out of `byElements`), the evaluation looked up
+  and called inside it as `elementValue` does (a bare call, `evaluateFormula` where none is set), a formula error its answer, the answer kept as a one-cell table where it was before.
 - Nothing runs between the hand-back and the evaluation that reads the element scope, so closing it while the lift
   returns and opening it again in `evaluateNamed` is not observable.
 

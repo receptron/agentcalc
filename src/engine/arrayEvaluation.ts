@@ -164,19 +164,22 @@ function firstCell(answered: FormulaValue): CellValue {
 export class OneElementLift {
   constructor(
     private readonly written: string,
-    private readonly evaluate: (formula: string) => FormulaValue,
-    private readonly keepsTable: boolean,
+    private readonly tables: OperandTable[],
+    private readonly context: EvaluatorContext,
     private readonly cell: CellCoordinates | undefined,
   ) {}
 
-  /** The call's answer: the element's formula evaluated as `byElements` runs an element, a formula error its answer. */
+  /** The call's answer: the element's formula evaluated as `evaluateElement` runs it inside `byElements`, a formula error
+   *  its answer. */
   answer(): FormulaValue {
     enterElements(this.cell);
     try {
-      return answerKeepingOneCell([[firstCell(this.evaluate(this.written))]], this.keepsTable);
+      const evaluate = elementEvaluation(this.context);
+      const value = evaluate ? firstCell(evaluate(this.written)) : this.context.evaluateFormula(this.written);
+      return answerKeepingOneCell([[value]], keepsOneCell(this.tables, this.context));
     } catch (failure) {
       if (!isFormulaError(failure)) throw failure;
-      return answerKeepingOneCell([[spreadsheetError(failure.display)]], this.keepsTable);
+      return answerKeepingOneCell([[spreadsheetError(failure.display)]], keepsOneCell(this.tables, this.context));
     } finally {
       leaveElements(this.cell);
     }
@@ -184,28 +187,24 @@ export class OneElementLift {
 }
 
 /** The answer over one-cell `tables`, refused or blank as `evaluateOverTables` answers it, else its element left to be
- *  evaluated where the call was met; null where no element evaluation is at hand and `evaluateOverTables` answers it. */
+ *  evaluated where the call was met. */
 function oneElementAnswer(
   call: string,
   operands: ArrayOperand[],
   tables: OperandTable[],
   context: EvaluatorContext,
   answersBlank?: BlankAnswer,
-): FormulaValue | OneElementLift | null {
-  const evaluate = elementEvaluation(context);
-  if (evaluate === undefined) return null;
+): FormulaValue | OneElementLift {
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
-  const keepsTable = keepsOneCell(tables, context);
+  const oneCell: TableShape = { rows: 1, columns: 1 };
   return byElements(context.currentCell, () => {
-    const refusal = refusedTableAnswer(ONE_CELL, ranges, () => evaluateElement(call, operands, piecesAt(tables, 0, 0), context, answersBlank), context);
+    const refusal = refusedTableAnswer(oneCell, ranges, () => evaluateElement(call, operands, piecesAt(tables, 0, 0), context, answersBlank), context);
     if (refusal !== null) return refusal;
     const written = elementFormula(call, operands, piecesAt(tables, 0, 0));
-    if (answersBlank?.(written) === true) return answerKeepingOneCell([[BLANK_ELEMENT]], keepsTable);
-    return new OneElementLift(written, evaluate, keepsTable, context.currentCell);
+    if (answersBlank?.(written) === true) return answerKeepingOneCell([[BLANK_ELEMENT]], keepsOneCell(tables, context));
+    return new OneElementLift(written, tables, context, context.currentCell);
   });
 }
-
-const ONE_CELL: TableShape = { rows: 1, columns: 1 };
 
 /** Whether the range's cell at each of its places is blank past the sheet; null when that cannot be
  *  asked of the range. */
@@ -331,8 +330,7 @@ export function evaluateCallOverArrays(
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
   const lifts = hasRange || keepsOneCell(tables, context);
-  if (isSingle && lifts)
-    return oneElementAnswer(call, operands, tables, context, answersBlank) ?? evaluateOverTables(call, operands, tables, context, answersBlank);
+  if (isSingle && lifts) return oneElementAnswer(call, operands, tables, context, answersBlank);
   if (lifts || !isSingle) return evaluateOverTables(call, operands, tables, context, answersBlank);
   if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return BLANK_ELEMENT;
   if (keep !== undefined) keepEachOneCell(operands, tables, handed, keep);
