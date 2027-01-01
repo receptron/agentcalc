@@ -1,9 +1,7 @@
 /** The regression functions calculate an argument written as a calculation once: the fit's data, the new x laid out
  *  from it, the flags and the covariance choice read from it share one value within one call. */
-import { describe, it } from "node:test";
-import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { callerOn, computed, isNumericAnswer as isAnswer, written, type MockSheet } from "./argumentReadOnce.ts";
+import { callerOn, describeAnswering, describeReadOnce, written, type MockSheet, type WrittenCall } from "./argumentReadOnce.ts";
 
 const withHeader = (label: string, grid: CellValue[][]): CellValue[][] => [[label], ...grid];
 const X: CellValue[][] = [[1], [2], [3], [4], [5], [6]];
@@ -50,7 +48,7 @@ const SHEET: MockSheet = {
 const callOf = callerOn(SHEET);
 
 /** Calls whose arguments each read as data, a flag, a word or a number. */
-const CALLS: readonly (readonly [string, readonly string[]])[] = [
+const CALLS: readonly WrittenCall[] = [
   ["LINEST", ["B1:B6", "A1:A6", "TRUE", "TRUE"]],
   ["LOGEST", ["C1:C6", "A1:A6", "TRUE", "FALSE"]],
   ["TREND", ["B1:B6", "A1:A6", "D1:D2", "TRUE"]],
@@ -89,24 +87,6 @@ const CALLS: readonly (readonly [string, readonly string[]])[] = [
   ["LOGIT.PREDICT", ["B1:B6"]],
 ];
 
-describe("each call answers a fit, so a single read is not an early failure's", () => {
-  CALLS.forEach(([name, args]) => {
-    it(`${name}(${args.join(", ")})`, () => {
-      assert.ok(isAnswer(callOf(name, args).answer));
-    });
-  });
-});
+describeAnswering("each call answers a fit, so a single read is not an early failure's", callOf, CALLS);
 
-describe("regression functions calculate an argument written as a calculation once", () => {
-  CALLS.forEach(([name, args]) => {
-    args.forEach((arg, at) => {
-      if (arg === "") return;
-      const withComputed = args.map((each, index) => (index === at ? computed(each) : each));
-      it(`${name}(${withComputed.join(", ")})`, () => {
-        const { answer, reads } = callOf(name, withComputed);
-        assert.equal(reads.filter((read) => read === computed(arg)).length, 1);
-        assert.deepEqual(answer, callOf(name, args).answer);
-      });
-    });
-  });
-});
+describeReadOnce("regression functions calculate an argument written as a calculation once", callOf, CALLS, (arg) => arg === "");

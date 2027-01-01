@@ -1,9 +1,7 @@
 /** The t-tests, WILCOXON.TEST and MAD calculate an argument written as a calculation once: the check that tells a word
  *  from a number, or options from a second sample, and the reader after it share one value within one call. */
-import { describe, it } from "node:test";
-import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { callerOn, computed, isNumericAnswer as isAnswer, written, type MockSheet } from "./argumentReadOnce.ts";
+import { callerOn, describeAnswering, describeReadOnce, written, type MockSheet, type WrittenCall } from "./argumentReadOnce.ts";
 
 /** The cells each reference holds: two samples, and two more the mock serves alike. */
 const GRIDS: ReadonlyMap<string, CellValue[][]> = new Map<string, CellValue[][]>([
@@ -38,7 +36,7 @@ const SHEET: MockSheet = {
 const callOf = callerOn(SHEET);
 
 /** Calls whose arguments each read as data, a number or a word. */
-const CALLS: readonly (readonly [string, readonly string[]])[] = [
+const CALLS: readonly WrittenCall[] = [
   ["T.TEST", ["A1:A6", "C1:C6", "2", "1", "TRUE"]],
   ["T.TEST", ["A1:A6", "C1:C6", '"less"', "3"]],
   ["TTEST", ["A1:A6", "C1:C6", "1", "2", "TRUE"]],
@@ -51,25 +49,7 @@ const CALLS: readonly (readonly [string, readonly string[]])[] = [
   ["MAD", ["A1:A6", "1.5"]],
 ];
 
-describe("each call answers a test, so a single read is not an early failure's", () => {
-  CALLS.forEach(([name, args]) => {
-    it(`${name}(${args.join(", ")})`, () => {
-      assert.ok(isAnswer(callOf(name, args).answer));
-    });
-  });
-});
+describeAnswering("each call answers a test, so a single read is not an early failure's", callOf, CALLS);
 
-describe("the tests and MAD calculate an argument written as a calculation once", () => {
-  CALLS.forEach(([name, args]) => {
-    args.forEach((arg, at) => {
-      // A sample is read as a table; only the arguments read as one value are written as a calculation here.
-      if (arg === "" || GRIDS.has(arg)) return;
-      const withComputed = args.map((each, index) => (index === at ? computed(each) : each));
-      it(`${name}(${withComputed.join(", ")})`, () => {
-        const { answer, reads } = callOf(name, withComputed);
-        assert.equal(reads.filter((read) => read === computed(arg)).length, 1);
-        assert.deepEqual(answer, callOf(name, args).answer);
-      });
-    });
-  });
-});
+// A sample is read as a table; only the arguments read as one value are written as a calculation here.
+describeReadOnce("the tests and MAD calculate an argument written as a calculation once", callOf, CALLS, (arg) => arg === "" || GRIDS.has(arg));
