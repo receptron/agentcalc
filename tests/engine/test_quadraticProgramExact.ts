@@ -21,24 +21,37 @@ function optimalValue(problem: QuadraticProgramSpec, nearlyActive: number[] = []
   return exactObjective(problem, optimum);
 }
 
-describe("the exact reference finds a program's optimal value", () => {
-  const vertex: QuadraticProgramSpec = {
-    q: [
-      [2, 0],
-      [0, 2],
-    ],
-    c: [-2, -4],
-    inequalities: none,
-    equalities: none,
-    bounds: box(0, 1, 2),
-  };
+/** Past the unconstrained minimum, the optimum at a vertex of the box. */
+const BOX_VERTEX: QuadraticProgramSpec = {
+  q: [
+    [2, 0],
+    [0, 2],
+  ],
+  c: [-2, -4],
+  inequalities: none,
+  equalities: none,
+  bounds: box(0, 1, 2),
+};
 
+/** A semidefinite Q with a flat direction along its null space. */
+const FLAT_NULL_SPACE: QuadraticProgramSpec = {
+  q: [
+    [1, 1],
+    [1, 1],
+  ],
+  c: [-2, -2],
+  inequalities: none,
+  equalities: none,
+  bounds: box(-5, 5, 2),
+};
+
+describe("the exact reference finds a program's optimal value", () => {
   it("at a vertex of the box, past the unconstrained minimum", () => {
-    assert.deepEqual(optimalValue(vertex), fraction(-4n));
+    assert.deepEqual(optimalValue(BOX_VERTEX), fraction(-4n));
   });
 
   it("whatever rows it is told to try first", () => {
-    assert.deepEqual(optimalValue(vertex, [1, 3]), fraction(-4n));
+    assert.deepEqual(optimalValue(BOX_VERTEX, [1, 3]), fraction(-4n));
   });
 });
 
@@ -49,17 +62,7 @@ describe("the exact reference finds the optimal value of a flat or degenerate pr
   });
 
   it("along a flat direction of a semidefinite Q", () => {
-    const flat: QuadraticProgramSpec = {
-      q: [
-        [1, 1],
-        [1, 1],
-      ],
-      c: [-2, -2],
-      inequalities: none,
-      equalities: none,
-      bounds: box(-5, 5, 2),
-    };
-    assert.deepEqual(optimalValue(flat), fraction(-2n));
+    assert.deepEqual(optimalValue(FLAT_NULL_SPACE), fraction(-2n));
   });
 
   it("at a degenerate vertex, where three rows meet in the plane", () => {
@@ -177,18 +180,8 @@ describe("the verdict holds Q·x and the objective to the answer's rounding", ()
   });
 
   it("holds Q·x to the optimum's, so a curved direction off the optimum fails though f moves only to second order", () => {
-    const vertex: QuadraticProgramSpec = {
-      q: [
-        [2, 0],
-        [0, 2],
-      ],
-      c: [-2, -4],
-      inequalities: none,
-      equalities: none,
-      bounds: box(0, 1, 2),
-    };
-    assert.deepEqual(answerFaults(vertex, [1 - 2 ** -50, 1]), []);
-    assert.deepEqual(answerFaults(vertex, [1 - 2 ** -24, 1]).length, 1);
+    assert.deepEqual(answerFaults(BOX_VERTEX, [1 - 2 ** -50, 1]), []);
+    assert.deepEqual(answerFaults(BOX_VERTEX, [1 - 2 ** -24, 1]).length, 1);
   });
 
   it("holds rows, Q·x and the objective to allowances computed exactly, met to the last fraction and missed by one", () => {
@@ -223,19 +216,9 @@ describe("the verdict holds Q·x and the objective to the answer's rounding", ()
 
 describe("the verdict on optimal sets and box sides", () => {
   it("accepts any point of an optimal set along Q's null space", () => {
-    const flat: QuadraticProgramSpec = {
-      q: [
-        [1, 1],
-        [1, 1],
-      ],
-      c: [-2, -2],
-      inequalities: none,
-      equalities: none,
-      bounds: box(-5, 5, 2),
-    };
-    assert.deepEqual(answerFaults(flat, [0, 2]), []);
-    assert.deepEqual(answerFaults(flat, [3, -1]), []);
-    assert.deepEqual(answerFaults(flat, [3, -1 + 2 ** -20]).length, 3);
+    assert.deepEqual(answerFaults(FLAT_NULL_SPACE, [0, 2]), []);
+    assert.deepEqual(answerFaults(FLAT_NULL_SPACE, [3, -1]), []);
+    assert.deepEqual(answerFaults(FLAT_NULL_SPACE, [3, -1 + 2 ** -20]).length, 3);
   });
 
   it("accepts a point past a side within rounding where the curvature alone moves the objective", () => {
