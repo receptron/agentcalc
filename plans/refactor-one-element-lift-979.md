@@ -34,6 +34,7 @@ answered one call down, and the lift's cost per chained cell falls from the tabl
   its element as the same call over a two-cell operand answers its first, with the same draws and error report. It
   goes red under each mutation above. Error criteria beside a drawing range are left out: they already answer apart by
   width on main.
+- `tests/engine/test_oneElementLiftContext.ts`: host-built contexts that pin when and where the path reads the context (the cell's scope, the evaluation's lookup and bare call, the kept-shape read, a refusal check reshaping the cell), each as `origin/main` reads it.
 - `tests/engine/test_cellChainDepth.ts`: frames per cell and chain lengths pinned for the one-cell range lift, the three
   LET forms, and the three direct forms stage 2 will route through this path. The lifted readings' pins fail on main.
 

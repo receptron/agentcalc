@@ -174,12 +174,15 @@ export class OneElementLift {
   answer(): FormulaValue {
     enterElements(this.cell);
     try {
-      const evaluate = elementEvaluation(this.context);
-      const value = evaluate ? firstCell(evaluate(this.written)) : this.context.evaluateFormula(this.written);
-      return answerKeepingOneCell([[value]], keepsOneCell(this.tables, this.context));
-    } catch (failure) {
-      if (!isFormulaError(failure)) throw failure;
-      return answerKeepingOneCell([[spreadsheetError(failure.display)]], keepsOneCell(this.tables, this.context));
+      const element: CellValue[] = [];
+      try {
+        const evaluate = elementEvaluation(this.context);
+        element.push(evaluate ? firstCell(evaluate(this.written)) : this.context.evaluateFormula(this.written));
+      } catch (failure) {
+        if (!isFormulaError(failure)) throw failure;
+        element.push(spreadsheetError(failure.display));
+      }
+      return answerKeepingOneCell([element], keepsOneCell(this.tables, this.context));
     } finally {
       leaveElements(this.cell);
     }
@@ -196,13 +199,17 @@ function oneElementAnswer(
   answersBlank?: BlankAnswer,
 ): FormulaValue | OneElementLift {
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
-  const oneCell: TableShape = { rows: 1, columns: 1 };
-  return byElements(context.currentCell, () => {
-    const refusal = refusedTableAnswer(oneCell, ranges, () => evaluateElement(call, operands, piecesAt(tables, 0, 0), context, answersBlank), context);
+  const shape: TableShape = { rows: 1, columns: 1 };
+  const evaluateAt = (row: number, col: number): CellValue => evaluateElement(call, operands, piecesAt(tables, row, col), context, answersBlank);
+  const cell = context.currentCell;
+  return byElements(cell, () => {
+    const refusal = refusedTableAnswer(shape, ranges, () => evaluateAt(0, 0), context);
     if (refusal !== null) return refusal;
+    // The sheet's refusal check is handed the shape it may reshape, as `evaluateOverTables` hands it.
+    if (shape.rows !== 1 || shape.columns !== 1) return tableAnswer(shape, call, operands, tables, context, evaluateAt);
     const written = elementFormula(call, operands, piecesAt(tables, 0, 0));
     if (answersBlank?.(written) === true) return answerKeepingOneCell([[BLANK_ELEMENT]], keepsOneCell(tables, context));
-    return new OneElementLift(written, tables, context, context.currentCell);
+    return new OneElementLift(written, tables, context, cell);
   });
 }
 
@@ -329,9 +336,8 @@ export function evaluateCallOverArrays(
   noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
-  const lifts = hasRange || keepsOneCell(tables, context);
-  if (isSingle && lifts) return oneElementAnswer(call, operands, tables, context, answersBlank);
-  if (lifts || !isSingle) return evaluateOverTables(call, operands, tables, context, answersBlank);
+  if (hasRange || !isSingle || keepsOneCell(tables, context))
+    return isSingle ? oneElementAnswer(call, operands, tables, context, answersBlank) : evaluateOverTables(call, operands, tables, context, answersBlank);
   if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return BLANK_ELEMENT;
   if (keep !== undefined) keepEachOneCell(operands, tables, handed, keep);
   return null;
@@ -449,4 +455,18 @@ function evaluateOverTables(
     const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
     return answerKeepingOneCell(table, keepsOneCell(tables, context));
   });
+}
+
+/** The table of `shape` each element of which `evaluateAt` answers, as `evaluateOverTables` builds it in its own frame. */
+function tableAnswer(
+  shape: TableShape,
+  formula: string,
+  operands: ArrayOperand[],
+  tables: OperandTable[],
+  context: EvaluatorContext,
+  evaluateAt: (row: number, col: number) => CellValue,
+): FormulaValue {
+  const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
+  const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
+  return answerKeepingOneCell(table, keepsOneCell(tables, context));
 }
