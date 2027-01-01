@@ -7,7 +7,7 @@
  * Pure.
  */
 
-import { EXCEL_COLUMNS, EXCEL_ROWS, isOnExcelGrid } from "./excelGrid";
+import { boundingRectangle, EXCEL_COLUMNS, EXCEL_ROWS, isOnExcelGrid } from "./excelGrid";
 import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { isQuotedSpan } from "./rangeOperands";
 import { columnToIndex, indexToColumn } from "./parser";
@@ -47,13 +47,6 @@ function spanOfEnd(kind: EndKind, text: string): Span {
   return { top: Number(digits), bottom: Number(digits), left: columnToIndex(letters), right: columnToIndex(letters) };
 }
 
-const bounding = (first: Span, second: Span): Span => ({
-  top: Math.min(first.top, second.top),
-  bottom: Math.max(first.bottom, second.bottom),
-  left: Math.min(first.left, second.left),
-  right: Math.max(first.right, second.right),
-});
-
 /** A run's ends between its `:`s, each one token of one kind on the grid; a lone end must be a cell. */
 function endsOf(tokens: readonly FormulaToken[]): { kind: EndKind; ends: string[] } | null {
   const ends = tokens.filter((_, index) => index % 2 === 0).map((token) => token.text);
@@ -74,7 +67,7 @@ export function writtenArea(tokens: readonly FormulaToken[]): WrittenArea | null
   const parsed = endsOf(named ? tokens.slice(2) : tokens);
   if (parsed === null) return null;
   const spans = parsed.ends.map((end) => spanOfEnd(parsed.kind, end));
-  const span = spans.reduce(bounding);
+  const span = spans.reduce(boundingRectangle);
   return { sheet: named && first !== undefined ? first.text : null, kind: parsed.kind, ...span };
 }
 

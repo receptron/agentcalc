@@ -5,7 +5,7 @@
  * a time. A chain inside a call's arguments is the call's to read. Pure.
  */
 
-import { formulaTokens, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, tokenStarts, type FormulaToken } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
 import { decidingOperand, insideCalls, rangeChains, type OperandKind, type RangeChain } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
@@ -23,16 +23,6 @@ export interface DecidedRange {
 /** Whether the text beside `start` (before it) or `end` (after it), past spaces, is the range operator. */
 export const besideRangeOperator = (text: string, start: number, end: number): boolean =>
   text.slice(0, start).trimEnd().endsWith(":") || text.slice(end).trimStart().startsWith(":");
-
-/** Where each token starts in the text it was cut from. */
-function tokenStarts(tokens: readonly FormulaToken[]): number[] {
-  const starts: number[] = [];
-  tokens.reduce((at, token) => {
-    starts.push(at);
-    return at + token.text.length;
-  }, 0);
-  return starts;
-}
 
 type DecidingKind = DecidedRange["kind"];
 

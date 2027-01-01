@@ -14,6 +14,7 @@ import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
 import { CALLED_VALUE, DEFERRED_CALL } from "./boundNames";
+import { CALLS_BACK } from "./callingBack";
 import { endBeforeSpaces, isNameSpelling } from "./nameCharacters";
 
 /** Whether a name is a function's, as the registry knows it. */
@@ -165,45 +166,7 @@ function operandSpan(scanned: Scanned, span: Span): Span {
   return operandSpan(scanned, { start: group.open, end: group.close + 1 });
 }
 
-const KEEPS_EVERY_ARGUMENT = new Set([
-  "LET",
-  "LAMBDA",
-  DEFERRED_CALL,
-  "IFERROR",
-  "IFNA",
-  "MAP",
-  "REDUCE",
-  "SCAN",
-  "BYROW",
-  "BYCOL",
-  "MAKEARRAY",
-  "RESAMPLE",
-  "GROUPBY",
-  "PIVOTBY",
-  "ROLLING",
-  "BOOTSTRAP.CI",
-  "CURVEFIT",
-  "EXPANDING",
-  "ROLLING2",
-  "PERMUTATION.TEST",
-  "DERIV.TEXT",
-  "INTEG.TEXT",
-  "TAYLOR",
-  "ODE.SOLVE",
-  "ODE.BVP",
-  "INTEGRATE",
-  "INTEGRATE2",
-  "ROOT",
-  "DERIVATIVE",
-  "MINIMIZE",
-  "MAXIMIZE",
-  "MINIMIZE.SCALAR",
-  "MAXIMIZE.SCALAR",
-  "SOLVE.SYSTEM",
-  "NSUM",
-  "NPRODUCT",
-  "INVLAPLACE",
-]);
+const KEEPS_EVERY_ARGUMENT: ReadonlySet<string> = new Set(["LET", DEFERRED_CALL, "IFERROR", "IFNA", ...CALLS_BACK]);
 const KEEPS_FIRST_ARGUMENT = new Set([
   "INDEX",
   "TYPE",

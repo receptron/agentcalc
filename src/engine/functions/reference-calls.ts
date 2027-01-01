@@ -133,6 +133,19 @@ functionRegistry.register({
 /** The reference an argument names where a function needs the reference itself, or the argument as written. */
 export const namedReference = (arg: string, context: FunctionContext): string => referenceNamedBy(arg, context) ?? arg;
 
+/** The reference the first argument names, read by `read` while that argument is the one read ahead; the error it
+ *  names instead. */
+export function readFirstNamedReference(args: string[], context: FunctionContext, read: (reference: string) => FormulaValue): FormulaValue {
+  const written = readerArgument(requiredArg(context, args, 0));
+  enterReadAheadArgument(context.currentCell, written);
+  try {
+    const reference = namedReference(written, context);
+    return isSpreadsheetError(reference) ? spreadsheetError(reference) : read(reference);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
 const INDEX_CALL = /^INDEX\s*\(/i;
 
 /** INDEX's argument text when `text` is one INDEX call and nothing more, or null. */
@@ -152,21 +165,14 @@ function indexAreas(text: string, context: FunctionContext): FormulaValue {
 }
 
 /** AREAS(reference): its number of areas; an error the argument is, or #VALUE! for no reference. */
-const areasHandler: FunctionHandler = (args, context) => {
-  const written = readerArgument(requiredArg(context, args, 0));
-  enterReadAheadArgument(context.currentCell, written);
-  try {
-    const reference = namedReference(written, context);
-    if (isSpreadsheetError(reference)) return spreadsheetError(reference);
+const areasHandler: FunctionHandler = (args, context) =>
+  readFirstNamedReference(args, context, (reference) => {
     const count = areaCount(reference);
     if (count !== null) return count;
     if (indexCallArguments(reference) !== null) return indexAreas(reference, context);
     const value = context.evaluateFormula(reference);
     return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
-  } finally {
-    leaveReadAheadArgument();
-  }
-};
+  });
 
 functionRegistry.register({
   name: "AREAS",

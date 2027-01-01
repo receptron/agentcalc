@@ -7,14 +7,15 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { classData, pointsOf, sortedCodes, type ClassData } from "./class-data-math";
+import { classData, sortedCodes, type ClassData } from "./class-data-math";
+import { predictPointsArg } from "./predict-points";
 import { firstLargest, softmax } from "./class-scores-math";
 import { fitLda, fitQda, ldaScores, ldaTransform, qdaScores, type CodedRows } from "./discriminant-math";
 import type { Label } from "./metric-pairs-math";
 import { fitNaiveBayes, naiveBayesScores } from "./naive-bayes-math";
 import { NEIGHBOUR_WEIGHTS, nearestNeighbours, neighbourMean, neighbourProbabilities, type NeighbourWeights } from "./nearest-neighbours-math";
 import { numberedNames } from "./pca-math";
-import { cellBlock, isLeftOut, numberArg, type Read } from "./table-args";
+import { cellBlock, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const [X_INDEX, Y_INDEX, NEW_INDEX, K_INDEX] = [0, 1, 2, 3];
@@ -32,8 +33,7 @@ interface Classifier {
 function readData(args: string[], context: FunctionContext): Read<{ data: ClassData; points: number[][] }> {
   const data = classData(cellBlock(args, context, Y_INDEX), cellBlock(args, context, X_INDEX));
   if (isSpreadsheetErrorValue(data)) return data;
-  if (isLeftOut(args, NEW_INDEX)) return { data, points: data.rows };
-  const points = pointsOf(cellBlock(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
+  const points = predictPointsArg(args, context, data, NEW_INDEX);
   return isSpreadsheetErrorValue(points) ? points : { data, points };
 }
 
