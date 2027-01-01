@@ -24,9 +24,11 @@ shared helper module under `tests/engine/` and route the suites through it, with
 2. Draws below a column and shown answers: `columnBelow.ts` (`rowsBelowColumn`, `ONE_TO_FOUR`, `filledCells`),
    `withScriptedFunction` in `scriptedDraws.ts`, `shownAnswers.ts` (`shown`, `GAP_ROWS`, `drawnBelowGap`) and
    `measuredBesideOwnStream` in `scriptedAnswers.ts`.
-3. Draw order and small sheets: `withCyclingRand` in `scriptedDraws.ts`, the `names` option of `rowsBelowColumn`,
-   `drawOrder.ts` (`firstDraws`, `drawsBefore`, `nextDrawMeasure`), and `ONE_TO_THREE_SHEET`,
-   `answerBesideOneToThree` and `RISING_FALLING_SHEET` in `formulaAnswers.ts`.
+3. Draw order, small sheets and per-family checks: `withCyclingRand` (`scriptedDraws.ts`); `rowsBelowColumn`'s
+   `names` and `answerInB1` (`columnBelow.ts`); `drawOrder.ts`; `drawnCallTemplates.ts`; `drawnTableDecisions.ts`;
+   `ONE_TO_THREE_SHEET`, `answerBesideOneToThree`, `RISING_FALLING_SHEET` (`formulaAnswers.ts`); `taylorAnswers.ts`;
+   `placedSheet` (`oversizedSheets.ts`); `describeAnswering` / `describeReadOnce` (`argumentReadOnce.ts`);
+   `fitTables.ts`; `isNumber` / `field` (`referenceFixture.ts`).
 
 ## Verification
 
