@@ -1,6 +1,7 @@
 // AGGREGATE's array form on its own sheet may spill into the reference it reads, so every place of the reference was
 // checked, each noting a read for loop detection: over a reference too large to lay out it ran without answering. A
-// span of places past the sheet is now asked at its first place, that read standing for all of them (#936).
+// span of places past the sheet is now asked at its first place, that read standing for all of them, once the places
+// before it in its row are checked (#936).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -36,6 +37,20 @@ describe("AGGREGATE's array form over a reference on its own sheet (#936)", () =
       FORMULAS.map((formula) => calculated(ownSheet(`=${formula.replaceAll("@", reference)}`)));
     assert.deepEqual(over(WHOLE_SHEET_BELOW), over(LAID_OUT_BELOW));
     assert.ok(Date.now() - started < QUICK_MS, `took ${Date.now() - started} ms`);
+  });
+
+  // A defined name answers a table the sheet's spill candidates do not show, so the cell is checked before it spills.
+  it("checks each place on its own where a check before it in the row spilled a table there", () => {
+    const names = [{ name: "MyArray", refersTo: "={1,2,#N/A}" }];
+    const answers = [
+      calculated({ name: "S", data: [[{ v: "=AGGREGATE(14,6,A2:C2,1)" }], [{ v: "=MyArray" }]], names }).data[0],
+      calculated({ name: "S", data: [[{ v: "=AGGREGATE(14,6,A2:D2,1)" }], [{ v: "=1/0" }, { v: "=MyArray" }]], names }).data[0],
+      new SpreadsheetEngine().calculateWorkbook([
+        { name: "F", data: [[{ v: "=AGGREGATE(9,6,S!A2:C2)" }]] },
+        { name: "S", data: [[], [{ v: "=MyArray" }]], names },
+      ])[0]?.data[0],
+    ];
+    assert.deepEqual(answers, [[2], [2], [3]]);
   });
 
   // The answers main gave when it checked every place.

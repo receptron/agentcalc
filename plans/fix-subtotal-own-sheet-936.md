@@ -20,6 +20,11 @@ for a table that reads the formula (a `SEQUENCE` sized by it), whose early calcu
   calculation as it stands: a formula a check calculated reading the same cell reads that cell alone.
 - A table the read would calculate (a probe) still makes every place it may reach a place asked on its own, as on
   main. The cell being calculated is still asked on its own.
+- A row's places inside the sheet are checked before where its places past the sheet start is asked again: a check
+  there may calculate a cell whose defined name answers a table, which spills into the row though no spill candidate
+  shows it. Where that start moved, the rest of the row is asked place by place. This also applies where no table is
+  pending: there main cut the row before checking it, so `=AGGREGATE(9,6,S!A2:C2)` with S!A2 `=MyArray` (`{1,2,#N/A}`)
+  answered #N/A where asking every place answers 3.
 
 ## Scope
 
@@ -34,14 +39,16 @@ for a table that reads the formula (a `SEQUENCE` sized by it), whose early calcu
   `ensureSpillsReaching` notes such a read for the whole area. Exposed on `OpenSheet`.
 - `rangeReading.ts` `placesPastSheet`: `blankAt` tolerates tables that only note reads; `readInPlaceOf` in the
   reference's rows and columns.
-- `subtotalRanges.ts` `rangesWithout`: each part's spans of more than one place are read in place while that part is
-  asked.
+- `subtotalRanges.ts` `rangesWithout`: a row's places inside the sheet are checked first, then its spans past the
+  sheet are cut (`tailSpans`) and those of more than one place read in place while they are asked.
 
 ## Verification
 
-- Main's engine and this branch's side by side over generated workbooks: array-form AGGREGATE spilling into its own
+- This branch against itself asking every place (`pastSheetOf` answering null, as before #943), and against main, over
+  generated workbooks: array-form AGGREGATE spilling into its own
   reference over hidden and filtered rows, nested totals, errors, spills, self-reference, formulas reading the first
-  place of a span, other sheets: identical workbooks. The harness goes red with the span read not widened and with the
+  place of a span, other sheets, defined names answering tables in a row: identical to asking every place; different from main only
+  where main differs from asking every place. The harness goes red with the row's start not asked again, with the span read not widened and with the
   depth condition removed.
 - Tests: the whole sheet below the formula answers at once as the same cells laid out (times out on main); loops found
   or not found as on main where the table spills into a checked place past the sheet.
