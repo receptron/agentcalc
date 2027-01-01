@@ -63,6 +63,12 @@ function candidacyOf(formula: string, cell: CellCoordinates): Candidacy | null {
   return isSureRangeEndFormula(formula.substring(1)) ? "rangeEnd" : null;
 }
 
+/** Cells read in place of areas, by their key, and the count of cells being calculated they are read at. */
+interface StandIns {
+  depth: number;
+  areas: ReadonlyMap<string, ReadArea>;
+}
+
 /** The spills of the opened sheet `sources` describes. */
 export function sheetSpills(sources: SpillSources) {
   const {
@@ -158,11 +164,14 @@ export function sheetSpills(sources: SpillSources) {
   const ensureSpillsReaching = (row: number, col: number, from: CellCoordinates = { row, col }): void => {
     if (pending.start >= spillCandidates.length) return;
     const area: ReadArea = { top: from.row, left: from.col, bottom: row, right: col };
-    candidatesUpTo(row).forEach((candidate) => {
+    const standing = from.row === row && from.col === col ? standInArea(row, col) : null;
+    candidatesUpTo(standing?.bottom ?? row).forEach((candidate) => {
       const key = `${candidate.row},${candidate.col}`;
-      if (candidate.row > row || candidate.col > col || evaluated.has(key)) return;
-      // A table being calculated has not spilled yet: what reads where it may spill reads it.
-      if (calculating.has(key) || isStillDeferred(key)) noteReadWithout(candidate, area);
+      if (evaluated.has(key)) return;
+      // A table spills right and down, so the part of the area it cannot reach changes nothing its read is asked.
+      if (standing !== null && onlyNotesReads(key)) return candidate.col > standing.right ? undefined : noteReadWithout(candidate, standing);
+      if (candidate.row > row || candidate.col > col) return;
+      if (onlyNotesReads(key)) noteReadWithout(candidate, area);
       else if (!knownNotToReach(knownReach, workbookKey(candidate.row, candidate.col), area)) probeTable(candidate, key, area);
     });
     // A table calculated while a probe runs is undone with it if the probe is, so it stays a candidate.
@@ -171,6 +180,25 @@ export function sheetSpills(sources: SpillSources) {
   };
 
   const spillsPendingReaching = (row: number, col: number): boolean => candidatesUpTo(row).some((candidate) => candidate.col <= col && !isEvaluated(candidate));
+  // A table being calculated, or waiting for cells that are, has not spilled yet: what reads where it may spill reads it.
+  const onlyNotesReads = (key: string): boolean => calculating.has(key) || isStillDeferred(key);
+  const notesOnly = (candidate: CellCoordinates): boolean => isEvaluated(candidate) || onlyNotesReads(`${candidate.row},${candidate.col}`);
+  const spillsProbedReaching = (row: number, col: number): boolean => candidatesUpTo(row).some((candidate) => candidate.col <= col && !notesOnly(candidate));
+
+  // The cells a scan reads in place of an area of cells read alike, and how many cells were being calculated when it
+  // set them: a read from a formula that calculation reached further stands for its own cell only.
+  const standIns: StandIns = { depth: -1, areas: new Map() };
+  const standInArea = (row: number, col: number): ReadArea | null =>
+    inProgress.calculating.size === standIns.depth ? (standIns.areas.get(`${row},${col}`) ?? null) : null;
+
+  /** Reads each area's top-left cell in place of the whole area until the answer is called, which puts back those read
+   *  in place before; only where no read calculates (`spillsProbedReaching`). */
+  const readInPlaceOf = (areas: readonly ReadArea[]): (() => void) => {
+    const before = { ...standIns };
+    Object.assign(standIns, { depth: inProgress.calculating.size, areas: new Map(areas.map((area) => [`${area.top},${area.left}`, area])) });
+    return () => Object.assign(standIns, before);
+  };
+
   const spillsMayReach = (row: number, col: number): boolean =>
     spillCandidates.slice(0, endOfRowsUpTo(spillCandidates, row)).some((candidate) => candidate.col <= col && mayReachUncalculated(candidate));
 
@@ -262,6 +290,8 @@ export function sheetSpills(sources: SpillSources) {
     placeResult,
     ensureSpillsReaching,
     spillsPendingReaching,
+    spillsProbedReaching,
+    readInPlaceOf,
     spillsMayReach,
     noteCellUndo,
     settleDeferredTables,

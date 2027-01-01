@@ -18,6 +18,7 @@ import type { CellCoordinates } from "./cellCoordinates";
 import { invalidRefError } from "./formulaError";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { OpenSheet, ResolvedSheetRef } from "./openSheetTypes";
+import type { ReadArea } from "./spillProbe";
 import type { ValueOnlyRange } from "./valueOnlyRange";
 import { exactMatchIndex, isIndexableCell, type ExactMatchIndex } from "./exactMatchIndex";
 import { criteriaIndex, type CriteriaIndex } from "./criteriaIndex";
@@ -207,6 +208,15 @@ interface ValueOnlyEntry {
   read?: ValueOnlyRead;
 }
 
+/** A reference's sheet, a place within the reference as a row and column of that sheet, whether the place lies past the
+ *  sheet as written and as calculated, and the row (within the reference) from which every place does. */
+interface PastReach {
+  sheet: OpenSheet;
+  at: (rowWithin: number, colWithin: number) => [number, number];
+  isPastReach: (rowWithin: number, colWithin: number) => boolean;
+  pastRow: () => number;
+}
+
 /** Indexes answering "scan every cell", given before a range is asked a second time. */
 const SCANNING_LOOKUP: ExactMatchIndex = { position: () => undefined };
 const SCANNING_CRITERIA: CriteriaIndex = { candidates: () => undefined };
@@ -343,30 +353,47 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
    *  be calculated could spill there. Asked of the sheet as it stands at each call. Null for anything
    *  that is not a reference to a sheet that exists. */
   const blankPastSheet = (range: string): ((row: number, col: number) => boolean) | null => {
+    const past = pastReachOf(range);
+    return past && ((rowWithin, colWithin) => past.isPastReach(rowWithin, colWithin) && !past.sheet.spillsPendingReaching(...past.at(rowWithin, colWithin)));
+  };
+
+  /** How a reference lies past its sheet, asked of the sheet as it stands. Null as `blankPastSheet`. */
+  const pastReachOf = (range: string): PastReach | null => {
     if (answersTable(range)) return null;
     const resolved = resolveSheetData(range);
     const area = resolved ? rangeOrCellArea(resolved.ref) : null;
     if (!resolved || !area) return null;
     const sourceRows = sourceSheetOf(range) ?? [];
-    return (rowWithin, colWithin) => {
-      const [row, col] = [area.firstRow + rowWithin, area.firstCol + colWithin];
-      const reach = unitedReach(resolved.sheetData, sourceRows);
-      return (row >= reach.rows || col >= reach.rowLength(row)) && !resolved.sheet.spillsPendingReaching(row, col);
+    const at = (rowWithin: number, colWithin: number): [number, number] => [area.firstRow + rowWithin, area.firstCol + colWithin];
+    const reach = (): GridReach => unitedReach(resolved.sheetData, sourceRows);
+    const isPastReach = (rowWithin: number, colWithin: number): boolean => {
+      const [[row, col], { rows, rowLength }] = [at(rowWithin, colWithin), reach()];
+      return row >= rows || col >= rowLength(row);
     };
+    return { sheet: resolved.sheet, at, isPastReach, pastRow: () => Math.max(0, reach().rows - area.firstRow) };
   };
 
-  /** A reference's places past the sheet as `blankPastSheet` tells them, and the row (within it) from which it lies
-   *  past the sheet as written and as calculated, asked of the sheet as it stands. On a sheet that does not exist, every
-   *  place from the first row: reading any of it is #REF!. Null for anything that is not a reference. */
+  /** A reference's places past the sheet: those that read as blank and whose reading calculates nothing, though it may
+   *  note a read by a table being calculated, so that a read of the first of an area stands for them all
+   *  (`readInPlaceOf`); and the row (within it) from
+   *  which it lies past the sheet as written and as calculated, asked of the sheet as it stands. On a sheet that does
+   *  not exist, every place from the first row: reading any of it is #REF!. Null for anything that is not a reference. */
   const placesPastSheet = (range: string): PlacesPastSheet | null => {
     if (answersTable(range)) return null;
-    const resolved = resolveSheetData(range);
-    if (!resolved) return rangeOrCellArea(splitSheetReference(range)?.ref ?? range) === null ? null : { blankAt: () => true, pastRow: () => 0 };
-    const area = rangeOrCellArea(resolved.ref);
-    const blankAt = blankPastSheet(range);
-    if (!area || !blankAt) return null;
-    const sourceRows = sourceSheetOf(range) ?? [];
-    return { blankAt, pastRow: () => Math.max(0, unitedReach(resolved.sheetData, sourceRows).rows - area.firstRow) };
+    if (!resolveSheetData(range))
+      return rangeOrCellArea(splitSheetReference(range)?.ref ?? range) === null
+        ? null
+        : { blankAt: () => true, pastRow: () => 0, readInPlaceOf: () => () => undefined };
+    const past = pastReachOf(range);
+    if (!past) return null;
+    const { sheet, at, isPastReach, pastRow } = past;
+    const blankAt = (rowWithin: number, colWithin: number): boolean =>
+      isPastReach(rowWithin, colWithin) && !sheet.spillsProbedReaching(...at(rowWithin, colWithin));
+    const onSheet = ({ top, left, bottom, right }: ReadArea): ReadArea => {
+      const [[firstRow, firstCol], [lastRow, lastCol]] = [at(top, left), at(bottom, right)];
+      return { top: firstRow, left: firstCol, bottom: lastRow, right: lastCol };
+    };
+    return { blankAt, pastRow, readInPlaceOf: (areas) => sheet.readInPlaceOf(areas.map(onSheet)) };
   };
 
   /** A reference's cells row by row, a blank one as "", or the table a call answers (one value as a

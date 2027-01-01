@@ -310,6 +310,8 @@ function openSheet(
     placeResult,
     ensureSpillsReaching,
     spillsPendingReaching,
+    spillsProbedReaching,
+    readInPlaceOf,
     spillsMayReach,
     noteCellUndo,
     settleDeferredTables,
@@ -650,6 +652,8 @@ function openSheet(
     read: getRawValue,
     ensureSpillsReaching,
     spillsPendingReaching,
+    spillsProbedReaching,
+    readInPlaceOf,
     spillsMayReach,
     isCalculated: (row, col) => evaluated.has(`${row},${col}`),
     calculateAt: (row, col) => {

@@ -18,14 +18,22 @@ export const READINGS: Readonly<Record<string, Reading>> = {
   "through AGGREGATE": (row) => `=AGGREGATE(9,4,A${row + 2})`,
   "through AGGREGATE's array form": (row) => `=AGGREGATE(14,4,A${row + 2},1)`,
   "through AGGREGATE leaving out errors": (row) => `=AGGREGATE(9,6,A${row + 2})`,
+  // Column B: the error left of the next cell is left out first, so that cell is calculated by the scan handing on the rest.
+  "through AGGREGATE leaving out an error beside it": (row) => `=AGGREGATE(9,6,A${row + 2}:B${row + 2})`,
   "through AGGREGATE beside a bound value": (row) => `=AGGREGATE(9,4,A${row + 2},ABS(0))`,
   "through AGGREGATE beside a draw": (row) => `=AGGREGATE(9,4,A${row + 2},0*RAND())`,
   "through AGGREGATE beside a LET, drawing": (row) => `=AGGREGATE(9,4,LET(x,0,x),A${row + 2}+0*RAND())`,
 };
 
-/** A1's value on a sheet whose first `cells` rows each read the next as `reading` does, the row past them holding `last`. */
+// What column A holds left of each chained cell, for the readings whose chain runs down column B.
+const BESIDE: ReadonlyMap<Reading, string> = new Map([[READINGS["through AGGREGATE leaving out an error beside it"] ?? (() => ""), "=1/0"]]);
+
+/** The first chained cell's value on a sheet whose first `cells` rows each read the next as `reading` does, the row past
+ *  them holding `last`. */
 export function chainedValue(cells: number, reading: Reading, last: string | number = LAST_VALUE): CellValue | undefined {
-  const data = Array.from({ length: cells + 1 }, (_, row) => [{ v: row === cells ? last : reading(row) }]);
+  const beside = BESIDE.get(reading);
+  const chained = (row: number): { v: string | number } => ({ v: row === cells ? last : reading(row) });
+  const data = Array.from({ length: cells + 1 }, (_, row) => (beside === undefined ? [chained(row)] : [{ v: beside }, chained(row)]));
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return sheet?.data[0]?.[0];
+  return sheet?.data[0]?.[beside === undefined ? 0 : 1];
 }
