@@ -205,8 +205,8 @@ function oneElementAnswer(
   return byElements(cell, () => {
     const refusal = refusedTableAnswer(shape, ranges, () => evaluateAt(0, 0), context);
     if (refusal !== null) return refusal;
-    // The sheet's refusal check is handed the shape it may reshape, as `evaluateOverTables` hands it.
-    if (shape.rows !== 1 || shape.columns !== 1) return tableAnswer(shape, call, operands, tables, context, evaluateAt);
+    // The sheet's refusal check is handed the shape it may reshape, as `evaluateOverTables` hands it; read without a getter.
+    if (!holdsOne(shape, "rows") || !holdsOne(shape, "columns")) return tableAnswer(shape, call, operands, tables, context, evaluateAt);
     const written = elementFormula(call, operands, piecesAt(tables, 0, 0));
     if (answersBlank?.(written) === true) return answerKeepingOneCell([[BLANK_ELEMENT]], keepsOneCell(tables, context));
     return new OneElementLift(written, tables, context, cell);
@@ -456,6 +456,9 @@ function evaluateOverTables(
     return answerKeepingOneCell(table, keepsOneCell(tables, context));
   });
 }
+
+/** Whether `side` of the shape is still a plain 1, told without calling a getter the refusal check may have put there. */
+const holdsOne = (shape: TableShape, side: keyof TableShape): boolean => Object.getOwnPropertyDescriptor(shape, side)?.value === 1;
 
 /** The table of `shape` each element of which `evaluateAt` answers, as `evaluateOverTables` builds it in its own frame. */
 function tableAnswer(

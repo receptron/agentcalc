@@ -47,20 +47,40 @@ describe("a lift over one cell reads its context as a lift over a table does", (
     };
     assert.deepEqual(evaluateFormula("ABS(A1:A1)", context), INSIDE);
   });
+});
 
-  it("reads the kept shape once, after the element, outside the element's error catch", () => {
-    const reads = { count: 0 };
-    const context = sheetContext(() => INSIDE);
+describe("a lift over one cell reads the shapes as a lift over a table does", () => {
+  it("reads the kept shape once, after the element", () => {
+    const order: string[] = [];
+    const context = sheetContext(() => {
+      order.push("element");
+      return INSIDE;
+    });
     Object.defineProperty(context, "keepsOneCellTable", {
       get: () => {
-        reads.count += 1;
-        if (reads.count === 1) throw divZeroError();
+        order.push("keepsOneCellTable");
         return false;
       },
     });
-    assert.throws(() => evaluateFormula("ABS(A1:A1)", context));
+    assert.deepEqual(evaluateFormula("ABS(A1:A1)", context), INSIDE);
+    assert.deepEqual(order, ["element", "keepsOneCellTable"]);
   });
 
+  it("lets an error the kept shape's read throws through, outside the element's error catch", () => {
+    const context = sheetContext(() => INSIDE);
+    Object.defineProperty(context, "keepsOneCellTable", {
+      get: () => {
+        throw divZeroError();
+      },
+    });
+    assert.throws(
+      () => evaluateFormula("ABS(A1:A1)", context),
+      (failure: unknown) => failure instanceof Error && failure.message === divZeroError().message,
+    );
+  });
+});
+
+describe("a lift over one cell or more reads the shape as a lift over a table does", () => {
   it("does not read the kept shape for a wider array", () => {
     const context = sheetContext(() => INSIDE);
     Object.defineProperty(context, "keepsOneCellTable", {
@@ -84,5 +104,20 @@ describe("a lift over one cell reads its context as a lift over a table does", (
     };
     assert.deepEqual(evaluateFormula("ABS(A1:A1)", context), [[INSIDE], [INSIDE]]);
     assert.equal(evaluated.count, 2);
+  });
+
+  it("reads a reshaped side the refusal check made a getter only as the table lift reads it", () => {
+    (["rows", "columns"] as const).forEach((side) => {
+      const counts = { evaluations: 0, reads: 0 };
+      const context = sheetContext(() => {
+        counts.evaluations += 1;
+        return counts.evaluations;
+      });
+      context.refusesTable = (shape: TableShape): boolean => {
+        Object.defineProperty(shape, side, { get: () => ((counts.reads += 1) === 2 ? 2 : 1) });
+        return false;
+      };
+      assert.deepEqual(evaluateFormula("ABS(A1:A1)", context), side === "rows" ? [[1], [2]] : [[1, 2]], side);
+    });
   });
 });
