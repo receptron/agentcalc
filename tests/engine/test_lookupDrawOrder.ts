@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { withCountedCalls } from "./countedCalls.ts";
+import { assertDrawnAsBound, writtenCall, type DrawingCall } from "./drawnCallTemplates.ts";
 
 const DIVIDING = { name: "D", data: [[{ v: "=1/0" }]] };
 
@@ -34,7 +35,7 @@ function boundChoiceByFirstDraw(taken: string, other: string): string {
 
 // Each call: `%T` the drawing table, `%O` the drawing option written after it; the table the first draw takes is
 // the one the lookup finds 1 in.
-const CALLS: readonly (readonly [string, string, string, string])[] = [
+const CALLS: readonly DrawingCall[] = [
   ["MATCH(ABS(1),%T,%O)", "{1;2}", "{2;1}", "0*RAND()"],
   ["MATCH(ABS(1),%T,%O)", "{1;2}", "{3;4}", "0*RAND()"],
   ["VLOOKUP(ABS(1),%T,%O,FALSE)", "{1,7;2,8}", "{3,7;4,8}", "1+0*RAND()"],
@@ -47,23 +48,15 @@ const CALLS: readonly (readonly [string, string, string, string])[] = [
   ["XMATCH(1,%T,%O)", "{1;2}", "{2;1}", "0*RAND()"],
 ];
 
-const written = (call: string, table: string, option: string): string => `=${call.replace("%T", table).replace("%O", option)}&"|"&RAND()`;
-const boundByLet = (call: string, table: string, option: string): string =>
-  `=LET(t,${table},o,${option},${call.replace("%T", "t").replace("%O", "o")})&"|"&RAND()`;
+const written = writtenCall;
 
 describe("a lookup's drawing table and a later drawing option", () => {
   it("are drawn in written order, as LET binds them", () => {
-    CALLS.forEach(([call, taken, other, option]) => {
-      const table = choiceByFirstDraw(taken, other);
-      assert.equal(answer(written(call, table, option)), answer(boundByLet(call, table, option)), call);
-    });
+    assertDrawnAsBound(CALLS, choiceByFirstDraw, answer);
   });
 
   it("are drawn in written order with the table's draw bound inside it", () => {
-    CALLS.forEach(([call, taken, other, option]) => {
-      const table = boundChoiceByFirstDraw(taken, other);
-      assert.equal(answer(written(call, table, option)), answer(boundByLet(call, table, option)), call);
-    });
+    assertDrawnAsBound(CALLS, boundChoiceByFirstDraw, answer);
   });
 
   it("leave XMATCH's two modes in written order", () => {

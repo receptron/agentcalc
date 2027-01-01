@@ -21,3 +21,9 @@ export function rowsBelowColumn(
 
 /** Each row's cells that hold a value, blanks and empty text left out. */
 export const filledCells = (rows: CellValue[][]): CellValue[][] => rows.map((row) => row.filter((cell) => cell !== null && cell !== ""));
+
+/** What `formula` answers in B1 of sheet S, beside column A holding `column`. */
+export function answerInB1(column: readonly (string | number | null)[], formula: string): CellValue {
+  const data = column.map((v, row) => [{ v }, { v: row === 0 ? formula : null }]);
+  return new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[1] ?? null;
+}

@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { answerInB1 } from "./columnBelow.ts";
 import { rangeChainCallEnds } from "../../src/engine/rangeChainCallEnds.ts";
 import { readsInTurn } from "../../src/engine/rangeChainReadAhead.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -25,8 +25,7 @@ const DRAW = /IF\(RAND\(\)<0\.5,([^,()]+),([^,()]+)\)|RAND\(\)/g;
 
 /** The answer of `formula` beside a column holding `column`, `RAND()` answering `draws` in turn, and the draws taken. */
 function answerOf(formula: string, draws: readonly number[], column: readonly (string | number | null)[] = NUMBERS): { answer: CellValue; draws: number } {
-  const data = column.map((v, row) => [{ v }, { v: row === 0 ? formula : null }]);
-  return withScriptedDraws(draws, () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[1] ?? null);
+  return withScriptedDraws(draws, () => answerInB1(column, formula));
 }
 
 /** `formula` with each drawn choice written as the branch its draw picks, the draws taken in written order, and the draws
