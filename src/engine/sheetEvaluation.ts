@@ -5,6 +5,7 @@
 import { enterCellFormula } from "./drawingOffsetBase";
 import { enterCellFormulaTexts } from "./cellFormulaTexts";
 import { isPermittedOffsetFormula } from "./permittedOffsetFormula";
+import { readsKeepingOneCell } from "./oneCellCellFormula";
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
 import type { CellValue, FormulaValue, RowHiding, SourceCell, SpreadsheetCell } from "./types";
 import { scalarOf } from "./cellArray";
@@ -219,6 +220,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
         refusesTable,
         rootEvaluation: evaluateAtRoot,
         rootFormula: writtenSource === null ? undefined : standing,
+        keepsOneCellTable: readsKeepingOneCell(writtenSource, standing),
       });
       return { value, refusal: found.refusal };
     } finally {
